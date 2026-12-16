@@ -153,6 +153,21 @@ async function unevenGrids(page: Page): Promise<string[]> {
   });
 }
 
+/** Small caps labels (`.ml`) that wrap onto a second line or spill out of their box. */
+async function crampedLabels(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(".ml")) {
+      if (el.offsetParent === null || el.offsetWidth === 0 || getComputedStyle(el).visibility !== "visible") continue;
+      const lines = el.getClientRects().length > 1 || el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).fontSize) * 2.2;
+      const box = el.parentElement!.getBoundingClientRect();
+      const spill = el.getBoundingClientRect().right > box.right + 1;
+      if (lines || spill) out.push((el.innerText || "").trim());
+    }
+    return out;
+  });
+}
+
 for (const width of [390, 768, 1280]) {
   test.describe(`grids at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
@@ -160,6 +175,10 @@ for (const width of [390, 768, 1280]) {
       test(`${route.path} has no short last rows`, async ({ page }) => {
         await page.goto(base() + route.path);
         expect(await unevenGrids(page)).toEqual([]);
+      });
+      test(`${route.path} labels fit on one line`, async ({ page }) => {
+        await page.goto(base() + route.path);
+        expect(await crampedLabels(page)).toEqual([]);
       });
     }
   });

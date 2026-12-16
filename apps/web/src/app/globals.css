@@ -224,7 +224,7 @@
 .bg:hover{border-color:rgba(241,236,246,.4)}
 .nl a{color:#9a96aa;text-decoration:none;font-size:14px;padding:10px 6px}
 .nl a:hover{color:#f3efe7}
-.ml{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9a96aa}
+.ml{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9a96aa;white-space:nowrap}
 .h2{margin:0;font-family:var(--font-serif);font-weight:400;font-size:64px;line-height:1.02;letter-spacing:-0.045em;color:#f3efe7}
 .h2 span{color:#9a96aa}
 .pn{background:#16172a;border:1px solid rgba(241,236,246,.10);border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}

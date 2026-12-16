@@ -24,7 +24,7 @@ function Booking({ ind }: { ind: Industry }) {
   const [before, at, after] = ind.booking.slots;
   return (
     <div className={PANEL}>
-      <span className="ml text-[11px]">Google Calendar · {ind.booking.day}</span>
+      <span className="ml block text-[11px]">Google Calendar · {ind.booking.day}</span>
       <div className="mt-[16px] grid grid-cols-[52px_1fr] gap-x-[14px] gap-y-0 text-[13px] text-[#9a96aa]">
         <span className="p-[10px_0] font-mono">{before}</span>
         <span className="[border-top:1px_solid_rgba(241,236,246,.10)]" />
@@ -84,21 +84,21 @@ function LiveNumbers({ ind }: { ind: Industry }) {
         </span>
         <span className="ml text-[10.5px]">Your screen</span>
       </div>
-      <div className="mt-[16px] grid grid-cols-3 gap-[8px]">
+      <div className="mt-[16px] grid grid-cols-1 gap-[6px] sm:grid-cols-3 sm:gap-[8px]">
         {ind.live.metrics.map((m, i) => {
           const weak = i === 1;
           return (
             <div
               key={m.label}
               className={cn(
-                "min-w-0 rounded-[10px] p-[10px]",
+                "flex min-w-0 items-center justify-between rounded-[10px] p-[10px_14px] sm:block sm:p-[10px]",
                 weak
                   ? "[border:1px_solid_rgba(253,204,92,.5)] bg-[rgba(253,204,92,.08)]"
                   : "[border:1px_solid_rgba(241,236,246,.10)]",
               )}
             >
               <span className={cn("ml text-[10px]", weak && "text-[#fdcc5c]")}>{m.label}</span>
-              <div className="font-serif text-[22px]">{m.value}</div>
+              <div className="font-serif text-[20px] sm:text-[22px]">{m.value}</div>
             </div>
           );
         })}
