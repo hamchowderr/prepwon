@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Logo, type Tone } from "./logo";
 import { MobileMenu } from "./mobile-menu";
 
-/** Site header: Product, Who it's for, Integrations, Pricing, Sign in, Start free; a menu button under 760px. */
+/** Site header: Product, Who It's For, Integrations, Pricing, Sign in, Start free; a menu button under 760px. */
 export function SiteHeader({ tone, current }: { tone: Tone; current: string }) {
   if (tone === "night") {
     return (

@@ -3,7 +3,7 @@ export type SiteLink = { href: string; label: string; external?: boolean };
 
 export const MAIN_NAV: SiteLink[] = [
   { href: "/product", label: "Product" },
-  { href: "/who-its-for", label: "Who it's for" },
+  { href: "/who-its-for", label: "Who It's For" },
   { href: "/integrations", label: "Integrations" },
   { href: "/pricing", label: "Pricing" },
 ];

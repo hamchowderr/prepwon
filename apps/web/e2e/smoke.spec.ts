@@ -11,7 +11,7 @@ const ROUTES = [
 
 const NAV = [
   { name: "Product", path: "/product" },
-  { name: "Who it's for", path: "/who-its-for" },
+  { name: "Who It's For", path: "/who-its-for" },
   { name: "Integrations", path: "/integrations" },
   { name: "Pricing", path: "/pricing" },
 ];
@@ -196,5 +196,60 @@ for (const width of [390, 768, 1280]) {
         expect(await crampedLabels(page)).toEqual([]);
       });
     }
+  });
+}
+
+test.describe("phone menu", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("covers the screen, keeps the header in place and lines everything up", async ({ page }) => {
+    await page.goto(base() + "/");
+    const open = page.getByRole("button", { name: "Open menu" });
+    const openBox = (await open.boundingBox())!;
+    await open.click();
+    const menu = page.getByRole("dialog");
+    await expect(menu).toBeVisible();
+    await menu.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBe(0);
+    expect(Math.round(box.width)).toBe(390);
+
+    // The close button takes the menu button's place.
+    const closeBox = (await menu.getByRole("button", { name: "Close menu" }).boundingBox())!;
+    expect(Math.abs(closeBox.x - openBox.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(closeBox.y - openBox.y)).toBeLessThanOrEqual(2);
+
+    // Every row and both buttons start on the same left edge.
+    const nav = menu.getByRole("navigation", { name: "Mobile" });
+    const lefts = await nav.evaluate((el) =>
+      [...el.querySelectorAll("li, a.b, a.btn")].map((n) => Math.round(n.getBoundingClientRect().left)),
+    );
+    expect(new Set(lefts.slice(0, -1)).size).toBe(1);
+    for (const item of NAV) await expect(nav.getByRole("link", { name: new RegExp(item.name) })).toBeVisible();
+
+    // Sign in and Start free share one row of equal width.
+    const signIn = (await nav.getByRole("link", { name: "Sign in" }).boundingBox())!;
+    const start = (await nav.getByRole("link", { name: "Start free" }).boundingBox())!;
+    expect(Math.round(signIn.y)).toBe(Math.round(start.y));
+    expect(Math.abs(signIn.width - start.width)).toBeLessThanOrEqual(1);
+
+    await menu.getByRole("button", { name: "Close menu" }).click();
+    await expect(menu).toBeHidden();
+  });
+});
+
+for (const width of [360, 390]) {
+  test(`hero checks sit on one line at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(base() + "/");
+    const row = page.getByRole("list", { name: "Free to start" });
+    const boxes = await row.evaluate((ul) =>
+      [...ul.children].map((li) => {
+        const r = li.getBoundingClientRect();
+        return { top: Math.round(r.top), right: r.right };
+      }),
+    );
+    expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
+    expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(width - 16);
   });
 }
