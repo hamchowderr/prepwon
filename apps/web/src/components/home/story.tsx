@@ -25,15 +25,15 @@ export function Booking({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
       <span className="ml block text-[11px]">Google Calendar · {ind.booking.day}</span>
-      <div className="mt-[16px] grid grid-cols-[52px_1fr] gap-x-[14px] gap-y-0 text-[13px] text-[#9a96aa]">
+      <div className="mt-[16px] grid grid-cols-[52px_minmax(0,1fr)] gap-x-[14px] gap-y-0 text-[13px] text-[#9a96aa]">
         <span className="p-[10px_0] font-mono">{before}</span>
         <span className="[border-top:1px_solid_rgba(241,236,246,.10)]" />
         <span className="p-[10px_0] font-mono">{at}</span>
         <div className="[border-top:1px_solid_rgba(241,236,246,.10)] p-[8px_0]">
           <div className="rounded-[8px] [border-left:3px_solid_#f2b89a] bg-[rgba(242,184,154,.12)] p-[12px_14px] text-[#f3efe7]">
-            <b className="text-[15px] font-semibold">Discovery call · {ind.person}</b>
+            <b className="text-[15px] font-semibold">Discovery Call · {ind.person}</b>
             <br />
-            <span className="text-[13px] text-[#9a96aa]">
+            <span className="text-[13px] [overflow-wrap:anywhere] text-[#9a96aa]">
               {ind.company} · {ind.domain} · {ind.platform}
             </span>
           </div>
@@ -139,7 +139,7 @@ function CrmNote({ ind }: { ind: Industry }) {
   ];
   return (
     <div className={PANEL}>
-      <div className="flex items-center gap-[10px]">
+      <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
         <LogoTile src="/logos/hubspot.svg" alt="HubSpot" size={18} />
         <span className="text-[14px]">
           <b className="font-semibold">{ind.person}</b>{" "}
@@ -175,7 +175,7 @@ function FollowUp({ ind }: { ind: Industry }) {
         <span>{f.subject}</span>
       </div>
       <p className="m-[14px_0_0] text-[14px] leading-[1.6] text-[#f3efe7]">{f.body}</p>
-      <div className="mt-[14px] flex items-center justify-between gap-[12px] rounded-[12px] [border:1px_solid_rgba(241,236,246,.10)] p-[12px_14px]">
+      <div className="mt-[14px] flex flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px] rounded-[12px] [border:1px_solid_rgba(241,236,246,.10)] p-[12px_14px]">
         <span className="text-[13.5px]">
           <b className="font-semibold">Proposal</b> · {f.offer}
           <br />
@@ -192,10 +192,10 @@ const STAGES = ["Booked", "Discovery", "Proposal", "Won"];
 function Won({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
-      <div className="flex items-center gap-[10px]">
+      <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
         <LogoTile src="/logos/hubspot.svg" alt="HubSpot" size={18} />
         <span className="text-[14px]">
-          <b className="font-semibold">{ind.company}</b> <span className="text-[#9a96aa]">· deal</span>
+          <b className="font-semibold">{ind.company}</b> <span className="text-[#9a96aa]">· Deal</span>
         </span>
         <span className="ml-auto font-serif text-[22px] whitespace-nowrap">{ind.won.dealValue}</span>
       </div>

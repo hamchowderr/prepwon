@@ -442,6 +442,25 @@ for (const width of [360, 390]) {
         });
         expect(wide).toEqual([]);
       });
+
+      test(`${path} keeps text inside its cards`, async ({ page }) => {
+        await page.goto(base() + path);
+        const spilled = await page.evaluate(() => {
+          const out: string[] = [];
+          for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+            if (el.children.length || !(el.innerText || "").trim()) continue;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            let card = el.parentElement;
+            while (card && !(parseFloat(getComputedStyle(card).borderRightWidth) > 0 && parseFloat(getComputedStyle(card).borderLeftWidth) > 0)) card = card.parentElement;
+            if (!card || card === document.body) continue;
+            const c = card.getBoundingClientRect();
+            if (r.right > c.right + 1 || r.left < c.left - 1) out.push(el.innerText.trim().slice(0, 40));
+          }
+          return out;
+        });
+        expect(spilled).toEqual([]);
+      });
     }
   });
 }

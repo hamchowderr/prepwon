@@ -24,7 +24,7 @@ function stages(ind: Industry): [string, string][] {
 function Pipeline({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
-      <div className="flex items-center justify-between gap-[12px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
         <span className="text-[14px] font-semibold">{ind.company}</span>
         <span className="ml text-[10.5px]">Before the Call</span>
       </div>
@@ -93,9 +93,9 @@ function Research({ ind }: { ind: Industry }) {
   const found = ind.brief.known.slice(0, 3);
   return (
     <div className={PANEL}>
-      <div className="flex items-center justify-between gap-[12px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
         <span className="text-[14px] font-semibold">Researching {ind.company}</span>
-        <span className="font-mono text-[11.5px] text-[#9a96aa]">{ind.domain}</span>
+        <span className="min-w-0 font-mono text-[11.5px] break-all text-[#9a96aa]">{ind.domain}</span>
       </div>
       <ul className="m-[16px_0_0] flex list-none flex-col gap-[8px] p-0">
         {found.map((k, i) => (
@@ -122,7 +122,7 @@ function Research({ ind }: { ind: Industry }) {
 function IndustryCheck({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
-      <div className="flex items-center justify-between gap-[12px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
         <span className="text-[14px] font-semibold">{ind.label} Playbook</span>
         <span className="ml text-[10.5px]">Usual Problems</span>
       </div>
