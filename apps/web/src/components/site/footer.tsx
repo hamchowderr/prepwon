@@ -28,7 +28,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           <div className="col-span-2 flex max-w-[300px] flex-col gap-[14px] md:col-span-1">
             <Logo tone="night" />
             <p className="m-0 text-[14.5px] leading-[1.6] text-[#9a96aa]">
-              Research, a Live Co-Pilot and the Follow-Up for Every Booked Sales Call.
+              A Simple Tool That Helps You Close More Sales.
             </p>
           </div>
           {FOOTER_COLUMNS.map((col) => (
@@ -75,7 +75,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           <div className="col-span-3 flex max-w-[300px] flex-col gap-[12px] md:col-span-1">
             <Logo tone="day" wordClassName="text-[24px] text-[#fff]" />
             <p className="m-0 text-[15px] leading-[1.5] text-[#c9c3d8]">
-              Research, a Live Co-Pilot and the Follow-Up for Every Booked Sales Call.
+              A Simple Tool That Helps You Close More Sales.
             </p>
           </div>
           {FOOTER_COLUMNS.map((col) => (

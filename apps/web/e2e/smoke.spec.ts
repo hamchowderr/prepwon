@@ -374,3 +374,20 @@ test("footer links line up with their column headings", async ({ page }) => {
     expect(indented).toEqual([]);
   }
 });
+
+for (const width of [390, 1280]) {
+  test(`switching industry keeps the page where it is at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base() + "/");
+    for (const id of ["hvac", "spa", "law"]) {
+      const label = page.locator(`label[for="ind-${id}"]`).last();
+      await label.scrollIntoViewIfNeeded();
+      const before = (await label.boundingBox())!.y;
+      await label.click();
+      await expect(page.locator(`#ind-${id}`)).toBeChecked();
+      await page.waitForTimeout(150);
+      const after = (await label.boundingBox())!.y;
+      expect(Math.abs(after - before)).toBeLessThan(5);
+    }
+  });
+}
