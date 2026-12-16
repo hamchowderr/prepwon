@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { DEFAULT_MODEL_IDS, resolveModel, type ModelRole } from '../src/index.ts'
+import {
+  DEFAULT_DECISION_MODEL_IDS,
+  DEFAULT_MODEL_IDS,
+  resolveDecisionModel,
+  resolveModel,
+  type ModelRole,
+} from '../src/index.ts'
 
 /** The runtime shape of an AI SDK provider model, which the public type hides. */
 interface ProviderModel {
@@ -70,5 +76,19 @@ describe('resolveModel with USE_AIMOCK=true', () => {
     process.env.AIMOCK_MODEL = 'mock-model'
     expect(inspect('planner').modelId).toBe('mock-model')
     expect(inspect('chat', 'openai/gpt-4.1-mini').modelId).toBe('mock-model')
+  })
+})
+
+describe('resolveDecisionModel', () => {
+  it('returns the gateway decision model for the evidence role', () => {
+    const model = resolveDecisionModel('evidence') as unknown as ProviderModel
+    expect(model.provider).toBe('gateway')
+    expect(model.modelId).toBe(DEFAULT_DECISION_MODEL_IDS.evidence)
+    expect(DEFAULT_DECISION_MODEL_IDS.evidence).toBe('typesafe-ai/jev')
+  })
+
+  it('stays on the gateway with USE_AIMOCK=true, since AIMock serves no decision models', () => {
+    process.env.USE_AIMOCK = 'true'
+    expect((resolveDecisionModel('evidence') as unknown as ProviderModel).provider).toBe('gateway')
   })
 })
