@@ -129,27 +129,35 @@ export function Screens() {
           </div>
           <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px] md:[border-left:1px_solid_rgba(241,236,246,.10)] md:pl-[28px]">
             <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
-              <circle
-                className="ol"
-                cx="70"
-                cy="70"
-                r="26"
+              {/* Three reps share one playbook card: services on the left, prices on the right, one suggested. */}
+              {[34, 70, 106].map((y, i) => (
+                <g key={y}>
+                  <circle cx="34" cy={y} r="9" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
+                  <path
+                    className={i === 0 ? "dr" : i === 1 ? "dr d2s" : "dr d3s"}
+                    pathLength="1"
+                    d={`M43 ${y}C68 ${y} 68 70 92 70`}
+                    stroke="rgba(241,236,246,.35)"
+                    strokeWidth="1"
+                    fill="none"
+                  />
+                </g>
+              ))}
+              <rect
+                x="92"
+                y="14"
+                width="116"
+                height="112"
+                rx="8"
                 stroke="rgba(241,236,246,.35)"
                 strokeWidth="1"
                 fill="none"
               />
-              <circle
-                className="orr"
-                cx="150"
-                cy="70"
-                r="26"
-                stroke="rgba(241,236,246,.35)"
-                strokeWidth="1"
-                fill="none"
-              />
-              <circle cx="110" cy="70" r="26" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
-              <circle className="pul" cx="110" cy="70" r="3" fill="#f2b89a" />
-              <path d="M20 70h18M182 70h18" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
+              <path d="M106 32h48" stroke="rgba(241,236,246,.6)" strokeWidth="1.4" fill="none" />
+              <path d="M106 58h50M180 58h14" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
+              <path className="dr d4s" pathLength="1" d="M106 80h58" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
+              <path className="dr d4s" pathLength="1" d="M180 80h14" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
+              <path d="M106 102h40M180 102h14" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
             </svg>
             <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">One playbook</h3>
             <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">

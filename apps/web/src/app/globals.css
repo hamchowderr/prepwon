@@ -331,15 +331,11 @@ to{transform:scaleY(1)}}
 .cnt{animation:cnt 6s infinite}
 .pul{transform-box:fill-box;transform-origin:center;animation:pul 2.4s ease-in-out infinite}
 .slip{animation:slip 6s cubic-bezier(.22,1,.36,1) infinite}
-.ol{animation:ol 6s cubic-bezier(.65,0,.35,1) infinite}
-.orr{animation:orr 6s cubic-bezier(.65,0,.35,1) infinite}
 }
 @keyframes dr{0%{stroke-dashoffset:1}25%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:1}}
 @keyframes cnt{0%,10%{opacity:0}25%,88%{opacity:1}100%{opacity:0}}
 @keyframes pul{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.5}}
 @keyframes slip{0%{transform:translateY(24px);opacity:0}18%,88%{transform:none;opacity:1}100%{transform:translateY(-8px);opacity:0}}
-@keyframes ol{0%,10%{transform:translateX(-26px)}40%,80%{transform:none}100%{transform:translateX(-26px)}}
-@keyframes orr{0%,10%{transform:translateX(26px)}40%,80%{transform:none}100%{transform:translateX(26px)}}
 
 @media (prefers-reduced-motion:no-preference){.typ{animation:typ 5s steps(11) infinite}}
 @keyframes typ{0%,10%{width:0}50%,90%{width:var(--w)}100%{width:0}}
