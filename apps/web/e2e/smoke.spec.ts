@@ -119,3 +119,45 @@ test.describe("on a phone", () => {
     expect(rail).toBe("grow");
   });
 });
+
+/** Grids with a short last row ("3 then 1"), at a given width. */
+async function unevenGrids(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("*")) {
+      if (getComputedStyle(el).display !== "grid" || el.offsetParent === null) continue;
+      const kids = [...el.children].filter(
+        (k): k is HTMLElement => k instanceof HTMLElement && k.offsetParent !== null && k.offsetWidth > 0,
+      );
+      if (kids.length < 3) continue;
+      const rows = new Map<number, DOMRect[]>();
+      for (const k of kids) {
+        const r = k.getBoundingClientRect();
+        const top = Math.round(r.top);
+        rows.set(top, [...(rows.get(top) ?? []), r]);
+      }
+      const ordered = [...rows.keys()].sort((a, b) => a - b).map((t) => rows.get(t)!);
+      if (ordered.length < 2) continue;
+      const first = ordered[0]!;
+      const last = ordered[ordered.length - 1]!;
+      const firstRight = Math.max(...first.map((r) => r.right));
+      const lastRight = Math.max(...last.map((r) => r.right));
+      if (last.length < first.length && firstRight - lastRight > 40) {
+        out.push(`${ordered.map((r) => r.length).join("+")}: ${(el.innerText || "").replace(/\s+/g, " ").slice(0, 60)}`);
+      }
+    }
+    return out;
+  });
+}
+
+for (const width of [390, 768, 1280]) {
+  test.describe(`grids at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+    for (const route of ROUTES) {
+      test(`${route.path} has no short last rows`, async ({ page }) => {
+        await page.goto(base() + route.path);
+        expect(await unevenGrids(page)).toEqual([]);
+      });
+    }
+  });
+}
