@@ -45,7 +45,7 @@ function CallCard({ ind }: { ind: Industry }) {
       <div className="flex items-center gap-[12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] p-[14px_18px]">
         <span className="h-[8px] w-[8px] rounded-full bg-[#e5484d] [box-shadow:0_0_12px_#e5484d]" />
         <span className="font-mono text-[13px] text-[#f3efe7]">14:32</span>
-        <span className="text-[14px] font-semibold text-[#f3efe7]">{ind.person}</span>
+        <span className="flex-none text-[14px] font-semibold whitespace-nowrap text-[#f3efe7]">{ind.person}</span>
         <span className="min-w-0 truncate text-[13px] text-[#9a96aa]">
           {ind.company} · {ind.platform}
         </span>
