@@ -33,7 +33,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           </div>
           {FOOTER_COLUMNS.map((col) => (
             <div key={col.title} className="flex flex-col gap-[12px]">
-              <h2 className="m-[0_0_4px] font-mono text-[11px] font-normal tracking-[.1em] text-[#f2b89a] uppercase">
+              <h2 className="m-[0_0_4px] text-[13px] font-semibold text-[#f2b89a]">
                 {col.title}
               </h2>
               {col.links.map((link) => (
