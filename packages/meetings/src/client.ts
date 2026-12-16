@@ -40,6 +40,41 @@ export type RecallBot = {
   recordings?: { id: string; media_shortcuts?: { transcript?: { id: string; data?: { download_url?: string } } | null } }[]
 }
 
+/** A Calendar V2 calendar: one connected Google or Outlook mailbox. */
+export type RecallCalendar = {
+  id: string
+  platform: CalendarPlatform
+  platform_email: string | null
+  status: string
+  metadata?: Record<string, string>
+}
+
+export type CalendarPlatform = 'google_calendar' | 'microsoft_outlook'
+
+/** A Calendar V2 event. `raw` is the provider's own event (Google Calendar or Microsoft Graph). */
+export type RecallCalendarEvent = {
+  id: string
+  calendar_id: string
+  start_time: string
+  end_time: string
+  meeting_url: string | null
+  meeting_platform: string | null
+  is_deleted: boolean
+  updated_at?: string
+  raw: unknown
+  bots: { bot_id: string; start_time: string; deduplication_key: string; meeting_url: string }[]
+}
+
+export type CreateCalendarInput = {
+  platform: CalendarPlatform
+  oauthClientId: string
+  oauthClientSecret: string
+  oauthRefreshToken: string
+  metadata?: Record<string, string>
+}
+
+type Page<T> = { next: string | null; results: T[] }
+
 export type RecallTranscript = { id: string; data?: { download_url?: string | null }; status?: { code?: string } }
 
 export class RecallError extends Error {
@@ -77,8 +112,11 @@ export class RecallClient {
    * empty) back off with jitter. Other errors throw at once. Bot creation is retried only on
    * those answers, where Recall created nothing.
    */
-  private async call<T>(method: string, path: string, body?: unknown, attempts = 4): Promise<T> {
-    const url = `${this.base}${path}`
+  private async call<T>(method: string, path: string, body?: unknown, attempts = 4, retry409 = false): Promise<T> {
+    // Calendar V2 lives under /api/v2, and a page's `next` link is a full URL on the same host.
+    const absolute = /^https?:\/\//i.test(path)
+    if (absolute && !path.startsWith(`${this.host}/`)) throw new Error('Refusing a Recall request outside the configured region')
+    const url = absolute ? path : path.startsWith('/api/') ? `${this.host}${path}` : `${this.base}${path}`
     for (let attempt = 1; ; attempt++) {
       const res = await this.fetchImpl(url, {
         method,
@@ -88,12 +126,73 @@ export class RecallClient {
       const text = await res.text()
       const json = text ? safeJson(text) : null
       if (res.ok) return json as T
-      const retryable = res.status === 429 || res.status === 503 || res.status === 507
-      if (!retryable || attempt >= attempts) throw new RecallError(`Recall ${method} ${path} failed (${res.status})`, res.status, json ?? text)
+      // 409 is retried only where Recall documents it: parallel changes to one calendar event's bot.
+      const retryable = res.status === 429 || res.status === 503 || res.status === 507 || (retry409 && res.status === 409)
+      if (!retryable || attempt >= attempts) throw new RecallError(`Recall ${method} ${absolute ? new URL(path).pathname : path.split('?')[0]} failed (${res.status})`, res.status, json ?? text)
       const after = Number(res.headers.get('retry-after'))
       const wait = res.status === 507 ? 30_000 : 1000 * 2 ** (attempt - 1)
       await this.sleep(Number.isFinite(after) && after > 0 ? after * 1000 : wait + Math.random() * 500)
     }
+  }
+
+  /**
+   * Calendar V2: connects a user's primary calendar with their OAuth refresh token.
+   * https://docs.recall.ai/reference/calendars_create
+   */
+  createCalendar(input: CreateCalendarInput): Promise<RecallCalendar> {
+    return this.call('POST', '/api/v2/calendars/', {
+      platform: input.platform,
+      oauth_client_id: input.oauthClientId,
+      oauth_client_secret: input.oauthClientSecret,
+      oauth_refresh_token: input.oauthRefreshToken,
+      metadata: input.metadata ?? {},
+    })
+  }
+
+  /** Calendar V2: a new refresh token for a calendar that disconnected (the user signed in again). */
+  updateCalendarToken(calendarId: string, oauthRefreshToken: string): Promise<RecallCalendar> {
+    return this.call('PATCH', `/api/v2/calendars/${encodeURIComponent(calendarId)}/`, { oauth_refresh_token: oauthRefreshToken })
+  }
+
+  getCalendar(calendarId: string): Promise<RecallCalendar> {
+    return this.call('GET', `/api/v2/calendars/${encodeURIComponent(calendarId)}/`)
+  }
+
+  /** Disconnects a calendar; Recall unschedules the bots its events had. */
+  deleteCalendar(calendarId: string): Promise<unknown> {
+    return this.call('DELETE', `/api/v2/calendars/${encodeURIComponent(calendarId)}/`)
+  }
+
+  /**
+   * Calendar V2: a calendar's events, following each page's `next` link. `updatedSince` is
+   * the `last_updated_ts` of a calendar.sync_events webhook; `startsAfter` lists upcoming ones.
+   */
+  async listCalendarEvents(calendarId: string, filter: { updatedSince?: string; startsAfter?: string } = {}): Promise<RecallCalendarEvent[]> {
+    const q = new URLSearchParams({ calendar_id: calendarId })
+    if (filter.updatedSince) q.set('updated_at__gte', filter.updatedSince)
+    if (filter.startsAfter) q.set('start_time__gte', filter.startsAfter)
+    const out: RecallCalendarEvent[] = []
+    let next: string | null = `/api/v2/calendar-events/?${q}`
+    while (next) {
+      const page: Page<RecallCalendarEvent> = await this.call('GET', next)
+      out.push(...page.results)
+      next = page.next
+    }
+    return out
+  }
+
+  /**
+   * Calendar V2: schedules (or reschedules) the bot for an event. Recall fills meeting_url
+   * and join_at from the event; one deduplication key shares one bot across calendars.
+   * The whole bot config goes every time: this endpoint has no partial update.
+   */
+  scheduleCalendarEventBot(eventId: string, deduplicationKey: string, botConfig: Record<string, unknown>): Promise<RecallCalendarEvent> {
+    return this.call('POST', `/api/v2/calendar-events/${encodeURIComponent(eventId)}/bot/`, { deduplication_key: deduplicationKey, bot_config: botConfig }, 4, true)
+  }
+
+  /** Calendar V2: unlinks the event's bot; Recall deletes the bot once no event links it. */
+  deleteCalendarEventBot(eventId: string): Promise<RecallCalendarEvent> {
+    return this.call('DELETE', `/api/v2/calendar-events/${encodeURIComponent(eventId)}/bot/`, undefined, 4, true)
   }
 
   /** Schedules (or, under 10 minutes out, sends) a bot with low-latency streaming transcription. */

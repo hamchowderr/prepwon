@@ -107,6 +107,18 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
 }
 
 describe('booking workflow', () => {
+  it("shares the bot the rep's calendar already gave the same meeting", async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    await t.db.execute({
+      sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, bot_id, meeting_url, starts_at, created_at, updated_at)
+            VALUES ('cb1', 'ev1', 'cal1', 'scheduled', 'cal-bot-9', 'https://meet.google.com/abc-defg-hij?authuser=0', '2026-12-18T15:00:30Z', 'x', 'x')`,
+    });
+    await t.post();
+    expect(requests).toHaveLength(0);
+    expect((await t.calls())[0]).toMatchObject({ status: 'scheduled', bot_id: 'cal-bot-9', note: "The rep's calendar already gave this meeting a bot." });
+  });
+
   it('turns a booking into a saved report and one scheduled bot', async () => {
     const { requests, recall } = stubRecall();
     const t = await setup({ recall });

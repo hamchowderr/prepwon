@@ -2,6 +2,8 @@ import { LibSQLStore } from '@mastra/libsql';
 import { mailerFromEnv } from '@prepwon/auth';
 
 import { createMastra } from '../app.ts';
+import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
+import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { libraryFinder } from '../library.ts';
 import { createBookingWorkflow, runBooking } from '../report/workflow.ts';
@@ -15,12 +17,21 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
  *                                 starts the booking workflow (research, report, meeting bot)
  * - /orgs/:orgId/library, playbooks, services   the org's playbooks and prices (members read, owners change)
  * - /orgs/:orgId/company[/draft|/approve]       what the org sells, drafted from its website, used once approved
+ * - /orgs/:orgId/calendars[/connect|/:id|/:id/events]  each rep's own calendar (Recall Calendar V2)
+ * - GET  /calendar/oauth/callback  the calendar sign-in's answer
+ * - POST /recall/calendar          Recall's calendar.* webhooks (RECALL_WEBHOOK_SECRET)
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
+const recall = recallFromEnv(process.env);
+const calendarLogin = calendarAuth(calendarAppsFromEnv(process.env), config.publicUrl);
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
   onBooking: (orgId, bookingId) => runBooking(mastra, control, orgId, bookingId),
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
+  // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
+  calendars: recall && calendarLogin.platforms.length ? (control) => calendarService({ control, recall, auth: calendarLogin, publicUrl: config.publicUrl }) : undefined,
+  recallWebhookSecret: process.env.RECALL_WEBHOOK_SECRET,
+  appUrl: process.env.PREPWON_APP_URL || config.publicUrl,
 });
 
 export const mastra = createMastra(handlers, {
@@ -29,7 +40,7 @@ export const mastra = createMastra(handlers, {
   storage: new LibSQLStore({ id: 'prepwon-mastra', url: config.mastraUrl, authToken: process.env.PREPWON_MASTRA_DB_TOKEN }),
   bookingWorkflow: createBookingWorkflow({
     control,
-    recall: recallFromEnv(process.env),
+    recall,
     publicUrl: config.publicUrl,
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
   }),

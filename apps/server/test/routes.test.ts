@@ -22,6 +22,18 @@ describe('apiRoutes', () => {
         seen.push(`company ${orgId} ${action ?? '-'}`);
         return new Response(null, { status: 200 });
       },
+      calendars: async (_req, orgId, calendarId, action) => {
+        seen.push(`calendars ${orgId} ${calendarId ?? '-'} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      calendarCallback: async () => {
+        seen.push('calendar callback');
+        return new Response(null, { status: 302 });
+      },
+      recallWebhook: async () => {
+        seen.push('recall webhook');
+        return new Response(null, { status: 202 });
+      },
     };
     const routes = apiRoutes(handlers);
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
@@ -33,6 +45,12 @@ describe('apiRoutes', () => {
       ['ALL', '/orgs/:orgId/services', false],
       ['ALL', '/orgs/:orgId/services/:itemId', false],
       ['ALL', '/orgs/:orgId/company', false],
+      ['GET', '/orgs/:orgId/calendars', false],
+      ['POST', '/orgs/:orgId/calendars/connect', false],
+      ['DELETE', '/orgs/:orgId/calendars/:calendarId', false],
+      ['GET', '/orgs/:orgId/calendars/:calendarId/events', false],
+      ['GET', '/calendar/oauth/callback', false],
+      ['POST', '/recall/calendar', false],
       ['POST', '/orgs/:orgId/company/draft', false],
       ['POST', '/orgs/:orgId/company/approve', false],
     ]);
@@ -47,7 +65,19 @@ describe('apiRoutes', () => {
     await handlerOf(routes[1]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[6]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
     await handlerOf(routes[7]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[9]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    expect(seen).toEqual(['auth http://localhost/api/auth/get-session', 'bookings o1', 'library o1 services s1', 'company o1 -', 'company o1 approve']);
+    await handlerOf(routes[11]!)(context({ orgId: 'o1', calendarId: 'c1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[12]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[13]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[15]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    expect(seen).toEqual([
+      'auth http://localhost/api/auth/get-session',
+      'bookings o1',
+      'library o1 services s1',
+      'company o1 -',
+      'calendars o1 c1 events',
+      'calendar callback',
+      'recall webhook',
+      'company o1 approve',
+    ]);
   });
 });
