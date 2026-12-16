@@ -10,7 +10,7 @@ import { Logo, type Tone } from "./logo";
 /** One line under each menu link, keyed by its href. */
 export const MENU_NOTES: Record<string, string> = {
   "/product": "The process, the pre-call report and the call",
-  "/who-its-for": "Agencies, founders, sales teams and advisors",
+  "/who-its-for": "Automation and AI agencies",
   "/integrations": "Calendar, meetings, CRM and messages",
 };
 

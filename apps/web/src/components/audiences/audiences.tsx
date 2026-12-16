@@ -1,4 +1,4 @@
-import { Building2, Handshake, Rocket, Users } from "lucide-react";
+import { Network, Users, Workflow, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { Industry } from "@/components/home/industries";
 import { BriefReady, LogoTile, PANEL, ScrollStory, type StoryStep } from "@/components/home/story";
@@ -21,12 +21,12 @@ type Audience = {
 export const AUDIENCES: Audience[] = [
   {
     id: "agencies",
-    name: "Agencies and Consultants",
-    Icon: Building2,
-    line: "Every rep sells from the same service menu",
+    name: "Automation Agencies",
+    Icon: Workflow,
+    line: "Every rep sells from your own service menu",
     title: "Prepare Every Discovery Call Against Your Own Service Menu.",
     body: (ind) =>
-      `Your calls cover a different industry every day. When ${ind.company} books, prepwon matches what it finds to your services and prices, so whichever rep takes the call walks in with the same research and the right offer.`,
+      `Your calls cover a different industry every day. When ${ind.company} books, prepwon matches what it finds to your services and prices, so whoever takes the call walks in with the same research and the build that fits.`,
     points: [
       "Your services and prices in one playbook every rep uses",
       "The notetaker joins under your agency's name",
@@ -34,13 +34,27 @@ export const AUDIENCES: Audience[] = [
     ],
   },
   {
-    id: "founders",
-    name: "Founder-Led Businesses",
-    Icon: Rocket,
-    line: "Homework done before every booked call",
-    title: "Sell Like You Had a Day to Prepare.",
+    id: "ai-agents",
+    name: "AI Agent Agencies",
+    Icon: Network,
+    line: "Know where an agent could help before you pitch one",
+    title: "Find Where an Agent Could Help Before You Pitch One.",
     body: (ind) =>
-      `You run the business and the sales calls. A few minutes after ${ind.firstName} books, the pre-call report is in Slack with the likely problem and the first question, so you stop winging discovery.`,
+      `Before you meet ${ind.firstName}, prepwon reads the website and lists the work that usually piles up for a ${ind.label.toLowerCase()}: missed calls, slow replies, intake by hand. You confirm on the call which one costs them most.`,
+    points: [
+      "The problems usual for each industry",
+      "What their website shows, with the source",
+      "Questions that check the fit before you scope a build",
+    ],
+  },
+  {
+    id: "solo",
+    name: "Solo Builders",
+    Icon: Wrench,
+    line: "Homework done before every booked call",
+    title: "Build All Day. Walk Into Calls Prepared.",
+    body: (ind) =>
+      `You build and you sell. A few minutes after ${ind.firstName} books, the pre-call report is in Slack with the likely problem and the first question, so you stop winging discovery between builds.`,
     points: [
       "A pre-call report before every booked call",
       "The next question on screen while you talk",
@@ -49,41 +63,27 @@ export const AUDIENCES: Audience[] = [
   },
   {
     id: "teams",
-    name: "Small Sales Teams",
+    name: "Agency Sales Teams",
     Icon: Users,
-    line: "The same good call from every rep",
-    title: "The Same Good Call, From Every Rep.",
+    line: "The same good call from every closer",
+    title: "The Same Good Call, From Every Closer.",
     body: () =>
-      "New reps ask different questions and log different notes. Every rep gets the same pre-call report and co-pilot, and each call's numbers and next step land in the CRM where the manager can see them.",
+      "Setters and closers ask different questions and log different notes. Every rep gets the same pre-call report and co-pilot, and each call's numbers and next step land in the CRM where the owner can see them.",
     points: [
       "Owner, Manager and Rep roles",
       "Each rep sees their own calls; managers see all",
       "Every call's five numbers saved in the CRM",
     ],
   },
-  {
-    id: "advisors",
-    name: "Advisors and Chambers",
-    Icon: Handshake,
-    line: "Meet members already knowing their trade",
-    title: "Meet a Member Business Already Knowing Its Trade.",
-    body: (ind) =>
-      `You meet many small businesses, each in its own trade. Before you meet ${ind.firstName}, prepwon reads the website and lists what usually goes wrong for a ${ind.label.toLowerCase()}, so the meeting starts with their goals, not small talk.`,
-    points: [
-      "A quick read of any business from its website",
-      "The problems usual for each industry",
-      "The five profit numbers as a shared language",
-    ],
-  },
 ];
 
-/** Hero picture: the four kinds of team, revealed one by one. */
+/** Hero picture: the four kinds of builder, revealed one by one. */
 function AudienceList() {
   return (
     <div className={PANEL}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
         <span className="text-[14px] font-semibold">Who Uses prepwon</span>
-        <span className="ml text-[10.5px]">One Tool, Four Ways</span>
+        <span className="ml text-[10.5px]">Four Kinds of Builder</span>
       </div>
       <ul className="m-[18px_0_0] flex list-none flex-col gap-[6px] p-0">
         {AUDIENCES.map((a, i) => (
@@ -116,21 +116,22 @@ export function AudienceHero() {
       <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(520px,100%),1fr))] items-center gap-[48px]">
         <div className="flex flex-col gap-[26px]">
           <h1 className="h1 up d1 m-0 font-serif text-[84px] leading-[.98] font-normal tracking-[-0.055em] max-[760px]:text-[52px]">
-            For Anyone Whose Next Sale Starts on a{" "}
+            Made for the People Who{" "}
             <span className="bg-[linear-gradient(100deg,#f2b89a_10%,#e9e2f2_90%)] bg-clip-text pr-[.06em] text-transparent italic [-webkit-background-clip:text]">
-              Call.
+              Build.
             </span>
           </h1>
           <p className="up d2 m-0 max-w-[520px] text-[18px] leading-[1.6] text-[#9a96aa]">
-            The same research, pre-call report and co-pilot, set up for how you sell: on your own, with a
-            team, or for the businesses you advise.
+            prepwon is for automation and AI agencies. Your prospects run dental offices, HVAC companies and law
+            firms; prepwon researches each one before the call, so you know which questions to ask and which
+            build to pitch.
           </p>
           <div className="up d3 flex flex-wrap gap-[12px]">
             <Link href="/start" className="b bp text-[#1e2033]">
               Start Free <span aria-hidden="true">→</span>
             </Link>
             <a href="#teams-story" className="b bg">
-              Find Your Fit
+              See How Builders Use It
             </a>
           </div>
         </div>
@@ -190,7 +191,7 @@ const REPS: [string, string, number][] = [
   ["Dev", "DP", 3],
 ];
 
-/** Small teams: the manager's view of the week. */
+/** Agency sales teams: the owner's view of the week. */
 function TeamWeek({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
@@ -226,15 +227,15 @@ function TeamWeek({ ind }: { ind: Industry }) {
   );
 }
 
-/** Advisors: what usually goes wrong in this member's trade. */
-function MemberMeeting({ ind }: { ind: Industry }) {
+/** AI agent agencies: the work that usually piles up in this industry. */
+function AgentFit({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
-        <span className="text-[14px] font-semibold">Member Meeting · {ind.company}</span>
+        <span className="text-[14px] font-semibold">Agent Fit · {ind.company}</span>
         <span className="ml text-[10.5px]">{ind.label}</span>
       </div>
-      <p className="m-[10px_0_0] text-[13.5px] text-[#9a96aa]">Usually goes wrong in this industry:</p>
+      <p className="m-[10px_0_0] text-[13.5px] text-[#9a96aa]">Usually piles up in this industry:</p>
       <ul className="m-[12px_0_0] flex list-none flex-col gap-[8px] p-0">
         {ind.patterns.map((p, i) => (
           <li
@@ -258,7 +259,7 @@ function MemberMeeting({ ind }: { ind: Industry }) {
   );
 }
 
-const VISUALS = [AgencyMenu, BriefReady, TeamWeek, MemberMeeting];
+const VISUALS = [AgencyMenu, AgentFit, BriefReady, TeamWeek];
 
 const STEPS: StoryStep[] = AUDIENCES.map((a, i) => ({
   Visual: VISUALS[i]!,
@@ -269,7 +270,7 @@ export function AudienceStory() {
   return (
     <ScrollStory
       id="teams-story"
-      heading="Four Ways to Sell."
+      heading="Four Kinds of Builder."
       sub="One Booking, Seen by Each."
       pickerLabel="Their prospect:"
       steps={STEPS}
@@ -277,15 +278,15 @@ export function AudienceStory() {
   );
 }
 
-/** What each kind of team gets, as cards with a small picture each. */
+/** What each kind of builder gets, as cards. */
 export function AudienceCards() {
   return (
     <section className="p-[40px_0_130px]">
       <div className="w flex flex-col gap-[48px]">
         <h2 className="h2">
-          Set Up for How You Sell.
+          Made for Builders.
           <br />
-          <span>Pick What Fits Your Team.</span>
+          <span>Pick What Fits Your Agency.</span>
         </h2>
         <div className="grid grid-cols-1 gap-[16px] md:grid-cols-2">
           {AUDIENCES.map((a) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, ChevronDown, FileText, Handshake, Layers, Rocket, Route, Users } from "lucide-react";
+import { ChevronDown, FileText, Layers, Network, Route, Users, Workflow, Wrench } from "lucide-react";
 import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import Link from "next/link";
 import { NavigationMenu } from "radix-ui";
@@ -31,10 +31,10 @@ export const MENUS: Menu[] = [
     label: "Who It's For",
     cols: 2,
     entries: [
-      { href: "/who-its-for#agencies", title: "Agencies and Consultants", line: "Every rep sells from one menu", Icon: Building2 },
-      { href: "/who-its-for#founders", title: "Founder-Led Businesses", line: "Homework done before every call", Icon: Rocket },
-      { href: "/who-its-for#teams", title: "Small Sales Teams", line: "The same good call from every rep", Icon: Users },
-      { href: "/who-its-for#advisors", title: "Advisors and Chambers", line: "Know each member's trade", Icon: Handshake },
+      { href: "/who-its-for#agencies", title: "Automation Agencies", line: "Every rep sells from one menu", Icon: Workflow },
+      { href: "/who-its-for#ai-agents", title: "AI Agent Agencies", line: "See where an agent could help", Icon: Network },
+      { href: "/who-its-for#solo", title: "Solo Builders", line: "Homework done before every call", Icon: Wrench },
+      { href: "/who-its-for#teams", title: "Agency Sales Teams", line: "The same good call from every closer", Icon: Users },
     ],
   },
   {

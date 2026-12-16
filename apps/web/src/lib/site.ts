@@ -25,10 +25,10 @@ export const FOOTER_COLUMNS: { title: string; links: SiteLink[] }[] = [
   {
     title: "Who It's For",
     links: [
-      { href: "/who-its-for#agencies", label: "Agencies and Consultants" },
-      { href: "/who-its-for#founders", label: "Founder-Led Businesses" },
-      { href: "/who-its-for#teams", label: "Small Sales Teams" },
-      { href: "/who-its-for#advisors", label: "Advisors and Chambers" },
+      { href: "/who-its-for#agencies", label: "Automation Agencies" },
+      { href: "/who-its-for#ai-agents", label: "AI Agent Agencies" },
+      { href: "/who-its-for#solo", label: "Solo Builders" },
+      { href: "/who-its-for#teams", label: "Agency Sales Teams" },
     ],
   },
   {

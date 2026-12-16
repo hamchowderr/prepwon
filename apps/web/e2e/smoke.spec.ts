@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const ROUTES = [
   { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./i },
   { path: "/product", heading: /From a Booking to a\s+Better\s+Sales Call\./i },
-  { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./i },
+  { path: "/who-its-for", heading: /Made for the people who build\./i },
   { path: "/integrations", heading: /Works with the tools you already use\./i },
   { path: "/start", heading: /Start free/i },
 ];
@@ -496,4 +496,20 @@ test("home report section walks through five sources and lights the report row e
   const all = await page.locator(".x-dental [data-src-frame] > div:first-child b").allInnerTexts();
   expect(all).toEqual(["Their Website", "Their Prices", "Their Reviews", "Dental Practice Industry Data", "Your Services"]);
   await expect(page.locator(".x-dental .src-hl")).toHaveCount(4 * 2 + 1);
+});
+
+test("Who It's For speaks only to automation and AI agencies", async ({ page }) => {
+  await page.goto(base() + "/who-its-for");
+  for (const id of ["agencies", "ai-agents", "solo", "teams"]) {
+    await expect(page.locator(`#${id}`)).toHaveCount(1);
+  }
+  const text = (await page.locator("main").innerText()).toLowerCase();
+  for (const old of ["founder-led", "advisors", "chambers", "consultants", "small sales teams"]) {
+    expect(text, `page still mentions ${old}`).not.toContain(old);
+  }
+  await page.goto(base() + "/");
+  const home = (await page.locator("main").innerText()).toLowerCase();
+  for (const old of ["founder-led", "advisors", "chambers"]) {
+    expect(home, `home still mentions ${old}`).not.toContain(old);
+  }
 });
