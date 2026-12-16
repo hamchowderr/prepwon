@@ -32,9 +32,8 @@ export const FOOTER_COLUMNS: { title: string; links: SiteLink[] }[] = [
     ],
   },
   {
-    title: "Company",
+    title: "Legal",
     links: [
-      { href: "https://otakusolutions.io", label: "Otaku Solutions", external: true },
       { href: PRIVACY_HREF, label: "Privacy", external: true },
       { href: TERMS_HREF, label: "Terms", external: true },
     ],

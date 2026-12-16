@@ -18,8 +18,9 @@ describe("site links", () => {
     expect(MAIN_NAV.map((l) => l.href)).toEqual(["/product", "/who-its-for", "/integrations"]);
   });
 
-  it("has the Product, Who It's For and Company footer columns", () => {
-    expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(["Product", "Who It's For", "Company"]);
+  it("has the Product, Who It's For and Legal footer columns", () => {
+    expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(["Product", "Who It's For", "Legal"]);
+    expect(FOOTER_COLUMNS.at(-1)!.links.map((l) => l.label)).toEqual(["Privacy", "Terms"]);
   });
 
   it("marks only off-site links as external", () => {

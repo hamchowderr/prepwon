@@ -19,7 +19,7 @@ function FooterLink({ link, className }: { link: SiteLink; className?: string })
   );
 }
 
-/** Full footer: logo and line, then Product / Who it's for / Company columns. */
+/** Full footer: logo and line, then Product / Who it's for / Legal columns. */
 export function SiteFooter({ tone }: { tone: Tone }) {
   if (tone === "night") {
     return (
