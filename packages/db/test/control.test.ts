@@ -1,0 +1,146 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { type ControlDb, fileOrgDbProvisioner, openControlDb } from '../src/index.ts';
+import { tempDir } from './helpers.ts';
+
+const opened: ControlDb[] = [];
+afterEach(() => {
+  for (const db of opened.splice(0)) db.close();
+});
+
+async function control(options: Partial<Parameters<typeof openControlDb>[0]> = {}) {
+  const dir = tempDir();
+  const db = openControlDb({ url: `file:${join(dir, 'control.db')}`, dataDir: join(dir, 'orgs'), ...options });
+  opened.push(db);
+  await db.migrate();
+  return { db, dir };
+}
+
+const booking = (id: string, email: string) => ({
+  sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  args: [id, '2026-12-16T00:00:00.000Z', JSON.stringify({ id }), email, 'https://example.com', 'https://meet.example.com/x', '2026-12-17T17:00:00.000Z'],
+});
+
+describe('organisations', () => {
+  it('gives each organisation its own database, and rows stay apart', async () => {
+    const { db, dir } = await control();
+    const a = await db.createOrg({ name: 'Org A', website: 'https://a.example.com' });
+    const b = await db.createOrg({ name: 'Org B' });
+
+    expect(a.dbUrl).not.toBe(b.dbUrl);
+    expect(a.dbUrl).toBe(`file:${join(dir, 'orgs', `org-${a.id}.db`)}`);
+    expect(existsSync(join(dir, 'orgs', `org-${a.id}.db`))).toBe(true);
+    expect(existsSync(join(dir, 'orgs', `org-${b.id}.db`))).toBe(true);
+
+    const dbA = await db.openOrgDb(a.id);
+    const dbB = await db.openOrgDb(b.id);
+    await dbA.execute(booking('booking-a', 'a@example.com'));
+    await dbB.execute(booking('booking-b', 'b@example.com'));
+
+    const idsA = (await dbA.execute('SELECT id FROM bookings')).rows.map((r) => r.id);
+    const idsB = (await dbB.execute('SELECT id FROM bookings')).rows.map((r) => r.id);
+    expect(idsA).toEqual(['booking-a']);
+    expect(idsB).toEqual(['booking-b']);
+  });
+
+  it('stores, finds and lists organisations', async () => {
+    const { db } = await control();
+    const a = await db.createOrg({ name: 'Org A', website: 'https://a.example.com' });
+    const b = await db.createOrg({ name: 'Org B' });
+
+    expect(await db.getOrg(a.id)).toEqual(a);
+    expect(b.website).toBeNull();
+    expect(await db.getOrg('missing')).toBeNull();
+    expect((await db.listOrgs()).map((o) => o.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('caches the organisation client and refuses an unknown organisation', async () => {
+    const { db } = await control();
+    const a = await db.createOrg({ name: 'Org A' });
+    expect(await db.openOrgDb(a.id)).toBe(await db.openOrgDb(a.id));
+    await expect(db.openOrgDb('missing')).rejects.toThrow(/No organisation missing/);
+  });
+
+  it('reopens an organisation database from a fresh control client', async () => {
+    const dir = tempDir();
+    const url = `file:${join(dir, 'control.db')}`;
+    const first = openControlDb({ url, dataDir: join(dir, 'orgs') });
+    await first.migrate();
+    const a = await first.createOrg({ name: 'Org A' });
+    await (await first.openOrgDb(a.id)).execute(booking('kept', 'a@example.com'));
+    first.close();
+
+    const second = openControlDb({ url });
+    opened.push(second);
+    const rows = (await (await second.openOrgDb(a.id)).execute('SELECT id FROM bookings')).rows;
+    expect(rows.map((r) => r.id)).toEqual(['kept']);
+  });
+
+  it('rejects a booking payload that is not JSON', async () => {
+    const { db } = await control();
+    const a = await db.createOrg({ name: 'Org A' });
+    const bad = booking('x', 'a@example.com');
+    bad.args[2] = 'not json';
+    await expect((await db.openOrgDb(a.id)).execute(bad)).rejects.toThrow();
+  });
+
+  it('uses the given provisioner, and has none without dataDir', async () => {
+    const dir = tempDir();
+    const calls: string[] = [];
+    const files = fileOrgDbProvisioner(join(dir, 'custom'));
+    const { db } = await control({
+      dataDir: undefined,
+      provisionOrgDb: async (orgId) => {
+        calls.push(orgId);
+        return files(orgId);
+      },
+    });
+    const a = await db.createOrg({ name: 'Org A' });
+    expect(calls).toEqual([a.id]);
+    expect(a.dbUrl).toContain(join(dir, 'custom'));
+
+    const { db: bare } = await control({ dataDir: undefined });
+    await expect(bare.createOrg({ name: 'Org B' })).rejects.toThrow(/dataDir/);
+    expect(await bare.listOrgs()).toEqual([]);
+  });
+});
+
+describe('membership', () => {
+  it('links users to organisations with a role', async () => {
+    const { db } = await control();
+    const a = await db.createOrg({ name: 'Org A' });
+    const b = await db.createOrg({ name: 'Org B' });
+
+    await db.addMember(a.id, 'user-1', 'owner');
+    await db.addMember(b.id, 'user-1', 'member');
+    await db.addMember(b.id, 'user-2', 'owner');
+
+    const forUser1 = await db.orgsForUser('user-1');
+    expect(forUser1.map((o) => [o.id, o.role]).sort()).toEqual([[a.id, 'owner'], [b.id, 'member']].sort());
+    expect((await db.orgsForUser('user-2')).map((o) => o.id)).toEqual([b.id]);
+    expect(await db.orgsForUser('nobody')).toEqual([]);
+  });
+
+  it('changes a role on a second add', async () => {
+    const { db } = await control();
+    const a = await db.createOrg({ name: 'Org A' });
+    await db.addMember(a.id, 'user-1', 'member');
+    await db.addMember(a.id, 'user-1', 'owner');
+    expect((await db.orgsForUser('user-1')).map((o) => o.role)).toEqual(['owner']);
+  });
+
+  it('refuses an unknown role', async () => {
+    const { db } = await control();
+    const a = await db.createOrg({ name: 'Org A' });
+    await expect(db.addMember(a.id, 'user-1', 'admin' as never)).rejects.toThrow();
+  });
+
+  it('refuses membership of an unknown organisation', async () => {
+    const { db } = await control();
+    await expect(db.addMember('missing', 'user-1', 'member')).rejects.toThrow(/FOREIGN KEY/);
+  });
+});
