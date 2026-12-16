@@ -24,8 +24,8 @@ export function SiteFooter({ tone }: { tone: Tone }) {
   if (tone === "night") {
     return (
       <footer className="overflow-hidden [border-top:1px_solid_rgba(241,236,246,.10)] p-[64px_0_0]">
-        <div className="w nl grid grid-cols-2 gap-[40px] md:grid-cols-[1.4fr_1fr_1.3fr_1fr]">
-          <div className="col-span-2 flex max-w-[300px] flex-col gap-[14px] md:col-span-1">
+        <div className="w nl grid grid-cols-3 gap-[24px] md:grid-cols-[1.4fr_1fr_1.3fr_1fr] md:gap-[40px]">
+          <div className="col-span-3 flex max-w-[300px] flex-col gap-[14px] md:col-span-1">
             <Logo tone="night" />
             <p className="m-0 text-[14.5px] leading-[1.6] text-[#9a96aa]">
               Research, a Live Co-Pilot and the Follow-Up for Every Booked Sales Call.
@@ -62,8 +62,8 @@ export function SiteFooter({ tone }: { tone: Tone }) {
   return (
     <footer className="ft bg-[#1e2033] p-[56px_0_32px] text-[#e9e2f2]">
       <div className="wrap flex flex-col gap-[40px]">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-[32px]">
-          <div className="flex max-w-[300px] flex-col gap-[12px]">
+        <div className="grid grid-cols-3 gap-[24px] md:grid-cols-[1.4fr_1fr_1.3fr_1fr] md:gap-[32px]">
+          <div className="col-span-3 flex max-w-[300px] flex-col gap-[12px] md:col-span-1">
             <Logo tone="day" wordClassName="text-[24px] text-[#fff]" />
             <p className="m-0 text-[15px] leading-[1.5] text-[#c9c3d8]">
               Research, a Live Co-Pilot and the Follow-Up for Every Booked Sales Call.

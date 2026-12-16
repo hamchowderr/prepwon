@@ -74,7 +74,7 @@ export function Playbooks() {
           </p>
         </div>
         <IndustryPicker label="Playbooks for:" />
-        <div role="group" aria-label="Filter playbooks" className="flex flex-wrap gap-[8px]">
+        <div role="group" aria-label="Filter playbooks" className="grid grid-cols-3 gap-[8px] sm:flex sm:flex-wrap">
           {FILTERS.map((f) => {
             const on = f.lever === lever;
             return (

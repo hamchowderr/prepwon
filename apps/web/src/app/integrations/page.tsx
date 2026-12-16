@@ -160,7 +160,13 @@ export default function IntegrationsPage() {
               </h2>
               <p className="m-0 text-[16px] text-[#5e5c6e]">{group.does}</p>
             </div>
-            <div className="grid min-w-0 [flex:999_1_520px] grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-[14px]">
+            <div
+              className={
+                group.cards.length === 3
+                  ? "grid min-w-0 [flex:999_1_520px] grid-cols-1 gap-[14px] md:grid-cols-3"
+                  : "grid min-w-0 [flex:999_1_520px] grid-cols-1 gap-[14px] sm:grid-cols-2"
+              }
+            >
               {group.cards.map((card) => (
                 <div
                   key={card.tool.name}

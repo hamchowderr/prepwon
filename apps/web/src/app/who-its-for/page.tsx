@@ -116,8 +116,7 @@ export default function WhoItsForPage() {
           <p className="m-0 max-w-[680px] text-[19px] text-[#5e5c6e]">
             The same research, co-pilot and follow-up, set up for how you sell.
           </p>
-          <p className="m-0 text-[13px] text-[#5e5c6e]">Businesses and numbers on this page are samples.</p>
-          <nav aria-label="Audiences" className="mt-[8px] flex flex-wrap justify-center gap-[10px]">
+          <nav aria-label="Audiences" className="mt-[8px] grid w-full max-w-[900px] grid-cols-2 gap-[10px] lg:grid-cols-4 [&>a]:justify-center [&>a]:text-center">
             {AUDIENCES.map((a) => (
               <a key={a.id} className="btn sec text-[14px]" href={`#${a.id}`}>
                 {a.name}

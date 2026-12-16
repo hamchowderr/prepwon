@@ -22,8 +22,7 @@ export default function Page() {
             Prepwon researches the business, audits its website against your services, helps you on the call
             and files the notes. Each part works on its own, and they share what they learn.
           </p>
-          <p className="m-0 text-[13px] text-[#5e5c6e]">Businesses and numbers on this page are samples.</p>
-          <nav className="flex gap-[10px] flex-wrap justify-center mt-[8px]" aria-label="On this page">
+          <nav className="mt-[8px] grid w-full max-w-[900px] grid-cols-2 gap-[10px] sm:grid-cols-3 lg:grid-cols-6 [&>a]:justify-center" aria-label="On this page">
             <a className="btn sec text-[14px]" href="#brief">
               Pre-call brief
             </a>
@@ -209,7 +208,7 @@ export default function Page() {
       <section className="p-[72px_0] [border-top:1px_solid_#d9d4e6]" id="bot">
         <div className="wrap grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[56px] items-center">
           <div className="card p-[22px] flex flex-col gap-[16px]">
-            <div className="flex gap-[10px] flex-wrap">
+            <div className="grid grid-cols-2 gap-[10px]">
               <span className="inline-flex items-center gap-[8px] [border:1px_solid_#d9d4e6] rounded-[10px] p-[8px_12px] text-[14px] font-bold bg-[#e9e2f2]">
                 <img
                   className="w-[22px] h-[22px] object-contain flex-none"
@@ -519,7 +518,7 @@ export default function Page() {
       <section className="p-[72px_0] [border-top:1px_solid_#d9d4e6]" id="playbook">
         <div className="wrap grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[56px] items-center">
           <div className="card p-[20px] flex flex-col gap-[14px]">
-            <div className="flex gap-[8px] flex-wrap">
+            <div className="grid grid-cols-3 gap-[8px] [&>span]:justify-center [&>span]:text-center">
               <span className="chip bg-[#3b426d] text-[#fff] text-[13px] p-[6px_12px]">
                 Services and prices
               </span>

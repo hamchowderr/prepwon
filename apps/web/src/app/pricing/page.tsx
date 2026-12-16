@@ -147,7 +147,7 @@ export default function PricingPage() {
         </div>
       </section>
       <section className="p-[16px_0_72px]">
-        <div className="wrap grid grid-cols-[repeat(auto-fit,minmax(min(290px,100%),1fr))] items-stretch gap-[20px]">
+        <div className="wrap grid grid-cols-1 items-stretch gap-[20px] lg:grid-cols-3">
           {PLANS.map((plan) => (
             <div
               key={plan.name}

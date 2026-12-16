@@ -42,14 +42,14 @@ function CallCard({ ind }: { ind: Industry }) {
   const { call } = ind;
   return (
     <div className="pn relative overflow-hidden p-0 [box-shadow:0_40px_120px_-40px_rgba(242,184,154,.35),inset_0_1px_0_rgba(255,255,255,.05)]">
-      <div className="flex flex-wrap items-center gap-[12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] p-[14px_18px]">
+      <div className="flex items-center gap-[12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] p-[14px_18px]">
         <span className="h-[8px] w-[8px] rounded-full bg-[#e5484d] [box-shadow:0_0_12px_#e5484d]" />
         <span className="font-mono text-[13px] text-[#f3efe7]">14:32</span>
         <span className="text-[14px] font-semibold text-[#f3efe7]">{ind.person}</span>
-        <span className="text-[13px] text-[#9a96aa]">
+        <span className="min-w-0 truncate text-[13px] text-[#9a96aa]">
           {ind.company} · {ind.platform}
         </span>
-        <span className="wv ml-auto flex h-[18px] items-center gap-[3px]" aria-hidden="true">
+        <span className="wv ml-auto flex h-[18px] flex-none items-center gap-[3px]" aria-hidden="true">
           {WAVE_DELAYS.map((delay) => (
             <i
               key={delay}

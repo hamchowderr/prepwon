@@ -66,14 +66,20 @@ export function IndustryIcon({ id }: { id: IndustryId }) {
 /** A row of industry labels, e.g. "Sample prospect: [Dental] [HVAC] [Law] [Med Spa]". */
 export function IndustryPicker({ label }: { label: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-[8px]">
-      <span className="ml mr-[4px] text-[11px]">{label}</span>
-      {INDUSTRIES.map((ind) => (
-        <label key={ind.id} htmlFor={`ind-${ind.id}`} className={cn("pk", `pk-${ind.id}`)}>
-          <IndustryIcon id={ind.id} />
-          {ind.label}
-        </label>
-      ))}
+    <div className="flex flex-col gap-[8px]">
+      <span className="ml text-[11px]">{label}</span>
+      <div className="grid max-w-[720px] grid-cols-2 gap-[8px] sm:grid-cols-4">
+        {INDUSTRIES.map((ind) => (
+          <label
+            key={ind.id}
+            htmlFor={`ind-${ind.id}`}
+            className={cn("pk justify-center whitespace-nowrap", `pk-${ind.id}`)}
+          >
+            <IndustryIcon id={ind.id} />
+            {ind.label}
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
