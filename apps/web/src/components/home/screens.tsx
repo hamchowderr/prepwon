@@ -10,7 +10,7 @@ export function Screens() {
         </h2>
         <div className="grid [border-top:1px_solid_rgba(241,236,246,.10)] md:grid-cols-3">
           <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px]">
-            <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
+            <svg viewBox="0 0 220 140" width="100%" height="180" aria-hidden="true">
               <rect
                 x="40"
                 y="14"
@@ -58,7 +58,7 @@ export function Screens() {
             </p>
           </div>
           <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px] md:[border-left:1px_solid_rgba(241,236,246,.10)] md:pl-[28px]">
-            <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
+            <svg viewBox="0 0 220 140" width="100%" height="180" aria-hidden="true">
               <rect
                 x="70"
                 y="8"
@@ -128,7 +128,7 @@ export function Screens() {
             </p>
           </div>
           <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px] md:[border-left:1px_solid_rgba(241,236,246,.10)] md:pl-[28px]">
-            <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
+            <svg viewBox="20 8 192 124" width="100%" height="180" aria-hidden="true">
               {/* Three reps share one playbook card: services on the left, prices on the right, one suggested. */}
               {[34, 70, 106].map((y, i) => (
                 <g key={y}>
