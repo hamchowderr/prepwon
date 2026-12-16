@@ -2,12 +2,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
+import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
 import { meetingPlatform, type RecallClient, sameMeeting } from '@prepwon/meetings';
 import type { EnrichRowInputType, EnrichRowOutputType } from '@prepwon/research';
 import { z } from 'zod';
 
 import { buildReport, type FindPlaybook, type Report } from './build.ts';
+import { reportFields, reportNote } from './note.ts';
 import { REPORT_FIELDS, REPORT_PLAN } from './plan.ts';
 import { type Problem, problemsPrompt, problemsSchema, verifyProblems } from './problems.ts';
 
@@ -34,6 +36,8 @@ export interface BookingDeps {
   /** The server's public URL, for the bot's transcript webhook. */
   publicUrl: string;
   findPlaybook: FindPlaybook;
+  /** The org's connected CRM, or null; the report goes there as a note and Prepwon's own fields. */
+  crmFor?: (orgId: string) => Promise<Crm | null>;
   research?: Research;
   now?: () => Date;
 }
@@ -71,12 +75,16 @@ const Researched = Booking.extend({
 });
 const WithProblems = Researched.extend({ problems: z.custom<Problem[]>(), problemsFailed: z.boolean() });
 const Saved = Booking.extend({ reportId: z.string(), status: z.enum(['ready', 'incomplete']) });
+const CallStatus = z.enum(['pending', 'scheduled', 'no_bot', 'failed']);
+const Scheduled = Saved.extend({ callId: z.string(), callStatus: CallStatus });
 const Done = z.object({
   bookingId: z.string(),
   reportId: z.string(),
   reportStatus: z.enum(['ready', 'incomplete']),
   callId: z.string(),
-  callStatus: z.enum(['pending', 'scheduled', 'no_bot', 'failed']),
+  callStatus: CallStatus,
+  /** none: the org has no CRM connected. */
+  crmStatus: z.enum(['none', 'pending', 'done', 'failed']),
 });
 
 export const BookingWorkflowInput = z.object({ orgId: z.string(), bookingId: z.string() });
@@ -186,16 +194,10 @@ export function createBookingWorkflow(deps: BookingDeps) {
   const scheduleBot = createStep({
     id: 'schedule-bot',
     inputSchema: Saved,
-    outputSchema: Done,
+    outputSchema: Scheduled,
     execute: async ({ inputData }) => {
       const db = await deps.control.openOrgDb(inputData.orgId);
-      const done = (callId: string, callStatus: z.infer<typeof Done>['callStatus']) => ({
-        bookingId: inputData.bookingId,
-        reportId: inputData.reportId,
-        reportStatus: inputData.status,
-        callId,
-        callStatus,
-      });
+      const done = (callId: string, callStatus: z.infer<typeof CallStatus>) => ({ ...inputData, callId, callStatus });
       // Claim the booking's one call row before calling Recall. A re-run, or a
       // second run at the same time, finds the row taken and books no second bot.
       // A row left 'pending' by a crash mid-call is never retried, because the
@@ -207,7 +209,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
       });
       if (!claimed.rows[0]) {
         const { rows } = await db.execute({ sql: 'SELECT id, status FROM calls WHERE booking_id = ?', args: [inputData.bookingId] });
-        return done(String(rows[0]!.id), rows[0]!.status as z.infer<typeof Done>['callStatus']);
+        return done(String(rows[0]!.id), rows[0]!.status as z.infer<typeof CallStatus>);
       }
 
       const callId = String(claimed.rows[0].id);
@@ -256,12 +258,59 @@ export function createBookingWorkflow(deps: BookingDeps) {
     },
   });
 
+  const pushCrm = createStep({
+    id: 'push-crm',
+    inputSchema: Scheduled,
+    outputSchema: Done,
+    execute: async ({ inputData }) => {
+      const { bookingId, reportId, status: reportStatus, callId, callStatus } = inputData;
+      const done = (crmStatus: z.infer<typeof Done>['crmStatus']) => ({ bookingId, reportId, reportStatus, callId, callStatus, crmStatus });
+      let crm: Crm | null = null;
+      try {
+        crm = (await deps.crmFor?.(inputData.orgId)) ?? null;
+      } catch (error) {
+        console.warn(`[BOOKING] CRM lookup failed for ${bookingId}: ${errorText(error)}`);
+      }
+      if (!crm) return done('none');
+
+      const db = await deps.control.openOrgDb(inputData.orgId);
+      const at = now().toISOString();
+      // Claim first: a re-run finds the row and never writes a second note.
+      const claimed = await db.execute({
+        sql: `INSERT INTO crm_syncs (booking_id, status, created_at, updated_at) VALUES (?, 'pending', ?, ?)
+              ON CONFLICT (booking_id) DO NOTHING RETURNING booking_id`,
+        args: [bookingId, at, at],
+      });
+      if (!claimed.rows[0]) {
+        const { rows } = await db.execute({ sql: 'SELECT status FROM crm_syncs WHERE booking_id = ?', args: [bookingId] });
+        return done(rows[0]!.status as 'pending' | 'done' | 'failed');
+      }
+      const record = (status: 'done' | 'failed', contactId: string | null, note: string | null) =>
+        db.execute({ sql: 'UPDATE crm_syncs SET status = ?, contact_id = ?, note = ?, updated_at = ? WHERE booking_id = ?', args: [status, contactId, note, now().toISOString(), bookingId] });
+      try {
+        const { rows } = await db.execute({ sql: 'SELECT content FROM reports WHERE id = ?', args: [reportId] });
+        const report = JSON.parse(String(rows[0]!.content)) as Report;
+        const contactId = await crm.ensureContact(inputData.prospect.email, inputData.prospect.name);
+        const fields = Object.fromEntries(Object.entries(reportFields(report, reportStatus)).filter(([, v]) => v));
+        await crm.writeOwnFields(contactId, fields);
+        await crm.addNote(contactId, { ...reportNote(report, inputData.startAt), kind: 'note' });
+        await record('done', contactId, null);
+        return done('done');
+      } catch (error) {
+        console.warn(`[BOOKING] CRM push failed for ${bookingId}: ${errorText(error)}`);
+        await record('failed', null, 'The report could not be added to the CRM.');
+        return done('failed');
+      }
+    },
+  });
+
   return createWorkflow({ id: 'booking', inputSchema: BookingWorkflowInput, outputSchema: Done })
     .then(load)
     .then(researchStep)
     .then(problemsStep)
     .then(save)
     .then(scheduleBot)
+    .then(pushCrm)
     .commit();
 }
 

@@ -5,6 +5,7 @@
  * (`test/fixtures/aimock/report-problems.json`), the report is built and saved
  * in the org's database, and the bot is scheduled against a stubbed Recall API.
  */
+import type { Crm } from '@prepwon/crm';
 import { RecallClient } from '@prepwon/meetings';
 import type { EnrichRowOutputType } from '@prepwon/research';
 import { describe, expect, it } from 'vitest';
@@ -47,7 +48,7 @@ function stubRecall(status = 201) {
   return { requests, recall: new RecallClient({ apiKey: 'stub', fetch: fetchStub, sleep: async () => {} }) };
 }
 
-async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: FindPlaybook } = {}) {
+async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: FindPlaybook; crm?: Crm | null } = {}) {
   const pending: Promise<unknown>[] = [];
   const failures: string[] = [];
   const researched: string[] = [];
@@ -78,6 +79,7 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
           researched.push(input.email);
           return recorded;
         }),
+      crmFor: options.crm === undefined ? undefined : async () => options.crm ?? null,
       now: () => NOW,
     }),
   });
@@ -105,6 +107,65 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
   const calls = async () => (await db.execute('SELECT booking_id, status, bot_id, join_at, hook_secret, note FROM calls')).rows;
   return { ...server, org, mastra, post, report, calls, researched, failures, db };
 }
+
+/** A CRM that records what Prepwon writes. */
+function recordingCrm(fail = false) {
+  const log: { op: string; args: unknown[] }[] = [];
+  const crm: Crm = {
+    findContact: async () => null,
+    ensureContact: async (...args) => {
+      log.push({ op: 'ensureContact', args });
+      return 'contact-1';
+    },
+    writeOwnFields: async (...args) => {
+      log.push({ op: 'writeOwnFields', args });
+    },
+    addNote: async (...args) => {
+      if (fail) throw new Error('CRM down');
+      log.push({ op: 'addNote', args });
+    },
+  };
+  return { crm, log };
+}
+
+describe('report to the CRM', () => {
+  it("adds the report to the org's CRM once: the contact, Prepwon's own fields and a note", async () => {
+    const { crm, log } = recordingCrm();
+    const t = await setup({ crm });
+    const bookingId = await t.post();
+    expect(log.map((l) => l.op)).toEqual(['ensureContact', 'writeOwnFields', 'addNote']);
+    expect(log[0]!.args).toEqual(['ada@gmail.com', 'Ada Lee']);
+    expect(log[1]!.args).toEqual(['contact-1', { prepwon_report_status: 'Ready', prepwon_focus: 'Conversion', prepwon_likely_problems: expect.stringContaining('may') }]);
+    const note = log[2]!.args[1] as { title: string; html: string; kind: string };
+    expect(note).toMatchObject({ title: 'Prepwon Report', kind: 'note' });
+    expect(note.html).toContain('Likely problems to confirm');
+    expect(note.html).toContain('About how many enquiries do you get in a month?');
+    expect(note.html).not.toMatch(/losing|\bbrief\b/i);
+    const { rows } = await t.db.execute({ sql: 'SELECT status, contact_id FROM crm_syncs WHERE booking_id = ?', args: [bookingId] });
+    expect(rows[0]).toMatchObject({ status: 'done', contact_id: 'contact-1' });
+
+    // Running the booking again writes nothing new.
+    const again = await runBooking(t.mastra, t.control, t.org.id, bookingId);
+    expect(again.crmStatus).toBe('done');
+    expect(log).toHaveLength(3);
+  });
+
+  it('keeps the report and the bot when the CRM fails, and says so', async () => {
+    const t = await setup({ crm: recordingCrm(true).crm });
+    const bookingId = await t.post();
+    expect((await t.report(bookingId)).status).toBe('ready');
+    expect((await t.calls())[0]).toMatchObject({ status: 'scheduled' });
+    const { rows } = await t.db.execute({ sql: 'SELECT status, note FROM crm_syncs WHERE booking_id = ?', args: [bookingId] });
+    expect(rows[0]).toMatchObject({ status: 'failed', note: 'The report could not be added to the CRM.' });
+  });
+
+  it('skips the CRM when none is connected', async () => {
+    const t = await setup({ crm: null });
+    const bookingId = await t.post();
+    expect((await runBooking(t.mastra, t.control, t.org.id, bookingId)).crmStatus).toBe('none');
+    expect((await t.db.execute('SELECT * FROM crm_syncs')).rows).toEqual([]);
+  });
+});
 
 describe('booking workflow', () => {
   it("shares the bot the rep's calendar already gave the same meeting", async () => {

@@ -122,4 +122,13 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // The report's push to the org's CRM, one per booking, claimed before the CRM is called.
+  `CREATE TABLE crm_syncs (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'failed')),
+    contact_id TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
