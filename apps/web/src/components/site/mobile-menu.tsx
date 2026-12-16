@@ -9,7 +9,7 @@ import { Logo, type Tone } from "./logo";
 
 /** One line under each menu link, keyed by its href. */
 export const MENU_NOTES: Record<string, string> = {
-  "/product": "Research, the live co-pilot and the follow-up",
+  "/product": "The process, the pre-call report and the call",
   "/who-its-for": "Agencies, founders, sales teams and advisors",
   "/integrations": "Calendar, meetings, CRM and messages",
 };
@@ -93,12 +93,12 @@ export function MobileMenu({ tone, current }: { tone: Tone; current: string }) {
           <div className="mt-auto grid grid-cols-2 gap-[10px] pt-[24px] pb-[max(24px,env(safe-area-inset-bottom))]">
             <SheetClose asChild>
               <a href={SIGN_IN_HREF} className={night ? "b bg" : "btn sec justify-center"}>
-                Sign in
+                Sign In
               </a>
             </SheetClose>
             <SheetClose asChild>
               <Link href={START_HREF} className={night ? "b bp text-[#1e2033]" : "btn pri justify-center"}>
-                Start free
+                Start Free
               </Link>
             </SheetClose>
           </div>

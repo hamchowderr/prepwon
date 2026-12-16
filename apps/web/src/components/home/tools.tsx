@@ -9,9 +9,9 @@ export function Tools() {
       <div className="w flex flex-col gap-[48px]">
         <div className="flex flex-wrap items-end justify-between gap-[32px]">
           <h2 className="h2">
-            Works with the tools
+            Works With the Tools
             <br />
-            <span>your team already uses.</span>
+            <span>Your Team Already Uses.</span>
           </h2>
           <Link href="/integrations" className="text-[15px] text-[#f2b89a] no-underline">
             See all integrations →

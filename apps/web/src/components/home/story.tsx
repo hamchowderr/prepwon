@@ -60,14 +60,14 @@ function BriefReady({ ind }: { ind: Industry }) {
             <span className="font-mono text-[11px] text-[#9a96aa]">{b.time}</span>
           </span>
           <span className="text-[#f3efe7]">
-            Brief ready for <b>{ind.company}</b>, {b.when}.
+            Pre-call report ready for <b>{ind.company}</b>, {b.when}.
           </span>
           <div className="[border-left:3px_solid_#f2b89a] p-[4px_0_4px_12px] leading-[1.5] text-[#9a96aa]">
             {b.leak}
             <br />
             {b.askFirst}
           </div>
-          <span className="text-[#f2b89a]">Open the brief →</span>
+          <span className="text-[#f2b89a]">Open the report →</span>
         </div>
       </div>
     </div>
@@ -82,7 +82,7 @@ function LiveNumbers({ ind }: { ind: Industry }) {
           <i className="h-[8px] w-[8px] rounded-full bg-[#e5484d]" />
           <span className="font-mono">14:32</span> {ind.person}
         </span>
-        <span className="ml text-[10.5px]">Your screen</span>
+        <span className="ml text-[10.5px]">Your Screen</span>
       </div>
       <div className="mt-[16px] grid grid-cols-1 gap-[6px] sm:grid-cols-3 sm:gap-[8px]">
         {ind.live.metrics.map((m, i) => {
@@ -104,7 +104,7 @@ function LiveNumbers({ ind }: { ind: Industry }) {
         })}
       </div>
       <div className="mt-[12px] rounded-[12px] bg-[linear-gradient(160deg,#343b66,#232849)] p-[16px]">
-        <span className="ml text-[10.5px] text-[#fdcc5c]">Ask next</span>
+        <span className="ml text-[10.5px] text-[#fdcc5c]">Ask Next</span>
         <p className="m-[6px_0_0] font-serif text-[21px] leading-[1.25]">&ldquo;{ind.live.ask}&rdquo;</p>
       </div>
     </div>
@@ -166,7 +166,7 @@ function FollowUp({ ind }: { ind: Industry }) {
     <div className={PANEL}>
       <div className="flex items-center justify-between gap-[8px]">
         <span className="text-[13px] text-[#9a96aa]">Follow-up draft · ready {f.ready}</span>
-        <span className="ml text-[10.5px]">You review, you send</span>
+        <span className="ml text-[10.5px]">You Review, You Send</span>
       </div>
       <div className="mt-[14px] grid grid-cols-[64px_1fr] gap-x-[12px] gap-y-[8px] [border-bottom:1px_solid_rgba(241,236,246,.10)] pb-[12px] text-[13.5px]">
         <span className="text-[#9a96aa]">To</span>
@@ -214,7 +214,7 @@ function Won({ ind }: { ind: Industry }) {
           </span>
         ))}
       </div>
-      <p className="ml m-[18px_0_8px] text-[10.5px]">What closed it</p>
+      <p className="ml m-[18px_0_8px] text-[10.5px]">What Closed It</p>
       <ul className="m-0 flex list-none flex-col gap-[8px] p-0 text-[13.5px]">
         {ind.won.closedBy.map((item) => (
           <li key={item} className="flex gap-[8px]">
@@ -224,7 +224,7 @@ function Won({ ind }: { ind: Industry }) {
         ))}
       </ul>
       <p className="m-[14px_0_0] text-[13px] text-[#f2b89a]">
-        Saved to your playbook. The next brief like this starts here.
+        Saved to your playbook. The next report like this starts here.
       </p>
     </div>
   );
@@ -247,9 +247,9 @@ export function Story() {
     <section className="story [border-top:1px_solid_rgba(241,236,246,.10)] p-[40px_0_80px]">
       <div className="w">
         <h2 className="h2 pt-[80px]">
-          From booked to signed.
+          From Booked to Signed.
           <br />
-          <span>Follow one prospect through the week.</span>
+          <span>Follow One Prospect Through the Week.</span>
         </h2>
         <div className="mt-[28px]">
           <IndustryPicker label="Sample prospect:" />

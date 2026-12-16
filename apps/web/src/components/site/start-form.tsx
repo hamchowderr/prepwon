@@ -70,7 +70,7 @@ export function StartForm({
       >
         <div className="flex flex-col gap-[6px]">
           <Label htmlFor={`${id}-website`} className={label}>
-            Your company&apos;s website
+            Your Company&apos;s Website
           </Label>
           <Input
             id={`${id}-website`}
@@ -94,7 +94,7 @@ export function StartForm({
         {askEmail && (
           <div className="flex flex-col gap-[6px]">
             <Label htmlFor={`${id}-email`} className={label}>
-              Work email
+              Work Email
             </Label>
             <Input
               id={`${id}-email`}
@@ -123,7 +123,7 @@ export function StartForm({
             : "btn pri min-h-[48px] rounded-[6px] px-[20px] text-[16px]",
         )}
       >
-        {askEmail ? "Email me a sign-in code" : "Start free"}{" "}
+        {askEmail ? "Email Me a Sign-In Code" : "Start Free"}{" "}
         {night && <span aria-hidden="true">→</span>}
       </Button>
     </form>

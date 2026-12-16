@@ -5,19 +5,19 @@ export function Closing() {
     <section className="relative overflow-hidden bg-[radial-gradient(50%_70%_at_50%_100%,rgba(242,184,154,.22),transparent_70%)] p-[150px_0_120px]">
       <div className="w flex flex-col items-center gap-[28px] text-center">
         <h2 className="h2 text-[84px] tracking-[-0.055em] max-[760px]:text-[48px]">
-          Your next client is
+          Your Next Client Is
           <br />
-          <span className="italic">already on your calendar.</span>
+          <span className="italic">Already on Your Calendar.</span>
         </h2>
         <div className="flex flex-wrap justify-center gap-[12px]">
           <Link href="/start" className="b bp text-[#1e2033]">
-            Start free <span aria-hidden="true">→</span>
+            Start Free <span aria-hidden="true">→</span>
           </Link>
           <Link href="/product" className="b bg">
-            See how it works
+            See How It Works
           </Link>
         </div>
-        <p className="ml m-0 text-[11px]">No credit card · No password</p>
+        <p className="ml m-0 text-[11px]">No Credit Card · No Password</p>
       </div>
     </section>
   );

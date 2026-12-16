@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const ROUTES = [
-  { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./ },
-  { path: "/product", heading: /One tool from booking to follow-up\./ },
-  { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./ },
-  { path: "/integrations", heading: /Works with the tools you already use\./ },
-  { path: "/start", heading: /Start free/ },
+  { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./i },
+  { path: "/product", heading: /How Prepwon Gets You Ready for Every Sales Call/i },
+  { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./i },
+  { path: "/integrations", heading: /Works with the tools you already use\./i },
+  { path: "/start", heading: /Start free/i },
 ];
 
 const NAV = [
@@ -95,7 +95,7 @@ test("the home hero asks only for the website and sends it to /sign-in", async (
   const form = page.getByRole("form", { name: "Start free" }).first();
   await expect(form.getByLabel(/email/i)).toHaveCount(0);
   await form.getByLabel(/website/i).fill("https://Acme.com/");
-  await form.getByRole("button", { name: /Start free/ }).click();
+  await form.getByRole("button", { name: /Start free/i }).click();
   await page.waitForURL(/\/sign-in\?/);
   const url = new URL(page.url());
   expect(url.searchParams.get("website")).toBe("acme.com");
@@ -388,6 +388,60 @@ for (const width of [390, 1280]) {
       await page.waitForTimeout(150);
       const after = (await label.boundingBox())!.y;
       expect(Math.abs(after - before)).toBeLessThan(5);
+    }
+  });
+}
+
+/** Headings, buttons, tabs, chips and labels whose words are not in Title Case. */
+async function notTitleCase(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const small = new Set("a an the and but or nor for so yet as at by in of on to up via per vs".split(" "));
+    const sel = "h1, h2, h3, h4, button, a.b, nav a, footer a, .chip, .pk, .ml, label, th, [role=tab]";
+    const out = new Set<string>();
+    for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+      if (el.closest("[aria-hidden='true']") || getComputedStyle(el).textTransform === "uppercase") continue;
+      if (el.getClientRects().length === 0) continue;
+      const text = el.innerText.replace(/\s+/g, " ").trim();
+      if (!text || /@|:\/\//.test(text)) continue;
+      const words = text.split(" ");
+      const bad = words.some((w, i) => {
+        const core = w.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "");
+        if (!core || /^[^A-Za-z]/.test(w.replace(/^["“(]/, ""))) return false;
+        if (i > 0 && small.has(core.toLowerCase()) && !/[.:?!]$/.test(words[i - 1] ?? "")) return false;
+        return core.split("-").some((part) => part.length > 0 && part[0] !== part[0]!.toUpperCase());
+      });
+      if (bad) out.add(text.slice(0, 60));
+    }
+    return [...out];
+  });
+}
+
+for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
+  test(`${path} headings, buttons and labels are in Title Case`, async ({ page }) => {
+    await page.goto(base() + path);
+    expect(await notTitleCase(page)).toEqual([]);
+  });
+}
+
+for (const width of [360, 390]) {
+  test.describe(`no sideways scrolling at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 } });
+    for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
+      test(`${path} fits the screen`, async ({ page }) => {
+        await page.goto(base() + path);
+        const wide = await page.evaluate(() => {
+          const out: string[] = [];
+          if (document.documentElement.scrollWidth > window.innerWidth) out.push("page");
+          for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+            const o = getComputedStyle(el).overflowX;
+            if ((o === "auto" || o === "scroll") && el.scrollWidth > el.clientWidth + 1) {
+              out.push(`${el.tagName.toLowerCase()}: ${(el.innerText || "").trim().slice(0, 40)}`);
+            }
+          }
+          return out;
+        });
+        expect(wide).toEqual([]);
+      });
     }
   });
 }

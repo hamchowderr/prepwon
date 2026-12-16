@@ -4,9 +4,9 @@ export function Screens() {
     <section className="p-[130px_0]">
       <div className="w flex flex-col gap-[56px]">
         <h2 className="h2">
-          Your screen, their screen.
+          Your Screen, Their Screen.
           <br />
-          <span>Kept apart on purpose.</span>
+          <span>Kept Apart on Purpose.</span>
         </h2>
         <div className="grid [border-top:1px_solid_rgba(241,236,246,.10)] md:grid-cols-3">
           <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px]">
@@ -51,7 +51,7 @@ export function Screens() {
               <path d="M90 106v18M70 124h80" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
               <circle className="pul" cx="160" cy="84" r="8" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
             </svg>
-            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">Their screen</h3>
+            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">Their Screen</h3>
             <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
               The notetaker&apos;s camera shows the prospect only their own numbers. Your offers, prices and
               coaching stay with you.
@@ -121,7 +121,7 @@ export function Screens() {
                 />
               </g>
             </svg>
-            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">The CRM note</h3>
+            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">The CRM Note</h3>
             <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
               Goal, numbers, best offer and next step land on the contact in your CRM, written for the next
               person who opens it.
@@ -159,7 +159,7 @@ export function Screens() {
               <path className="dr d4s" pathLength="1" d="M180 80h14" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
               <path d="M106 102h40M180 102h14" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
             </svg>
-            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">One playbook</h3>
+            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">One Playbook</h3>
             <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
               Your services, prices and questions, shared by every rep. Prepwon only suggests what you
               actually sell.

@@ -5,21 +5,21 @@ import { TOOLS } from "@/lib/integrations";
 import { PRIVACY_HREF, TERMS_HREF } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Start free",
+  title: "Start Free",
   description: "Start free with your company website and work email. No card.",
 };
 
 const NEXT_STEPS = [
   {
-    title: "Connect your calendar",
+    title: "Connect Your Calendar",
     body: "Google or Outlook. Prepwon watches for booked calls with a meeting link.",
   },
   {
-    title: "Add your services",
+    title: "Add Your Services",
     body: "Start from an industry playbook or type your own services and prices.",
   },
-  { title: "Connect your CRM", body: "Optional. GoHighLevel, HubSpot, Salesforce or FluentCRM." },
-  { title: "Your next booked call gets a brief", body: "You get a message when it is ready." },
+  { title: "Connect Your CRM", body: "Optional. GoHighLevel, HubSpot, Salesforce or FluentCRM." },
+  { title: "Your Next Booked Call Gets a Pre-Call Report", body: "You get a message when it is ready." },
 ];
 
 const CONNECT_LOGOS = [
@@ -36,7 +36,7 @@ export default function StartPage() {
     <SiteShell tone="night" current="/start" className="[&_main]:p-[64px_0_96px]">
       <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] items-start gap-[56px]">
         <div className="pn flex max-w-[480px] flex-col gap-[18px] p-[36px] max-[760px]:p-[24px]">
-          <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Start free</h1>
+          <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Start Free</h1>
           <p className="m-0 text-[16px] text-[#9a96aa]">
             No card. Free while Prepwon is in beta.
           </p>
@@ -47,7 +47,7 @@ export default function StartPage() {
           </p>
         </div>
         <div className="flex flex-col gap-[24px] pt-[12px]">
-          <h2 className="m-0 font-serif text-[32px] font-normal">What happens next</h2>
+          <h2 className="m-0 font-serif text-[32px] font-normal">What Happens Next</h2>
           <ol className="m-0 flex list-none flex-col p-0">
             {NEXT_STEPS.map((step, i) => {
               const last = i === NEXT_STEPS.length - 1;

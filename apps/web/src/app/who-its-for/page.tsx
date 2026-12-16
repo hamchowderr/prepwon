@@ -6,7 +6,7 @@ import { START_HREF } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Who it's for",
+  title: "Who It's for",
   description:
     "For anyone whose next sale starts on a call: agencies and consultants, founder-led businesses, small sales teams, advisors and chambers.",
 };
@@ -26,8 +26,8 @@ type Audience = {
 const AUDIENCES: Audience[] = [
   {
     id: "agencies",
-    name: "Agencies and consultants",
-    title: "Brief every discovery call against your own service menu",
+    name: "Agencies and Consultants",
+    title: "Prepare Every Discovery Call Against Your Own Service Menu",
     body: "Your calls cover a different industry every day, and each rep prepares in their own way. Prepwon reads each prospect's business against your services and prices, so every rep walks in with the same research and the right offer.",
     points: [
       "Your services and prices in one playbook every rep uses",
@@ -39,26 +39,26 @@ const AUDIENCES: Audience[] = [
       meta: "Agency · 3 reps",
       rows: [
         ["Calls this week", "14"],
-        ["Briefs ready", "14"],
+        ["Reports ready", "14"],
         ["Top offer", "Lead follow-up"],
       ],
     },
   },
   {
     id: "founders",
-    name: "Founder-led businesses",
-    title: "Sell like you had a day to prepare",
+    name: "Founder-Led Businesses",
+    title: "Sell Like You Had a Day to Prepare",
     body: "You run the business and the sales calls. Prepwon does the homework from the booking alone and keeps you on their numbers during the call, so you stop winging discovery and stop writing notes at night.",
     points: [
-      "A brief in your inbox before every booked call",
+      "A pre-call report in your inbox before every booked call",
       "The next question on screen while you talk",
       "Follow-up notes written for you",
     ],
     sample: {
-      title: "Your next call",
+      title: "Your Next Call",
       meta: "Thu 10:30 · Zoom",
       rows: [
-        ["Their biggest leak", "Slow call back"],
+        ["Likely problem", "Slow call back"],
         ["Ask first", "Calls to voicemail?"],
         ["Best fit", "Text back"],
       ],
@@ -66,16 +66,16 @@ const AUDIENCES: Audience[] = [
   },
   {
     id: "teams",
-    name: "Small sales teams",
-    title: "The same good call, from every rep",
-    body: "New reps ask different questions and log different notes. Prepwon gives every rep the same brief and the same co-pilot, and puts each call's numbers and next step in the CRM where the manager can see them.",
+    name: "Small Sales Teams",
+    title: "The Same Good Call, From Every Rep",
+    body: "New reps ask different questions and log different notes. Prepwon gives every rep the same pre-call report and the same co-pilot, and puts each call's numbers and next step in the CRM where the manager can see them.",
     points: [
       "Owner, Manager and Rep roles",
       "Each rep sees their own calls; managers see all",
       "Every call's five numbers saved in the CRM",
     ],
     sample: {
-      title: "Team calls",
+      title: "Team Calls",
       meta: "This week",
       rows: [
         ["Calls with all five numbers", "11 of 16"],
@@ -86,22 +86,22 @@ const AUDIENCES: Audience[] = [
   },
   {
     id: "advisors",
-    name: "Advisors and chambers of commerce",
-    short: "Advisors and chambers",
-    title: "Meet a member business already knowing its numbers",
-    body: "You meet many small businesses, each with its own trade. Prepwon reads a member's website before the meeting and shows where the business likely loses money, so the conversation starts with their numbers, not small talk.",
+    name: "Advisors and Chambers of Commerce",
+    short: "Advisors and Chambers",
+    title: "Meet a Member Business Already Knowing Its Numbers",
+    body: "You meet many small businesses, each with its own trade. Prepwon reads a member's website before the meeting and pulls together a pre-call report on the business and the problems its industry usually has, so the conversation starts with their numbers, not small talk.",
     points: [
       "A quick read of any business from its website",
       "The five profit numbers as a shared language",
       "Their screen shows the owner their own figures",
     ],
     sample: {
-      title: "Member meeting",
+      title: "Member Meeting",
       meta: "Tue 2:00 · Google Meet",
       rows: [
         ["Business type", "Landscaping"],
         ["Pages read", "17"],
-        ["Likely leak", "No online quotes"],
+        ["Likely problem", "No online quotes"],
       ],
     },
   },
@@ -113,7 +113,7 @@ export default function WhoItsForPage() {
       <section className="p-[72px_0_48px]">
         <div className="w flex flex-col items-center gap-[20px] text-center">
           <h1 className="m-0 max-w-[860px] font-serif text-[56px] leading-[1.05] font-normal tracking-[-0.04em] max-[760px]:text-[42px]">
-            For anyone whose next sale starts on a call.
+            For Anyone Whose Next Sale Starts on a Call.
           </h1>
           <p className="m-0 max-w-[680px] text-[19px] text-[#9a96aa]">
             The same research, co-pilot and follow-up, set up for how you sell.
@@ -149,7 +149,7 @@ export default function WhoItsForPage() {
                 ))}
               </ul>
               <Link className="b bp text-[#1e2033] mt-[8px] self-start" href={START_HREF}>
-                Start free
+                Start Free
               </Link>
             </div>
             <div className="pn flex flex-col gap-[4px] p-[24px]">
@@ -172,7 +172,7 @@ export default function WhoItsForPage() {
         <div className="w flex flex-wrap items-center justify-between gap-[32px]">
           <div className="flex max-w-[700px] flex-col gap-[10px]">
             <h2 className="m-0 font-serif text-[36px] leading-[1.1] font-normal tracking-[-0.03em]">
-              Built for our own sales calls first.
+              Built for Our Own Sales Calls First.
             </h2>
             <p className="m-0 text-[17px] text-[rgba(243,239,231,.82)]">
               Otaku Solutions, an automation and AI agency, built Prepwon to prepare its own discovery calls

@@ -88,7 +88,7 @@ function CallCard({ ind }: { ind: Industry }) {
           ))}
         </div>
         <div className="grid rounded-[14px] [border:1px_solid_rgba(255,255,255,.08)] bg-[linear-gradient(160deg,#343b66,#232849)] p-[18px_20px]">
-          <span className="ml text-[11px] text-[#fdcc5c]">Ask next</span>
+          <span className="ml text-[11px] text-[#fdcc5c]">Ask Next</span>
           <p className="a1 [grid-area:2/1] m-[8px_0_0] font-serif text-[25px] max-[520px]:text-[22px] leading-[1.2] tracking-[-0.02em] opacity-0">
             &ldquo;{call.askFirst}&rdquo;
           </p>
@@ -122,11 +122,11 @@ export function Hero() {
             Live co-pilot for Zoom, Meet and Teams →
           </Link>
           <h1 className="h1 up d1 m-0 font-serif text-[92px] leading-[.96] font-normal tracking-[-0.055em]">
-            Turn booked calls into{" "}
+            Turn Booked Calls Into{" "}
             <span className="bg-[linear-gradient(100deg,#f2b89a_10%,#e9e2f2_90%)] bg-clip-text pr-[.06em] text-transparent italic [-webkit-background-clip:text]">
-              signed
+              Signed
             </span>{" "}
-            clients.
+            Clients.
           </h1>
           <p className="up d2 m-0 max-w-[520px] text-[18px] leading-[1.6] font-normal text-[#9a96aa]">
             Prepwon learns each prospect&apos;s business before you meet, gives you the questions that fill

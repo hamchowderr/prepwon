@@ -26,7 +26,7 @@ function FormulaNotes({ ind }: { ind: Industry }) {
           <span className="ml-[6px] flex-none font-serif text-[30px] leading-[1] tracking-[-0.03em] text-[#f2b89a]">+61%</span>
         </div>
         <div>
-          <h3 className="m-0 text-[18px] font-semibold">Small gains multiply</h3>
+          <h3 className="m-0 text-[18px] font-semibold">Small Gains Multiply</h3>
           <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
             Raise all five numbers by 10% and profit grows by 61%.
           </p>
@@ -43,7 +43,7 @@ function FormulaNotes({ ind }: { ind: Industry }) {
           ))}
         </div>
         <div>
-          <h3 className="m-0 text-[18px] font-semibold">Fix the weakest one first</h3>
+          <h3 className="m-0 text-[18px] font-semibold">Fix the Weakest One First</h3>
           <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
             The numbers multiply, so one weak number holds back the other four. That is usually the
             easiest gain.
@@ -62,7 +62,7 @@ function FormulaNotes({ ind }: { ind: Industry }) {
           </span>
         </div>
         <div>
-          <h3 className="m-0 text-[18px] font-semibold">Filled in from the call</h3>
+          <h3 className="m-0 text-[18px] font-semibold">Filled in From the Call</h3>
           <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
             Prepwon picks out each figure as {ind.firstName} says it, so the math uses their real
             numbers.
@@ -88,9 +88,9 @@ export function Formula() {
       <div className="w flex flex-col gap-[40px]">
         <div className="flex flex-wrap items-end justify-between gap-[32px]">
           <h2 className="h2">
-            Built on the profit formula.
+            Built on the Profit Formula.
             <br />
-            <span>Five numbers every business runs on.</span>
+            <span>Five Numbers Every Business Runs on.</span>
           </h2>
           <p className="m-0 max-w-[400px] text-[16px] leading-[1.6] text-[#9a96aa]">
             Every call fills in the same five numbers. The weakest one is where the money is, and every

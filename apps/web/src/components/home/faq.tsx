@@ -2,19 +2,19 @@ import { Faq, type Question } from "@/components/site/faq";
 
 const QUESTIONS: Question[] = [
   {
-    q: "Where does the research come from?",
+    q: "Where Does the Research Come From?",
     a: "Their website, reviews and listings, your booking form, and what usually goes wrong in their industry. Each finding names its source, and what can't be found becomes a question for the call.",
   },
   {
-    q: "Does the prospect see the AI?",
+    q: "Does the Prospect See the AI?",
     a: "They see a notetaker named after you. Its camera shows only the numbers they gave you.",
   },
   {
-    q: "Do I need a credit card?",
-    a: "No. Enter your company's website and your email, type the code we send, and your first briefs need no card.",
+    q: "Do I Need a Credit Card?",
+    a: "No. Enter your company's website and your email, type the code we send, and nothing needs a card.",
   },
   {
-    q: "Who is it for?",
+    q: "Who Is It For?",
     a: "Agencies and consultants, founder-led businesses, small sales teams, and advisors or chambers who meet many owners.",
   },
 ];
@@ -24,9 +24,9 @@ export function HomeFaq() {
     <section className="[border-top:1px_solid_rgba(241,236,246,.10)] p-[110px_0]">
       <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[48px]">
         <h2 className="h2 text-[52px] max-[760px]:text-[42px]">
-          Good questions.
+          Good Questions.
           <br />
-          <span>Plain answers.</span>
+          <span>Plain Answers.</span>
         </h2>
         <Faq tone="night" questions={QUESTIONS} />
       </div>

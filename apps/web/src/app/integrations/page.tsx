@@ -30,7 +30,7 @@ const GROUPS: { id: string; title: string; does: string; cards: Card[] }[] = [
   },
   {
     id: "meetings",
-    title: "Meeting apps",
+    title: "Meeting Apps",
     does: "The notetaker joins as a named participant and transcribes the call.",
     cards: [TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex].map(
       (tool) => ({
@@ -66,7 +66,7 @@ const GROUPS: { id: string; title: string; does: string; cards: Card[] }[] = [
   {
     id: "messages",
     title: "Messages",
-    does: "Tells you when a brief is ready and when a call's notes are filed.",
+    does: "Tells you when a pre-call report is ready and when a call's notes are filed.",
     cards: [
       { tool: TOOLS.slack, reads: "A direct message or a channel you pick." },
       { tool: TOOLS.teams, reads: "A chat message from the Prepwon app." },
@@ -107,7 +107,7 @@ export default function IntegrationsPage() {
         <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] items-center gap-[48px]">
           <div className="flex flex-col gap-[18px]">
             <h1 className="m-0 font-serif text-[56px] leading-[1.05] font-normal tracking-[-0.04em] max-[760px]:text-[42px]">
-              Works with the tools you already use.
+              Works With the Tools You Already Use.
             </h1>
             <p className="m-0 text-[19px] text-[#9a96aa]">
               Prepwon reads your calendar, joins your Zoom, Meet, Teams and
@@ -131,7 +131,7 @@ export default function IntegrationsPage() {
                   </span>
                 ) : (
                   <span className="chip ml-auto [border:1px_solid_rgba(241,236,246,.10)] bg-transparent text-[#9a96aa]">
-                    Not connected
+                    Not Connected
                   </span>
                 )}
               </div>
@@ -187,10 +187,10 @@ export default function IntegrationsPage() {
         <div className="w flex flex-wrap items-center justify-between gap-[24px]">
           <div className="flex max-w-[680px] flex-col gap-[8px]">
             <h2 className="m-0 font-serif text-[32px] font-normal tracking-[-0.03em]">
-              Using another CRM?
+              Using Another CRM?
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
-              Every brief and call summary can be copied into any CRM.
+              Every pre-call report and call summary can be copied into any CRM.
             </p>
           </div>
         </div>

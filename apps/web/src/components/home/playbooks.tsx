@@ -10,7 +10,7 @@ const FILTERS: { label: string; lever?: Lever }[] = [
   { label: "Leads", lever: "leads" },
   { label: "Conversion", lever: "conversion" },
   { label: "Transactions", lever: "transactions" },
-  { label: "Average sale", lever: "average sale" },
+  { label: "Average Sale", lever: "average sale" },
   { label: "Margin", lever: "margin" },
 ];
 
@@ -33,7 +33,7 @@ function PlaybookCard({ playbook }: { playbook: Industry["playbooks"][number] })
       <span className="text-[14px] text-[#9a96aa]">{playbook.audience}</span>
       <div className="mt-auto flex min-h-[44px] items-center justify-between gap-[10px] [border-top:1px_solid_rgba(241,236,246,.10)] pt-[12px]">
         <div className="flex flex-col gap-[2px]">
-          <span className="ml text-[10px]">Your price</span>
+          <span className="ml text-[10px]">Your Price</span>
           {added ? (
             <div
               className="typ overflow-hidden font-mono text-[15px] whitespace-nowrap text-[#f3efe7] [border-right:2px_solid_#f2b89a]"
@@ -64,9 +64,9 @@ export function Playbooks() {
       <div className="w flex flex-col gap-[44px]">
         <div className="flex flex-wrap items-end justify-between gap-[32px]">
           <h2 className="h2">
-            Start from a playbook.
+            Start From a Playbook.
             <br />
-            <span>Set your own price.</span>
+            <span>Set Your Own Price.</span>
           </h2>
           <p className="m-0 max-w-[380px] text-[16px] leading-[1.6] text-[#9a96aa]">
             Each playbook holds the offer, the leak it fixes and the questions to ask. Add the ones you sell,

@@ -48,12 +48,12 @@ function SiteRead({ ind }: { ind: Industry }) {
   );
 }
 
-/** The pre-call brief the rep gets. */
+/** The pre-call report the rep gets. */
 function BriefSheet({ ind }: { ind: Industry }) {
   const b = ind.brief;
   return (
     <article
-      aria-label="Sample pre-call brief"
+      aria-label="Sample pre-call report"
       className="flex flex-col gap-[20px] rounded-[14px] bg-[#fbf6ee] p-[34px_36px] text-[#1e2033] [box-shadow:0_50px_120px_-50px_rgba(0,0,0,.8),0_0_0_1px_rgba(255,255,255,.06)] max-[760px]:p-[24px_20px]"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-[12px] [border-bottom:1px_solid_#1e2033] pb-[14px]">
@@ -118,11 +118,11 @@ export function Brief() {
     <section className="p-[60px_0_140px]">
       <div className="w flex flex-col gap-[56px]">
         <h2 className="h2 max-w-[1040px]">
-          Know their business before you say hello.
+          Know Their Business Before You Say Hello.
           <br />
-          <span>What&apos;s missing becomes your questions.</span>
+          <span>What&apos;s Missing Becomes Your Questions.</span>
         </h2>
-        <IndustryPicker label="See a brief for:" />
+        <IndustryPicker label="See a report for:" />
         <PerIndustry>
           {(ind) => (
             <div className="grid items-stretch gap-[32px] lg:grid-cols-[1fr_2fr]">

@@ -26,10 +26,10 @@ export function SiteHeader({ tone, current }: { tone: Tone; current: string }) {
             </nav>
             <div className="nl ml-auto flex items-center gap-[8px]">
               <a href={SIGN_IN_HREF} className="hide-sm">
-                Sign in
+                Sign In
               </a>
               <Link href={START_HREF} className="b bp min-h-[42px] p-[0_18px] text-[#1e2033]">
-                Start free
+                Start Free
               </Link>
               <MobileMenu tone="night" current={current} />
             </div>
@@ -60,11 +60,11 @@ export function SiteHeader({ tone, current }: { tone: Tone; current: string }) {
         <div className="ml-auto flex items-center gap-[10px]">
           <span className="nav hide-sm">
             <a href={SIGN_IN_HREF} className="p-[10px_8px]">
-              Sign in
+              Sign In
             </a>
           </span>
           <Link href={START_HREF} className="btn pri">
-            Start free
+            Start Free
           </Link>
           <MobileMenu tone="day" current={current} />
         </div>

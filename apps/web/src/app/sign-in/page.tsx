@@ -4,7 +4,7 @@ import { SignInForm } from "@/components/auth/sign-in-form";
 import { normalizeEmail, normalizeWebsite } from "@/lib/sign-in";
 
 export const metadata: Metadata = {
-  title: "Sign in",
+  title: "Sign In",
   description: "Sign in to Prepwon with a code sent to your work email. No password.",
 };
 

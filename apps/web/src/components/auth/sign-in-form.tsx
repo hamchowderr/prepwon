@@ -20,7 +20,7 @@ const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
 
 /**
  * Email, then the 6-digit code. Arriving from /start with an email sends the
- * code straight away, because the person already pressed "Email me a sign-in code" there.
+ * code straight away, because the person already pressed "Email Me a Sign-In Code" there.
  */
 export function SignInForm({ initialEmail, website }: { initialEmail: string; website: string }) {
   const router = useRouter();
@@ -92,7 +92,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
         >
           <div className="flex flex-col gap-[6px]">
             <Label htmlFor={`${id}-email`} className="text-[14px] font-bold text-[#f3efe7]">
-              Work email
+              Work Email
             </Label>
             <Input
               id={`${id}-email`}
@@ -113,7 +113,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
             </p>
           )}
           <Button type="submit" disabled={busy} className={primary}>
-            {busy ? "Sending…" : "Email me a sign-in code"}
+            {busy ? "Sending…" : "Email Me a Sign-In Code"}
           </Button>
         </form>
         <p className="m-0 text-[13px] text-[#9a96aa]">
@@ -126,7 +126,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
 
   return (
     <>
-      <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Check your email</h1>
+      <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Check Your Email</h1>
       <p className="m-0 text-[16px] text-[#9a96aa]" role="status">
         {notice}
       </p>
@@ -140,7 +140,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
         }}
       >
         <Label htmlFor={`${id}-code`} className="text-[14px] font-bold text-[#f3efe7]">
-          Sign-in code
+          Sign-In Code
         </Label>
         <InputOTP
           id={`${id}-code`}
@@ -182,7 +182,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
           disabled={busy}
           onClick={() => void sendCode(email)}
         >
-          Send a new code
+          Send a New Code
         </button>
         <button
           type="button"

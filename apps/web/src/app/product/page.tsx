@@ -1,205 +1,182 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  CalendarCheck,
+  FileText,
+  Layers,
+  type LucideIcon,
+  MessageCircleQuestion,
+  Search,
+} from "lucide-react";
 import { Check } from "@/components/site/check";
 import { SiteShell } from "@/components/site/shell";
 
 export const metadata: Metadata = {
-  title: "Product",
+  title: "How It Works",
   description:
-    "One tool from booking to follow-up: pre-call brief, notetaker, live co-pilot, their screen, notes after the call and playbooks.",
+    "How Prepwon works: a booking starts the research, you get a pre-call report with the questions to ask, then a notetaker, live co-pilot and notes after the call.",
 };
+
+const SECTIONS = [
+  ["#process", "The Process"],
+  ["#report", "Pre-Call Report"],
+  ["#bot", "Notetaker"],
+  ["#copilot", "Live Co-Pilot"],
+  ["#after", "After the Call"],
+  ["#playbook", "Playbooks"],
+] as const;
+
+const PROCESS: { icon: LucideIcon; title: string; body: string; example: string }[] = [
+  {
+    icon: CalendarCheck,
+    title: "They Book a Call With You",
+    body: "A prospect books through your calendar or your booking form. Prepwon picks up the booking with their name, company, website and any answers they gave.",
+    example: "Dana Reyes, Brightside Dental, books Thursday at 10:30.",
+  },
+  {
+    icon: Search,
+    title: "Prepwon Looks Into the Business",
+    body: "It reads their website, Google reviews and listings: what they sell, their prices, how customers book and the software they use.",
+    example: "Phone-only booking, a $129 new-patient exam, reviews about waiting for a call back.",
+  },
+  {
+    icon: Layers,
+    title: "It Checks What Usually Goes Wrong in Their Industry",
+    body: "Each industry has problems that come up again and again, and usual numbers for leads, conversion and average sale. Prepwon checks which of those look likely here.",
+    example: "Dental practices often lose new patients to calls that go to voicemail.",
+  },
+  {
+    icon: FileText,
+    title: "You Get a Pre-Call Report",
+    body: "Likely problems to confirm, what it could not find, the questions that fill those gaps, and which of your services may fit.",
+    example: "Ask how many new-patient calls come in a month, and how many reach voicemail.",
+  },
+  {
+    icon: MessageCircleQuestion,
+    title: "You Ask About What Matters to Them",
+    body: "On the call you spend the time on the owner's goals and numbers instead of basic research. The co-pilot keeps track as they answer.",
+    example: "Dana wants more new patients without hiring another receptionist.",
+  },
+];
+
+const REPORT: { heading: string; rows: [string, string][] }[] = [
+  {
+    heading: "Likely Problems to Confirm",
+    rows: [
+      ["Missed calls when the front desk is busy", "Reviews + industry pattern"],
+      ["No way to book online", "Their website"],
+    ],
+  },
+  {
+    heading: "Questions to Ask",
+    rows: [
+      ["How many new-patient calls come in a month?", "Not found online"],
+      ["What happens to calls that reach voicemail?", "Confirms the likely problem"],
+    ],
+  },
+  {
+    heading: "Your Services That May Fit",
+    rows: [
+      ["Missed-Call Text Back", "$1,500 setup"],
+      ["Online Booking", "$900 setup"],
+    ],
+  },
+];
 
 export default function Page() {
   return (
     <SiteShell tone="night" current="/product">
       <section className="p-[72px_0_56px]">
         <div className="w flex flex-col gap-[20px] max-w-[900px] text-center items-center">
-          <h1 className="m-0 font-serif text-[56px] leading-[1.05] font-normal tracking-[-0.04em]">
-            One tool from booking to follow-up.
+          <h1 className="m-0 font-serif text-[clamp(40px,9vw,56px)] leading-[1.05] font-normal tracking-[-0.04em]">
+            How Prepwon Gets You Ready for Every Sales Call
           </h1>
           <p className="m-0 text-[19px] text-[#9a96aa] max-w-[680px]">
-            Prepwon researches the business, audits its website against your services, helps you on the call
-            and files the notes. Each part works on its own, and they share what they learn.
+            A prospect books a call with you. Prepwon looks into their business and what usually goes wrong
+            in their industry, and puts it in a pre-call report, so you know which questions to ask. Then it
+            helps on the call and writes up what happened.
           </p>
           <nav className="mt-[8px] grid w-full max-w-[900px] grid-cols-2 gap-[10px] sm:grid-cols-3 lg:grid-cols-6 [&>a]:justify-center" aria-label="On this page">
-            <a className="b bg text-[14px]" href="#brief">
-              Pre-call brief
-            </a>
-            <a className="b bg text-[14px]" href="#bot">
-              Notetaker
-            </a>
-            <a className="b bg text-[14px]" href="#copilot">
-              Live co-pilot
-            </a>
-            <a className="b bg text-[14px]" href="#screen">
-              Their screen
-            </a>
-            <a className="b bg text-[14px]" href="#after">
-              After the call
-            </a>
-            <a className="b bg text-[14px]" href="#playbook">
-              Playbooks
-            </a>
+            {SECTIONS.map(([href, label]) => (
+              <a key={href} className="b bg text-[14px]" href={href}>
+                {label}
+              </a>
+            ))}
           </nav>
         </div>
       </section>
-      <section className="p-[72px_0] [border-top:1px_solid_rgba(241,236,246,.10)]" id="brief">
+      <section className="p-[72px_0] [border-top:1px_solid_rgba(241,236,246,.10)]" id="process">
+        <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[56px] items-start">
+          <div className="flex flex-col gap-[14px] max-w-[470px] md:sticky md:top-[96px]">
+            <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
+              From a Booked Call to a Pre-Call Report
+            </h2>
+            <p className="m-0 text-[17px] text-[#9a96aa]">
+              Prepwon starts when someone books with you. It puts what it can find about the business next to
+              the problems that business type usually has. The report is a starting point for the call, not a
+              verdict: the call confirms or corrects it.
+            </p>
+          </div>
+          <ol className="m-0 flex list-none flex-col gap-[12px] p-0" aria-label="How it works">
+            {PROCESS.map(({ icon: Icon, title, body, example }) => (
+              <li key={title} className="pn flex gap-[14px] p-[18px_20px]">
+                <span className="flex size-[40px] flex-none items-center justify-center rounded-[10px] bg-[rgba(242,184,154,.12)] text-[#f2b89a]">
+                  <Icon aria-hidden="true" className="size-[20px]" strokeWidth={1.75} />
+                </span>
+                <div className="flex min-w-0 flex-col gap-[6px]">
+                  <h3 className="m-0 text-[17px] font-semibold">{title}</h3>
+                  <p className="m-0 text-[15px] leading-[1.55] text-[#9a96aa]">{body}</p>
+                  <p className="m-[4px_0_0] rounded-[8px] bg-[rgba(255,255,255,.04)] p-[8px_12px] text-[14px] leading-[1.5] text-[#f3efe7]">
+                    {example}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+      <section className="p-[72px_0] [border-top:1px_solid_rgba(241,236,246,.10)]" id="report">
         <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[56px] items-center">
           <div className="flex flex-col gap-[14px] max-w-[470px]">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
-              Know where they lose money before you say hello
+              What the Pre-Call Report Gives You
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
-              A booking from your calendar or form starts the research. Prepwon finds the company and the
-              person, reads up to 30 pages of their website, and scores every service in your playbook against
-              what it found.
+              Likely problems to confirm, the questions that fill the gaps, and which of your services may
+              fit. Every finding says where it came from, so you know what was seen and what is an
+              industry pattern.
             </p>
             <ul className="m-[6px_0_0] p-0 list-none flex flex-col gap-[10px] text-[16px]">
               <li className="flex gap-[10px] items-start">
                 <Check />
-                <span>Each finding quotes their website or booking form</span>
+                <span>Each finding names its source: their site, reviews, listings or industry data</span>
               </li>
               <li className="flex gap-[10px] items-start">
                 <Check />
-                <span>Services scored for need, money and quick win</span>
+                <span>Anything it could not find becomes a question for the call</span>
               </li>
               <li className="flex gap-[10px] items-start">
                 <Check />
-                <span>Questions to ask, and what each answer tells you</span>
-              </li>
-              <li className="flex gap-[10px] items-start">
-                <Check />
-                <span>Ready a few minutes after the booking, with a Slack message</span>
+                <span>Ready a few minutes after the booking, with a message in Slack</span>
               </li>
             </ul>
           </div>
-          <div className="pn overflow-hidden">
-            <div className="p-[16px_20px] [border-bottom:1px_solid_rgba(241,236,246,.10)] flex gap-[10px] items-center flex-wrap">
-              <span className="font-semibold">Your services, scored for Brightside Dental</span>
-              <span className="chip ml-auto bg-[rgba(242,184,154,.12)] text-[#f2b89a]">Dental playbook</span>
+          <div className="pn overflow-hidden" aria-label="Sample pre-call report">
+            <div className="flex flex-wrap items-center gap-[10px] p-[16px_20px] [border-bottom:1px_solid_rgba(241,236,246,.10)]">
+              <span className="font-semibold">Pre-Call Report: Brightside Dental</span>
+              <span className="chip ml-auto bg-[rgba(242,184,154,.12)] text-[#f2b89a]">Thu 10:30</span>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full [border-collapse:collapse] min-w-[440px]">
-                <thead>
-                  <tr className="bg-[rgba(255,255,255,.03)]">
-                    <th
-                      className="text-left p-[10px_12px] text-[12px] font-semibold text-[#9a96aa]"
-                      scope="col"
-                    >
-                      Service
-                    </th>
-                    <th
-                      className="text-left p-[10px_12px] text-[12px] font-semibold text-[#9a96aa]"
-                      scope="col"
-                    >
-                      Need
-                    </th>
-                    <th
-                      className="text-left p-[10px_12px] text-[12px] font-semibold text-[#9a96aa]"
-                      scope="col"
-                    >
-                      Could bring in
-                    </th>
-                    <th
-                      className="text-left p-[10px_12px] text-[12px] font-semibold text-[#9a96aa]"
-                      scope="col"
-                    >
-                      Your price
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="bg-[rgba(47,107,69,.18)]">
-                    <th
-                      className="text-left p-[11px_12px] font-semibold text-[14px] [border-bottom:1px_solid_rgba(241,236,246,.10)]"
-                      scope="row"
-                    >
-                      Missed-call text back
-                    </th>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] whitespace-nowrap" aria-label="Need 5 of 5">
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $4,200 / mo
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $1,500 setup
-                    </td>
-                  </tr>
-                  <tr>
-                    <th
-                      className="text-left p-[11px_12px] font-semibold text-[14px] [border-bottom:1px_solid_rgba(241,236,246,.10)]"
-                      scope="row"
-                    >
-                      Online booking
-                    </th>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] whitespace-nowrap" aria-label="Need 4 of 5">
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[rgba(241,236,246,.10)]" />
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $2,600 / mo
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $900 setup
-                    </td>
-                  </tr>
-                  <tr>
-                    <th
-                      className="text-left p-[11px_12px] font-semibold text-[14px] [border-bottom:1px_solid_rgba(241,236,246,.10)]"
-                      scope="row"
-                    >
-                      Review requests
-                    </th>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] whitespace-nowrap" aria-label="Need 3 of 5">
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[rgba(241,236,246,.10)]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[rgba(241,236,246,.10)]" />
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $1,100 / mo
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $300 / mo
-                    </td>
-                  </tr>
-                  <tr>
-                    <th
-                      className="text-left p-[11px_12px] font-semibold text-[14px] [border-bottom:1px_solid_rgba(241,236,246,.10)]"
-                      scope="row"
-                    >
-                      Reactivation campaign
-                    </th>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] whitespace-nowrap" aria-label="Need 2 of 5">
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[#8fd1a6]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[rgba(241,236,246,.10)]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[rgba(241,236,246,.10)]" />
-                      <i className="inline-block w-[8px] h-[8px] rounded-[2px] mr-[3px] sm:w-[10px] sm:h-[10px] bg-[rgba(241,236,246,.10)]" />
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      Ask on the call
-                    </td>
-                    <td className="p-[11px_12px] [border-bottom:1px_solid_rgba(241,236,246,.10)] font-mono text-[13px] whitespace-nowrap">
-                      $1,200
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div className="p-[14px_20px] text-[14px] text-[#9a96aa] bg-transparent">
-              Need comes from what the research found. A service with no proof becomes a question for the
-              call and never scores above half.
-            </div>
+            {REPORT.map(({ heading, rows }) => (
+              <div key={heading} className="flex flex-col gap-[8px] p-[14px_20px] [border-bottom:1px_solid_rgba(241,236,246,.10)] last:border-b-0">
+                <p className="ml m-0 text-[#9a96aa]">{heading}</p>
+                {rows.map(([main, side]) => (
+                  <div key={main} className="flex flex-col gap-[2px] sm:flex-row sm:items-baseline sm:justify-between sm:gap-[16px]">
+                    <span className="text-[15px]">{main}</span>
+                    <span className="flex-none text-[13px] text-[#9a96aa]">{side}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -253,7 +230,7 @@ export default function Page() {
               <span className="[flex:1_1_240px] flex min-h-[44px] items-center overflow-hidden rounded-[8px] [border:1px_solid_#9a96aa] bg-[#16172a] p-[0_12px] text-[16px] whitespace-nowrap text-[#f3efe7]">
                 https://us02web.zoom.us/j/8412…
               </span>
-              <span className="b bp text-[#1e2033]">Send the notetaker</span>
+              <span className="b bp text-[#1e2033]">Send the Notetaker</span>
             </div>
             <div className="flex gap-[12px] items-center [border-top:1px_solid_rgba(241,236,246,.10)] pt-[14px] flex-wrap">
               <img
@@ -277,7 +254,7 @@ export default function Page() {
           </div>
           <div className="flex flex-col gap-[14px] max-w-[470px]">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
-              Send it to any call, or to all of them
+              Send It to Any Call, or to All of Them
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
               Pick the meeting app and paste the link, or let Prepwon join every call on your calendar. The
@@ -304,7 +281,7 @@ export default function Page() {
         <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[56px] items-center">
           <div className="flex flex-col gap-[14px] max-w-[470px]">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
-              Your next question, while they are still talking
+              Your Next Question, While They Are Still Talking
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
               The co-pilot listens for the five numbers behind profit: leads, conversion, sales per customer,
@@ -405,7 +382,7 @@ export default function Page() {
           </div>
           <div className="flex flex-col gap-[14px] max-w-[470px]">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
-              Show them their own numbers
+              Show Them Their Own Numbers
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
               Turn on the bot's camera and the prospect sees their business as they described it. Seeing their
@@ -432,7 +409,7 @@ export default function Page() {
         <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-[56px] items-center">
           <div className="flex flex-col gap-[14px] max-w-[470px]">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
-              Notes filed before your next call starts
+              Notes Filed Before Your Next Call Starts
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
               When the call ends, Prepwon writes the summary: their goal, the numbers they gave, the leak, the
@@ -464,7 +441,7 @@ export default function Page() {
                   height="24"
                 />
                 <span className="font-semibold">Dana Reyes · Brightside Dental</span>
-                <span className="chip ml-auto bg-[rgba(47,107,69,.18)] text-[#8fd1a6]">Note and 5 fields updated</span>
+                <span className="chip ml-auto bg-[rgba(47,107,69,.18)] text-[#8fd1a6]">Note and 5 Fields Updated</span>
               </div>
               <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[8px] text-[14px]">
                 <div className="bg-transparent rounded-[8px] p-[10px_12px]">
@@ -546,14 +523,14 @@ export default function Page() {
               </div>
               <span className="font-mono text-[14px]">$1,200</span>
             </div>
-            <span className="b bg self-start">Add a service</span>
+            <span className="b bg self-start">Add a Service</span>
           </div>
           <div className="flex flex-col gap-[14px] max-w-[470px]">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em]">
-              Your services, your prices, your questions
+              Your Services, Your Prices, Your Questions
             </h2>
             <p className="m-0 text-[17px] text-[#9a96aa]">
-              Briefs and the co-pilot only suggest what is in your playbook. Add your services with what each
+              Pre-call reports and the co-pilot only suggest what is in your playbook. Add your services with what each
               one fixes and what it costs, and the questions you always ask before a call.
             </p>
             <ul className="m-[6px_0_0] p-0 list-none flex flex-col gap-[10px] text-[16px]">
@@ -577,10 +554,10 @@ export default function Page() {
         <div className="w">
           <div className="bg-[#3b426d] text-[#fff] rounded-[20px] p-[48px] flex gap-[24px] flex-wrap items-center justify-between">
             <h2 className="m-0 font-serif text-[40px] leading-[1.08] font-normal tracking-[-0.03em] max-w-[640px]">
-              Try it on the next call on your calendar.
+              Try It on the Next Call on Your Calendar.
             </h2>
             <Link className="b bp text-[#1e2033] min-h-[52px] p-[0_28px] text-[16px]" href="/start">
-              Start free
+              Start Free
             </Link>
           </div>
         </div>
