@@ -1,22 +1,77 @@
 import { cn } from "@/lib/utils";
+import type { Industry } from "./industries";
 import { IndustryPicker, PerIndustry } from "./picker";
 
 const NAMES = ["Leads", "Conversion", "Average sale", "Transactions", "Margin"];
 
-const NOTES = [
-  {
-    title: "+10% each",
-    body: "Raise all five by a tenth and profit grows by 61% (1.1 × 1.1 × 1.1 × 1.1 × 1.1 = 1.61).",
-  },
-  {
-    title: "One weak link",
-    body: "Because the numbers multiply, a weak one drags down the other four. That is usually where the easiest gain is.",
-  },
-  {
-    title: "Their numbers",
-    body: "Prepwon listens for the figures the prospect gives you and fills them in. It never guesses them.",
-  },
-];
+const CARD = "flex flex-col gap-[18px] rounded-[16px] [border:1px_solid_rgba(241,236,246,.10)] bg-[rgba(255,255,255,.02)] p-[22px]";
+const BAR_HEIGHTS = [88, 72, 100, 64, 80];
+
+/** Three cards under the formula: compounding, the weak link, and where the numbers come from. */
+function FormulaNotes({ ind }: { ind: Industry }) {
+  const leads = ind.call.metrics[0]?.value ?? "";
+  const weakIndex = ind.call.metrics.findIndex((m) => m.weak);
+  return (
+    <div className="grid gap-[12px] md:grid-cols-3">
+      <div className={CARD}>
+        <div aria-hidden="true" className="flex h-[64px] items-center gap-[5px]">
+          {NAMES.map((n) => (
+            <span
+              key={n}
+              className="min-w-0 flex-1 rounded-[8px] [border:1px_solid_rgba(241,236,246,.14)] p-[6px_0] text-center font-mono text-[11px] text-[#c9c3d8]"
+            >
+              +10%
+            </span>
+          ))}
+          <span className="ml-[6px] flex-none font-serif text-[30px] leading-[1] tracking-[-0.03em] text-[#f2b89a]">+61%</span>
+        </div>
+        <div>
+          <h3 className="m-0 text-[18px] font-semibold">Small gains multiply</h3>
+          <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
+            Raise all five numbers by 10% and profit grows by 61%.
+          </p>
+        </div>
+      </div>
+      <div className={CARD}>
+        <div aria-hidden="true" className="flex h-[64px] items-end gap-[10px]">
+          {NAMES.map((n, i) => (
+            <span
+              key={n}
+              className={cn("w-[22px] flex-none rounded-[5px]", i === weakIndex ? "bg-[#fdcc5c]" : "bg-[rgba(241,236,246,.16)]")}
+              style={{ height: i === weakIndex ? "28%" : `${BAR_HEIGHTS[i]}%` }}
+            />
+          ))}
+        </div>
+        <div>
+          <h3 className="m-0 text-[18px] font-semibold">Fix the weakest one first</h3>
+          <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
+            The numbers multiply, so one weak number holds back the other four. That is usually the
+            easiest gain.
+          </p>
+        </div>
+      </div>
+      <div className={CARD}>
+        <div aria-hidden="true" className="flex h-[64px] items-center gap-[10px]">
+          <span className="min-w-0 rounded-[12px_12px_12px_4px] bg-[#f3efe7] p-[8px_12px] text-[13px] leading-[1.35] text-[#1e2033]">
+            &ldquo;About {leads} new leads a month.&rdquo;
+          </span>
+          <span className="text-[#9a96aa]">→</span>
+          <span className="flex flex-none flex-col rounded-[8px] [border:1px_solid_rgba(241,236,246,.14)] p-[6px_10px]">
+            <span className="ml text-[10px]">Leads</span>
+            <span className="font-serif text-[22px] leading-[1.1]">{leads}</span>
+          </span>
+        </div>
+        <div>
+          <h3 className="m-0 text-[18px] font-semibold">Filled in from the call</h3>
+          <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
+            Prepwon picks out each figure as {ind.firstName} says it, so the math uses their real
+            numbers.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Operator({ sign }: { sign: string }) {
   return (
@@ -77,14 +132,7 @@ export function Formula() {
             </div>
           )}
         </PerIndustry>
-        <div className="grid gap-[32px] [border-top:1px_solid_rgba(241,236,246,.10)] pt-[28px] md:grid-cols-3">
-          {NOTES.map((note) => (
-            <div key={note.title}>
-              <span className="font-serif text-[34px] tracking-[-0.03em]">{note.title}</span>
-              <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">{note.body}</p>
-            </div>
-          ))}
-        </div>
+        <PerIndustry>{(ind) => <FormulaNotes ind={ind} />}</PerIndustry>
         <IndustryPicker label="Sample numbers for:" />
       </div>
     </section>
