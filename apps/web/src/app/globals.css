@@ -287,8 +287,17 @@ to{transform:scaleY(1)}}
 .ly5{animation-timeline:--s5}
 .ly6{animation-timeline:--s6}
 .ly7{animation-timeline:--s7}
+}
+@media (prefers-reduced-motion:no-preference){
 .rail{animation:grow linear both;animation-timeline:view();animation-range:contain 0% contain 100%}
+}
+@media (prefers-reduced-motion:no-preference) and (max-width:999.98px){
+.inl{animation:pic linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
+.stx{animation:lit linear both;animation-timeline:view();animation-range:entry 30% cover 40%}
 }}
+@keyframes pic{0%{opacity:0;transform:translateY(48px) scale(.94);filter:blur(6px)}22%,82%{opacity:1;transform:none;filter:none}100%{opacity:.25;transform:translateY(-24px) scale(.97);filter:blur(3px)}}
+@keyframes lit{from{opacity:.3}
+to{opacity:1}}
 @keyframes lay{0%{opacity:0;transform:translateY(40px) scale(.97);filter:blur(4px)}25%,75%{opacity:1;transform:none;filter:none}100%{opacity:0;transform:translateY(-40px) scale(.97);filter:blur(4px)}}
 @keyframes grow{from{transform:scaleY(0)}
 to{transform:scaleY(1)}}

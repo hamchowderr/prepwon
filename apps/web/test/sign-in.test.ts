@@ -38,6 +38,13 @@ describe("validateStart", () => {
     expect(errors.website).toMatch(/doesn't look like a website/);
     expect(errors.email).toMatch(/doesn't look like an email/);
   });
+
+  it("checks only the website when the form does not ask for an email", () => {
+    expect(validateStart({ website: "acme.com", email: "" }, { email: false })).toEqual({});
+    expect(validateStart({ website: "", email: "" }, { email: false })).toEqual({
+      website: "Enter your company's website, like yourcompany.com.",
+    });
+  });
 });
 
 describe("signInHref", () => {
@@ -47,5 +54,9 @@ describe("signInHref", () => {
     const params = new URL(href, "http://x").searchParams;
     expect(params.get("email")).toBe("rep+calls@acme.com");
     expect(params.get("website")).toBe("acme.com");
+  });
+
+  it("leaves the email out when none was given", () => {
+    expect(signInHref({ email: " ", website: "https://Acme.com/" })).toBe("/sign-in?website=acme.com");
   });
 });

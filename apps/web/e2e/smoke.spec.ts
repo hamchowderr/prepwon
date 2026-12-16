@@ -91,3 +91,31 @@ test("the home industry picker switches the sample business", async ({ page }) =
   await expect(page.locator(".x-hvac").first()).toBeVisible();
   await expect(hero).toBeHidden();
 });
+
+test("the home hero asks only for the website and sends it to /sign-in", async ({ page }) => {
+  await page.goto(base() + "/");
+  const form = page.getByRole("form", { name: "Start free" }).first();
+  await expect(form.getByLabel(/email/i)).toHaveCount(0);
+  await form.getByLabel(/website/i).fill("https://Acme.com/");
+  await form.getByRole("button", { name: /Start free/ }).click();
+  await page.waitForURL(/\/sign-in\?/);
+  const url = new URL(page.url());
+  expect(url.searchParams.get("website")).toBe("acme.com");
+  expect(url.searchParams.has("email")).toBe(false);
+  await expect(page.getByLabel(/email/i)).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("story pictures move with the scroll", async ({ page }) => {
+    await page.goto(base() + "/");
+    const picture = page.locator(".story .inl").first();
+    await picture.scrollIntoViewIfNeeded();
+    await expect(picture).toBeVisible();
+    const timeline = await picture.evaluate((el) => getComputedStyle(el).animationName);
+    expect(timeline).toBe("pic");
+    const rail = await page.locator(".story .rail").evaluate((el) => getComputedStyle(el).animationName);
+    expect(rail).toBe("grow");
+  });
+});

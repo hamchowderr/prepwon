@@ -10,10 +10,19 @@ import { cn } from "@/lib/utils";
 import type { Tone } from "./logo";
 
 /**
- * Company website + work email. On submit it goes to /sign-in with both
- * values, where the sign-in page sends the code.
+ * Company website, plus the work email unless `askEmail` is false. On submit
+ * it goes to /sign-in with what was typed; with an email the sign-in page
+ * sends the code at once, without one it asks for the email there.
  */
-export function StartForm({ tone, className }: { tone: Tone; className?: string }) {
+export function StartForm({
+  tone,
+  className,
+  askEmail = true,
+}: {
+  tone: Tone;
+  className?: string;
+  askEmail?: boolean;
+}) {
   const router = useRouter();
   const id = useId();
   const [errors, setErrors] = useState<StartErrors>({});
@@ -22,8 +31,11 @@ export function StartForm({ tone, className }: { tone: Tone; className?: string 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const fields = { website: String(data.get("website") ?? ""), email: String(data.get("email") ?? "") };
-    const found = validateStart(fields);
+    const fields = {
+      website: String(data.get("website") ?? ""),
+      email: String(data.get("email") ?? ""),
+    };
+    const found = validateStart(fields, { email: askEmail });
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     router.push(signInHref(fields));
@@ -32,8 +44,12 @@ export function StartForm({ tone, className }: { tone: Tone; className?: string 
   const input = night
     ? "min-h-[48px] rounded-[10px] border-[rgba(241,236,246,.10)] bg-[rgba(255,255,255,.03)] px-[14px] text-[16px] text-[#f3efe7] placeholder:text-[#9a96aa]/70 focus-visible:ring-[#f2b89a]/40 md:text-[16px]"
     : "min-h-[48px] rounded-[8px] border-[1.5px] border-[#858396] bg-[#fffefa] px-[14px] text-[16px] text-[#1e2033] placeholder:text-[#858396] focus-visible:border-[#b64a1d] focus-visible:ring-[#b64a1d]/25 md:text-[16px]";
-  const label = night ? "text-[13px] font-normal text-[#9a96aa]" : "text-[14px] font-bold text-[#1e2033]";
-  const error = night ? "text-[13px] text-[#f2b89a]" : "text-[13px] font-semibold text-[#b64a1d]";
+  const label = night
+    ? "text-[13px] font-normal text-[#9a96aa]"
+    : "text-[14px] font-bold text-[#1e2033]";
+  const error = night
+    ? "text-[13px] text-[#f2b89a]"
+    : "text-[13px] font-semibold text-[#b64a1d]";
 
   return (
     <form
@@ -46,7 +62,12 @@ export function StartForm({ tone, className }: { tone: Tone; className?: string 
         className,
       )}
     >
-      <div className={cn("grid gap-[10px]", night ? "sm:grid-cols-2" : "gap-[16px]")}>
+      <div
+        className={cn(
+          "grid gap-[10px]",
+          night ? askEmail && "sm:grid-cols-2" : "gap-[16px]",
+        )}
+      >
         <div className="flex flex-col gap-[6px]">
           <Label htmlFor={`${id}-website`} className={label}>
             Your company&apos;s website
@@ -59,7 +80,9 @@ export function StartForm({ tone, className }: { tone: Tone; className?: string 
             autoComplete="url"
             placeholder="yourcompany.com"
             aria-invalid={errors.website ? true : undefined}
-            aria-describedby={errors.website ? `${id}-website-error` : undefined}
+            aria-describedby={
+              errors.website ? `${id}-website-error` : undefined
+            }
             className={input}
           />
           {errors.website && (
@@ -68,26 +91,28 @@ export function StartForm({ tone, className }: { tone: Tone; className?: string 
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-[6px]">
-          <Label htmlFor={`${id}-email`} className={label}>
-            Work email
-          </Label>
-          <Input
-            id={`${id}-email`}
-            name="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@yourcompany.com"
-            aria-invalid={errors.email ? true : undefined}
-            aria-describedby={errors.email ? `${id}-email-error` : undefined}
-            className={input}
-          />
-          {errors.email && (
-            <p id={`${id}-email-error`} className={error}>
-              {errors.email}
-            </p>
-          )}
-        </div>
+        {askEmail && (
+          <div className="flex flex-col gap-[6px]">
+            <Label htmlFor={`${id}-email`} className={label}>
+              Work email
+            </Label>
+            <Input
+              id={`${id}-email`}
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@yourcompany.com"
+              aria-invalid={errors.email ? true : undefined}
+              aria-describedby={errors.email ? `${id}-email-error` : undefined}
+              className={input}
+            />
+            {errors.email && (
+              <p id={`${id}-email-error`} className={error}>
+                {errors.email}
+              </p>
+            )}
+          </div>
+        )}
       </div>
       <Button
         type="submit"
@@ -98,7 +123,8 @@ export function StartForm({ tone, className }: { tone: Tone; className?: string 
             : "btn pri min-h-[48px] rounded-[6px] px-[20px] text-[16px]",
         )}
       >
-        Email me a sign-in code {night && <span aria-hidden="true">→</span>}
+        {askEmail ? "Email me a sign-in code" : "Start free"}{" "}
+        {night && <span aria-hidden="true">→</span>}
       </Button>
     </form>
   );

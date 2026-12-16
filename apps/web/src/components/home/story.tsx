@@ -236,8 +236,11 @@ const VISUALS = [Booking, BriefReady, LiveNumbers, TheirScreen, CrmNote, FollowU
 /**
  * "From booked to signed": seven steps down the left. On wide screens with
  * scroll-driven animation support and motion allowed, each step's picture
- * fades in on a sticky stage at the right (CSS only, see `.story` in
- * globals.css). Otherwise each picture sits under its step.
+ * fades in on a sticky stage at the right. On narrower screens each picture
+ * sits under its step and rises in as it scrolls into view, then fades out
+ * as it leaves; the rail fills as you scroll on every width. CSS only, see
+ * `.story` in globals.css; without scroll-driven animation or with reduced
+ * motion the pictures simply sit under their steps.
  */
 export function Story() {
   return (
@@ -264,7 +267,7 @@ export function Story() {
                 <li
                   key={step}
                   className={cn(
-                    "step flex min-h-[560px] flex-col justify-center p-[40px_0]",
+                    "step flex min-h-[560px] flex-col justify-center p-[40px_0] max-[999.98px]:min-h-0 max-[999.98px]:p-[28px_0]",
                     `st${step + 1}`,
                   )}
                 >
@@ -273,7 +276,7 @@ export function Story() {
                       const s = ind.story[step]!;
                       return (
                         <div className="flex flex-col gap-[14px]">
-                          <span className="font-mono text-[13px] text-[#f2b89a]">{s.time}</span>
+                          <span className="stx font-mono text-[13px] text-[#f2b89a]">{s.time}</span>
                           <h3 className="m-0 font-serif text-[44px] leading-[1.05] font-normal tracking-[-0.04em] max-[760px]:text-[34px]">
                             {s.title}
                           </h3>

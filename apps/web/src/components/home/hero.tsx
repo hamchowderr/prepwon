@@ -132,7 +132,7 @@ export function Hero() {
             Prepwon learns each prospect&apos;s business before you meet, gives you the questions that fill
             the gaps, guides you through the call, and writes the follow-up that gets the deal signed.
           </p>
-          <StartForm tone="night" className="up d3" />
+          <StartForm tone="night" askEmail={false} className="up d3" />
           <ul
             aria-label="Free to start"
             className="up d4 m-[-4px_0_0_4px] flex list-none flex-wrap gap-x-[20px] gap-y-[8px] p-0 text-[13.5px] text-[#9a96aa]"
