@@ -80,4 +80,14 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // What the org sells, drafted from its own website. Used only once someone approves it.
+  `CREATE TABLE company_profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    website TEXT NOT NULL,
+    draft TEXT CHECK (draft IS NULL OR json_valid(draft)),
+    approved TEXT CHECK (approved IS NULL OR json_valid(approved)),
+    drafted_at TEXT,
+    approved_at TEXT,
+    approved_by TEXT
+  )`,
 ];

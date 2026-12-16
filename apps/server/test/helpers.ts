@@ -23,7 +23,7 @@ export function tempDir(): string {
 }
 
 /** A server on temp files, with every sign-in code captured instead of sent. */
-export async function testServer(extra: Pick<ServerDeps, 'onBooking'> = {}) {
+export async function testServer(extra: Pick<ServerDeps, 'onBooking' | 'draftCompany'> = {}) {
   const dir = tempDir();
   const sent: { email: string; code: string }[] = [];
   const server = await openServer(
