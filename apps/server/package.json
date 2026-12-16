@@ -1,0 +1,23 @@
+{
+  "name": "@prepwon/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "mastra dev",
+    "build": "mastra build",
+    "start": "node .mastra/output/index.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mastra/core": "^1.89.0",
+    "@prepwon/auth": "*",
+    "@prepwon/db": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@mastra/deployer": "^1.89.0",
+    "mastra": "^1.43.0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "7b1c1f5e-3c0a-4c55-9d52-0a5c8e1d2f10",
+  "meeting_url": { "meeting_id": "abc-defg-hij", "platform": "google_meet" },
+  "bot_name": "Notetaker",
+  "join_at": "2026-12-01T15:00:00Z",
+  "status_changes": [],
+  "recordings": [],
+  "metadata": { "call": "c1" }
+}

@@ -65,4 +65,15 @@ describe('migrate', () => {
     expect(rows).toHaveLength(0);
     expect((await client.execute('SELECT count(*) AS n FROM schema_migrations')).rows[0]!.n).toBe(0);
   });
+
+  it('adds bookings_secret to a control database that already has organisations', async () => {
+    const client = open(tempDir());
+    const before = CONTROL_MIGRATIONS.slice(0, 3);
+    await migrate(client, before);
+    await client.execute("INSERT INTO orgs (id, name, db_url, created_at) VALUES ('o1', 'Org', 'file:x.db', '2026-12-16')");
+
+    expect(await migrate(client, CONTROL_MIGRATIONS)).toBe(CONTROL_MIGRATIONS.length - before.length);
+    const { rows } = await client.execute('SELECT id, bookings_secret FROM orgs');
+    expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'o1', bookings_secret: null }]);
+  });
 });
