@@ -1,0 +1,17 @@
+/**
+ * Prepwon's databases on libSQL: one control database (organisations,
+ * membership, Better Auth) and one database per organisation.
+ */
+export { authDatabase } from './auth-database.ts';
+export {
+  type ControlDb,
+  type ControlOptions,
+  fileOrgDbProvisioner,
+  openControlDb,
+  type Org,
+  type OrgRole,
+  type ProvisionOrgDb,
+  type UserOrg,
+} from './control.ts';
+export { migrate } from './migrate.ts';
+export { CONTROL_MIGRATIONS, ORG_MIGRATIONS } from './schema.ts';

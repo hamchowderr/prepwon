@@ -1,0 +1,162 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+
+import { type Client, createClient } from '@libsql/client';
+
+import { migrate } from './migrate.ts';
+import { CONTROL_MIGRATIONS, ORG_MIGRATIONS } from './schema.ts';
+
+export type OrgRole = 'owner' | 'member';
+
+export interface Org {
+  id: string;
+  name: string;
+  website: string | null;
+  dbUrl: string;
+  createdAt: string;
+}
+
+export interface UserOrg extends Org {
+  role: OrgRole;
+}
+
+/** Creates an organisation's own database and returns its URL. */
+export type ProvisionOrgDb = (orgId: string) => Promise<string>;
+
+export interface ControlOptions {
+  /** The control database URL: `file:` in dev and tests, `libsql://` on Turso. */
+  url: string;
+  authToken?: string;
+  /** Folder for organisation databases when they are local files. */
+  dataDir?: string;
+  /**
+   * Creates an organisation's database. Defaults to a file under `dataDir`.
+   * On Turso this is where the Platform API call goes; it is not built yet.
+   */
+  provisionOrgDb?: ProvisionOrgDb;
+  /** Token for organisation databases that need one (a Turso group token). */
+  orgAuthToken?: string;
+}
+
+/** One file per organisation under `dataDir`, made if missing. libSQL creates the file on first use. */
+export function fileOrgDbProvisioner(dataDir: string): ProvisionOrgDb {
+  const dir = resolve(dataDir);
+  return async (orgId) => {
+    await mkdir(dir, { recursive: true });
+    return `file:${join(dir, `org-${orgId}.db`)}`;
+  };
+}
+
+function defaultProvisioner(options: ControlOptions): ProvisionOrgDb {
+  if (options.provisionOrgDb) return options.provisionOrgDb;
+  if (options.dataDir) return fileOrgDbProvisioner(options.dataDir);
+  return async () => {
+    throw new Error('No way to create an organisation database: pass dataDir for files, or provisionOrgDb.');
+  };
+}
+
+function toOrg(row: Record<string, unknown>): Org {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    website: row.website == null ? null : String(row.website),
+    dbUrl: String(row.db_url),
+    createdAt: String(row.created_at),
+  };
+}
+
+const ORG_COLUMNS = 'orgs.id, orgs.name, orgs.website, orgs.db_url, orgs.created_at';
+
+export interface ControlDb {
+  /** The control database client, also Better Auth's database (see `authDatabase`). */
+  client: Client;
+  /** Applies the control migrations. Safe to run again. */
+  migrate(): Promise<number>;
+  /** Creates an organisation and its own migrated database. */
+  createOrg(input: { name: string; website?: string | null }): Promise<Org>;
+  getOrg(orgId: string): Promise<Org | null>;
+  listOrgs(): Promise<Org[]>;
+  /** The organisation's database client, opened once and cached. */
+  openOrgDb(orgId: string): Promise<Client>;
+  /** Adds a user to an organisation, or changes their role. */
+  addMember(orgId: string, userId: string, role: OrgRole): Promise<void>;
+  orgsForUser(userId: string): Promise<UserOrg[]>;
+  /** Closes the control client and every cached organisation client. */
+  close(): void;
+}
+
+export function openControlDb(options: ControlOptions): ControlDb {
+  const client = createClient({ url: options.url, authToken: options.authToken });
+  const provision = defaultProvisioner(options);
+  const orgClients = new Map<string, Client>();
+
+  async function getOrg(orgId: string): Promise<Org | null> {
+    const { rows } = await client.execute({ sql: `SELECT ${ORG_COLUMNS} FROM orgs WHERE id = ?`, args: [orgId] });
+    return rows[0] ? toOrg(rows[0]) : null;
+  }
+
+  function orgClient(org: Org): Client {
+    let db = orgClients.get(org.id);
+    if (!db) {
+      db = createClient({ url: org.dbUrl, authToken: options.orgAuthToken });
+      orgClients.set(org.id, db);
+    }
+    return db;
+  }
+
+  return {
+    client,
+    migrate: () => migrate(client, CONTROL_MIGRATIONS),
+
+    async createOrg({ name, website }) {
+      const id = randomUUID();
+      const org: Org = { id, name, website: website ?? null, dbUrl: await provision(id), createdAt: new Date().toISOString() };
+      await migrate(orgClient(org), ORG_MIGRATIONS);
+      await client.execute({
+        sql: 'INSERT INTO orgs (id, name, website, db_url, created_at) VALUES (?, ?, ?, ?, ?)',
+        args: [org.id, org.name, org.website, org.dbUrl, org.createdAt],
+      });
+      return org;
+    },
+
+    getOrg,
+
+    async listOrgs() {
+      const { rows } = await client.execute(`SELECT ${ORG_COLUMNS} FROM orgs ORDER BY created_at, id`);
+      return rows.map(toOrg);
+    },
+
+    async openOrgDb(orgId) {
+      const cached = orgClients.get(orgId);
+      if (cached) return cached;
+      const org = await getOrg(orgId);
+      if (!org) throw new Error(`No organisation ${orgId}.`);
+      return orgClient(org);
+    },
+
+    async addMember(orgId, userId, role) {
+      await client.execute({
+        sql: `INSERT INTO org_members (org_id, user_id, role, created_at) VALUES (?, ?, ?, ?)
+              ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role`,
+        args: [orgId, userId, role, new Date().toISOString()],
+      });
+    },
+
+    async orgsForUser(userId) {
+      const { rows } = await client.execute({
+        sql: `SELECT ${ORG_COLUMNS}, org_members.role FROM org_members
+              JOIN orgs ON orgs.id = org_members.org_id
+              WHERE org_members.user_id = ? ORDER BY orgs.created_at, orgs.id`,
+        args: [userId],
+      });
+      return rows.map((row) => ({ ...toOrg(row), role: row.role as OrgRole }));
+    },
+
+    close() {
+      for (const db of orgClients.values()) db.close();
+      orgClients.clear();
+      client.close();
+    },
+  };
+}

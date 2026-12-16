@@ -1,0 +1,68 @@
+import { join } from 'node:path';
+
+import { createClient } from '@libsql/client';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { CONTROL_MIGRATIONS, migrate, ORG_MIGRATIONS } from '../src/index.ts';
+import { tempDir } from './helpers.ts';
+
+const clients: { close(): void }[] = [];
+afterEach(() => {
+  for (const c of clients.splice(0)) c.close();
+});
+
+function open(dir: string, name = 'test.db') {
+  const client = createClient({ url: `file:${join(dir, name)}` });
+  clients.push(client);
+  return client;
+}
+
+async function schema(client: ReturnType<typeof createClient>) {
+  const { rows } = await client.execute("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name");
+  return rows.map((r) => ({ ...r }));
+}
+
+describe('migrate', () => {
+  for (const [label, list] of [
+    ['control', CONTROL_MIGRATIONS],
+    ['org', ORG_MIGRATIONS],
+  ] as const) {
+    it(`applies the ${label} list once; a second run changes nothing`, async () => {
+      const client = open(tempDir());
+      expect(await migrate(client, list)).toBe(list.length);
+      const first = await schema(client);
+      const applied = await client.execute('SELECT id, sql, applied_at FROM schema_migrations ORDER BY id');
+
+      expect(await migrate(client, list)).toBe(0);
+      expect(await schema(client)).toEqual(first);
+      expect((await client.execute('SELECT id, sql, applied_at FROM schema_migrations ORDER BY id')).rows).toEqual(applied.rows);
+    });
+  }
+
+  it('applies only statements appended since the last run', async () => {
+    const client = open(tempDir());
+    const list = ['CREATE TABLE t (id TEXT PRIMARY KEY)'];
+    await migrate(client, list);
+    await client.execute("INSERT INTO t (id) VALUES ('kept')");
+
+    expect(await migrate(client, [...list, 'ALTER TABLE t ADD COLUMN note TEXT'])).toBe(1);
+    const { rows } = await client.execute('SELECT id, note FROM t');
+    expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'kept', note: null }]);
+  });
+
+  it('refuses a list whose applied statements were edited or removed', async () => {
+    const client = open(tempDir());
+    await migrate(client, ['CREATE TABLE t (id TEXT)', 'CREATE TABLE u (id TEXT)']);
+
+    await expect(migrate(client, ['CREATE TABLE t (id INTEGER)', 'CREATE TABLE u (id TEXT)'])).rejects.toThrow(/append-only/);
+    await expect(migrate(client, ['CREATE TABLE t (id TEXT)'])).rejects.toThrow(/2 migrations applied/);
+  });
+
+  it('applies nothing when a statement fails', async () => {
+    const client = open(tempDir());
+    await expect(migrate(client, ['CREATE TABLE t (id TEXT)', 'NOT SQL'])).rejects.toThrow();
+    const { rows } = await client.execute("SELECT name FROM sqlite_master WHERE name = 't'");
+    expect(rows).toHaveLength(0);
+    expect((await client.execute('SELECT count(*) AS n FROM schema_migrations')).rows[0]!.n).toBe(0);
+  });
+});
