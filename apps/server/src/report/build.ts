@@ -1,0 +1,111 @@
+import { LEVER_INFO, LEVERS, type Lever, liftGain, type Values, weakestLever } from '@prepwon/domain';
+import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
+
+import { FIELD_LABELS, REPORT_PLAN } from './plan.ts';
+import type { Problem } from './problems.ts';
+
+/**
+ * Usual numbers for an industry, from the org's playbook library. Every value
+ * is an estimate to replace with what the owner says on the call.
+ */
+export interface Playbook {
+  name: string;
+  values: Values;
+  /** Each lever's usual lift from a fix, as a fraction. Missing levers use 0.1. */
+  lifts?: Partial<Record<Lever, number>>;
+  /** Where the numbers came from. */
+  source: string;
+}
+
+/** Finds the org's playbook for an industry, or null. */
+export type FindPlaybook = (orgId: string, industry: string | null) => Promise<Playbook | null>;
+
+export interface ReportFact {
+  field: string;
+  label: string;
+  value: string | number | boolean | string[];
+  source: string | null;
+  quote: string | null;
+}
+
+export interface Report {
+  version: 1;
+  prospect: { name: string; email: string; website: string };
+  company: { name: string | null; domain: string | null; description: string | null };
+  industry: string | null;
+  facts: ReportFact[];
+  /** Fields the research found nothing for. */
+  notFound: string[];
+  /** Likely problems to confirm on the call, the focus lever's first. */
+  problems: Problem[];
+  /**
+   * Where the profit formula says to start, from the playbook's usual numbers.
+   * Null without a playbook for the industry. `gain` is an estimate a year.
+   */
+  focus: { lever: Lever; name: string; gain: number; playbook: string; source: string } | null;
+  /** The numbers to ask for, so the formula can run on what the owner says. */
+  numbersToAsk: { lever: Lever; name: string; question: string }[];
+  /** What went wrong while making the report, in plain words. */
+  notes: string[];
+}
+
+const QUESTIONS: Record<Lever, string> = {
+  leads: 'About how many enquiries do you get in a month?',
+  conv: 'Out of ten enquiries, how many become customers?',
+  tx: 'How many times does a customer buy from you in a year?',
+  sale: 'What does a typical sale come to?',
+  margin: 'What share of a sale do you keep after costs?',
+};
+
+export interface ReportInput {
+  prospect: Report['prospect'];
+  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult> } | null;
+  problems: Problem[];
+  playbook: Playbook | null;
+  notes: string[];
+}
+
+const text = (v: EnrichmentResult['value'] | undefined) => (v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v));
+
+/** Builds the report in code: the research's facts, the checked problems, and the formula's focus. */
+export function buildReport({ prospect, research, problems, playbook, notes }: ReportInput): Report {
+  const enrichments = research?.enrichments ?? {};
+  const facts: ReportFact[] = REPORT_PLAN.fields.flatMap((f) => {
+    const r = enrichments[f.name];
+    if (!r || f.name === 'industry_problems') return [];
+    const first = r.corroboration?.evidence[0];
+    return [{ field: f.name, label: FIELD_LABELS[f.name]!, value: r.value, source: r.source ?? first?.source_url ?? null, quote: first?.exact_text ?? null }];
+  });
+  const notFound = research ? REPORT_PLAN.fields.filter((f) => !enrichments[f.name]).map((f) => f.displayName) : [];
+
+  const focusLever = playbook ? weakestLever(playbook.values, playbook.lifts) : null;
+  const focus =
+    playbook && focusLever
+      ? {
+          lever: focusLever,
+          name: LEVER_INFO[focusLever].name,
+          gain: Math.round(liftGain(playbook.values, focusLever, playbook.lifts?.[focusLever] ?? 0.1)),
+          playbook: playbook.name,
+          source: playbook.source,
+        }
+      : null;
+  const order = (p: Problem) => (p.lever === focusLever ? -1 : LEVERS.indexOf(p.lever));
+
+  const company = research?.company;
+  return {
+    version: 1,
+    prospect,
+    company: {
+      name: company?.companyName || null,
+      domain: company?.domain || null,
+      description: text(enrichments.company_description?.value) ?? (company?.description || null),
+    },
+    industry: text(enrichments.industry?.value),
+    facts,
+    notFound,
+    problems: [...problems].sort((a, b) => order(a) - order(b)),
+    focus,
+    numbersToAsk: LEVERS.map((lever) => ({ lever, name: LEVER_INFO[lever].name, question: QUESTIONS[lever] })),
+    notes,
+  };
+}

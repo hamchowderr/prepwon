@@ -38,4 +38,24 @@ export const ORG_MIGRATIONS: readonly string[] = [
     starts_at TEXT
   )`,
   'CREATE INDEX bookings_starts_at ON bookings (starts_at)',
+  // One pre-call report per booking. `content` is the report JSON once research ends.
+  `CREATE TABLE reports (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT NOT NULL UNIQUE REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('researching', 'ready', 'incomplete')),
+    content TEXT CHECK (content IS NULL OR json_valid(content)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // One meeting bot per booking. `hook_secret` is the SHA-256 (hex) of the secret in the transcript webhook URL.
+  `CREATE TABLE calls (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT NOT NULL UNIQUE REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'scheduled', 'no_bot', 'failed')),
+    bot_id TEXT,
+    join_at TEXT,
+    hook_secret TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL
+  )`,
 ];

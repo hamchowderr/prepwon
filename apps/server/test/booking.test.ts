@@ -1,0 +1,311 @@
+/**
+ * The booking workflow end to end with no network: a booking posted to the
+ * webhook is researched (a recorded `enrichRow` result in
+ * `test/fixtures/research/`), its likely problems come from AIMock
+ * (`test/fixtures/aimock/report-problems.json`), the report is built and saved
+ * in the org's database, and the bot is scheduled against a stubbed Recall API.
+ */
+import { RecallClient } from '@prepwon/meetings';
+import type { EnrichRowOutputType } from '@prepwon/research';
+import { describe, expect, it } from 'vitest';
+
+import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
+import { buildReport, type Playbook, type Report } from '../src/report/build.ts';
+import { REPORT_PLAN } from '../src/report/plan.ts';
+import { verifyProblems } from '../src/report/problems.ts';
+import { botJoinAt, createBookingWorkflow, type Research, researchEmail, runBooking, runEnrichRow } from '../src/report/workflow.ts';
+import researchFixture from './fixtures/research/example-roofing.json';
+import { PUBLIC_URL, testServer } from './helpers.ts';
+
+const recorded = researchFixture as unknown as EnrichRowOutputType;
+
+const PLAYBOOK: Playbook = {
+  name: 'Residential Roofing',
+  values: { leads: 1000, conv: 0.2, tx: 1, sale: 15000, margin: 0.3 },
+  lifts: { leads: 0.1, conv: 0.25, tx: 0.05, sale: 0.05, margin: 0.05 },
+  source: 'Test benchmarks',
+};
+
+const NOW = new Date('2026-12-16T12:00:00Z');
+
+const booking = {
+  prospectEmail: 'ada@gmail.com',
+  prospectName: 'Ada Lee',
+  website: 'https://www.example-roofing.com/',
+  meetingUrl: 'https://meet.google.com/abc-defg-hij',
+  startAt: '2026-12-18T15:00:00Z',
+};
+
+/** A Recall API that records every request and answers bot creation from the meetings package's recording. */
+function stubRecall(status = 201) {
+  const requests: { method: string; url: string; body: Record<string, unknown> }[] = [];
+  const fetchStub: typeof fetch = async (input, init) => {
+    requests.push({ method: init?.method ?? 'GET', url: String(input), body: init?.body ? JSON.parse(String(init.body)) : {} });
+    const body = status < 300 ? { id: 'bot-123', join_at: '2026-12-18T14:58:00Z' } : { detail: 'nope' };
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  };
+  return { requests, recall: new RecallClient({ apiKey: 'stub', fetch: fetchStub, sleep: async () => {} }) };
+}
+
+async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: () => Promise<Playbook | null> } = {}) {
+  const pending: Promise<unknown>[] = [];
+  const failures: string[] = [];
+  const researched: string[] = [];
+  let mastra: ReturnType<typeof createMastra>;
+  const server = await testServer({
+    onBooking: (orgId, bookingId) => {
+      const p = runBooking(mastra, server.control, orgId, bookingId).catch((e: unknown) => {
+        failures.push(String(e));
+      });
+      pending.push(p);
+      return p;
+    },
+  });
+  mastra = createMastra(server.handlers, {
+    bookingWorkflow: createBookingWorkflow({
+      control: server.control,
+      recall: options.recall === undefined ? stubRecall().recall : options.recall,
+      publicUrl: PUBLIC_URL,
+      findPlaybook: options.findPlaybook ?? (async (_org, industry) => (industry === 'residential roofing' ? (options.playbook === undefined ? PLAYBOOK : options.playbook) : null)),
+      research:
+        options.research ??
+        (async (_m, input) => {
+          researched.push(input.email);
+          return recorded;
+        }),
+      now: () => NOW,
+    }),
+  });
+  const org = await server.control.createOrg({ name: 'Acme Sales', website: 'https://acme.test' });
+  const secret = await server.control.setBookingsSecret(org.id);
+  const post = async (body: unknown = booking) => {
+    const res = await server.handlers.bookings(
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/bookings`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
+        body: JSON.stringify(body),
+      }),
+      org.id,
+    );
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    await Promise.all(pending.splice(0));
+    return id;
+  };
+  const db = await server.control.openOrgDb(org.id);
+  const report = async (bookingId: string) => {
+    const { rows } = await db.execute({ sql: 'SELECT status, content FROM reports WHERE booking_id = ?', args: [bookingId] });
+    return { status: String(rows[0]!.status), content: JSON.parse(String(rows[0]!.content)) as Report };
+  };
+  const calls = async () => (await db.execute('SELECT booking_id, status, bot_id, join_at, hook_secret, note FROM calls')).rows;
+  return { ...server, org, mastra, post, report, calls, researched, failures, db };
+}
+
+describe('booking workflow', () => {
+  it('turns a booking into a saved report and one scheduled bot', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    const bookingId = await t.post();
+
+    // A personal address names no business, so research starts from the website's domain.
+    expect(t.researched).toEqual(['contact@example-roofing.com']);
+
+    const { status, content } = await t.report(bookingId);
+    expect(status).toBe('ready');
+    expect(content.company).toEqual({ name: 'Example Roofing', domain: 'example-roofing.com', description: expect.stringContaining('roofs') });
+    expect(content.industry).toBe('residential roofing');
+    expect(content.facts.map((f) => f.label)).toEqual(['What They Do', 'Industry', 'Services', 'Location', 'How Customers Buy', 'What Reviews Say']);
+    expect(content.notFound).toEqual(['Customers']);
+    // Two of the model's four problems survive the checks: one claims a loss, one cites the wrong page.
+    expect(content.problems.map((p) => [p.lever, p.basis, p.source])).toEqual([
+      ['conv', 'business', 'https://www.example-roofing.com/contact'],
+      ['conv', 'industry', 'https://trade.example.org/roofing-survey'],
+    ]);
+    expect(content.focus).toEqual({ lever: 'conv', name: 'Conversion', gain: 225000, playbook: 'Residential Roofing', source: 'Test benchmarks' });
+    expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin']);
+    expect(JSON.stringify(content)).not.toMatch(/losing|\bbrief\b/i);
+
+    const rows = await t.calls();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ booking_id: bookingId, status: 'scheduled', bot_id: 'bot-123', join_at: '2026-12-18T14:58:00.000Z' });
+    expect(String(rows[0]!.hook_secret)).toMatch(/^[0-9a-f]{64}$/);
+
+    expect(requests).toHaveLength(1);
+    const sent = requests[0]!;
+    expect(sent.method).toBe('POST');
+    expect(sent.url).toBe('https://us-west-2.recall.ai/api/v1/bot/');
+    expect(sent.body).toMatchObject({ meeting_url: booking.meetingUrl, bot_name: 'Acme Sales Notetaker', join_at: '2026-12-18T14:58:00.000Z' });
+    // The webhook URL carries the secret; only its hash is stored.
+    const hook = JSON.stringify(sent.body).match(/"url":"(http:\/\/localhost:4111\/orgs\/[^"]+\/transcript\?token=[^"]+)"/)?.[1];
+    expect(hook).toBeDefined();
+    expect(String(rows[0]!.hook_secret)).not.toBe(new URL(hook!).searchParams.get('token'));
+  });
+
+  it('saves an incomplete report with a note when research fails, and still schedules the bot', async () => {
+    const t = await setup({
+      research: async () => {
+        throw new Error('Firecrawl is down');
+      },
+    });
+    const bookingId = await t.post();
+    const { status, content } = await t.report(bookingId);
+    expect(status).toBe('incomplete');
+    expect(content.facts).toEqual([]);
+    expect(content.problems).toEqual([]);
+    expect(content.notes).toEqual(['The research did not finish, so this report has no findings yet.']);
+    expect((await t.calls())[0]).toMatchObject({ status: 'scheduled' });
+  });
+
+  it('records no bot when Recall is not set up or the link is not a meeting', async () => {
+    const t = await setup({ recall: null });
+    await t.post();
+    expect((await t.calls())[0]).toMatchObject({ status: 'no_bot', bot_id: null, note: 'Meeting bots are not set up on this server.' });
+
+    const u = await setup();
+    await u.post({ ...booking, meetingUrl: 'https://example.com/room' });
+    expect((await u.calls())[0]).toMatchObject({ status: 'no_bot', note: 'The meeting link is not a Zoom, Google Meet or Teams link.' });
+  });
+
+  it('marks the call failed when Recall refuses the bot', async () => {
+    const t = await setup({ recall: stubRecall(400).recall });
+    await t.post();
+    expect((await t.calls())[0]).toMatchObject({ status: 'failed', bot_id: null });
+  });
+
+  it('never schedules a second bot for the same booking', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    const bookingId = await t.post();
+    const run = await t.mastra.getWorkflow('booking').createRun();
+    const again = await run.start({ inputData: { orgId: t.org.id, bookingId } });
+    expect(again.status).toBe('success');
+    expect(requests).toHaveLength(1);
+    expect(await t.calls()).toHaveLength(1);
+  });
+
+  it('books one bot when two runs of the same booking overlap', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    const bookingId = await t.post();
+    await t.db.execute('DELETE FROM calls');
+    const start = async () => (await t.mastra.getWorkflow('booking').createRun()).start({ inputData: { orgId: t.org.id, bookingId } });
+    const [a, b] = await Promise.all([start(), start()]);
+    expect([a.status, b.status]).toEqual(['success', 'success']);
+    // One bot from the first post, then exactly one for the overlapping pair.
+    expect(requests).toHaveLength(2);
+    expect(await t.calls()).toHaveLength(1);
+  });
+
+  it('never retries a call a crash left pending, because its bot may exist', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    const bookingId = await t.post();
+    await t.db.execute({ sql: "UPDATE calls SET status = 'pending', bot_id = NULL WHERE booking_id = ?", args: [bookingId] });
+    const again = await (await t.mastra.getWorkflow('booking').createRun()).start({ inputData: { orgId: t.org.id, bookingId } });
+    expect(again.status === 'success' && again.result.callStatus).toBe('pending');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('marks the report incomplete and reports the failure when a run fails', async () => {
+    const t = await setup({
+      findPlaybook: async () => {
+        throw new Error('playbooks unavailable');
+      },
+    });
+    const bookingId = await t.post();
+    expect(t.failures).toEqual([expect.stringContaining('Booking workflow failed')]);
+    const { status, content } = await t.report(bookingId);
+    expect(status).toBe('incomplete');
+    expect(content.notes).toEqual(['The report could not be finished. Try the booking again.']);
+  });
+
+  it('has no focus lever without a playbook for the industry', async () => {
+    const t = await setup({ playbook: null });
+    const { content } = await t.report(await t.post());
+    expect(content.focus).toBeNull();
+    expect(content.problems).toHaveLength(2);
+  });
+});
+
+describe('bookings webhook', () => {
+  it('refuses a website that is not an http(s) address with a host', async () => {
+    const t = await setup();
+    const secret = await t.control.setBookingsSecret(t.org.id);
+    for (const website of ['mailto:ada@example.com', 'ftp://example.com', 'https://localhost']) {
+      const res = await t.handlers.bookings(
+        new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
+          body: JSON.stringify({ ...booking, website }),
+        }),
+        t.org.id,
+      );
+      expect(res.status, website).toBe(400);
+    }
+  });
+});
+
+describe('report pieces', () => {
+  it('researches the booking email only when it is at the website domain', () => {
+    expect(researchEmail('ada@example-roofing.com', 'https://www.example-roofing.com/')).toBe('ada@example-roofing.com');
+    expect(researchEmail('ada@mail.example-roofing.com', 'https://example-roofing.com')).toBe('ada@mail.example-roofing.com');
+    expect(researchEmail('ada@gmail.com', 'https://www.Example-Roofing.com/about')).toBe('contact@example-roofing.com');
+  });
+
+  it('reuses research a restarted step already finished', async () => {
+    const started: string[] = [];
+    const fake = (earlier: unknown) =>
+      ({
+        getWorkflow: () => ({
+          getWorkflowRunById: async () => earlier,
+          createRun: async ({ runId }: { runId: string }) => {
+            started.push(runId);
+            return { start: async () => ({ status: 'success', result: recorded }) };
+          },
+        }),
+      }) as never;
+    const input = { sessionId: 's', rowIndex: 0, email: 'a@b.co', plan: REPORT_PLAN, fields: [] } as never;
+    expect(await runEnrichRow(fake({ status: 'success', result: { reused: true } }), input, 'r1-research')).toEqual({ reused: true });
+    expect(started).toEqual([]);
+    expect(await runEnrichRow(fake({ status: 'failed' }), input, 'r1-research')).toBe(recorded);
+    expect(started).toEqual(['r1-research']);
+  });
+
+  it('joins two minutes early, or now when the call is sooner', () => {
+    expect(botJoinAt(new Date('2026-12-16T13:00:00Z'), NOW).toISOString()).toBe('2026-12-16T12:58:00.000Z');
+    expect(botJoinAt(new Date('2026-12-16T12:01:00Z'), NOW)).toEqual(NOW);
+  });
+
+  it('drops problems whose quote is not at the cited page, reused, or carries a number the research lacks', () => {
+    const quote = 'we will call you back within 2 business days';
+    const kept = verifyProblems(
+      {
+        problems: [
+          { lever: 'conv', problem: 'Replies may take 2 days.', quote: `“${quote}”`, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?' },
+          { lever: 'leads', problem: 'Replies may be slow.', quote, source: 'https://www.example-roofing.com/contact', ask: 'Who replies?' },
+          { lever: 'sale', problem: 'Prices may be 30% low.', quote: 'Roof replacement, roof repair and gutter installation', source: 'https://www.example-roofing.com/', ask: 'How do you price?' },
+          { lever: 'tx', problem: 'Too short.', quote: 'Roof replacement', source: 'https://www.example-roofing.com/', ask: 'Why?' },
+          { lever: 'leads', problem: 'They may be losing 40 leads.', quote: 'Great roof but it took a week', source: 'https://reviews.example.org/example-roofing', ask: 'How many?' },
+          { lever: 'tx', problem: 'Repeat work may be low.', quote: 'Fill in the form for a free estimate', source: 'https://www.example-roofing.com/contact', ask: 'Do 2 in 10 customers come back?' },
+          { lever: 'leads', problem: 'Since 2009 they may rely on referrals.', quote: 'for Springfield homeowners since 2009', source: 'https://www.example-roofing.com/', ask: 'Where do new customers come from?' },
+        ],
+      },
+      recorded.enrichments,
+    );
+    // Kept: the first (its number is in its quote) and the last. Dropped: a reused quote, the wrong page,
+    // a quote under three words, a loss claim, and a number in the question that its quote lacks.
+    expect(kept.map((p) => p.problem)).toEqual(['Replies may take 2 days.', 'Since 2009 they may rely on referrals.']);
+    expect(kept[0]).toEqual({ lever: 'conv', problem: 'Replies may take 2 days.', quote, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', basis: 'business' });
+  });
+
+  it('builds a report with no research as empty and incomplete in its parts', () => {
+    const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, notes: ['x'] });
+    expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
+  });
+
+  it('researches every field of the plan in exactly one group', () => {
+    const grouped = REPORT_PLAN.groups.flatMap((g) => g.fieldNames).sort();
+    expect(grouped).toEqual(REPORT_PLAN.fields.map((f) => f.name).sort());
+    for (const g of REPORT_PLAN.groups) for (const q of g.queries) expect(q).toMatch(/\{company\}|\{domain\}/);
+  });
+});

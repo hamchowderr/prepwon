@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { type AuthOptions, createAuth, migrateAuth, type SendCode } from '@prepwon/auth';
 import { authDatabase, type ControlDb, openControlDb } from '@prepwon/db';
 
-import { createHandlers, type Handlers } from './app.ts';
+import { RecallClient, type RecallRegion } from '@prepwon/meetings';
+
+import { createHandlers, type Handlers, type ServerDeps } from './app.ts';
 
 export interface ServerConfig {
   /** The control database: organisations, membership and sign-in. */
@@ -16,6 +18,8 @@ export interface ServerConfig {
   authSecret: string;
   /** The server's public URL. */
   publicUrl: string;
+  /** Mastra's own storage: workflow runs, so a restart picks them up again. */
+  mastraUrl: string;
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -26,6 +30,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfi
     dataDir: env.PREPWON_DATA_DIR || './data/orgs',
     authSecret,
     publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT ?? 4111}`).replace(/\/$/, ''),
+    mastraUrl: env.PREPWON_MASTRA_DB_URL || 'file:./data/mastra.db',
   };
 }
 
@@ -41,9 +46,21 @@ export interface Server {
   handlers: Handlers;
 }
 
+/** The operator's Recall client from `RECALL_API_KEY` (and `RECALL_REGION`), or null when no key is set. */
+export function recallFromEnv(env: NodeJS.ProcessEnv = process.env): RecallClient | null {
+  const apiKey = env.RECALL_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new RecallClient({ apiKey, region: (env.RECALL_REGION as RecallRegion | undefined) || undefined });
+}
+
 /** Opens and migrates the control database and Better Auth's tables, then builds the handlers. */
-export async function openServer(config: ServerConfig, sendCode: SendCode): Promise<Server> {
+export async function openServer(
+  config: Pick<ServerConfig, 'controlUrl' | 'dataDir' | 'authSecret' | 'publicUrl'> & Partial<ServerConfig>,
+  sendCode: SendCode,
+  extra: Pick<ServerDeps, 'onBooking'> = {},
+): Promise<Server> {
   await ensureFileFolder(config.controlUrl);
+  if (config.mastraUrl) await ensureFileFolder(config.mastraUrl);
   const control = openControlDb({ url: config.controlUrl, dataDir: config.dataDir });
   try {
     await control.migrate();
@@ -54,7 +71,7 @@ export async function openServer(config: ServerConfig, sendCode: SendCode): Prom
       sendCode,
     };
     await migrateAuth(options);
-    return { control, handlers: createHandlers({ control, auth: createAuth(options) }) };
+    return { control, handlers: createHandlers({ control, auth: createAuth(options), ...extra }) };
   } catch (error) {
     control.close();
     throw error;
