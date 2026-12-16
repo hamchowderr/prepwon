@@ -1,0 +1,70 @@
+/** One finalized utterance from a Recall `transcript.data` event. */
+export type Utterance = {
+  speakerId: number
+  speaker: string
+  isHost: boolean
+  text: string
+  /** Seconds from the start of the recording. */
+  at: number
+  /** The speaker's email, when Recall matched them to a calendar invitee. */
+  email: string | null
+}
+
+/** One speaker turn in a downloaded transcript (JSON transcript download schema). */
+export type TranscriptPart = {
+  participant?: { id?: number; name?: string | null; is_host?: boolean | null }
+  words?: { text?: string; start_timestamp?: { relative?: number | null } | null }[]
+}
+
+type TranscriptEvent = {
+  event?: string
+  data?: {
+    data?: {
+      words?: { text?: string; start_timestamp?: { relative?: number } | null }[]
+      participant?: { id?: number; name?: string | null; is_host?: boolean | null; email?: string | null }
+    }
+    bot?: { id?: string }
+  }
+}
+
+function joinWords(words: { text?: string }[]): string {
+  return words
+    .map((w) => w.text ?? '')
+    .join(' ')
+    .replace(/\s+([,.!?;:])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** The utterance in a `transcript.data` event body, or null for other events and empty lines. */
+export function utteranceFrom(body: unknown): { botId?: string; utterance: Utterance } | null {
+  const ev = body as TranscriptEvent
+  if (ev?.event !== 'transcript.data') return null
+  const d = ev.data?.data
+  const words = d?.words ?? []
+  const text = joinWords(words)
+  if (!text) return null
+  const p = d?.participant ?? {}
+  return {
+    botId: ev.data?.bot?.id,
+    utterance: {
+      speakerId: p.id ?? -1,
+      speaker: p.name?.trim() || `Speaker ${p.id ?? '?'}`,
+      isHost: !!p.is_host,
+      email: p.email?.trim().toLowerCase() || null,
+      text,
+      at: words[0]?.start_timestamp?.relative ?? 0,
+    },
+  }
+}
+
+/** "Name: words" lines from a downloaded transcript. */
+export function readableTranscript(parts: TranscriptPart[]): string {
+  return parts
+    .map((p) => {
+      const text = joinWords(p.words ?? [])
+      return text ? `${p.participant?.name?.trim() || `Speaker ${p.participant?.id ?? '?'}`}: ${text}` : ''
+    })
+    .filter(Boolean)
+    .join('\n')
+}

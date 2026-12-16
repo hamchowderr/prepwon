@@ -1,4 +1,6 @@
 import { gateway, type GatewayModelId } from '@ai-sdk/gateway'
+
+export type { GatewayModelId }
 import { createOpenAI } from '@ai-sdk/openai'
 
 /**
@@ -48,4 +50,26 @@ export function resolveModel(role: ModelRole, override?: GatewayModelId) {
     return openai.chat(process.env.AIMOCK_MODEL ?? DEFAULT_AIMOCK_MODEL)
   }
   return gateway(override ?? DEFAULT_MODEL_IDS[role])
+}
+
+/**
+ * A decision role names a yes/no or scoring judgement made by an AI SDK
+ * decision model (the gateway's `decisionModel`), not by a language model.
+ * `evidence`: does a quote from a page support the value reported for a field.
+ */
+export type DecisionRole = 'evidence'
+
+/** Default decision model per role, as a gateway id. */
+export const DEFAULT_DECISION_MODEL_IDS: Record<DecisionRole, string> = {
+  evidence: 'typesafe-ai/jev',
+}
+
+/**
+ * Resolve a decision role to a gateway decision model (`AI_GATEWAY_API_KEY`).
+ *
+ * AIMock serves no decision models, so `USE_AIMOCK` does not change this:
+ * tests hand the caller a fake decision model instead of calling this.
+ */
+export function resolveDecisionModel(role: DecisionRole) {
+  return gateway.decisionModel(DEFAULT_DECISION_MODEL_IDS[role])
 }
