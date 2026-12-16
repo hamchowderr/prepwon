@@ -168,6 +168,21 @@ async function crampedLabels(page: Page): Promise<string[]> {
   });
 }
 
+test("each industry picker sits above the content it switches", async ({ page }) => {
+  await page.goto(base() + "/");
+  const below = await page.evaluate(() =>
+    [...document.querySelectorAll("section")].flatMap((section) => {
+      const picker = section.querySelector(".pk");
+      const content = [...section.querySelectorAll<HTMLElement>(".x")].find((x) => x.offsetHeight > 0);
+      if (!picker || !content) return [];
+      return picker.getBoundingClientRect().top < content.getBoundingClientRect().top
+        ? []
+        : [(section.querySelector("h2")?.textContent ?? "").trim().slice(0, 40)];
+    }),
+  );
+  expect(below).toEqual([]);
+});
+
 for (const width of [390, 768, 1280]) {
   test.describe(`grids at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });

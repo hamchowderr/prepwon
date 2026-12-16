@@ -97,6 +97,7 @@ export function Formula() {
             estimate you show is worked out with this formula, the same way every time.
           </p>
         </div>
+        <IndustryPicker label="Numbers for:" />
         <PerIndustry>
           {(ind) => (
             <div className="grid grid-cols-2 items-stretch gap-[12px] sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr)_auto)_minmax(0,.9fr)]">
@@ -133,7 +134,6 @@ export function Formula() {
           )}
         </PerIndustry>
         <PerIndustry>{(ind) => <FormulaNotes ind={ind} />}</PerIndustry>
-        <IndustryPicker label="Sample numbers for:" />
       </div>
     </section>
   );
