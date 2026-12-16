@@ -14,11 +14,20 @@ describe('apiRoutes', () => {
         seen.push(`bookings ${orgId}`);
         return new Response(null, { status: 201 });
       },
+      library: async (_req, orgId, kind, itemId) => {
+        seen.push(`library ${orgId} ${kind} ${itemId ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
     };
     const routes = apiRoutes(handlers);
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
       ['ALL', '/api/auth/*', false],
       ['POST', '/orgs/:orgId/bookings', false],
+      ['GET', '/orgs/:orgId/library', false],
+      ['ALL', '/orgs/:orgId/playbooks', false],
+      ['ALL', '/orgs/:orgId/playbooks/:itemId', false],
+      ['ALL', '/orgs/:orgId/services', false],
+      ['ALL', '/orgs/:orgId/services/:itemId', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -29,6 +38,7 @@ describe('apiRoutes', () => {
     };
     await handlerOf(routes[0]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[1]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    expect(seen).toEqual(['auth http://localhost/api/auth/get-session', 'bookings o1']);
+    await handlerOf(routes[6]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
+    expect(seen).toEqual(['auth http://localhost/api/auth/get-session', 'bookings o1', 'library o1 services s1']);
   });
 });

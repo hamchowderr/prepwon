@@ -1,10 +1,13 @@
-import type { Auth } from '@prepwon/auth';
+import { type Auth, signedInUser } from '@prepwon/auth';
 import type { ControlDb } from '@prepwon/db';
 import { Mastra } from '@mastra/core';
 import { registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
 import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon/research';
+import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from '@prepwon/domain';
 import { z } from 'zod';
+
+import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
 import { problemsAgent } from './report/problems.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
@@ -23,7 +26,11 @@ export interface Handlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
+  /** The org's playbooks, services and the shared library, for signed-in members. */
+  library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
 }
+
+export type LibraryKind = 'templates' | 'playbooks' | 'services';
 
 /** The header the booking webhook carries its secret in. */
 export const BOOKINGS_SECRET_HEADER = 'x-hook-secret';
@@ -41,6 +48,20 @@ export const bookingInput = z.looseObject({
 export type BookingInput = z.infer<typeof bookingInput>;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+/** Parses a JSON body against a schema, or answers 400. */
+async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ data: T } | { error: Response }> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return { error: json({ error: 'invalid', message: 'The body is not JSON' }, 400) };
+  }
+  const parsed = schema.safeParse(body);
+  if (parsed.success) return { data: parsed.data };
+  const issue = parsed.error.issues[0];
+  return { error: json({ error: 'invalid', message: issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid body' }, 400) };
+}
 
 export function createHandlers({ control, auth, onBooking }: ServerDeps): Handlers {
   return {
@@ -86,6 +107,49 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
       });
       return json({ id }, 201);
     },
+
+    async library(request, orgId, kind, itemId) {
+      const user = await signedInUser(auth, request.headers);
+      if (!user) return json({ error: 'unauthorized' }, 401);
+      // Members read; only owners change what the org sells and at what price. Another org's data answers 404.
+      const role = (await control.orgsForUser(user.id)).find((o) => o.id === orgId)?.role;
+      if (!role) return json({ error: 'not_found' }, 404);
+      const method = request.method.toUpperCase();
+      if (method !== 'GET' && role !== 'owner') return json({ error: 'forbidden', message: 'Only an owner can change this' }, 403);
+
+      if (kind === 'templates') {
+        return method === 'GET' ? json({ playbooks: PLAYBOOK_TEMPLATES, services: SERVICE_TEMPLATES }) : json({ error: 'method_not_allowed' }, 405);
+      }
+      const lib = orgLibrary(await control.openOrgDb(orgId));
+      const missing = () => json({ error: 'not_found' }, 404);
+
+      if (kind === 'playbooks') {
+        if (!itemId && method === 'GET') return json({ playbooks: await lib.playbooks() });
+        if (!itemId && method === 'POST') {
+          const b = await readBody(request, playbookInput);
+          return 'error' in b ? b.error : json(await lib.addPlaybook(b.data), 201);
+        }
+        if (itemId && method === 'PATCH') {
+          const b = await readBody(request, playbookPatch);
+          if ('error' in b) return b.error;
+          return (await lib.updatePlaybook(itemId, b.data).then((p) => p && json(p))) ?? missing();
+        }
+        if (itemId && method === 'DELETE') return (await lib.removePlaybook(itemId)) ? new Response(null, { status: 204 }) : missing();
+      } else {
+        if (!itemId && method === 'GET') return json({ services: await lib.services() });
+        if (!itemId && method === 'POST') {
+          const b = await readBody(request, serviceInput);
+          return 'error' in b ? b.error : json(await lib.addService(b.data), 201);
+        }
+        if (itemId && method === 'PATCH') {
+          const b = await readBody(request, servicePatch);
+          if ('error' in b) return b.error;
+          return (await lib.updateService(itemId, b.data).then((x) => x && json(x))) ?? missing();
+        }
+        if (itemId && method === 'DELETE') return (await lib.removeService(itemId)) ? new Response(null, { status: 204 }) : missing();
+      }
+      return json({ error: 'method_not_allowed' }, 405);
+    },
   };
 }
 
@@ -104,6 +168,23 @@ export function apiRoutes(handlers: Handlers) {
       ...open,
       handler: (c) => handlers.bookings(c.req.raw, c.req.param('orgId')),
     }),
+    registerApiRoute('/orgs/:orgId/library', {
+      method: 'GET',
+      ...open,
+      handler: (c) => handlers.library(c.req.raw, c.req.param('orgId'), 'templates'),
+    }),
+    ...(['playbooks', 'services'] as const).flatMap((kind) => [
+      registerApiRoute(`/orgs/:orgId/${kind}`, {
+        method: 'ALL',
+        ...open,
+        handler: (c) => handlers.library(c.req.raw, c.req.param('orgId'), kind),
+      }),
+      registerApiRoute(`/orgs/:orgId/${kind}/:itemId`, {
+        method: 'ALL',
+        ...open,
+        handler: (c) => handlers.library(c.req.raw, c.req.param('orgId'), kind, c.req.param('itemId')),
+      }),
+    ]),
   ];
 }
 

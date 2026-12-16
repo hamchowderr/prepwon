@@ -2,6 +2,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { mailerFromEnv } from '@prepwon/auth';
 
 import { createMastra } from '../app.ts';
+import { libraryFinder } from '../library.ts';
 import { createBookingWorkflow, runBooking } from '../report/workflow.ts';
 import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
 
@@ -26,7 +27,6 @@ export const mastra = createMastra(handlers, {
     control,
     recall: recallFromEnv(process.env),
     publicUrl: config.publicUrl,
-    // The playbook library is not built yet; until it is, reports carry no focus lever.
-    findPlaybook: async () => null,
+    findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
   }),
 });

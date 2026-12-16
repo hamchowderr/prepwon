@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  calc, fmt, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
+  calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
   type Offer, type Values,
 } from '../src/index.js'
 
@@ -99,3 +99,29 @@ describe('package hygiene', () => {
     for (const code of src) expect(code).not.toMatch(/DEFAULT_ESTIMATES|priceText|ADMIN_RATE/)
   })
 })
+
+describe('library', () => {
+  it('has whole template ids, sane numbers, and no prices', () => {
+    const ids = PLAYBOOK_TEMPLATES.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const p of PLAYBOOK_TEMPLATES) {
+      expect(p.values.conv).toBeGreaterThan(0);
+      expect(p.values.conv).toBeLessThanOrEqual(1);
+      expect(p.values.margin).toBeLessThanOrEqual(1);
+      for (const src of Object.values(p.sources)) if (src) expect(src).toMatch(/^https:\/\//);
+    }
+    for (const s of SERVICE_TEMPLATES) expect(s).not.toHaveProperty('price');
+  });
+
+  it('matches an industry by name or match words at a word start, longest first', () => {
+    const books = [
+      { name: 'Roofing', match: ['roof'] },
+      { name: 'Plumbing', match: ['plumb'] },
+      { name: 'Commercial Roofing', match: ['commercial roof'] },
+    ];
+    expect(matchPlaybook('residential roofing', books)?.name).toBe('Roofing');
+    expect(matchPlaybook('Commercial roofing contractor', books)?.name).toBe('Commercial Roofing');
+    expect(matchPlaybook('waterproofing', books)).toBeNull();
+    expect(matchPlaybook(null, books)).toBeNull();
+  });
+});
