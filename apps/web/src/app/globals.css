@@ -364,7 +364,7 @@ to{transform:scaleY(1)}}
 @keyframes ic-dental{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
 @keyframes ic-hvac{to{transform:rotate(360deg)}}
 @keyframes ic-law{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
-@keyframes ic-spa{0%,100%{transform:scale(.85) rotate(0);opacity:.8}50%{transform:scale(1.1) rotate(20deg);opacity:1}}
+@keyframes ic-spa{0%,100%{transform:scale(.9);opacity:.8}50%{transform:scale(1.08) translateY(-1px);opacity:1}}
 .root:has(#ind-dental:focus-visible) .pk-dental{outline:2px solid #f2b89a;outline-offset:2px}
 .root:has(#ind-hvac:focus-visible) .pk-hvac{outline:2px solid #f2b89a;outline-offset:2px}
 .root:has(#ind-law:focus-visible) .pk-law{outline:2px solid #f2b89a;outline-offset:2px}
