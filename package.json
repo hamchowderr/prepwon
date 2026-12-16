@@ -1,0 +1,19 @@
+{
+  "name": "prepwon",
+  "private": true,
+  "packageManager": "npm@10.9.9",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "turbo run typecheck test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "turbo": "^2.11.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
