@@ -22,6 +22,8 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     PRIMARY KEY (org_id, user_id)
   )`,
   'CREATE INDEX org_members_user ON org_members (user_id)',
+  // The SHA-256 (hex) of the organisation's bookings webhook secret; null until one is set.
+  'ALTER TABLE orgs ADD COLUMN bookings_secret TEXT',
 ];
 
 /** Each organisation's own database. */

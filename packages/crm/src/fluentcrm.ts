@@ -96,4 +96,11 @@ export class FluentCrm implements Crm {
       note: { title: note.title, description: note.html, type: note.kind },
     });
   }
+
+  /** Sends one email to a contact through FluentCRM's "send email to contact". */
+  async sendEmail(contactId: string, subject: string, html: string): Promise<void> {
+    await this.call('POST', `/subscribers/${encodeURIComponent(contactId)}/emails/send`, {
+      campaign: { email_subject: subject, email_body: html },
+    });
+  }
 }

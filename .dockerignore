@@ -1,0 +1,11 @@
+**/node_modules
+**/.mastra
+**/.turbo
+**/dist
+**/data
+**/*.db
+.git
+.beads
+legacy
+.env
+.env.*
