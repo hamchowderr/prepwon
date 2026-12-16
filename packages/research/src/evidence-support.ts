@@ -1,0 +1,217 @@
+/**
+ * Evidence-support check: does a finding's quote support its value?
+ *
+ * {@link checkFindings} (mappers.ts) only proves a quote came from a page the
+ * group's tools read. This check asks a decision model the next question:
+ * does that quote back the value for that field? It runs after
+ * `checkFindings` in the research step, once per finding with a value, all of
+ * a group's calls in parallel. A finding whose probability of support is below
+ * the threshold is turned into "no value" exactly as `checkFindings` does for a
+ * finding with no read evidence, so the field comes back unknown.
+ *
+ * The model is the `evidence` decision role of `@prepwon/models` (a decision
+ * model on the Vercel AI Gateway), authenticated like every other gateway
+ * call. The AI SDK decision API is experimental.
+ *
+ * ## Configuration
+ *
+ * Read from the environment on every call:
+ *
+ * - `EVIDENCE_CHECK`: off by default. `1`, `true`, `on`, `yes` or `enabled`
+ *   turns the check on; `0`, `false`, `off`, `no` or `disabled` turns it off
+ *   (trimmed, any case). An empty or unrecognised value uses the default.
+ *   On held-out findings it dropped no correct value but also kept the wrong
+ *   values that real runs produced (measured in the legacy app), so it stays off.
+ * - Cost: when on, each finding with a value is one paid gateway call per
+ *   run, and a failing or slow call can add up to the 3 s timeout per group.
+ * - `EVIDENCE_CHECK_THRESHOLD`: the probability a finding needs to be kept,
+ *   in [0, 1]. Default 0.5; anything unparsable or out of range uses it.
+ *
+ * ## Failure
+ *
+ * The check fails open. A classifier error or a call that exceeds the timeout
+ * keeps the finding unchecked and logs one warning line for the group, so an
+ * outage never blanks a row. A cancelled run makes no further calls and keeps
+ * what it has without a warning.
+ */
+import { Classifier } from '@mastra/core/classifier';
+import { resolveDecisionModel } from '@prepwon/models';
+
+import { unsupportedFinding } from './mappers.ts';
+import type { FindingType } from './schemas.ts';
+
+const DEFAULT_THRESHOLD = 0.5;
+
+/** Off: on held-out findings the check kept the wrong values real runs produced. */
+const DEFAULT_ENABLED = false;
+
+const ON_VALUES = new Set(['1', 'true', 'on', 'yes', 'enabled']);
+const OFF_VALUES = new Set(['0', 'false', 'off', 'no', 'disabled']);
+
+function parseSwitch(value: string | undefined): boolean {
+  const flag = value?.trim().toLowerCase() ?? '';
+  if (ON_VALUES.has(flag)) return true;
+  if (OFF_VALUES.has(flag)) return false;
+  return DEFAULT_ENABLED;
+}
+
+/** Per-call budget; the spike measured a median of ~0.35 s. */
+const DEFAULT_TIMEOUT_MS = 3_000;
+
+/** One retry on a retryable gateway error, then fail open. */
+const MAX_RETRIES = 1;
+
+const QUESTIONS = {
+  supported: {
+    type: 'boolean',
+    instructions:
+      'The state holds a data field (its name and description), a value reported for it, and a quote from a web page given as evidence. Does the quote, on its own, support that value for that field?',
+    criteria: {
+      true: 'The quote states or directly implies the value for this field.',
+      false: 'The quote does not state the value, states a different value, or is about something else.',
+    },
+  },
+} as const;
+
+type EvaluationModel = ConstructorParameters<typeof Classifier<typeof QUESTIONS>>[0]['model'];
+
+/**
+ * The evidence-support classifier over a given decision model. Tests pass a
+ * hand-written model; the engine uses {@link evidenceSupportClassifier}.
+ */
+export function createEvidenceSupportClassifier(model: EvaluationModel) {
+  return new Classifier({ id: 'evidence-support', model, questions: QUESTIONS });
+}
+
+/** Registered on the Mastra instance as `evidenceSupport`; the research step asks it. */
+export const evidenceSupportClassifier = createEvidenceSupportClassifier(resolveDecisionModel('evidence'));
+
+type EvidenceSupportClassifier = ReturnType<typeof createEvidenceSupportClassifier>;
+
+interface EvidenceCheckConfig {
+  enabled: boolean;
+  threshold: number;
+}
+
+/** The check's switch and threshold, read from the environment. */
+export function evidenceCheckConfig(env: Readonly<Record<string, string | undefined>> = process.env): EvidenceCheckConfig {
+  const raw = env.EVIDENCE_CHECK_THRESHOLD?.trim();
+  const parsed = raw ? Number(raw) : Number.NaN;
+
+  return {
+    enabled: parseSwitch(env.EVIDENCE_CHECK),
+    threshold: Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : DEFAULT_THRESHOLD,
+  };
+}
+
+interface EvidenceCheckOptions {
+  classifier: EvidenceSupportClassifier;
+  threshold: number;
+  /** Field name to description, for the model's state. */
+  fieldDescriptions: ReadonlyMap<string, string>;
+  /** Names the group in the warning line. */
+  groupId: string;
+  /** The run's signal: once it fires, no further calls are made. */
+  abortSignal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+type Outcome =
+  | { kind: 'kept'; probability?: number }
+  | { kind: 'dropped'; probability: number }
+  | { kind: 'failed'; error: unknown };
+
+function hasValue(finding: FindingType): boolean {
+  return finding.value !== null && finding.value !== undefined && finding.evidence.length > 0;
+}
+
+/** Settle with the promise, or reject as soon as the signal fires. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  return String(error);
+}
+
+/**
+ * Keep each finding whose quote supports its value; turn the rest into "no
+ * value", as `checkFindings` does. Findings without a value pass through
+ * without a call.
+ *
+ * Returns the findings in their original order and a note per dropped finding.
+ */
+export async function checkEvidenceSupport(
+  findings: readonly FindingType[],
+  options: EvidenceCheckOptions
+): Promise<{ findings: FindingType[]; notes: string[] }> {
+  const { classifier, threshold, fieldDescriptions, groupId, abortSignal } = options;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  if (abortSignal?.aborted) return { findings: [...findings], notes: [] };
+
+  const outcomes = await Promise.all(
+    findings.map(async (finding): Promise<Outcome> => {
+      if (!hasValue(finding)) return { kind: 'kept' };
+
+      const signal = abortSignal
+        ? AbortSignal.any([abortSignal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs);
+      const quote = finding.evidence.map((item) => item.quote).join('\n');
+
+      try {
+        const result = await untilAborted(
+          classifier.evaluate({
+            state: {
+              field: finding.field,
+              fieldDescription: fieldDescriptions.get(finding.field) ?? '',
+              value: finding.value,
+              quote,
+            },
+            abortSignal: signal,
+            maxRetries: MAX_RETRIES,
+          }),
+          signal
+        );
+        const probability = result.answers.supported.probability;
+        // A decision model may decline to answer; that is no verdict, so fail open.
+        if (probability === undefined) return { kind: 'failed', error: new Error('the model gave no probability') };
+        return probability >= threshold ? { kind: 'kept', probability } : { kind: 'dropped', probability };
+      } catch (error) {
+        return { kind: 'failed', error };
+      }
+    })
+  );
+
+  const checked: FindingType[] = [];
+  const notes: string[] = [];
+  const failures: string[] = [];
+
+  findings.forEach((finding, index) => {
+    const outcome = outcomes[index] ?? { kind: 'kept' };
+    if (outcome.kind === 'dropped') {
+      notes.push(
+        `"${finding.field}": the quoted evidence did not support the value (evidence check, p=${outcome.probability.toFixed(2)}), so it is unknown.`
+      );
+      checked.push(unsupportedFinding(finding));
+      return;
+    }
+    if (outcome.kind === 'failed') failures.push(`${finding.field} (${describeError(outcome.error)})`);
+    checked.push(finding);
+  });
+
+  // A cancelled run is not an outage: nothing to warn about.
+  if (failures.length > 0 && !abortSignal?.aborted) {
+    console.warn(
+      `[EVIDENCE] group "${groupId}": evidence check failed for ${failures.length} finding(s), kept unchecked: ${failures.join('; ')}`
+    );
+  }
+
+  return { findings: checked, notes };
+}
