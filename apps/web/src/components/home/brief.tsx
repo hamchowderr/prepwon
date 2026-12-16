@@ -262,7 +262,7 @@ function BriefSheet({ ind }: { ind: Industry }) {
 
 export function Brief() {
   return (
-    <section className="p-[60px_0_140px]">
+    <section id="report" className="scroll-mt-[90px] p-[60px_0_140px]">
       <div className="w flex flex-col gap-[56px]">
         <h2 className="h2 max-w-[1040px]">
           Know Their Business Before You Say Hello.

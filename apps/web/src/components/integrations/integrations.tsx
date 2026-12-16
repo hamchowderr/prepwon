@@ -1,68 +1,97 @@
+"use client";
+
 import Link from "next/link";
+import { forwardRef, useRef } from "react";
+import { AnimatedBeam } from "@/components/ui/animated-beam";
 import type { Industry } from "@/components/home/industries";
 import { Booking, BriefReady, CrmNote, LogoTile, PANEL, ScrollStory, type StoryStep } from "@/components/home/story";
 import { ToolLogo } from "@/components/site/tool-logo";
 import { TOOLS, type Tool } from "@/lib/integrations";
 import { cn } from "@/lib/utils";
 
-/** Tools on the ring around prepwon in the hero picture, clockwise from the top. */
-const RING: Tool[] = [
-  TOOLS.googleCalendar,
-  TOOLS.zoom,
-  TOOLS.hubspot,
-  TOOLS.slack,
-  TOOLS.outlookCalendar,
-  TOOLS.googleMeet,
-  TOOLS.gohighlevel,
-  TOOLS.teams,
-];
+/** Tools that feed prepwon (left) and tools it sends to (right) in the hero picture. */
+const INPUTS: Tool[] = [TOOLS.googleCalendar, TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams];
+const OUTPUTS: Tool[] = [TOOLS.slack, TOOLS.hubspot, TOOLS.gohighlevel, TOOLS.telegram];
 
-/** Hero picture: prepwon in the middle, each tool linked by a line that carries data in. */
-function Hub() {
-  const points = RING.map((_, i) => {
-    const a = (i / RING.length) * Math.PI * 2 - Math.PI / 2;
-    return { x: 50 + Math.cos(a) * 38, y: 50 + Math.sin(a) * 38 };
-  });
+const Node = forwardRef<HTMLDivElement, { tool: Tool }>(function Node({ tool }, ref) {
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[480px]">
-      <div
-        aria-hidden="true"
-        className="absolute inset-[12%] rounded-full [border:1px_solid_rgba(241,236,246,.08)] bg-[radial-gradient(circle,rgba(242,184,154,.10),transparent_65%)]"
-      />
-      <svg aria-hidden="true" viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
-        {points.map((p, i) => (
-          <line
-            key={RING[i]!.name}
-            x1={50}
-            y1={50}
-            x2={p.x}
-            y2={p.y}
-            className="flow"
-            stroke="rgba(242,184,154,.55)"
-            strokeWidth={0.35}
-            strokeLinecap="round"
-            style={{ animationDelay: `${i * -0.35}s` }}
+    <div
+      ref={ref}
+      title={tool.name}
+      className="relative z-10 flex size-[52px] items-center justify-center rounded-full bg-[#fffefa] [box-shadow:0_0_0_6px_rgba(14,15,28,1),0_14px_30px_-12px_rgba(0,0,0,.9)] max-[760px]:size-[44px]"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={tool.logo} alt={tool.name} width={24} height={24} className="object-contain" />
+    </div>
+  );
+});
+
+/** Hero picture: bookings and calls flow into prepwon; reports and notes flow out (Magic UI Animated Beam). */
+function Beams() {
+  const box = useRef<HTMLDivElement>(null);
+  const hub = useRef<HTMLDivElement>(null);
+  const ins = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  const outs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  return (
+    <div className="pn relative overflow-hidden p-[22px_26px] max-[760px]:p-[18px]">
+      <div className="mb-[18px] flex justify-between">
+        <span className="ml text-[10.5px]">Comes In</span>
+        <span className="ml text-[10.5px]">Goes Out</span>
+      </div>
+      <div ref={box} className="relative flex h-[380px] items-stretch justify-between max-[760px]:h-[320px]">
+        <div className="flex flex-col justify-between">
+          {INPUTS.map((t, i) => (
+            <Node key={t.name} ref={ins[i]} tool={t} />
+          ))}
+        </div>
+        <div className="flex items-center">
+          <div
+            ref={hub}
+            className="relative z-10 flex flex-col items-center gap-[8px] rounded-[20px] [border:1px_solid_rgba(242,184,154,.4)] bg-[#16172a] p-[18px_20px] [box-shadow:0_0_0_8px_rgba(14,15,28,1),0_30px_80px_-20px_rgba(242,184,154,.45)] max-[760px]:p-[12px_14px]"
+          >
+            <span className="inline-flex size-[40px] items-center justify-center rounded-[11px] bg-[linear-gradient(160deg,#4a5288,#2c3258)]">
+              <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#f2b89a" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7" />
+              </svg>
+            </span>
+            <span className="font-serif text-[20px] tracking-[-0.03em] max-[760px]:text-[17px]">prepwon</span>
+          </div>
+        </div>
+        <div className="flex flex-col justify-between">
+          {OUTPUTS.map((t, i) => (
+            <Node key={t.name} ref={outs[i]} tool={t} />
+          ))}
+        </div>
+        {ins.map((r, i) => (
+          <AnimatedBeam
+            key={`in-${i}`}
+            containerRef={box}
+            fromRef={r}
+            toRef={hub}
+            endXOffset={-40}
+            duration={4}
+            delay={i * 0.4}
+            pathColor="#f1ecf6"
+            pathOpacity={0.12}
+            gradientStartColor="#f2b89a"
+            gradientStopColor="#e9e2f2"
           />
         ))}
-      </svg>
-      {RING.map((tool, i) => (
-        <span
-          key={tool.name}
-          className={cn(
-            "bf1 absolute -translate-x-1/2 -translate-y-1/2 rounded-[11px] [box-shadow:0_10px_30px_-10px_rgba(0,0,0,.8)]",
-          )}
-          style={{ left: `${points[i]!.x}%`, top: `${points[i]!.y}%` }}
-        >
-          <LogoTile src={tool.logo} alt={tool.name} size={20} />
-        </span>
-      ))}
-      <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-[8px] rounded-[18px] [border:1px_solid_rgba(242,184,154,.35)] bg-[#16172a] p-[16px_20px] [box-shadow:0_30px_80px_-30px_rgba(242,184,154,.45)]">
-        <span className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[linear-gradient(160deg,#4a5288,#2c3258)]">
-          <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#f2b89a" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7" />
-          </svg>
-        </span>
-        <span className="font-serif text-[20px] tracking-[-0.03em]">prepwon</span>
+        {outs.map((r, i) => (
+          <AnimatedBeam
+            key={`out-${i}`}
+            containerRef={box}
+            fromRef={hub}
+            toRef={r}
+            startXOffset={40}
+            duration={4}
+            delay={1.6 + i * 0.4}
+            pathColor="#f1ecf6"
+            pathOpacity={0.12}
+            gradientStartColor="#f2b89a"
+            gradientStopColor="#e9e2f2"
+          />
+        ))}
       </div>
     </div>
   );
@@ -94,7 +123,7 @@ export function IntegrationsHero() {
           </div>
         </div>
         <div className="up d3 min-w-0">
-          <Hub />
+          <Beams />
         </div>
       </div>
     </section>

@@ -40,14 +40,18 @@ for (const route of ROUTES) {
   });
 }
 
-test("header nav links open each page", async ({ page }) => {
+test("header menus open a panel that leads to each page", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(base() + "/");
   for (const link of NAV) {
-    await page.locator("header nav").first().getByRole("link", { name: link.name, exact: true }).click();
+    const nav = page.locator("header nav").first();
+    await nav.getByRole("button", { name: link.name, exact: true }).click();
+    const overview = nav.getByRole("link", { name: new RegExp(`^See ${link.name === "Product" ? "How It Works" : link.name}`) });
+    await expect(overview).toBeVisible();
+    await overview.click();
     await expect(page).toHaveURL(base() + link.path);
     await expect(
-      page.locator("header nav").first().getByRole("link", { name: link.name, exact: true }),
+      page.locator("header nav").first().getByRole("button", { name: link.name, exact: true }),
     ).toHaveAttribute("aria-current", "page");
   }
   await expect(page.locator("header").getByRole("link", { name: "Sign in" }).first()).toHaveAttribute(
@@ -55,6 +59,24 @@ test("header nav links open each page", async ({ page }) => {
     "/sign-in",
   );
   expect(errors).toEqual([]);
+});
+
+test("every header menu entry points at a page or section that exists", async ({ page }) => {
+  await page.goto(base() + "/");
+  const nav = page.locator("header nav").first();
+  const hrefs = new Set<string>();
+  for (const link of NAV) {
+    await nav.getByRole("button", { name: link.name, exact: true }).hover();
+    await expect(nav.locator(`a[href="${link.path}"]`).last()).toBeVisible();
+    for (const h of await nav.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href")!)))
+      hrefs.add(h);
+  }
+  expect(hrefs.size).toBe(10);
+  for (const href of hrefs) {
+    const [path, hash] = href.split("#");
+    await page.goto(base() + (path || "/"));
+    if (hash) await expect(page.locator(`#${hash}`)).toHaveCount(1);
+  }
 });
 
 test("/start sends the website and email to /sign-in", async ({ page }) => {

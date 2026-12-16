@@ -60,7 +60,7 @@ function PlaybookCard({ playbook }: { playbook: Industry["playbooks"][number] })
 export function Playbooks() {
   const [lever, setLever] = useState<Lever | undefined>(undefined);
   return (
-    <section className="p-[0_0_130px]">
+    <section id="playbooks" className="scroll-mt-[90px] p-[0_0_130px]">
       <div className="w flex flex-col gap-[44px]">
         <div className="flex flex-wrap items-end justify-between gap-[32px]">
           <h2 className="h2">

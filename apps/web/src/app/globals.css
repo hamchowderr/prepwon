@@ -548,7 +548,17 @@ input.sr[name=ind]{position:fixed;top:0;left:0}
 @keyframes srcf{0%{opacity:0;transform:translateY(10px)}3%,18%{opacity:1;transform:none}20%,100%{opacity:0;transform:none}}
 @keyframes srcb{0%{transform:scaleX(0)}20%{transform:scaleX(1)}20.5%,100%{transform:scaleX(0)}}
 @keyframes srch{0%,100%{background:transparent}3%,18%{background:rgba(242,184,154,.4)}20%{background:transparent}}
-/* Integrations hero: data moving along each line toward prepwon. */
-.flow{stroke-dasharray:1.2 2.4}
-@media (prefers-reduced-motion:no-preference){.flow{animation:flow 2.4s linear infinite}}
-@keyframes flow{to{stroke-dashoffset:7.2}}
+/* Header menus: one panel that resizes, content slides in from the side it came from. */
+.nav-viewport[data-state=open]{animation:navIn .2s cubic-bezier(.22,1,.36,1)}
+.nav-viewport[data-state=closed]{animation:navOut .15s ease-in forwards}
+.nav-content[data-motion=from-start]{animation:navFromL .25s cubic-bezier(.22,1,.36,1)}
+.nav-content[data-motion=from-end]{animation:navFromR .25s cubic-bezier(.22,1,.36,1)}
+.nav-content[data-motion=to-start]{animation:navToL .2s ease-in forwards}
+.nav-content[data-motion=to-end]{animation:navToR .2s ease-in forwards}
+@keyframes navIn{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+@keyframes navOut{to{opacity:0;transform:translateY(-4px) scale(.98)}}
+@keyframes navFromL{from{opacity:0;transform:translateX(-40px)}}
+@keyframes navFromR{from{opacity:0;transform:translateX(40px)}}
+@keyframes navToL{to{opacity:0;transform:translateX(-40px)}}
+@keyframes navToR{to{opacity:0;transform:translateX(40px)}}
+@media (prefers-reduced-motion:reduce){.nav-viewport,.nav-content{animation:none!important}}
