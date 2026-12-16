@@ -251,9 +251,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "Missed new-patient calls", found: "Phone-only booking; 9 reviews mention waiting for a call back" },
-      { problem: "Patients overdue for a recall visit" },
-      { problem: "Treatment plans that never get booked" },
+      { problem: "Missed New-Patient Calls", found: "Phone-only booking; 9 reviews mention waiting for a call back" },
+      { problem: "Patients Overdue for a Recall Visit" },
+      { problem: "Treatment Plans That Never Get Booked" },
     ],
     formulaNotes: ["People who ask", "Weakest here", "Spent each time", "Times each buys", "Kept as profit"],
     playbooks: [
@@ -491,9 +491,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "One-time customers with no plan", found: "No plan page or price; reviews are single repairs" },
-      { problem: "Quiet months between seasons" },
-      { problem: "Big install quotes lost on price" },
+      { problem: "One-Time Customers with No Plan", found: "No plan page or price; reviews are single repairs" },
+      { problem: "Quiet Months Between Seasons" },
+      { problem: "Big Install Quotes Lost on Price" },
     ],
     formulaNotes: ["People who ask", "Share who buy", "Spent each time", "Weakest here", "Kept as profit"],
     playbooks: [
@@ -731,9 +731,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "Slow first reply to new inquiries", found: "Contact form only; reviews mention waiting" },
-      { problem: "Consults that never sign" },
-      { problem: "Few referrals from past clients" },
+      { problem: "Slow First Reply to New Inquiries", found: "Contact form only; reviews mention waiting" },
+      { problem: "Consults That Never Sign" },
+      { problem: "Few Referrals from Past Clients" },
     ],
     formulaNotes: ["People who ask", "Weakest here", "Spent each time", "Times each buys", "Kept as profit"],
     playbooks: [
@@ -971,9 +971,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "Clients who don't rebook", found: "No online calendar and no reminders" },
-      { problem: "One-off visits with no membership" },
-      { problem: "Treatments sold one at a time" },
+      { problem: "Clients Who Don't Rebook", found: "No online calendar and no reminders" },
+      { problem: "One-Off Visits with No Membership" },
+      { problem: "Treatments Sold One at a Time" },
     ],
     formulaNotes: ["People who ask", "Share who buy", "Spent each time", "Weakest here", "Kept as profit"],
     playbooks: [
