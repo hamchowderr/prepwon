@@ -1,0 +1,101 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import {
+  calc, fmt, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
+  type Offer, type Values,
+} from '../src/index.js'
+
+const v: Values = { leads: 100, conv: 0.5, tx: 2, sale: 200, margin: 0.25 }
+
+const offers: Offer[] = [
+  { id: 'a', name: 'Offer A', lever: 'conv', price: 100, value: (x) => liftGain(x, 'conv') },
+  { id: 'b', name: 'Offer B', lever: 'sale', price: 50, value: (x) => liftGain(x, 'sale') * 2 },
+  { id: 'c', name: 'Offer C', lever: 'leads', price: 10, needs: (s) => (s.hours ? undefined : 'How many hours?'), value: (_x, s) => (s.hours ?? 1) * 1000 },
+]
+
+describe('calc and liftGain', () => {
+  it('computes customers, revenue and profit', () => {
+    expect(calc(v)).toEqual({ customers: 50, revenue: 20000, profit: 5000 })
+  })
+  it.each(LEVERS)('a 10%% lift on %s adds 10%% of profit', (lever) => {
+    expect(liftGain(v, lever)).toBeCloseTo(500, 6)
+  })
+  it('takes a custom lift', () => {
+    expect(liftGain(v, 'leads', 0.5)).toBeCloseTo(2500, 6)
+  })
+  it('has info for every lever', () => {
+    expect(Object.keys(LEVER_INFO)).toEqual([...LEVERS])
+  })
+})
+
+describe('weakestLever', () => {
+  it('breaks the exact tie toward conversion', () => {
+    expect(weakestLever(v)).toBe('conv')
+  })
+  it('picks the lever with the biggest lift when lifts differ', () => {
+    expect(weakestLever(v, { sale: 0.3 })).toBe('sale')
+    expect(weakestLever(v, { conv: 0.05, tx: 0.2, margin: 0.1 })).toBe('tx')
+  })
+  it('falls back to first lever order on a tie without conversion', () => {
+    expect(weakestLever(v, { conv: 0, leads: 0.1 })).toBe('leads')
+  })
+})
+
+describe('formatting', () => {
+  it('formats money with defaults and overrides', () => {
+    expect(money(1234.6)).toBe('$1,235')
+    expect(money(-1234)).toBe('-$1,234')
+    expect(money(0.2)).toBe('$0')
+    expect(money(1234, { currency: 'EUR', locale: 'de-DE' }).replace(/\s/g, ' ')).toBe('1.234 €')
+  })
+  it('formats percents and levers', () => {
+    expect(percent(0.255)).toBe('25.5%')
+    expect(fmt('conv', 0.2)).toBe('20%')
+    expect(fmt('sale', 2500)).toBe('$2,500')
+    expect(fmt('tx', 1.056)).toBe('1.06')
+    expect(fmt('leads', 1200)).toBe('1,200')
+    expect(fmt('leads', 1200, { locale: 'de-DE' })).toBe('1.200')
+  })
+})
+
+describe('rankOffers', () => {
+  const base = { offers, estimates: v }
+  it('puts the confirmed leak first, then by value', () => {
+    const r = rankOffers({ ...base, said: v, leak: 'conv', signals: { hours: 2 } })
+    expect(r.map((x) => x.offer.id)).toEqual(['a', 'c', 'b'])
+    expect(r[0]).toMatchObject({ fit: 'strong', estimated: false, paybackDays: 73 })
+    expect(r[0]!.value).toBeCloseTo(500, 6)
+    expect(r[1]!.fit).toBe('possible')
+  })
+  it('asks before valuing offers that need an unheard number', () => {
+    const r = rankOffers({ ...base, said: v })
+    const c = r.find((x) => x.offer.id === 'c')!
+    expect(c).toMatchObject({ fit: 'ask', ask: 'How many hours?', estimated: true })
+    expect(r.at(-1)!.offer.id).toBe('c')
+  })
+  it('marks estimates and waits for unsaid levers', () => {
+    const r = rankOffers({ ...base, said: { leads: 100 }, leak: 'conv' })
+    expect(r.find((x) => x.offer.id === 'a')).toMatchObject({ fit: 'strong', estimated: true })
+    expect(r.find((x) => x.offer.id === 'b')!.fit).toBe('ask')
+  })
+  it('reports null payback for zero value', () => {
+    const zero: Offer = { id: 'z', name: 'Z', lever: 'tx', price: 5, value: () => 0 }
+    expect(rankOffers({ offers: [zero], said: v, estimates: v })[0]!.paybackDays).toBeNull()
+  })
+  it('builds a lever board', () => {
+    const board = leverBoard({ ...base, said: { leads: 100 }, leak: 'conv' })
+    expect(board.find((b) => b.lever === 'leads')).toMatchObject({ said: true, value: 100 })
+    expect(board.find((b) => b.lever === 'conv')).toMatchObject({ said: false, weakest: true })
+    expect(board.find((b) => b.lever === 'margin')!.gain).toBeNull()
+  })
+})
+
+describe('package hygiene', () => {
+  const src = readdirSync(new URL('../src', import.meta.url)).map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'))
+  it('has no Node imports', () => {
+    for (const code of src) expect(code).not.toMatch(/from ['"](node:|fs|path|os|crypto)/)
+  })
+  it('holds no default estimates or price text', () => {
+    for (const code of src) expect(code).not.toMatch(/DEFAULT_ESTIMATES|priceText|ADMIN_RATE/)
+  })
+})
