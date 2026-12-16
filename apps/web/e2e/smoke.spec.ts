@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const ROUTES = [
   { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./i },
-  { path: "/product", heading: /How Prepwon Gets You Ready for Every Sales Call/i },
+  { path: "/product", heading: /From a Booking to a\s+Better\s+Sales Call\./i },
   { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./i },
   { path: "/integrations", heading: /Works with the tools you already use\./i },
   { path: "/start", heading: /Start free/i },

@@ -3,10 +3,10 @@ import { cn } from "@/lib/utils";
 import type { Industry } from "./industries";
 import { IndustryPicker, PerIndustry } from "./picker";
 
-const PANEL =
+export const PANEL =
   "rounded-[18px] [border:1px_solid_rgba(241,236,246,.10)] bg-[#16172a] p-[24px] [box-shadow:0_40px_100px_-40px_rgba(0,0,0,.8),inset_0_1px_0_rgba(255,255,255,.04)]";
 
-function LogoTile({ src, alt, size }: { src: string; alt: string; size: 18 | 20 }) {
+export function LogoTile({ src, alt, size }: { src: string; alt: string; size: 18 | 20 }) {
   return (
     <span
       className={cn(
@@ -20,7 +20,7 @@ function LogoTile({ src, alt, size }: { src: string; alt: string; size: 18 | 20 
   );
 }
 
-function Booking({ ind }: { ind: Industry }) {
+export function Booking({ ind }: { ind: Industry }) {
   const [before, at, after] = ind.booking.slots;
   return (
     <div className={PANEL}>
@@ -48,7 +48,7 @@ function Booking({ ind }: { ind: Industry }) {
   );
 }
 
-function BriefReady({ ind }: { ind: Industry }) {
+export function BriefReady({ ind }: { ind: Industry }) {
   const b = ind.briefReady;
   return (
     <div className={PANEL}>
@@ -74,7 +74,7 @@ function BriefReady({ ind }: { ind: Industry }) {
   );
 }
 
-function LiveNumbers({ ind }: { ind: Industry }) {
+export function LiveNumbers({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
       <div className="flex flex-col-reverse items-start gap-[8px] sm:flex-row sm:items-center sm:justify-between sm:gap-[12px]">
@@ -233,8 +233,13 @@ function Won({ ind }: { ind: Industry }) {
 /** One picture per story step, in order. */
 const VISUALS = [Booking, BriefReady, LiveNumbers, TheirScreen, CrmNote, FollowUp, Won];
 
+export type StoryStep = {
+  Visual: (props: { ind: Industry }) => React.ReactNode;
+  text: (ind: Industry) => { time: string; title: string; body: string };
+};
+
 /**
- * "From booked to signed": seven steps down the left. On wide screens with
+ * A scroll story: up to seven steps down the left. On wide screens with
  * scroll-driven animation support and motion allowed, each step's picture
  * fades in on a sticky stage at the right. On narrower screens each picture
  * sits under its step and rises in as it scrolls into view, then fades out
@@ -242,17 +247,29 @@ const VISUALS = [Booking, BriefReady, LiveNumbers, TheirScreen, CrmNote, FollowU
  * `.story` in globals.css; without scroll-driven animation or with reduced
  * motion the pictures simply sit under their steps.
  */
-export function Story() {
+export function ScrollStory({
+  heading,
+  sub,
+  pickerLabel,
+  steps,
+  id,
+}: {
+  heading: string;
+  sub: string;
+  pickerLabel: string;
+  steps: StoryStep[];
+  id?: string;
+}) {
   return (
-    <section className="story [border-top:1px_solid_rgba(241,236,246,.10)] p-[40px_0_80px]">
+    <section id={id} className="story [border-top:1px_solid_rgba(241,236,246,.10)] p-[40px_0_80px]">
       <div className="w">
         <h2 className="h2 pt-[80px]">
-          From Booked to Signed.
+          {heading}
           <br />
-          <span>Follow One Prospect Through the Week.</span>
+          <span>{sub}</span>
         </h2>
         <div className="mt-[28px]">
-          <IndustryPicker label="Sample prospect:" />
+          <IndustryPicker label={pickerLabel} />
         </div>
         <div className="relative mt-[24px] flex gap-[64px]">
           <div className="relative min-w-0 [flex:1_1_0] pl-[28px]">
@@ -263,7 +280,7 @@ export function Story() {
               <i className="rail block h-full w-[1px] bg-[linear-gradient(#f2b89a,rgba(242,184,154,.2))] [transform-origin:top]" />
             </div>
             <ol className="m-0 list-none p-0">
-              {VISUALS.map((Visual, step) => (
+              {steps.map(({ Visual, text }, step) => (
                 <li
                   key={step}
                   className={cn(
@@ -273,7 +290,7 @@ export function Story() {
                 >
                   <PerIndustry>
                     {(ind) => {
-                      const s = ind.story[step]!;
+                      const s = text(ind);
                       return (
                         <div className="flex flex-col gap-[14px]">
                           <span className="stx font-mono text-[13px] text-[#f2b89a]">{s.time}</span>
@@ -296,7 +313,7 @@ export function Story() {
           </div>
           <div className="stk" aria-hidden="true">
             <div className="sticky top-[160px] h-[460px]">
-              {VISUALS.map((Visual, step) => (
+              {steps.map(({ Visual }, step) => (
                 <div key={step} className={cn("layer absolute inset-0 flex items-center", `ly${step + 1}`)}>
                   <PerIndustry className="w-full">{(ind) => <Visual ind={ind} />}</PerIndustry>
                 </div>
@@ -306,5 +323,17 @@ export function Story() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** "From booked to signed": one prospect through the week, Monday booking to signed. */
+export function Story() {
+  return (
+    <ScrollStory
+      heading="From Booked to Signed."
+      sub="Follow One Prospect Through the Week."
+      pickerLabel="Sample prospect:"
+      steps={VISUALS.map((Visual, step) => ({ Visual, text: (ind) => ind.story[step]! }))}
+    />
   );
 }

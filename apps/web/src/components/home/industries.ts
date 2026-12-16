@@ -50,6 +50,8 @@ export type Industry = {
   };
   /** Caption under each of the five formula numbers. */
   formulaNotes: string[];
+  /** Problems this industry usually has; `found` marks the one the research points to, with why. */
+  patterns: { problem: string; found?: string }[];
   playbooks: { lever: Lever; questions: number; name: string; audience: string; price?: string }[];
 };
 
@@ -248,6 +250,11 @@ export const INDUSTRIES: Industry[] = [
         },
       ],
     },
+    patterns: [
+      { problem: "Missed new-patient calls", found: "Phone-only booking; 9 reviews mention waiting for a call back" },
+      { problem: "Patients overdue for a recall visit" },
+      { problem: "Treatment plans that never get booked" },
+    ],
     formulaNotes: ["People who ask", "Weakest here", "Spent each time", "Times each buys", "Kept as profit"],
     playbooks: [
       {
@@ -483,6 +490,11 @@ export const INDUSTRIES: Industry[] = [
         },
       ],
     },
+    patterns: [
+      { problem: "One-time customers with no plan", found: "No plan page or price; reviews are single repairs" },
+      { problem: "Quiet months between seasons" },
+      { problem: "Big install quotes lost on price" },
+    ],
     formulaNotes: ["People who ask", "Share who buy", "Spent each time", "Weakest here", "Kept as profit"],
     playbooks: [
       {
@@ -718,6 +730,11 @@ export const INDUSTRIES: Industry[] = [
         },
       ],
     },
+    patterns: [
+      { problem: "Slow first reply to new inquiries", found: "Contact form only; reviews mention waiting" },
+      { problem: "Consults that never sign" },
+      { problem: "Few referrals from past clients" },
+    ],
     formulaNotes: ["People who ask", "Weakest here", "Spent each time", "Times each buys", "Kept as profit"],
     playbooks: [
       {
@@ -953,6 +970,11 @@ export const INDUSTRIES: Industry[] = [
         },
       ],
     },
+    patterns: [
+      { problem: "Clients who don't rebook", found: "No online calendar and no reminders" },
+      { problem: "One-off visits with no membership" },
+      { problem: "Treatments sold one at a time" },
+    ],
     formulaNotes: ["People who ask", "Share who buy", "Spent each time", "Weakest here", "Kept as profit"],
     playbooks: [
       {
