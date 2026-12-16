@@ -366,7 +366,7 @@ export function GapFirst() {
         <div className="grid grid-cols-1 gap-[16px] md:grid-cols-3">
           {KIND_CARDS.map((c) => (
             <article key={c.kind} className="pn flex flex-col gap-[16px] p-[24px]">
-              <div className="flex min-h-[86px] items-center rounded-[14px] bg-[rgba(10,11,20,.45)] p-[14px] [border:1px_solid_rgba(241,236,246,.08)]">
+              <div className="flex h-[112px] items-center rounded-[14px] bg-[rgba(10,11,20,.45)] p-[14px] [border:1px_solid_rgba(241,236,246,.08)]">
                 <KindPicture kind={c.kind} />
               </div>
               <span className="ml text-[11px] text-[#f2b89a]">{c.kind}</span>
