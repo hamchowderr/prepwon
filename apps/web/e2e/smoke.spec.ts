@@ -125,7 +125,9 @@ async function unevenGrids(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>("*")) {
-      if (getComputedStyle(el).display !== "grid" || el.offsetParent === null) continue;
+      const style = getComputedStyle(el);
+      const wrappingList = (el.tagName === "UL" || el.tagName === "OL") && style.display === "flex" && style.flexWrap === "wrap";
+      if ((style.display !== "grid" && !wrappingList) || el.offsetParent === null) continue;
       const kids = [...el.children].filter(
         (k): k is HTMLElement => k instanceof HTMLElement && k.offsetParent !== null && k.offsetWidth > 0,
       );
@@ -142,7 +144,8 @@ async function unevenGrids(page: Page): Promise<string[]> {
       const last = ordered[ordered.length - 1]!;
       const firstRight = Math.max(...first.map((r) => r.right));
       const lastRight = Math.max(...last.map((r) => r.right));
-      if (last.length < first.length && firstRight - lastRight > 40) {
+      const orphan = wrappingList ? last.length === 1 && first.length > 1 : firstRight - lastRight > 40;
+      if (last.length < first.length && orphan) {
         out.push(`${ordered.map((r) => r.length).join("+")}: ${(el.innerText || "").replace(/\s+/g, " ").slice(0, 60)}`);
       }
     }

@@ -135,7 +135,7 @@ export function Hero() {
           <StartForm tone="night" askEmail={false} className="up d3" />
           <ul
             aria-label="Free to start"
-            className="up d4 m-[-4px_0_0_4px] flex list-none flex-wrap gap-x-[20px] gap-y-[8px] p-0 text-[13.5px] text-[#9a96aa]"
+            className="up d4 m-[-4px_0_0_4px] grid list-none gap-y-[8px] p-0 text-[13.5px] text-[#9a96aa] sm:flex sm:gap-x-[20px]"
           >
             {["No credit card", "No password", "Built from your own website"].map((item) => (
               <li key={item} className="flex items-center gap-[7px]">
