@@ -18,8 +18,8 @@ describe("site links", () => {
     expect(MAIN_NAV.map((l) => l.href)).toEqual(["/product", "/who-its-for", "/integrations", "/pricing"]);
   });
 
-  it("has the Product, Who it's for and Company footer columns", () => {
-    expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(["Product", "Who it's for", "Company"]);
+  it("has the Product, Who It's For and Company footer columns", () => {
+    expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(["Product", "Who It's For", "Company"]);
   });
 
   it("marks only off-site links as external", () => {

@@ -4,7 +4,7 @@ const ROUTES = [
   { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./ },
   { path: "/product", heading: /One tool from booking to follow-up\./ },
   { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./ },
-  { path: "/integrations", heading: /Connect with sign-in buttons\. No keys\./ },
+  { path: "/integrations", heading: /Works with the tools you already use\./ },
   { path: "/pricing", heading: /Pay for the calls you prepare\./ },
   { path: "/start", heading: /Start free/ },
 ];

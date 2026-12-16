@@ -91,7 +91,7 @@ export default function StartPage() {
                 className="h-[22px] w-[22px] flex-none object-contain"
               />
             ))}
-            <span>Each connects with its own sign-in.</span>
+            <span>Works with your calendar and CRM.</span>
           </div>
         </div>
       </div>

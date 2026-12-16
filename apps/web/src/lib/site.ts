@@ -17,19 +17,19 @@ export const FOOTER_COLUMNS: { title: string; links: SiteLink[] }[] = [
   {
     title: "Product",
     links: [
-      { href: "/product", label: "How it works" },
+      { href: "/product", label: "How It Works" },
       { href: "/integrations", label: "Integrations" },
       { href: "/pricing", label: "Pricing" },
-      { href: START_HREF, label: "Start free" },
+      { href: START_HREF, label: "Start Free" },
     ],
   },
   {
-    title: "Who it's for",
+    title: "Who It's For",
     links: [
-      { href: "/who-its-for#agencies", label: "Agencies and consultants" },
-      { href: "/who-its-for#founders", label: "Founder-led businesses" },
-      { href: "/who-its-for#teams", label: "Small sales teams" },
-      { href: "/who-its-for#advisors", label: "Advisors and chambers" },
+      { href: "/who-its-for#agencies", label: "Agencies and Consultants" },
+      { href: "/who-its-for#founders", label: "Founder-Led Businesses" },
+      { href: "/who-its-for#teams", label: "Small Sales Teams" },
+      { href: "/who-its-for#advisors", label: "Advisors and Chambers" },
     ],
   },
   {

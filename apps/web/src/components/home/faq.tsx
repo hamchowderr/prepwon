@@ -11,11 +11,7 @@ const QUESTIONS: Question[] = [
   },
   {
     q: "Do I need a credit card?",
-    a: "No. Enter your company's website and work email, type the code we send, and your first briefs need no card.",
-  },
-  {
-    q: "Do I need my own AI or notetaker accounts?",
-    a: "No. Research, AI and the notetaker are part of your plan.",
+    a: "No. Enter your company's website and your email, type the code we send, and your first briefs need no card.",
   },
   {
     q: "Who is it for?",

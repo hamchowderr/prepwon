@@ -28,7 +28,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           <div className="col-span-2 flex max-w-[300px] flex-col gap-[14px] md:col-span-1">
             <Logo tone="night" />
             <p className="m-0 text-[14.5px] leading-[1.6] text-[#9a96aa]">
-              Research, a live co-pilot and the follow-up for every booked sales call.
+              Research, a Live Co-Pilot and the Follow-Up for Every Booked Sales Call.
             </p>
           </div>
           {FOOTER_COLUMNS.map((col) => (
@@ -47,7 +47,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           ))}
         </div>
         <div className="w mt-[48px] flex flex-wrap justify-between gap-[12px] [border-top:1px_solid_rgba(241,236,246,.10)] pt-[20px] text-[13.5px] text-[#9a96aa]">
-          <span>Prepwon is made by Otaku Solutions.</span>
+          <span>Made by Otaku Solutions</span>
           <span>© {YEAR} Otaku Solutions</span>
         </div>
         <p
@@ -66,7 +66,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           <div className="flex max-w-[300px] flex-col gap-[12px]">
             <Logo tone="day" wordClassName="text-[24px] text-[#fff]" />
             <p className="m-0 text-[15px] leading-[1.5] text-[#c9c3d8]">
-              Research, audits and a live co-pilot for every booked sales call.
+              Research, a Live Co-Pilot and the Follow-Up for Every Booked Sales Call.
             </p>
           </div>
           {FOOTER_COLUMNS.map((col) => (
@@ -79,7 +79,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           ))}
         </div>
         <div className="flex flex-wrap justify-between gap-[12px] [border-top:1px_solid_#3b426d] pt-[20px] text-[14px] text-[#c9c3d8]">
-          <span>Prepwon is made by Otaku Solutions.</span>
+          <span>Made by Otaku Solutions</span>
           <span>© {YEAR} Otaku Solutions</span>
         </div>
       </div>

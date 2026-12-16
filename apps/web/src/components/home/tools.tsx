@@ -14,7 +14,7 @@ export function Tools() {
             <span>your team already uses.</span>
           </h2>
           <Link href="/integrations" className="text-[15px] text-[#f2b89a] no-underline">
-            How each one connects →
+            See all integrations →
           </Link>
         </div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-x-[24px] gap-y-[32px] [border-top:1px_solid_rgba(241,236,246,.10)] pt-[32px]">

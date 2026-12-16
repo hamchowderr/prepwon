@@ -106,8 +106,8 @@ const QUESTIONS: Question[] = [
     ),
   },
   {
-    q: "Do I pay for AI or meeting bot accounts?",
-    a: "No. Research, AI and the notetaker run on Prepwon's accounts and are part of the plan.",
+    q: "Are there extra costs?",
+    a: "No. Research, AI and the notetaker are included in every plan.",
   },
 ];
 
