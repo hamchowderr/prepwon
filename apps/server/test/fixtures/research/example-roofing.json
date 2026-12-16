@@ -1,0 +1,197 @@
+{
+  "rowIndex": 0,
+  "email": "contact@example-roofing.com",
+  "company": {
+    "companyName": "Example Roofing",
+    "domain": "example-roofing.com",
+    "website": "https://www.example-roofing.com/",
+    "description": "Roof repair and replacement in Springfield.",
+    "confidence": 0.92
+  },
+  "enrichments": {
+    "company_description": {
+      "field": "company_description",
+      "value": "Example Roofing repairs and replaces roofs for homeowners in Springfield.",
+      "confidence": 0.85,
+      "source": "https://www.example-roofing.com/",
+      "sourceContext": [
+        {
+          "url": "https://www.example-roofing.com/",
+          "snippet": "Family-owned roofers repairing and replacing roofs for Springfield homeowners since 2009"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "x",
+            "source_url": "https://www.example-roofing.com/",
+            "exact_text": "Family-owned roofers repairing and replacing roofs for Springfield homeowners since 2009",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    },
+    "industry": {
+      "field": "industry",
+      "value": "residential roofing",
+      "confidence": 0.85,
+      "source": "https://www.example-roofing.com/",
+      "sourceContext": [
+        {
+          "url": "https://www.example-roofing.com/",
+          "snippet": "Family-owned roofers repairing and replacing roofs for Springfield homeowners since 2009"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "residential roofing",
+            "source_url": "https://www.example-roofing.com/",
+            "exact_text": "Family-owned roofers repairing and replacing roofs for Springfield homeowners since 2009",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    },
+    "services": {
+      "field": "services",
+      "value": [
+        "Roof replacement",
+        "Roof repair",
+        "Gutters"
+      ],
+      "confidence": 0.85,
+      "source": "https://www.example-roofing.com/",
+      "sourceContext": [
+        {
+          "url": "https://www.example-roofing.com/",
+          "snippet": "Roof replacement, roof repair and gutter installation"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "x",
+            "source_url": "https://www.example-roofing.com/",
+            "exact_text": "Roof replacement, roof repair and gutter installation",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    },
+    "location": {
+      "field": "location",
+      "value": "Springfield, IL",
+      "confidence": 0.85,
+      "source": "https://www.example-roofing.com/contact",
+      "sourceContext": [
+        {
+          "url": "https://www.example-roofing.com/contact",
+          "snippet": "1200 Main Street, Springfield, IL"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "Springfield, IL",
+            "source_url": "https://www.example-roofing.com/contact",
+            "exact_text": "1200 Main Street, Springfield, IL",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    },
+    "how_customers_buy": {
+      "field": "how_customers_buy",
+      "value": "A free estimate form; the team calls back within 2 business days.",
+      "confidence": 0.85,
+      "source": "https://www.example-roofing.com/contact",
+      "sourceContext": [
+        {
+          "url": "https://www.example-roofing.com/contact",
+          "snippet": "Fill in the form for a free estimate and we will call you back within 2 business days"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "x",
+            "source_url": "https://www.example-roofing.com/contact",
+            "exact_text": "Fill in the form for a free estimate and we will call you back within 2 business days",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    },
+    "review_themes": {
+      "field": "review_themes",
+      "value": [
+        "Good work",
+        "Slow to return calls"
+      ],
+      "confidence": 0.85,
+      "source": "https://reviews.example.org/example-roofing",
+      "sourceContext": [
+        {
+          "url": "https://reviews.example.org/example-roofing",
+          "snippet": "Great roof but it took a week and three calls to get a quote"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "x",
+            "source_url": "https://reviews.example.org/example-roofing",
+            "exact_text": "Great roof but it took a week and three calls to get a quote",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    },
+    "industry_problems": {
+      "field": "industry_problems",
+      "value": [
+        "Homeowners ask several roofers and pick the first to reply"
+      ],
+      "confidence": 0.85,
+      "source": "https://trade.example.org/roofing-survey",
+      "sourceContext": [
+        {
+          "url": "https://trade.example.org/roofing-survey",
+          "snippet": "Most homeowners request quotes from three or more roofers and hire the first one that responds"
+        }
+      ],
+      "sourceCount": 1,
+      "corroboration": {
+        "evidence": [
+          {
+            "value": "x",
+            "source_url": "https://trade.example.org/roofing-survey",
+            "exact_text": "Most homeowners request quotes from three or more roofers and hire the first one that responds",
+            "confidence": 0.9
+          }
+        ],
+        "sources_agree": true
+      }
+    }
+  },
+  "unknown": [
+    {
+      "field": "target_customers",
+      "reason": "No page said who they sell to beyond homeowners."
+    }
+  ],
+  "groups": []
+}

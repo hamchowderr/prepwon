@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, MAX_BOOKING_BYTES } from '../src/app.ts';
-import { configFromEnv } from '../src/server.ts';
+import { configFromEnv, recallFromEnv } from '../src/server.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -137,6 +137,7 @@ describe('configFromEnv', () => {
       dataDir: './data/orgs',
       authSecret: 's',
       publicUrl: 'http://localhost:4111',
+      mastraUrl: 'file:./data/mastra.db',
     });
     expect(
       configFromEnv({
@@ -144,8 +145,18 @@ describe('configFromEnv', () => {
         PREPWON_CONTROL_DB_URL: 'libsql://control.example.com',
         PREPWON_DATA_DIR: '/data/orgs',
         PUBLIC_URL: 'https://app.example.com/',
+        PREPWON_MASTRA_DB_URL: 'libsql://mastra.example.com',
       }),
-    ).toMatchObject({ controlUrl: 'libsql://control.example.com', dataDir: '/data/orgs', publicUrl: 'https://app.example.com' });
+    ).toMatchObject({ controlUrl: 'libsql://control.example.com', dataDir: '/data/orgs', publicUrl: 'https://app.example.com', mastraUrl: 'libsql://mastra.example.com' });
     expect(() => configFromEnv({})).toThrow(/BETTER_AUTH_SECRET/);
+  });
+});
+
+describe('recallFromEnv', () => {
+  it('makes a client only when a key is set, in the region given', () => {
+    expect(recallFromEnv({})).toBeNull();
+    expect(recallFromEnv({ RECALL_API_KEY: '  ' })).toBeNull();
+    expect(recallFromEnv({ RECALL_API_KEY: 'k' })?.host).toBe('https://us-west-2.recall.ai');
+    expect(recallFromEnv({ RECALL_API_KEY: 'k', RECALL_REGION: 'us-east-1' })?.host).toBe('https://us-east-1.recall.ai');
   });
 });

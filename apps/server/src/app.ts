@@ -2,11 +2,21 @@ import type { Auth } from '@prepwon/auth';
 import type { ControlDb } from '@prepwon/db';
 import { Mastra } from '@mastra/core';
 import { registerApiRoute } from '@mastra/core/server';
+import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
+import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon/research';
 import { z } from 'zod';
+
+import { problemsAgent } from './report/problems.ts';
+import type { createBookingWorkflow } from './report/workflow.ts';
 
 export interface ServerDeps {
   control: ControlDb;
   auth: Auth;
+  /**
+   * Called once a booking is stored, without waiting: starts the booking
+   * workflow. The webhook answers 201 whatever this does.
+   */
+  onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
 }
 
 export interface Handlers {
@@ -23,7 +33,7 @@ export const MAX_BOOKING_BYTES = 64 * 1024;
 export const bookingInput = z.looseObject({
   prospectEmail: z.email(),
   prospectName: z.string().trim().min(1).max(200),
-  website: z.url(),
+  website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }),
   meetingUrl: z.url(),
   startAt: z.iso.datetime({ offset: true }),
 });
@@ -32,7 +42,7 @@ export type BookingInput = z.infer<typeof bookingInput>;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-export function createHandlers({ control, auth }: ServerDeps): Handlers {
+export function createHandlers({ control, auth, onBooking }: ServerDeps): Handlers {
   return {
     auth: (request) => auth.handler(request),
 
@@ -71,6 +81,9 @@ export function createHandlers({ control, auth }: ServerDeps): Handlers {
           new Date(booking.startAt).toISOString(),
         ],
       });
+      onBooking?.(orgId, id).catch((error: unknown) => {
+        console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      });
       return json({ id }, 201);
     },
   };
@@ -97,8 +110,25 @@ export function apiRoutes(handlers: Handlers) {
 /** Mastra's own routes move to /mastra, because it reserves its prefix and Better Auth keeps its default /api/auth. */
 export const MASTRA_API_PREFIX = '/mastra';
 
-export function createMastra(handlers: Handlers, options: { port?: number; host?: string } = {}): Mastra {
+export interface MastraOptions {
+  port?: number;
+  host?: string;
+  /** Workflow snapshots, so runs a restart cut short are restarted on boot. Default: in memory. */
+  storage?: MastraCompositeStore;
+  /** The booking workflow; without it, bookings are stored and nothing more. */
+  bookingWorkflow?: ReturnType<typeof createBookingWorkflow>;
+}
+
+/**
+ * The server's Mastra instance: the routes, the research engine's agents,
+ * workflow and classifier, and the booking workflow with its problems agent.
+ */
+export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
+    storage: options.storage ?? new InMemoryStore(),
+    agents: { ...researchAgents, reportProblems: problemsAgent },
+    workflows: { ...researchWorkflows, ...(options.bookingWorkflow && { booking: options.bookingWorkflow }) },
+    classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },
   });
 }
