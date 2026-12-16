@@ -530,3 +530,8 @@ to{transform:scaleY(1)}}
     color: inherit;
   }
 }
+
+/* Footer wordmark: soft text with a light band that sweeps across it. */
+.wm{color:transparent;background:linear-gradient(100deg,rgba(243,239,231,.16) 0%,rgba(243,239,231,.16) 42%,rgba(243,239,231,.6) 50%,rgba(243,239,231,.16) 58%,rgba(243,239,231,.16) 100%);background-size:250% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text}
+@media (prefers-reduced-motion:no-preference){.wm{animation:wm 5s cubic-bezier(.45,0,.25,1) infinite}}
+@keyframes wm{0%{background-position:100% 0}70%,100%{background-position:-50% 0}}

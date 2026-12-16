@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { SiteShell } from "@/components/site/shell";
 import { TOOLS, type Tool } from "@/lib/integrations";
-import { CONTACT_HREF } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Integrations",
@@ -103,38 +102,35 @@ function Logo({ tool, size }: { tool: Tool; size: number }) {
 
 export default function IntegrationsPage() {
   return (
-    <SiteShell tone="day" current="/integrations">
+    <SiteShell tone="night" current="/integrations">
       <section className="p-[72px_0_48px]">
-        <div className="wrap grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] items-center gap-[48px]">
+        <div className="w grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] items-center gap-[48px]">
           <div className="flex flex-col gap-[18px]">
-            <p className="m-0 text-[15px] font-extrabold text-[#6b2f22]">
-              Integrations
-            </p>
-            <h1 className="m-0 font-serif text-[56px] leading-[1.05] font-semibold tracking-[-0.015em] max-[760px]:text-[42px]">
+            <h1 className="m-0 font-serif text-[56px] leading-[1.05] font-normal tracking-[-0.04em] max-[760px]:text-[42px]">
               Works with the tools you already use.
             </h1>
-            <p className="m-0 text-[19px] text-[#5e5c6e]">
+            <p className="m-0 text-[19px] text-[#9a96aa]">
               Prepwon reads your calendar, joins your Zoom, Meet, Teams and
               Webex calls, updates your CRM and posts to your team chat.
             </p>
           </div>
-          <div className="card flex flex-col gap-[4px] p-[22px]">
-            <p className="m-[0_0_8px] text-[13px] font-extrabold text-[#5e5c6e]">
+          <div className="pn flex flex-col gap-[4px] p-[22px]">
+            <p className="m-[0_0_8px] text-[13px] font-semibold text-[#9a96aa]">
               Your connections
             </p>
             {SAMPLE_CONNECTIONS.map(({ tool, connected }) => (
               <div
                 key={tool.name}
-                className="flex flex-wrap items-center gap-[12px] [border-top:1px_solid_#e6e1ee] p-[12px_0]"
+                className="flex flex-wrap items-center gap-[12px] [border-top:1px_solid_rgba(241,236,246,.10)] p-[12px_0]"
               >
                 <Logo tool={tool} size={26} />
-                <span className="font-extrabold">{tool.name}</span>
+                <span className="font-semibold">{tool.name}</span>
                 {connected ? (
-                  <span className="chip ml-auto bg-[#eef6f0] text-[#2f6b45]">
+                  <span className="chip ml-auto bg-[rgba(47,107,69,.18)] text-[#8fd1a6]">
                     Connected
                   </span>
                 ) : (
-                  <span className="chip ml-auto [border:1px_solid_#d9d4e6] bg-[#fbf6ee] text-[#5e5c6e]">
+                  <span className="chip ml-auto [border:1px_solid_rgba(241,236,246,.10)] bg-transparent text-[#9a96aa]">
                     Not connected
                   </span>
                 )}
@@ -148,17 +144,17 @@ export default function IntegrationsPage() {
           key={group.id}
           id={group.id}
           aria-labelledby={`g-${group.id}`}
-          className="[border-top:1px_solid_#d9d4e6] p-[40px_0]"
+          className="[border-top:1px_solid_rgba(241,236,246,.10)] p-[40px_0]"
         >
-          <div className="wrap flex flex-wrap gap-[32px]">
+          <div className="w flex flex-wrap gap-[32px]">
             <div className="flex max-w-[340px] [flex:1_1_260px] flex-col gap-[8px]">
               <h2
                 id={`g-${group.id}`}
-                className="m-0 font-serif text-[30px] font-semibold"
+                className="m-0 font-serif text-[32px] font-normal tracking-[-0.03em]"
               >
                 {group.title}
               </h2>
-              <p className="m-0 text-[16px] text-[#5e5c6e]">{group.does}</p>
+              <p className="m-0 text-[16px] text-[#9a96aa]">{group.does}</p>
             </div>
             <div
               className={
@@ -170,15 +166,15 @@ export default function IntegrationsPage() {
               {group.cards.map((card) => (
                 <div
                   key={card.tool.name}
-                  className="card flex flex-col gap-[12px] p-[22px]"
+                  className="pn flex flex-col gap-[12px] p-[22px]"
                 >
                   <div className="flex items-center gap-[12px]">
                     <Logo tool={card.tool} size={32} />
-                    <h3 className="m-0 text-[18px] font-extrabold">
+                    <h3 className="m-0 text-[18px] font-semibold">
                       {card.tool.name}
                     </h3>
                   </div>
-                  <p className="m-0 flex-1 text-[15px] text-[#5e5c6e]">
+                  <p className="m-0 flex-1 text-[15px] text-[#9a96aa]">
                     {card.reads}
                   </p>
                 </div>
@@ -187,20 +183,16 @@ export default function IntegrationsPage() {
           </div>
         </section>
       ))}
-      <section className="[border-top:1px_solid_#d9d4e6] p-[56px_0_88px]">
-        <div className="wrap flex flex-wrap items-center justify-between gap-[24px]">
+      <section className="[border-top:1px_solid_rgba(241,236,246,.10)] p-[56px_0_88px]">
+        <div className="w flex flex-wrap items-center justify-between gap-[24px]">
           <div className="flex max-w-[680px] flex-col gap-[8px]">
-            <h2 className="m-0 font-serif text-[30px] font-semibold">
+            <h2 className="m-0 font-serif text-[32px] font-normal tracking-[-0.03em]">
               Using another CRM?
             </h2>
-            <p className="m-0 text-[17px] text-[#5e5c6e]">
-              Tell us which one. Every brief and call summary can also be copied
-              into any CRM.
+            <p className="m-0 text-[17px] text-[#9a96aa]">
+              Every brief and call summary can be copied into any CRM.
             </p>
           </div>
-          <a className="btn sec" href={CONTACT_HREF}>
-            Ask for a CRM
-          </a>
         </div>
       </section>
     </SiteShell>

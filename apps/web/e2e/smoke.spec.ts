@@ -5,7 +5,6 @@ const ROUTES = [
   { path: "/product", heading: /One tool from booking to follow-up\./ },
   { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./ },
   { path: "/integrations", heading: /Works with the tools you already use\./ },
-  { path: "/pricing", heading: /Pay for the calls you prepare\./ },
   { path: "/start", heading: /Start free/ },
 ];
 
@@ -13,7 +12,6 @@ const NAV = [
   { name: "Product", path: "/product" },
   { name: "Who It's For", path: "/who-its-for" },
   { name: "Integrations", path: "/integrations" },
-  { name: "Pricing", path: "/pricing" },
 ];
 
 const base = () => process.env.BASE_URL!;
@@ -238,18 +236,141 @@ test.describe("phone menu", () => {
   });
 });
 
-for (const width of [360, 390]) {
-  test(`hero checks sit on one line at ${width}px`, async ({ page }) => {
+for (const width of [360, 390, 1280]) {
+  test(`hero checks sit on one line, centred, at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(base() + "/");
     const row = page.getByRole("list", { name: "Free to start" });
     const boxes = await row.evaluate((ul) =>
       [...ul.children].map((li) => {
         const r = li.getBoundingClientRect();
-        return { top: Math.round(r.top), right: r.right };
+        return { top: Math.round(r.top), left: r.left, right: r.right };
       }),
     );
     expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
     expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(width - 16);
+    const ul = (await row.boundingBox())!;
+    const leftGap = Math.min(...boxes.map((b) => b.left)) - ul.x;
+    const rightGap = ul.x + ul.width - Math.max(...boxes.map((b) => b.right));
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(2);
   });
 }
+
+test("every link on every page leads somewhere", async ({ page, request }) => {
+  const broken: string[] = [];
+  const seen = new Set<string>();
+  for (const route of ROUTES) {
+    await page.goto(base() + route.path);
+    const links = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].map((a) => a.getAttribute("href")!),
+    );
+    for (const href of links) {
+      if (href.startsWith("#")) {
+        const id = href.slice(1);
+        if (!id || !(await page.locator(`[id="${id}"]`).count())) broken.push(`${route.path} → ${href}`);
+        continue;
+      }
+      if (/^(https?:|mailto:)/.test(href)) continue;
+      const [path, hash] = href.split("#");
+      if (!seen.has(path!)) {
+        seen.add(path!);
+        const res = await request.get(base() + path, { maxRedirects: 5 });
+        if (res.status() >= 400) broken.push(`${route.path} → ${href} (${res.status()})`);
+      }
+      if (hash) {
+        await page.goto(base() + path);
+        if (!(await page.locator(`[id="${hash}"]`).count())) broken.push(`${route.path} → ${href} (no #${hash})`);
+        await page.goto(base() + route.path);
+      }
+    }
+  }
+  expect(broken).toEqual([]);
+});
+
+test("/pricing redirects to the start page during the beta", async ({ page }) => {
+  await page.goto(base() + "/pricing");
+  expect(new URL(page.url()).pathname).toBe("/start");
+});
+
+for (const width of [360, 390, 1280]) {
+  test(`footer wordmark shows in full and shines at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base() + "/");
+    const mark = page.locator("[data-wordmark]");
+    await mark.scrollIntoViewIfNeeded();
+    const box = (await mark.boundingBox())!;
+    const footer = (await page.locator("footer").boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(footer.y + footer.height + 1);
+    expect(await mark.evaluate((el) => getComputedStyle(el).animationName)).toBe("wm");
+  });
+}
+
+/** Visible text whose colour is too close to the background behind it (contrast below 3:1). */
+async function faintText(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    type Rgba = [number, number, number, number];
+    const parse = (c: string): Rgba | null => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m?.[1]) return null;
+      const [r = "0", g = "0", b = "0", a = "1"] = m[1].split(/[ ,/]+/).filter(Boolean);
+      return [Number(r), Number(g), Number(b), Number(a)];
+    };
+    const lum = ([r = 0, g = 0, b = 0]: number[]): number => {
+      const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const backdrop = (el: Element | null): Rgba | null => {
+      for (let n = el; n; n = n.parentElement) {
+        if (getComputedStyle(n).backgroundImage.includes("gradient")) return null;
+        const bg = parse(getComputedStyle(n).backgroundColor);
+        if (bg && bg[3] > 0.5) return bg;
+      }
+      return [14, 15, 28, 1];
+    };
+    const out: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const text = (t.textContent ?? "").trim();
+      const el = t.parentElement;
+      if (!text || !el || el.closest("[aria-hidden='true'], script, style, input")) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility !== "visible" || el.getClientRects().length === 0) continue;
+      if (el.closest("[style*='opacity: 0']")) continue;
+      const fg = parse(style.color)!;
+      const bg = backdrop(el);
+      if (!bg) continue;
+      const mix = [0, 1, 2].map((i) => (fg[i] ?? 0) * fg[3] + (bg[i] ?? 0) * (1 - fg[3]));
+      const a = lum(mix);
+      const b = lum(bg);
+      if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3) out.push(text.slice(0, 50));
+    }
+    return out;
+  });
+}
+
+for (const width of [390, 1280]) {
+  test.describe(`text contrast at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
+      test(`${path} has no faint text`, async ({ page }) => {
+        await page.goto(base() + path);
+        expect(await faintText(page)).toEqual([]);
+      });
+    }
+  });
+}
+
+test("footer links line up with their column headings", async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base() + "/");
+    const indented = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-footer-col] a")]
+        .filter((a) => parseFloat(getComputedStyle(a).paddingLeft) > 0)
+        .map((a) => a.textContent),
+    );
+    expect(indented).toEqual([]);
+  }
+});

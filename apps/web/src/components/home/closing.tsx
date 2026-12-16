@@ -13,8 +13,8 @@ export function Closing() {
           <Link href="/start" className="b bp text-[#1e2033]">
             Start free <span aria-hidden="true">→</span>
           </Link>
-          <Link href="/pricing" className="b bg">
-            See pricing
+          <Link href="/product" className="b bg">
+            See how it works
           </Link>
         </div>
         <p className="ml m-0 text-[11px]">No credit card · No password</p>

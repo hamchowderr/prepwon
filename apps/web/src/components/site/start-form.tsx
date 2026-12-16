@@ -65,7 +65,7 @@ export function StartForm({
       <div
         className={cn(
           "grid gap-[10px]",
-          night ? askEmail && "sm:grid-cols-2" : "gap-[16px]",
+          !night && "gap-[16px]",
         )}
       >
         <div className="flex flex-col gap-[6px]">

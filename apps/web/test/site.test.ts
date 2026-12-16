@@ -3,19 +3,19 @@ import { FOOTER_COLUMNS, MAIN_NAV, isCurrent } from "@/lib/site";
 
 describe("isCurrent", () => {
   it("matches the page path and ignores a fragment", () => {
-    expect(isCurrent("/pricing", "/pricing")).toBe(true);
+    expect(isCurrent("/integrations", "/integrations")).toBe(true);
     expect(isCurrent("/who-its-for#teams", "/who-its-for")).toBe(true);
   });
 
   it("does not match a different page or a bare fragment", () => {
-    expect(isCurrent("/pricing", "/product")).toBe(false);
+    expect(isCurrent("/integrations", "/product")).toBe(false);
     expect(isCurrent("#contact", "/")).toBe(false);
   });
 });
 
 describe("site links", () => {
   it("lists the four main pages in the header", () => {
-    expect(MAIN_NAV.map((l) => l.href)).toEqual(["/product", "/who-its-for", "/integrations", "/pricing"]);
+    expect(MAIN_NAV.map((l) => l.href)).toEqual(["/product", "/who-its-for", "/integrations"]);
   });
 
   it("has the Product, Who It's For and Company footer columns", () => {

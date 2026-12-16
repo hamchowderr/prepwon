@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck } from "@/components/site/check";
+import { CreditCard, Globe, MailCheck } from "lucide-react";
 import { StartForm } from "@/components/site/start-form";
 import { cn } from "@/lib/utils";
 import type { Industry } from "./industries";
@@ -135,11 +135,17 @@ export function Hero() {
           <StartForm tone="night" askEmail={false} className="up d3" />
           <ul
             aria-label="Free to start"
-            className="up d4 m-[-4px_0_0_0] flex list-none gap-x-[10px] p-0 text-[12.5px] whitespace-nowrap max-[379px]:gap-x-[8px] max-[379px]:text-[11.5px] text-[#9a96aa] sm:gap-x-[20px] sm:text-[13.5px]"
+            className="up d4 m-[-4px_0_0_0] flex list-none justify-center gap-x-[12px] p-0 text-[12.5px] whitespace-nowrap max-[379px]:gap-x-[8px] max-[379px]:text-[11.5px] text-[#9a96aa] sm:gap-x-[20px] sm:text-[13.5px]"
           >
-            {["No credit card", "No password", "Built from your site"].map((item) => (
+            {(
+              [
+                [CreditCard, "No credit card"],
+                [MailCheck, "No password"],
+                [Globe, "Built from your site"],
+              ] as const
+            ).map(([Icon, item]) => (
               <li key={item} className="flex items-center gap-[6px]">
-                <CircleCheck />
+                <Icon aria-hidden="true" className="size-[15px] flex-none text-[#f2b89a]" strokeWidth={1.75} />
                 {item}
               </li>
             ))}

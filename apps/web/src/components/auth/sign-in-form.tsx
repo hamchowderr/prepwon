@@ -1,4 +1,5 @@
 "use client";
+import { PRIVACY_HREF, TERMS_HREF } from "@/lib/site";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -13,9 +14,9 @@ import { normalizeEmail } from "@/lib/sign-in";
 type Step = "email" | "code";
 
 const input =
-  "min-h-[48px] rounded-[8px] border-[1.5px] border-[#858396] bg-[#fffefa] px-[14px] text-[16px] text-[#1e2033] placeholder:text-[#858396] focus-visible:border-[#b64a1d] focus-visible:ring-[#b64a1d]/25 md:text-[16px]";
-const primary = "btn pri h-auto min-h-[48px] w-full cursor-pointer rounded-[6px] px-[20px] text-[16px] font-bold";
-const errorText = "m-0 text-[14px] font-semibold text-[#b64a1d]";
+  "min-h-[48px] rounded-[8px] border-[1.5px] border-[#9a96aa] bg-[#16172a] px-[14px] text-[16px] text-[#f3efe7] placeholder:text-[#9a96aa] focus-visible:border-[#f2b89a] focus-visible:ring-[#f2b89a]/25 md:text-[16px]";
+const primary = "b bp text-[#1e2033] h-auto min-h-[48px] w-full cursor-pointer rounded-[6px] px-[20px] text-[16px] font-bold";
+const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
 
 /**
  * Email, then the 6-digit code. Arriving from /start with an email sends the
@@ -78,8 +79,8 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
   if (step === "email") {
     return (
       <>
-        <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-semibold">Sign in</h1>
-        <p className="m-0 text-[16px] text-[#5e5c6e]">We email you a 6-digit code. No password.</p>
+        <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Sign in</h1>
+        <p className="m-0 text-[16px] text-[#9a96aa]">We email you a 6-digit code. No password.</p>
         <form
           noValidate
           aria-label="Sign in"
@@ -90,7 +91,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
           }}
         >
           <div className="flex flex-col gap-[6px]">
-            <Label htmlFor={`${id}-email`} className="text-[14px] font-bold text-[#1e2033]">
+            <Label htmlFor={`${id}-email`} className="text-[14px] font-bold text-[#f3efe7]">
               Work email
             </Label>
             <Input
@@ -115,9 +116,9 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
             {busy ? "Sending…" : "Email me a sign-in code"}
           </Button>
         </form>
-        <p className="m-0 text-[13px] text-[#5e5c6e]">
+        <p className="m-0 text-[13px] text-[#9a96aa]">
           New here? The same code starts your free account. By continuing you agree to the{" "}
-          <a href="#terms">Terms</a> and <a href="#privacy">Privacy policy</a>.
+          <a href={TERMS_HREF}>Terms</a> and <a href={PRIVACY_HREF}>Privacy policy</a>.
         </p>
       </>
     );
@@ -125,8 +126,8 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
 
   return (
     <>
-      <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-semibold">Check your email</h1>
-      <p className="m-0 text-[16px] text-[#5e5c6e]" role="status">
+      <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Check your email</h1>
+      <p className="m-0 text-[16px] text-[#9a96aa]" role="status">
         {notice}
       </p>
       <form
@@ -138,7 +139,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
           void verify(code);
         }}
       >
-        <Label htmlFor={`${id}-code`} className="text-[14px] font-bold text-[#1e2033]">
+        <Label htmlFor={`${id}-code`} className="text-[14px] font-bold text-[#f3efe7]">
           Sign-in code
         </Label>
         <InputOTP
@@ -160,7 +161,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
               <InputOTPSlot
                 key={i}
                 index={i}
-                className="h-[52px] w-[46px] rounded-[8px] border-[1.5px] border-[#858396] bg-[#fffefa] font-mono text-[22px] text-[#1e2033] first:rounded-[8px] last:rounded-[8px] data-[active=true]:border-[#b64a1d] data-[active=true]:ring-[#b64a1d]/25"
+                className="h-[52px] w-[46px] rounded-[8px] border-[1.5px] border-[#9a96aa] bg-[#16172a] font-mono text-[22px] text-[#f3efe7] first:rounded-[8px] last:rounded-[8px] data-[active=true]:border-[#f2b89a] data-[active=true]:ring-[#f2b89a]/25"
               />
             ))}
           </InputOTPGroup>
@@ -177,7 +178,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
       <div className="flex flex-wrap gap-x-[18px] gap-y-[6px] text-[14px]">
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#6b2f22] underline"
+          className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#f2b89a] underline"
           disabled={busy}
           onClick={() => void sendCode(email)}
         >
@@ -185,7 +186,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
         </button>
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#6b2f22] underline"
+          className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#f2b89a] underline"
           onClick={() => {
             setStep("email");
             setError("");

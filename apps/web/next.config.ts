@@ -13,6 +13,10 @@ const config: NextConfig = {
   serverExternalPackages: ["@libsql/client", "libsql"],
   // Types are checked by `npm run typecheck` (TypeScript 7), not by next build.
   typescript: { ignoreBuildErrors: true },
+  // Prepwon is in beta with no pricing; old links land on the start page.
+  async redirects() {
+    return [{ source: "/pricing", destination: "/start", permanent: false }];
+  },
 };
 
 export default config;

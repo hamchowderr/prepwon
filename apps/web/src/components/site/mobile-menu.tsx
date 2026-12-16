@@ -12,7 +12,6 @@ export const MENU_NOTES: Record<string, string> = {
   "/product": "Research, the live co-pilot and the follow-up",
   "/who-its-for": "Agencies, founders, sales teams and advisors",
   "/integrations": "Calendar, meetings, CRM and messages",
-  "/pricing": "Plans and what each one includes",
 };
 
 /**
