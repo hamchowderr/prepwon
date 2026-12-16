@@ -90,7 +90,9 @@ export class HubSpotCrm implements Crm {
     const own = [...(await this.ownProperties())];
     const data = await this.run.execute('HUBSPOT_SEARCH_CONTACTS_BY_CRITERIA', {
       filterGroups: [{ filters: [{ propertyName: 'email', operator: 'EQ', value: email.trim().toLowerCase() }] }],
-      properties: ['email', 'firstname', 'lastname', ...own],
+      properties: ['email', 'firstname', 'lastname'],
+      // Prepwon's fields are custom properties; the tool takes those in their own list.
+      custom_properties: own,
       limit: 1,
     });
     const results = pick(data, 'results');
@@ -127,15 +129,18 @@ export class HubSpotCrm implements Crm {
       });
       own.add(key);
     }
-    await this.run.execute('HUBSPOT_UPDATE_CONTACT', { contactId, custom_properties: values });
+    await this.run.execute('HUBSPOT_PARTIALLY_UPDATE_CONTACT_USING_CONTACT_ID', { contactId, properties: values });
   }
 
   async addNote(contactId: string, note: CrmNote): Promise<void> {
-    await this.run.execute('HUBSPOT_CREATE_NOTE', {
-      hs_timestamp: this.now().toISOString(),
-      hs_note_body: `<p><strong>${note.title.replace(/[<>&]/g, '')}</strong></p>${note.html}`,
+    await this.run.execute('HUBSPOT_CREATE_CRM_OBJECT_WITH_PROPERTIES', {
+      objectType: 'notes',
+      properties: {
+        hs_timestamp: this.now().toISOString(),
+        hs_note_body: `<p><strong>${note.title.replace(/[<>&]/g, '')}</strong></p>${note.html}`,
+      },
       // 202: HubSpot's own note-to-contact association.
-      associations: [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
+      associations: [{ to__id: contactId, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
     });
   }
 }
@@ -170,7 +175,7 @@ export class HighLevelCrm implements Crm {
     for (const f of Array.isArray(c.customFields) ? c.customFields : []) {
       if (!isObj(f)) continue;
       const key = byId.get(str(f.id));
-      const value = str(f.value ?? f.field_value);
+      const value = str(f.value ?? f.fieldValue);
       if (key && value) fields[key] = value;
     }
     return { id: str(c.id), email: str(c.email), firstName: str(c.firstName), lastName: str(c.lastName), fields };
@@ -206,7 +211,7 @@ export class HighLevelCrm implements Crm {
     }
     await this.run.execute('HIGHLEVEL_LOCATION_CONTACTS_UPDATE_CONTACT', {
       contact_id: contactId,
-      custom_fields: Object.entries(values).map(([key, value]) => ({ id: own.get(key)!, field_value: value })),
+      custom_fields: Object.entries(values).map(([key, value]) => ({ id: own.get(key)!, fieldValue: value })),
     });
   }
 
