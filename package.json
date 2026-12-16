@@ -15,5 +15,8 @@
     "turbo": "^2.11.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "kysely-libsql": { "@libsql/client": "^0.18.0" }
   }
 }
