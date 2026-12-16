@@ -1,0 +1,164 @@
+/** "Your screen, their screen": three line drawings, animated only when motion is allowed. */
+export function Screens() {
+  return (
+    <section className="p-[130px_0]">
+      <div className="w flex flex-col gap-[56px]">
+        <h2 className="h2">
+          Your screen, their screen.
+          <br />
+          <span>Kept apart on purpose.</span>
+        </h2>
+        <div className="grid [border-top:1px_solid_rgba(241,236,246,.10)] md:grid-cols-3">
+          <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px]">
+            <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
+              <rect
+                x="40"
+                y="14"
+                width="140"
+                height="92"
+                rx="8"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <text className="cnt font-serif text-[15px]" x="56" y="42" fill="#f2b89a">
+                60 × 35% = 21
+              </text>
+              <path
+                className="dr"
+                pathLength="1"
+                d="M56 62h70"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <path
+                className="dr d2s"
+                pathLength="1"
+                d="M56 74h90"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <path
+                className="dr d3s"
+                pathLength="1"
+                d="M56 86h56"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <path d="M90 106v18M70 124h80" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
+              <circle className="pul" cx="160" cy="84" r="8" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
+            </svg>
+            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">Their screen</h3>
+            <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
+              The notetaker&apos;s camera shows the prospect only their own numbers. Your offers, prices and
+              coaching stay with you.
+            </p>
+          </div>
+          <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px] md:[border-left:1px_solid_rgba(241,236,246,.10)] md:pl-[28px]">
+            <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
+              <rect
+                x="70"
+                y="8"
+                width="96"
+                height="120"
+                rx="6"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <g className="slip">
+                <rect
+                  x="58"
+                  y="16"
+                  width="96"
+                  height="120"
+                  rx="6"
+                  fill="#0e0f1c"
+                  stroke="rgba(241,236,246,.45)"
+                />
+                <path
+                  className="dr"
+                  pathLength="1"
+                  d="M72 38h60"
+                  stroke="#f2b89a"
+                  strokeWidth="1.4"
+                  fill="none"
+                />
+                <path
+                  className="dr d2s"
+                  pathLength="1"
+                  d="M72 52h44"
+                  stroke="#f2b89a"
+                  strokeWidth="1.4"
+                  fill="none"
+                />
+                <path
+                  className="dr d3s"
+                  pathLength="1"
+                  d="M72 76h66"
+                  stroke="rgba(241,236,246,.35)"
+                  strokeWidth="1"
+                  fill="none"
+                />
+                <path
+                  className="dr d4s"
+                  pathLength="1"
+                  d="M72 88h52"
+                  stroke="rgba(241,236,246,.35)"
+                  strokeWidth="1"
+                  fill="none"
+                />
+                <path
+                  className="dr d5s"
+                  pathLength="1"
+                  d="M72 100h60"
+                  stroke="rgba(241,236,246,.35)"
+                  strokeWidth="1"
+                  fill="none"
+                />
+              </g>
+            </svg>
+            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">The CRM note</h3>
+            <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
+              Goal, numbers, best offer and next step land on the contact in your CRM, written for the next
+              person who opens it.
+            </p>
+          </div>
+          <div className="p-[32px_28px_8px_0] flex flex-col gap-[14px] md:[border-left:1px_solid_rgba(241,236,246,.10)] md:pl-[28px]">
+            <svg viewBox="0 0 220 140" width="100%" height="140" aria-hidden="true">
+              <circle
+                className="ol"
+                cx="70"
+                cy="70"
+                r="26"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <circle
+                className="orr"
+                cx="150"
+                cy="70"
+                r="26"
+                stroke="rgba(241,236,246,.35)"
+                strokeWidth="1"
+                fill="none"
+              />
+              <circle cx="110" cy="70" r="26" stroke="#f2b89a" strokeWidth="1.4" fill="none" />
+              <circle className="pul" cx="110" cy="70" r="3" fill="#f2b89a" />
+              <path d="M20 70h18M182 70h18" stroke="rgba(241,236,246,.35)" strokeWidth="1" fill="none" />
+            </svg>
+            <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">One playbook</h3>
+            <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
+              Your services, prices and questions, shared by every rep. Prepwon only suggests what you
+              actually sell.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

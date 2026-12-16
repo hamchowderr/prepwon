@@ -1,0 +1,93 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const ROUTES = [
+  { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./ },
+  { path: "/product", heading: /One tool from booking to follow-up\./ },
+  { path: "/who-its-for", heading: /For anyone whose next sale starts on a call\./ },
+  { path: "/integrations", heading: /Connect with sign-in buttons\. No keys\./ },
+  { path: "/pricing", heading: /Pay for the calls you prepare\./ },
+  { path: "/start", heading: /Start free/ },
+];
+
+const NAV = [
+  { name: "Product", path: "/product" },
+  { name: "Who it's for", path: "/who-its-for" },
+  { name: "Integrations", path: "/integrations" },
+  { name: "Pricing", path: "/pricing" },
+];
+
+const base = () => process.env.BASE_URL!;
+
+/** Collects console errors and uncaught page errors while a test runs. */
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(`${page.url()}: ${msg.text()}`);
+  });
+  page.on("pageerror", (err) => errors.push(`${page.url()}: ${err.message}`));
+  return errors;
+}
+
+for (const route of ROUTES) {
+  test(`${route.path} loads with no console errors`, async ({ page }) => {
+    const errors = watchErrors(page);
+    const response = await page.goto(base() + route.path);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("h1").first()).toHaveText(route.heading);
+    await expect(page.locator("header").first()).toBeVisible();
+    await expect(page.locator("footer").first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForLoadState("load");
+    expect(errors).toEqual([]);
+  });
+}
+
+test("header nav links open each page", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(base() + "/");
+  for (const link of NAV) {
+    await page.locator("header nav").first().getByRole("link", { name: link.name, exact: true }).click();
+    await expect(page).toHaveURL(base() + link.path);
+    await expect(
+      page.locator("header nav").first().getByRole("link", { name: link.name, exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+  }
+  await expect(page.locator("header").getByRole("link", { name: "Sign in" }).first()).toHaveAttribute(
+    "href",
+    "/sign-in",
+  );
+  expect(errors).toEqual([]);
+});
+
+test("/start sends the website and email to /sign-in", async ({ page }) => {
+  await page.goto(base() + "/start");
+  const form = page.locator("main form").first();
+  await form.getByLabel(/website/i).fill("https://Acme.com/");
+  await form.getByLabel(/email/i).fill("Rep@Acme.com");
+  await form.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await page.waitForURL(/\/sign-in\?/);
+  const url = new URL(page.url());
+  expect(url.pathname).toBe("/sign-in");
+  expect(url.searchParams.get("email")).toBe("rep@acme.com");
+  expect(url.searchParams.get("website")).toBe("acme.com");
+});
+
+test("/start shows how to fix an invalid entry and stays put", async ({ page }) => {
+  await page.goto(base() + "/start");
+  const form = page.locator("main form").first();
+  await form.getByLabel(/website/i).fill("acme");
+  await form.getByLabel(/email/i).fill("rep");
+  await form.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await expect(form.getByText(/doesn't look like a website/)).toBeVisible();
+  await expect(page).toHaveURL(base() + "/start");
+});
+
+test("the home industry picker switches the sample business", async ({ page }) => {
+  await page.goto(base() + "/");
+  const hero = page.locator(".x-dental").first();
+  await expect(hero).toBeVisible();
+  await page.locator("label.pk-hvac").first().click();
+  await expect(page.locator("#ind-hvac")).toBeChecked();
+  await expect(page.locator(".x-hvac").first()).toBeVisible();
+  await expect(hero).toBeHidden();
+});

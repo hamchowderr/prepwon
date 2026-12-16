@@ -1,0 +1,192 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Check } from "@/components/site/check";
+import { SiteShell } from "@/components/site/shell";
+import { START_HREF } from "@/lib/site";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = {
+  title: "Who it's for",
+  description:
+    "For anyone whose next sale starts on a call: agencies and consultants, founder-led businesses, small sales teams, advisors and chambers.",
+};
+
+type Audience = {
+  id: string;
+  name: string;
+  title: string;
+  body: string;
+  points: string[];
+  /** Sample card beside the text. */
+  sample: { title: string; meta: string; rows: [string, string][] };
+};
+
+const AUDIENCES: Audience[] = [
+  {
+    id: "agencies",
+    name: "Agencies and consultants",
+    title: "Brief every discovery call against your own service menu",
+    body: "Your calls cover a different industry every day, and each rep prepares in their own way. Prepwon reads each prospect's business against your services and prices, so every rep walks in with the same research and the right offer.",
+    points: [
+      "Your services and prices in one playbook every rep uses",
+      "The notetaker joins under your agency's name",
+      "Notes land on the contact in GoHighLevel or HubSpot",
+    ],
+    sample: {
+      title: "Northwind Automation",
+      meta: "Agency · 3 reps",
+      rows: [
+        ["Calls this week", "14"],
+        ["Briefs ready", "14"],
+        ["Top offer", "Lead follow-up"],
+      ],
+    },
+  },
+  {
+    id: "founders",
+    name: "Founder-led businesses",
+    title: "Sell like you had a day to prepare",
+    body: "You run the business and the sales calls. Prepwon does the homework from the booking alone and keeps you on their numbers during the call, so you stop winging discovery and stop writing notes at night.",
+    points: [
+      "A brief in your inbox before every booked call",
+      "The next question on screen while you talk",
+      "Follow-up notes written for you",
+    ],
+    sample: {
+      title: "Your next call",
+      meta: "Thu 10:30 · Zoom",
+      rows: [
+        ["Their biggest leak", "Slow call back"],
+        ["Ask first", "Calls to voicemail?"],
+        ["Best fit", "Text back"],
+      ],
+    },
+  },
+  {
+    id: "teams",
+    name: "Small sales teams",
+    title: "The same good call, from every rep",
+    body: "New reps ask different questions and log different notes. Prepwon gives every rep the same brief and the same co-pilot, and puts each call's numbers and next step in the CRM where the manager can see them.",
+    points: [
+      "Owner, Manager and Rep roles",
+      "Each rep sees their own calls; managers see all",
+      "Every call's five numbers saved in the CRM",
+    ],
+    sample: {
+      title: "Team calls",
+      meta: "This week",
+      rows: [
+        ["Calls with all five numbers", "11 of 16"],
+        ["Next step agreed", "13 of 16"],
+        ["Notes filed", "16 of 16"],
+      ],
+    },
+  },
+  {
+    id: "advisors",
+    name: "Advisors and chambers of commerce",
+    title: "Meet a member business already knowing its numbers",
+    body: "You meet many small businesses, each with its own trade. Prepwon reads a member's website before the meeting and shows where the business likely loses money, so the conversation starts with their numbers, not small talk.",
+    points: [
+      "A quick read of any business from its website",
+      "The five profit numbers as a shared language",
+      "Their screen shows the owner their own figures",
+    ],
+    sample: {
+      title: "Member meeting",
+      meta: "Tue 2:00 · Google Meet",
+      rows: [
+        ["Business type", "Landscaping"],
+        ["Pages read", "17"],
+        ["Likely leak", "No online quotes"],
+      ],
+    },
+  },
+];
+
+export default function WhoItsForPage() {
+  return (
+    <SiteShell tone="day" current="/who-its-for">
+      <section className="p-[72px_0_48px]">
+        <div className="wrap flex flex-col items-center gap-[20px] text-center">
+          <p className="m-0 text-[15px] font-extrabold text-[#6b2f22]">Who it&apos;s for</p>
+          <h1 className="m-0 max-w-[860px] font-serif text-[56px] leading-[1.05] font-semibold tracking-[-0.015em] max-[760px]:text-[42px]">
+            For anyone whose next sale starts on a call.
+          </h1>
+          <p className="m-0 max-w-[680px] text-[19px] text-[#5e5c6e]">
+            The same research, co-pilot and follow-up, set up for how you sell.
+          </p>
+          <p className="m-0 text-[13px] text-[#5e5c6e]">Businesses and numbers on this page are samples.</p>
+          <nav aria-label="Audiences" className="mt-[8px] flex flex-wrap justify-center gap-[10px]">
+            {AUDIENCES.map((a) => (
+              <a key={a.id} className="btn sec text-[14px]" href={`#${a.id}`}>
+                {a.name}
+              </a>
+            ))}
+          </nav>
+        </div>
+      </section>
+      {AUDIENCES.map((a, i) => (
+        <section
+          key={a.id}
+          id={a.id}
+          className={cn(
+            "[border-top:1px_solid_#d9d4e6] p-[72px_0]",
+            i % 2 === 0 ? "bg-[#fbf6ee]" : "bg-[#fffefa]",
+          )}
+        >
+          <div className="wrap grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] items-center gap-[56px]">
+            <div className="flex max-w-[520px] flex-col gap-[14px]">
+              <p className="m-0 text-[15px] font-extrabold text-[#6b2f22]">{a.name}</p>
+              <h2 className="m-0 font-serif text-[38px] leading-[1.1] font-semibold">{a.title}</h2>
+              <p className="m-0 text-[17px] text-[#5e5c6e]">{a.body}</p>
+              <ul className="m-[4px_0_0] flex list-none flex-col gap-[10px] p-0 text-[16px]">
+                {a.points.map((point) => (
+                  <li key={point} className="flex items-start gap-[10px]">
+                    <Check />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link className="btn pri mt-[8px] self-start" href={START_HREF}>
+                Start free
+              </Link>
+            </div>
+            <div className="card flex flex-col gap-[4px] p-[24px]">
+              <p className="m-0 font-serif text-[26px] font-semibold">{a.sample.title}</p>
+              <p className="m-[0_0_10px] text-[14px] text-[#5e5c6e]">{a.sample.meta}</p>
+              {a.sample.rows.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex flex-wrap justify-between gap-[12px] [border-top:1px_solid_#e6e1ee] p-[12px_0]"
+                >
+                  <span className="text-[15px] text-[#5e5c6e]">{label}</span>
+                  <span className="text-[15px] font-extrabold">{value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ))}
+      <section className="bg-[#3b426d] p-[64px_0] text-[#fff]">
+        <div className="wrap flex flex-wrap items-center justify-between gap-[32px]">
+          <div className="flex max-w-[700px] flex-col gap-[10px]">
+            <h2 className="m-0 font-serif text-[34px] leading-[1.12] font-semibold">
+              Built for our own sales calls first.
+            </h2>
+            <p className="m-0 text-[17px] text-[#d6d1e4]">
+              Otaku Solutions, an automation and AI agency, built Prepwon to prepare its own discovery calls
+              and uses it on its own calls.
+            </p>
+          </div>
+          <a
+            className="btn [border:1.5px_solid_#d6d1e4] text-[#fff] hover:text-[#fff]"
+            href="https://otakusolutions.io"
+          >
+            About Otaku Solutions
+          </a>
+        </div>
+      </section>
+    </SiteShell>
+  );
+}
