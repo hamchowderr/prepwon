@@ -1,6 +1,6 @@
 import { Network, Users, Workflow, Wrench } from "lucide-react";
 import Link from "next/link";
-import type { Industry } from "@/components/home/industries";
+import type { FixKind, Industry } from "@/components/home/industries";
 import { BriefReady, LogoTile, PANEL, ScrollStory, type StoryStep } from "@/components/home/story";
 import { Check } from "@/components/site/check";
 import { cn } from "@/lib/utils";
@@ -34,17 +34,17 @@ export const AUDIENCES: Audience[] = [
     ],
   },
   {
-    id: "ai-agents",
-    name: "AI Agent Agencies",
+    id: "ai-automation",
+    name: "AI Automation Agencies",
     Icon: Network,
-    line: "Know where an agent could help before you pitch one",
-    title: "Find Where an Agent Could Help Before You Pitch One.",
+    line: "Find the gap first, then pick the fix",
+    title: "Find the Gap First. Then Pick the Fix.",
     body: (ind) =>
-      `Before you meet ${ind.firstName}, prepwon reads the website and lists the work that usually piles up for a ${ind.label.toLowerCase()}: missed calls, slow replies, intake by hand. You confirm on the call which one costs them most.`,
+      `Not every gap needs AI. Before you meet ${ind.firstName}, prepwon lists what usually goes wrong for a ${ind.label.toLowerCase()} and the kind of fix each one usually needs: fixed steps that run the same way every time, or an AI step where the work needs judgment. You confirm on the call which gap costs them most.`,
     points: [
-      "The problems usual for each industry",
-      "What their website shows, with the source",
-      "Questions that check the fit before you scope a build",
+      "What usually goes wrong in each industry",
+      "Fixed Steps or AI Step, marked for each gap",
+      "Questions that confirm the gap before you scope a build",
     ],
   },
   {
@@ -227,30 +227,33 @@ function TeamWeek({ ind }: { ind: Industry }) {
   );
 }
 
-/** AI agent agencies: the work that usually piles up in this industry. */
-function AgentFit({ ind }: { ind: Industry }) {
+/** AI automation agencies: each likely gap with the kind of fix it usually needs. */
+function GapCheck({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
-        <span className="text-[14px] font-semibold">Agent Fit · {ind.company}</span>
+        <span className="text-[14px] font-semibold">Gaps to Confirm · {ind.company}</span>
         <span className="ml text-[10.5px]">{ind.label}</span>
       </div>
-      <p className="m-[10px_0_0] text-[13.5px] text-[#9a96aa]">Usually piles up in this industry:</p>
-      <ul className="m-[12px_0_0] flex list-none flex-col gap-[8px] p-0">
+      <ul className="m-[14px_0_0] flex list-none flex-col gap-[8px] p-0">
         {ind.patterns.map((p, i) => (
           <li
             key={p.problem}
             className={cn(
               REVEAL[i + 1],
-              "flex flex-col gap-[4px] rounded-[12px] p-[11px_14px]",
+              "flex flex-col gap-[6px] rounded-[12px] p-[11px_14px]",
               p.found
                 ? "[border:1px_solid_rgba(242,184,154,.5)] bg-[rgba(242,184,154,.08)]"
                 : "[border:1px_solid_rgba(241,236,246,.10)]",
             )}
           >
-            <span className="text-[14px] font-semibold">{p.problem}</span>
-            <span className={cn("text-[13px]", p.found ? "text-[#f2b89a]" : "text-[#9a96aa]")}>
-              {p.found ? `Seen on their site: ${p.found}` : "Worth asking about"}
+            <span className="flex flex-wrap items-center justify-between gap-x-[10px] gap-y-[6px]">
+              <span className="text-[14px] font-semibold">{p.problem}</span>
+              <FixTag kind={p.fix.kind} />
+            </span>
+            <span className="text-[13px] text-[#9a96aa]">{p.fix.what}</span>
+            <span className={cn("text-[12.5px]", p.found ? "text-[#f2b89a]" : "text-[#9a96aa]")}>
+              {p.found ? `Seen on their site: ${p.found}` : "Ask on the call"}
             </span>
           </li>
         ))}
@@ -259,7 +262,22 @@ function AgentFit({ ind }: { ind: Industry }) {
   );
 }
 
-const VISUALS = [AgencyMenu, AgentFit, BriefReady, TeamWeek];
+/** Fixed Steps or AI Step, as a small tag. */
+function FixTag({ kind }: { kind: FixKind }) {
+  const ai = kind === "AI Step";
+  return (
+    <span
+      className={cn(
+        "ml flex-none rounded-[6px] p-[3px_7px] text-[10px]",
+        ai ? "bg-[rgba(233,226,242,.12)] text-[#e9e2f2]" : "bg-[rgba(143,209,166,.12)] text-[#8fd1a6]",
+      )}
+    >
+      {kind}
+    </span>
+  );
+}
+
+const VISUALS = [AgencyMenu, GapCheck, BriefReady, TeamWeek];
 
 const STEPS: StoryStep[] = AUDIENCES.map((a, i) => ({
   Visual: VISUALS[i]!,
@@ -278,7 +296,165 @@ export function AudienceStory() {
   );
 }
 
-/** What each kind of builder gets, as cards. */
+const KIND_CARDS = [
+  {
+    kind: "Fixed Steps",
+    title: "Same Input, Same Result.",
+    body: "Reminders, routing, follow-up sequences and keeping the CRM up to date. They run the same way every time, so they should never guess.",
+  },
+  {
+    kind: "AI Step",
+    title: "Where the Work Needs Judgment.",
+    body: "Reading a free-text inquiry, writing a reply that answers it, sorting leads by what they asked for. AI goes in only where a rule can't decide.",
+  },
+  {
+    kind: "Ask First",
+    title: "What the Report Can't Find.",
+    body: "Anything the research can't confirm becomes a question for the call, so the build you scope fixes the gap the owner cares about.",
+  },
+] as const;
+
+/** A small drawing for each kind of fix: a straight line of steps, a branch, a question. */
+function KindPicture({ kind }: { kind: (typeof KIND_CARDS)[number]["kind"] }) {
+  const box = "rounded-[8px] p-[6px_9px] text-[11.5px] [border:1px_solid_rgba(241,236,246,.14)] bg-[rgba(241,236,246,.04)]";
+  const wire = "h-px w-[14px] flex-none bg-[rgba(241,236,246,.25)]";
+  if (kind === "Fixed Steps")
+    return (
+      <div className="flex items-center">
+        <i className={cn(box, "not-italic")}>Booked</i>
+        <span className={wire} />
+        <i className={cn(box, "not-italic")}>Reminder</i>
+        <span className={wire} />
+        <i className={cn(box, "not-italic text-[#8fd1a6]")}>CRM</i>
+      </div>
+    );
+  if (kind === "AI Step")
+    return (
+      <div className="flex items-center">
+        <i className={cn(box, "not-italic")}>Inquiry</i>
+        <span className={wire} />
+        <i className={cn(box, "not-italic text-[#e9e2f2] [border-color:rgba(233,226,242,.4)]")}>Read It</i>
+        <span className={wire} />
+        <span className="flex flex-col gap-[6px]">
+          <i className={cn(box, "not-italic")}>Urgent</i>
+          <i className={cn(box, "not-italic")}>Later</i>
+        </span>
+      </div>
+    );
+  return (
+    <div className="flex flex-col items-start gap-[6px]">
+      <i className="not-italic rounded-[12px_12px_12px_4px] bg-[rgba(242,184,154,.12)] p-[7px_11px] text-[12px] text-[#f2b89a]">
+        How many calls a month go to voicemail?
+      </i>
+      <i className="not-italic rounded-[12px_12px_4px_12px] self-end p-[7px_11px] text-[12px] text-[#9a96aa] [border:1px_solid_rgba(241,236,246,.12)]">
+        Maybe twenty?
+      </i>
+    </div>
+  );
+}
+
+/** Not every gap needs AI: the three kinds of answer the report points to. */
+export function GapFirst() {
+  return (
+    <section className="p-[40px_0_110px]">
+      <div className="w flex flex-col gap-[48px]">
+        <h2 className="h2">
+          Not Every Gap Needs AI.
+          <br />
+          <span>Find It First, Then Pick the Fix.</span>
+        </h2>
+        <div className="grid grid-cols-1 gap-[16px] md:grid-cols-3">
+          {KIND_CARDS.map((c) => (
+            <article key={c.kind} className="pn flex flex-col gap-[16px] p-[24px]">
+              <div className="flex min-h-[86px] items-center rounded-[14px] bg-[rgba(10,11,20,.45)] p-[14px] [border:1px_solid_rgba(241,236,246,.08)]">
+                <KindPicture kind={c.kind} />
+              </div>
+              <span className="ml text-[11px] text-[#f2b89a]">{c.kind}</span>
+              <h3 className="m-0 font-serif text-[26px] leading-[1.1] font-normal tracking-[-0.03em]">{c.title}</h3>
+              <p className="m-0 text-[15.5px] leading-[1.6] text-[#9a96aa]">{c.body}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A small picture for each kind of builder's card. */
+function CardPicture({ id }: { id: string }) {
+  const row = "flex items-center gap-[10px] rounded-[10px] p-[8px_10px] text-[12.5px] [border:1px_solid_rgba(241,236,246,.10)]";
+  if (id === "agencies")
+    return (
+      <div className="flex flex-col gap-[6px]">
+        {(
+          [
+            ["Missed-Call Text Back", 92],
+            ["Review Requests", 74],
+            ["CRM Setup", 61],
+          ] as const
+        ).map(([name, score], i) => (
+          <div key={name} className={cn(row, "flex-col items-stretch gap-[6px]", i === 0 && "[border-color:rgba(242,184,154,.5)]")}>
+            <span className="flex justify-between gap-[10px]">
+              <span className="font-semibold">{name}</span>
+              <span className="font-mono text-[#9a96aa]">{score}</span>
+            </span>
+            <span className="h-[3px] rounded-[2px] bg-[rgba(241,236,246,.08)]">
+              <i className="block h-[3px] rounded-[2px] bg-[#f2b89a]" style={{ width: `${score}%` }} />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  if (id === "ai-automation")
+    return (
+      <div className="flex flex-col gap-[6px]">
+        {(
+          [
+            ["Missed Calls", "Fixed Steps"],
+            ["Slow Replies", "AI Step"],
+            ["No Rebooking", "Fixed Steps"],
+          ] as const
+        ).map(([gap, kind]) => (
+          <div key={gap} className={cn(row, "justify-between")}>
+            <span className="font-semibold">{gap}</span>
+            <FixTag kind={kind} />
+          </div>
+        ))}
+      </div>
+    );
+  if (id === "solo")
+    return (
+      <div className="flex gap-[10px] rounded-[12px] p-[12px] [border:1px_solid_rgba(241,236,246,.10)]">
+        <LogoTile src="/logos/slack.svg" alt="Slack" size={20} />
+        <div className="flex min-w-0 flex-col gap-[6px] text-[12.5px]">
+          <span>
+            <b className="font-semibold">prepwon</b> <span className="font-mono text-[11px] text-[#9a96aa]">09:09</span>
+          </span>
+          <span>Pre-call report ready, Thursday 10:30.</span>
+          <span className="[border-left:2px_solid_#f2b89a] pl-[8px] text-[#9a96aa]">
+            First question: how many calls a month go to voicemail?
+          </span>
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-[6px]">
+      {REPS.slice(0, 3).map(([name, initials, calls]) => (
+        <div key={name} className={row}>
+          <span className="flex size-[26px] flex-none items-center justify-center rounded-full bg-[linear-gradient(160deg,#4a5288,#2c3258)] text-[11px] font-semibold">
+            {initials}
+          </span>
+          <span className="flex-1 font-semibold">{name}</span>
+          <span className="font-mono text-[11.5px] text-[#8fd1a6]">
+            {calls}/{calls} Notes
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What each kind of builder gets, as cards with a small picture each. */
 export function AudienceCards() {
   return (
     <section className="p-[40px_0_130px]">
@@ -290,21 +466,27 @@ export function AudienceCards() {
         </h2>
         <div className="grid grid-cols-1 gap-[16px] md:grid-cols-2">
           {AUDIENCES.map((a) => (
-            <article key={a.id} id={a.id} className="pn flex scroll-mt-[24px] flex-col gap-[16px] p-[26px]">
-              <div className="flex items-center gap-[12px]">
-                <span className="flex size-[40px] flex-none items-center justify-center rounded-[11px] bg-[rgba(242,184,154,.12)] text-[#f2b89a]">
-                  <a.Icon aria-hidden="true" className="size-[20px]" strokeWidth={1.75} />
-                </span>
-                <h3 className="m-0 font-serif text-[28px] leading-[1.1] font-normal tracking-[-0.03em]">{a.name}</h3>
+            <article key={a.id} id={a.id} className="pn grid scroll-mt-[90px] grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-[22px] p-[24px]">
+              <div className="flex flex-col justify-center rounded-[14px] bg-[rgba(10,11,20,.45)] p-[14px] [border:1px_solid_rgba(241,236,246,.08)]">
+                <CardPicture id={a.id} />
               </div>
-              <ul className="m-0 flex list-none flex-col gap-[10px] p-0 text-[15.5px]">
-                {a.points.map((point) => (
-                  <li key={point} className="flex items-start gap-[10px]">
-                    <Check />
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-col gap-[14px]">
+                <div className="flex items-center gap-[12px]">
+                  <span className="flex size-[38px] flex-none items-center justify-center rounded-[11px] bg-[rgba(242,184,154,.12)] text-[#f2b89a]">
+                    <a.Icon aria-hidden="true" className="size-[19px]" strokeWidth={1.75} />
+                  </span>
+                  <h3 className="m-0 font-serif text-[26px] leading-[1.1] font-normal tracking-[-0.03em]">{a.name}</h3>
+                </div>
+                <p className="m-0 text-[15px] leading-[1.55] text-[#9a96aa]">{a.line}.</p>
+                <ul className="m-0 flex list-none flex-col gap-[9px] p-0 text-[15px]">
+                  {a.points.map((point) => (
+                    <li key={point} className="flex items-start gap-[10px]">
+                      <Check />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </article>
           ))}
         </div>

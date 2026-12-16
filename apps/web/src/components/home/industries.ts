@@ -56,9 +56,13 @@ export type Industry = {
   /** Caption under each of the five formula numbers. */
   formulaNotes: string[];
   /** Problems this industry usually has; `found` marks the one the research points to, with why. */
-  patterns: { problem: string; found?: string }[];
+  /** What usually goes wrong in this industry, and the kind of fix that usually suits it. */
+  patterns: { problem: string; found?: string; fix: { kind: FixKind; what: string } }[];
   playbooks: { lever: Lever; questions: number; name: string; audience: string; price?: string }[];
 };
+
+/** Fixed Steps: the same input always gets the same output. AI Step: the work needs judgment. */
+export type FixKind = "Fixed Steps" | "AI Step";
 
 export const INDUSTRIES: Industry[] = [
   {
@@ -261,9 +265,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "Missed New-Patient Calls", found: "Phone-only booking; 9 reviews mention waiting for a call back" },
-      { problem: "Patients Overdue for a Recall Visit" },
-      { problem: "Treatment Plans That Never Get Booked" },
+      { problem: "Missed New-Patient Calls", found: "Phone-only booking; 9 reviews mention waiting for a call back", fix: { kind: "Fixed Steps", what: "Missed-call text back with a booking link" } },
+      { problem: "Patients Overdue for a Recall Visit", fix: { kind: "Fixed Steps", what: "Recall reminders by text and email" } },
+      { problem: "Treatment Plans That Never Get Booked", fix: { kind: "AI Step", what: "Follow-ups that answer each patient's questions" } },
     ],
     formulaNotes: ["People who ask", "Weakest here", "Spent each time", "Times each buys", "Kept as profit"],
     playbooks: [
@@ -506,9 +510,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "One-Time Customers with No Plan", found: "No plan page or price; reviews are single repairs" },
-      { problem: "Quiet Months Between Seasons" },
-      { problem: "Big Install Quotes Lost on Price" },
+      { problem: "One-Time Customers with No Plan", found: "No plan page or price; reviews are single repairs", fix: { kind: "Fixed Steps", what: "Maintenance plan offer after each repair" } },
+      { problem: "Quiet Months Between Seasons", fix: { kind: "Fixed Steps", what: "Tune-up campaign to past customers" } },
+      { problem: "Big Install Quotes Lost on Price", fix: { kind: "AI Step", what: "Quote follow-ups that answer each objection" } },
     ],
     formulaNotes: ["People who ask", "Share who buy", "Spent each time", "Weakest here", "Kept as profit"],
     playbooks: [
@@ -751,9 +755,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "Slow First Reply to New Inquiries", found: "Contact form only; reviews mention waiting" },
-      { problem: "Consults That Never Sign" },
-      { problem: "Few Referrals from Past Clients" },
+      { problem: "Slow First Reply to New Inquiries", found: "Contact form only; reviews mention waiting", fix: { kind: "AI Step", what: "Intake that reads each inquiry and routes it" } },
+      { problem: "Consults That Never Sign", fix: { kind: "Fixed Steps", what: "Follow-up sequence after every consult" } },
+      { problem: "Few Referrals from Past Clients", fix: { kind: "Fixed Steps", what: "Referral ask when a matter closes" } },
     ],
     formulaNotes: ["People who ask", "Weakest here", "Spent each time", "Times each buys", "Kept as profit"],
     playbooks: [
@@ -996,9 +1000,9 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     patterns: [
-      { problem: "Clients Who Don't Rebook", found: "No online calendar and no reminders" },
-      { problem: "One-Off Visits with No Membership" },
-      { problem: "Treatments Sold One at a Time" },
+      { problem: "Clients Who Don't Rebook", found: "No online calendar and no reminders", fix: { kind: "Fixed Steps", what: "Online booking with rebook reminders" } },
+      { problem: "One-Off Visits with No Membership", fix: { kind: "Fixed Steps", what: "Membership offer after the second visit" } },
+      { problem: "Treatments Sold One at a Time", fix: { kind: "AI Step", what: "Treatment ideas from each client's history" } },
     ],
     formulaNotes: ["People who ask", "Share who buy", "Spent each time", "Weakest here", "Kept as profit"],
     playbooks: [

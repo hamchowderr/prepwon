@@ -32,7 +32,7 @@ export const MENUS: Menu[] = [
     cols: 2,
     entries: [
       { href: "/who-its-for#agencies", title: "Automation Agencies", line: "Every rep sells from one menu", Icon: Workflow },
-      { href: "/who-its-for#ai-agents", title: "AI Agent Agencies", line: "See where an agent could help", Icon: Network },
+      { href: "/who-its-for#ai-automation", title: "AI Automation Agencies", line: "Find the gap, then pick the fix", Icon: Network },
       { href: "/who-its-for#solo", title: "Solo Builders", line: "Homework done before every call", Icon: Wrench },
       { href: "/who-its-for#teams", title: "Agency Sales Teams", line: "The same good call from every closer", Icon: Users },
     ],
