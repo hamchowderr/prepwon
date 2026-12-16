@@ -58,6 +58,6 @@ describe("startServices", () => {
         PUBLIC_URL: "https://app.example.com",
         PREPWON_CONTROL_DB_URL: `file:${join(dir, "control.db")}`,
       }),
-    ).rejects.toThrow(/set FLUENTCRM_AUTH/);
+    ).rejects.toThrow(/TOSEND_API_KEY/);
   });
 });

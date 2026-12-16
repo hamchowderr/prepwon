@@ -88,3 +88,5 @@ export async function signedInUser(auth: Auth, headers: Headers): Promise<Signed
   const { id, email, name } = session.user;
   return { id, email, name };
 }
+
+export { codeEmail, mailerFromEnv, parseSender, toSendMailer, type MailEnvOptions, type Sender, type ToSendClient } from './mail.ts';

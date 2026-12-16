@@ -2,7 +2,7 @@
 #   docker build -f apps/web/Dockerfile -t prepwon-web .
 # Run with a volume for the databases:
 #   docker run -p 3000:3000 -v prepwon-data:/data \
-#     -e BETTER_AUTH_SECRET=... -e PUBLIC_URL=https://app.example.com -e FLUENTCRM_AUTH=... prepwon-web
+#     -e BETTER_AUTH_SECRET=... -e PUBLIC_URL=https://app.example.com -e TOSEND_API_KEY=... -e MAIL_FROM=... prepwon-web
 
 FROM node:22-slim AS deps
 WORKDIR /repo

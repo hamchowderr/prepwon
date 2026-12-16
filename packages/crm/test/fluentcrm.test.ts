@@ -105,21 +105,6 @@ describe('FluentCRM adapter', () => {
     expect(calls[0]!.body).toEqual({ note: { title: 'Call recap', description: '<p>Next step: proposal</p>', type: 'meeting' } });
   });
 
-  it('sends an email to a contact through FluentCRM', async () => {
-    const { crm: c, calls } = crm({ 'POST /subscribers/42/emails/send': { message: 'sent' } });
-    await c.sendEmail('42', 'Your code', '<p>123456</p>');
-    expect(calls[0]).toMatchObject({
-      method: 'POST',
-      path: '/subscribers/42/emails/send',
-      body: { campaign: { email_subject: 'Your code', email_body: '<p>123456</p>' } },
-    });
-  });
-
-  it('reports a failed email by status only', async () => {
-    const { crm: c } = crm({});
-    await expect(c.sendEmail('42', 'Your code', '<p>1</p>')).rejects.toThrow('FluentCRM POST /subscribers/42/emails/send answered 404');
-  });
-
   it('reports a failed call by status only, without the response body', async () => {
     const { crm: c } = crm({});
     const error = await c.findContact('owner@example.com').catch((e: Error) => e);

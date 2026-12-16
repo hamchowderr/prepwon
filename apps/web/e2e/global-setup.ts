@@ -59,7 +59,7 @@ export default async function globalSetup() {
     PREPWON_TEST_MAILBOX: mailbox,
   };
   // The suite checks the screens a server without these shows.
-  for (const name of ["FLUENTCRM_AUTH", "COMPOSIO_API_KEY"]) delete env[name];
+  for (const name of ["TOSEND_API_KEY", "COMPOSIO_API_KEY"]) delete env[name];
   const server = spawn(process.execPath, ["server.js"], { cwd: STANDALONE, env, stdio: ["ignore", log, log] });
   process.env.BASE_URL = base;
   process.env.PREPWON_TEST_MAILBOX = mailbox;

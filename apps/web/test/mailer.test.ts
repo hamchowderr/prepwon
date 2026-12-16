@@ -2,7 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { codeEmail, fluentCrmMailer, mailerFromEnv } from "@/lib/server/mailer";
+import type { ToSendClient } from "@prepwon/auth";
+
+type SendEmailParams = Parameters<ToSendClient["send"]>[0];
+import { mailerFromEnv } from "@/lib/server/mailer";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -14,59 +17,25 @@ const tempFile = () => {
   return join(dir, "mailbox.jsonl");
 };
 
-/** FluentCRM's REST answers at the fetch boundary; every call is recorded. */
-function fakeHub() {
-  const calls: { method: string; path: string; body: unknown }[] = [];
-  const impl: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
-    const method = init?.method ?? "GET";
-    const path = url.pathname.replace("/wp-json/fluent-crm/v2", "");
-    calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (method === "GET" && path === "/subscribers") return Response.json({ subscribers: { data: [] } });
-    if (method === "POST" && path === "/subscribers") return Response.json({ contact: { id: 9 } });
-    if (method === "POST" && path === "/subscribers/9/emails/send") return Response.json({ message: "sent" });
-    return new Response("{}", { status: 404 });
-  };
-  return { impl, calls };
+/** A toSend client that records what it was asked to send. */
+function fakeToSend() {
+  const sent: SendEmailParams[] = [];
+  return { sent, client: () => ({ send: async (p: SendEmailParams) => (sent.push(p), { message_id: "m1" }) }) };
 }
 
-describe("codeEmail", () => {
-  it("puts the code in the subject and the body", () => {
-    const { subject, html } = codeEmail("123456");
-    expect(subject).toBe("123456 is your Prepwon sign-in code");
-    expect(html).toContain(">123456<");
-  });
-});
-
-describe("fluentCrmMailer", () => {
-  it("finds or adds the contact, then sends the code to that contact", async () => {
-    const sent: unknown[] = [];
-    const send = fluentCrmMailer({
-      ensureContact: async (email) => (email === "rep@example.com" ? "5" : "x"),
-      sendEmail: async (...args) => {
-        sent.push(args);
-      },
-    });
-    await send("rep@example.com", "654321");
-    expect(sent).toEqual([["5", "654321 is your Prepwon sign-in code", codeEmail("654321").html]]);
-  });
-});
+const TOSEND = { TOSEND_API_KEY: "tsend_test", MAIL_FROM: "Prepwon <signin@example.com>" };
 
 describe("mailerFromEnv", () => {
-  it("sends through the FluentCRM hub when FLUENTCRM_AUTH is set", async () => {
-    const hub = fakeHub();
-    const send = mailerFromEnv(
-      { NODE_ENV: "production", FLUENTCRM_AUTH: "user:app-pass", FLUENTCRM_URL: "https://hub.example.com" },
-      "https://app.example.com",
-      { fetch: hub.impl },
-    );
-    await send("New@Example.com", "111222");
-    expect(hub.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      "GET /subscribers",
-      "POST /subscribers",
-      "POST /subscribers/9/emails/send",
-    ]);
-    expect(hub.calls[2]!.body).toMatchObject({ campaign: { email_subject: "111222 is your Prepwon sign-in code" } });
+  it("sends through toSend when TOSEND_API_KEY is set", async () => {
+    const t = fakeToSend();
+    const send = mailerFromEnv({ NODE_ENV: "production", ...TOSEND }, "https://app.example.com", { client: t.client });
+    await send("rep@example.com", "111222");
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0]).toMatchObject({
+      from: { name: "Prepwon", email: "signin@example.com" },
+      to: [{ email: "rep@example.com" }],
+      subject: "111222 is your Prepwon sign-in code",
+    });
   });
 
   it("logs the code in development when no mail is set up", async () => {
@@ -77,7 +46,7 @@ describe("mailerFromEnv", () => {
   });
 
   it("refuses to start in production with no way to send email", () => {
-    expect(() => mailerFromEnv({ NODE_ENV: "production" }, "https://app.example.com")).toThrow(/set FLUENTCRM_AUTH/);
+    expect(() => mailerFromEnv({ NODE_ENV: "production" }, "https://app.example.com")).toThrow(/TOSEND_API_KEY/);
   });
 
   it("appends codes to the test mailbox outside production", async () => {
@@ -100,19 +69,14 @@ describe("mailerFromEnv", () => {
 
     expect(() =>
       mailerFromEnv({ NODE_ENV: "production", PREPWON_TEST_MAILBOX: file }, "https://app.example.com"),
-    ).toThrow(/set FLUENTCRM_AUTH/);
+    ).toThrow(/TOSEND_API_KEY/);
   });
 
-  it("prefers FluentCRM over the test mailbox", async () => {
-    const hub = fakeHub();
+  it("prefers toSend over the test mailbox", async () => {
+    const t = fakeToSend();
     const file = tempFile();
-    const send = mailerFromEnv(
-      { NODE_ENV: "test", FLUENTCRM_AUTH: "user:pass", PREPWON_TEST_MAILBOX: file },
-      "http://localhost:3000",
-      { fetch: hub.impl },
-    );
+    const send = mailerFromEnv({ NODE_ENV: "test", PREPWON_TEST_MAILBOX: file, ...TOSEND }, "http://localhost:3000", { client: t.client });
     await send("rep@example.com", "999000");
-    expect(hub.calls).toHaveLength(3);
-    expect(hub.calls[0]!.path).toBe("/subscribers");
+    expect(t.sent).toHaveLength(1);
   });
 });
