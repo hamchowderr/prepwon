@@ -1,0 +1,217 @@
+import type { Metadata } from "next";
+import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { TOOLS, type Tool } from "@/lib/integrations";
+import { composioFromEnv, type CrmProvider, type CrmState, crmStates } from "@/lib/server/connections";
+import { requireOrg } from "@/lib/server/session";
+import { connectCrm, disconnectCrm } from "./actions";
+
+export const metadata: Metadata = { title: "Connections" };
+export const dynamic = "force-dynamic";
+
+const CRM_INFO: Record<CrmProvider, { tool: Tool; does: string }> = {
+  gohighlevel: { tool: TOOLS.gohighlevel, does: "Reads contacts, opportunities and booking answers. Writes notes and stages you allow." },
+  hubspot: { tool: TOOLS.hubspot, does: "Contacts, notes, deals and meetings." },
+  salesforce: { tool: TOOLS.salesforce, does: "Leads, contacts, tasks and opportunities." },
+};
+
+const NOT_SET_UP = "Not set up on this server yet";
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
+
+function Row({
+  tool,
+  chip,
+  does,
+  account,
+  actions,
+}: {
+  tool: Tool;
+  chip: React.ReactNode;
+  does: string;
+  account?: string;
+  actions: React.ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-pw-line px-5 py-4 first:border-t-0">
+      <Logo src={tool.logo} alt="" />
+      <div className="min-w-[14rem] flex-1 leading-snug">
+        <p className="m-0 flex flex-wrap items-center gap-2">
+          <span className="font-bold text-pw-ink">{tool.name}</span>
+          {chip}
+        </p>
+        <p className="m-0 text-sm text-pw-ink2">{does}</p>
+        {account && <p className="m-0 text-xs text-pw-ink3">{account}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{actions}</div>
+    </li>
+  );
+}
+
+function ComingNext({ tool, does }: { tool: Tool; does: string }) {
+  return (
+    <Row
+      tool={tool}
+      chip={<Chip>Not connected</Chip>}
+      does={does}
+      actions={
+        <button type="button" disabled className={secondaryAction}>
+          Coming next
+        </button>
+      }
+    />
+  );
+}
+
+function CrmRow({ state }: { state: CrmState }) {
+  const { tool, does } = CRM_INFO[state.provider];
+  const signIn = `Sign in with ${tool.name}`;
+  if (state.state === "unavailable") {
+    return (
+      <Row
+        tool={tool}
+        chip={<Chip>Not connected</Chip>}
+        does={does}
+        actions={
+          <span className="flex flex-col items-end gap-1">
+            <button type="button" disabled className={secondaryAction}>
+              {signIn}
+            </button>
+            <span className="text-xs text-pw-ink3">{NOT_SET_UP}</span>
+          </span>
+        }
+      />
+    );
+  }
+  const provider = <input type="hidden" name="provider" value={state.provider} />;
+  if (state.state === "not-connected") {
+    return (
+      <Row
+        tool={tool}
+        chip={<Chip>Not connected</Chip>}
+        does={does}
+        account={`Sign in with your ${tool.name} account. You can disconnect any time.`}
+        actions={
+          <form action={connectCrm}>
+            {provider}
+            <button type="submit" className={primaryAction}>
+              {signIn}
+            </button>
+          </form>
+        }
+      />
+    );
+  }
+  const since = new Date(state.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const connected = state.state === "connected";
+  return (
+    <Row
+      tool={tool}
+      chip={connected ? <Chip tone="good">Connected</Chip> : <Chip tone="warn">Needs attention</Chip>}
+      does={does}
+      account={
+        connected
+          ? `Connected for your whole company since ${since}.`
+          : `The sign-in stopped working (${state.status.toLowerCase()}). Reconnect to keep notes flowing.`
+      }
+      actions={
+        <>
+          {!connected && (
+            <form action={connectCrm}>
+              {provider}
+              <button type="submit" className={primaryAction}>
+                Reconnect
+              </button>
+            </form>
+          )}
+          <form action={disconnectCrm}>
+            {provider}
+            <button type="submit" className={secondaryAction}>
+              Disconnect
+            </button>
+          </form>
+        </>
+      }
+    />
+  );
+}
+
+/** What Prepwon connects to, and which of them this company has connected (Crm.html, LaunchBot.html). */
+export default async function ConnectionsPage({ searchParams }: { searchParams: Search }) {
+  const { org } = await requireOrg();
+  const params = await searchParams;
+  const { states, error } = await crmStates(composioFromEnv(), org.id);
+  const connectedCount = states.filter((s) => s.state === "connected").length;
+  const failed = typeof params.error === "string" ? params.error : "";
+  const back = typeof params.back === "string" ? params.back : "";
+
+  return (
+    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+      <PageTitle
+        title="Connections"
+        lede="Connect the tools your team already uses, each with its own sign-in. Every brief, call and outcome lands on the right contact."
+      />
+      {(error || failed) && (
+        <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+          {error ??
+            "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
+        </p>
+      )}
+      {back && !failed && (
+        <p role="status" className="m-0 rounded-[10px] bg-pw-good-bg px-4 py-3 text-sm font-semibold text-pw-good">
+          You&apos;re back from signing in. The list below shows what is connected now.
+        </p>
+      )}
+
+      <Panel aria-labelledby="crm-title">
+        <PanelHead id="crm-title" title="CRM" aside={`${connectedCount} of ${states.length + 1} connected · one sign-in for the whole company`} />
+        <ul className="m-0 list-none p-0">
+          {states.map((s) => (
+            <CrmRow key={s.provider} state={s} />
+          ))}
+          <ComingNext
+            tool={TOOLS.fluentcrm}
+            does="Contacts, tags, notes and form answers. Asks for your WordPress site address and an application password."
+          />
+        </ul>
+      </Panel>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Panel aria-labelledby="cal-title">
+          <PanelHead id="cal-title" title="Calendar" aside="Each rep connects their own" />
+          <ul className="m-0 list-none p-0">
+            <ComingNext tool={TOOLS.googleCalendar} does="Sees booked calls with a meeting link, so the bot can join." />
+            <ComingNext tool={TOOLS.outlookCalendar} does="Microsoft 365 or Outlook.com calendars, the same way." />
+          </ul>
+        </Panel>
+        <Panel aria-labelledby="msg-title">
+          <PanelHead id="msg-title" title="Messages" aside="Briefs and summaries where your team talks" />
+          <ul className="m-0 list-none p-0">
+            <ComingNext tool={TOOLS.slack} does="Posts each brief and call summary to a channel you pick." />
+            <ComingNext tool={TOOLS.teams} does="The same, in a Teams channel." />
+            <ComingNext tool={TOOLS.telegram} does="Sends your briefs to you in Telegram." />
+          </ul>
+        </Panel>
+        <Panel aria-labelledby="pay-title">
+          <PanelHead id="pay-title" title="Payments" />
+          <ul className="m-0 list-none p-0">
+            <ComingNext tool={TOOLS.stripe} does="Puts a pay link on the follow-up page after a call." />
+          </ul>
+        </Panel>
+        <Panel aria-labelledby="meet-title">
+          <PanelHead id="meet-title" title="Meetings" aside="Nothing to connect" />
+          <p className="m-0 px-5 text-sm text-pw-ink2">
+            The meeting bot joins by link on each of these. It is part of your plan, so there is no account to add.
+          </p>
+          <div className="flex flex-wrap gap-4 px-5 py-4">
+            {[TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex].map((t) => (
+              <span key={t.name} className="flex items-center gap-2 text-sm text-pw-ink">
+                <Logo src={t.logo} alt="" size={18} />
+                {t.name}
+              </span>
+            ))}
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}

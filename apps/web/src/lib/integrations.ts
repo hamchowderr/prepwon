@@ -16,6 +16,7 @@ export const TOOLS = {
   salesforce: tool("Salesforce", "salesforce.svg"),
   slack: tool("Slack", "slack.svg"),
   telegram: tool("Telegram", "telegram.svg"),
+  stripe: tool("Stripe", "stripe.svg"),
 } as const;
 
 /** The home page's "Works with the tools your team already uses" groups. */

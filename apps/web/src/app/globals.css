@@ -367,3 +367,161 @@ to{transform:scaleY(1)}}
 @media (prefers-reduced-motion:no-preference){.fx{animation:fx 7s cubic-bezier(.22,1,.36,1) infinite both}}
 @keyframes fx{0%{opacity:.25;transform:translateY(8px)}8%,90%{opacity:1;transform:none}100%{opacity:.25}}
 }
+
+/* ---------- App (/app) ----------
+   Every app colour is a --pw-* variable so the theme picker can swap them
+   (DESIGN.md, "App, D second pass"). Night is the default; Paper is the light
+   theme. The picker writes data-pw-theme / data-pw-accent / data-pw-size on <html>. */
+
+@theme inline {
+  --color-pw-bg: var(--pw-bg);
+  --color-pw-surface: var(--pw-surface);
+  --color-pw-panel: var(--pw-panel);
+  --color-pw-line: var(--pw-line);
+  --color-pw-ink: var(--pw-ink);
+  --color-pw-ink2: var(--pw-ink2);
+  --color-pw-ink3: var(--pw-ink3);
+  --color-pw-accent: var(--pw-accent);
+  --color-pw-on-accent: var(--pw-on-accent);
+  --color-pw-hl: var(--pw-hl);
+  --color-pw-bar: var(--pw-bar);
+  --color-pw-good: var(--pw-good);
+  --color-pw-good-bg: var(--pw-good-bg);
+  --color-pw-warn: var(--pw-warn);
+  --color-pw-warn-bg: var(--pw-warn-bg);
+  --color-pw-live: #fdcc5c;
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --animate-caret-blink: caret-blink 1.25s ease-out infinite;
+}
+
+@keyframes caret-blink {
+  0%,
+  70%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  50% {
+    opacity: 0;
+  }
+}
+
+:root,
+:root[data-pw-theme="night"] {
+  --pw-bg: #12131f;
+  --pw-surface: #171828;
+  --pw-panel: #1c1d30;
+  --pw-line: #2c2d44;
+  --pw-ink: #f2eee6;
+  --pw-ink2: #c3c1d3;
+  --pw-ink3: #9896ad;
+  --pw-accent: #f2b89a;
+  --pw-on-accent: #14151f;
+  --pw-hl: rgba(242, 184, 154, 0.14);
+  --pw-bar: #c3c1d3;
+  --pw-good: #8fd1a5;
+  --pw-good-bg: rgba(143, 209, 165, 0.12);
+  --pw-warn: #f2b89a;
+  --pw-warn-bg: rgba(242, 184, 154, 0.12);
+}
+
+:root[data-pw-theme="paper"] {
+  --pw-bg: #fbf6ee;
+  --pw-surface: #fffefa;
+  --pw-panel: #f6f0e6;
+  --pw-line: #e2dccf;
+  --pw-ink: #1e2033;
+  --pw-ink2: #3d3f55;
+  --pw-ink3: #5e5c6e;
+  --pw-accent: #3b426d;
+  --pw-on-accent: #fbf6ee;
+  --pw-hl: rgba(59, 66, 109, 0.08);
+  --pw-bar: #3b426d;
+  --pw-good: #2f6b45;
+  --pw-good-bg: #eef6f0;
+  --pw-warn: #6b2f22;
+  --pw-warn-bg: #f8ebe4;
+}
+
+:root[data-pw-accent="peach"] {
+  --pw-accent: #f2b89a;
+  --pw-on-accent: #1e2033;
+  --pw-hl: rgba(242, 184, 154, 0.16);
+}
+:root[data-pw-accent="navy"] {
+  --pw-accent: #3b426d;
+  --pw-on-accent: #fbf6ee;
+  --pw-hl: rgba(108, 118, 180, 0.16);
+}
+:root[data-pw-accent="green"] {
+  --pw-accent: #2f6b45;
+  --pw-on-accent: #fbf6ee;
+  --pw-hl: rgba(64, 140, 92, 0.16);
+}
+:root[data-pw-accent="rust"] {
+  --pw-accent: #b64a1d;
+  --pw-on-accent: #fffefa;
+  --pw-hl: rgba(182, 74, 29, 0.14);
+}
+
+:root[data-pw-size="xs"] {
+  font-size: 93.75%;
+}
+:root[data-pw-size="lg"] {
+  font-size: 112.5%;
+}
+
+.pw-app,
+:root[data-pw-theme] {
+  --background: var(--pw-bg);
+  --foreground: var(--pw-ink);
+  --card: var(--pw-surface);
+  --card-foreground: var(--pw-ink);
+  --popover: var(--pw-surface);
+  --popover-foreground: var(--pw-ink);
+  --primary: var(--pw-accent);
+  --primary-foreground: var(--pw-on-accent);
+  --secondary: var(--pw-panel);
+  --secondary-foreground: var(--pw-ink);
+  --accent: var(--pw-hl);
+  --accent-foreground: var(--pw-ink);
+  --muted: var(--pw-panel);
+  --muted-foreground: var(--pw-ink3);
+  --border: var(--pw-line);
+  --input: var(--pw-ink3);
+  --ring: var(--pw-accent);
+  --sidebar: var(--pw-surface);
+  --sidebar-foreground: var(--pw-ink2);
+  --sidebar-accent: var(--pw-hl);
+  --sidebar-accent-foreground: var(--pw-ink);
+  --sidebar-border: var(--pw-line);
+  --sidebar-ring: var(--pw-accent);
+  --sidebar-primary: var(--pw-accent);
+  --sidebar-primary-foreground: var(--pw-on-accent);
+}
+
+@layer base {
+  .pw-app {
+    background: var(--pw-bg);
+    color: var(--pw-ink);
+    font-family: var(--font-sans);
+  }
+  .pw-app :focus-visible {
+    outline: 2px solid var(--pw-accent);
+    outline-offset: 2px;
+  }
+  .pw-app a {
+    color: inherit;
+  }
+}

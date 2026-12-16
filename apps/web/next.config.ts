@@ -8,7 +8,9 @@ const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: root,
   turbopack: { root },
-  transpilePackages: ["@prepwon/auth", "@prepwon/crm", "@prepwon/models"],
+  transpilePackages: ["@prepwon/auth", "@prepwon/crm", "@prepwon/db", "@prepwon/models"],
+  // libSQL loads a native binding at runtime; keep it out of the server bundle.
+  serverExternalPackages: ["@libsql/client", "libsql"],
   // Types are checked by `npm run typecheck` (TypeScript 7), not by next build.
   typescript: { ignoreBuildErrors: true },
 };

@@ -1,0 +1,200 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Label } from "@/components/ui/label";
+import { authClient } from "@/lib/auth-client";
+import { afterSignInPath, CODE_LENGTH, isEmail, signInErrorMessage } from "@/lib/sign-in-flow";
+import { normalizeEmail } from "@/lib/sign-in";
+
+type Step = "email" | "code";
+
+const input =
+  "min-h-[48px] rounded-[8px] border-[1.5px] border-[#858396] bg-[#fffefa] px-[14px] text-[16px] text-[#1e2033] placeholder:text-[#858396] focus-visible:border-[#b64a1d] focus-visible:ring-[#b64a1d]/25 md:text-[16px]";
+const primary = "btn pri h-auto min-h-[48px] w-full cursor-pointer rounded-[6px] px-[20px] text-[16px] font-bold";
+const errorText = "m-0 text-[14px] font-semibold text-[#b64a1d]";
+
+/**
+ * Email, then the 6-digit code. Arriving from /start with an email sends the
+ * code straight away, because the person already pressed "Email me a sign-in code" there.
+ */
+export function SignInForm({ initialEmail, website }: { initialEmail: string; website: string }) {
+  const router = useRouter();
+  const id = useId();
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const autoSent = useRef(false);
+
+  async function sendCode(address: string) {
+    const to = normalizeEmail(address);
+    if (!isEmail(to)) {
+      setError("That doesn't look like an email. Try you@yourcompany.com.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const { error: failed } = await authClient.emailOtp.sendVerificationOtp({ email: to, type: "sign-in" });
+    setBusy(false);
+    if (failed) {
+      setError(signInErrorMessage(failed));
+      return;
+    }
+    setEmail(to);
+    setCode("");
+    setStep("code");
+    setNotice(`We sent a 6-digit code to ${to}. It works for 10 minutes.`);
+  }
+
+  async function verify(value: string) {
+    if (value.length !== CODE_LENGTH || busy) return;
+    setBusy(true);
+    setError("");
+    const { error: failed } = await authClient.signIn.emailOtp({ email, otp: value });
+    if (failed) {
+      setBusy(false);
+      setCode("");
+      setError(signInErrorMessage(failed));
+      return;
+    }
+    router.replace(afterSignInPath(website));
+    router.refresh();
+  }
+
+  useEffect(() => {
+    if (autoSent.current || !initialEmail || !isEmail(initialEmail)) return;
+    autoSent.current = true;
+    void sendCode(initialEmail);
+    // Runs once for the email in the link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (step === "email") {
+    return (
+      <>
+        <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-semibold">Sign in</h1>
+        <p className="m-0 text-[16px] text-[#5e5c6e]">We email you a 6-digit code. No password.</p>
+        <form
+          noValidate
+          aria-label="Sign in"
+          className="flex flex-col gap-[14px]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendCode(email);
+          }}
+        >
+          <div className="flex flex-col gap-[6px]">
+            <Label htmlFor={`${id}-email`} className="text-[14px] font-bold text-[#1e2033]">
+              Work email
+            </Label>
+            <Input
+              id={`${id}-email`}
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@yourcompany.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${id}-error` : undefined}
+              className={input}
+            />
+          </div>
+          {error && (
+            <p id={`${id}-error`} role="alert" className={errorText}>
+              {error}
+            </p>
+          )}
+          <Button type="submit" disabled={busy} className={primary}>
+            {busy ? "Sending…" : "Email me a sign-in code"}
+          </Button>
+        </form>
+        <p className="m-0 text-[13px] text-[#5e5c6e]">
+          New here? The same code starts your free account. By continuing you agree to the{" "}
+          <a href="#terms">Terms</a> and <a href="#privacy">Privacy policy</a>.
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-semibold">Check your email</h1>
+      <p className="m-0 text-[16px] text-[#5e5c6e]" role="status">
+        {notice}
+      </p>
+      <form
+        noValidate
+        aria-label="Enter your code"
+        className="flex flex-col gap-[14px]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void verify(code);
+        }}
+      >
+        <Label htmlFor={`${id}-code`} className="text-[14px] font-bold text-[#1e2033]">
+          Sign-in code
+        </Label>
+        <InputOTP
+          id={`${id}-code`}
+          maxLength={CODE_LENGTH}
+          value={code}
+          onChange={setCode}
+          onComplete={(value: string) => void verify(value)}
+          autoFocus
+          inputMode="numeric"
+          pattern="^[0-9]+$"
+          autoComplete="one-time-code"
+          aria-label="Sign-in code"
+          aria-invalid={error ? true : undefined}
+          containerClassName="justify-start"
+        >
+          <InputOTPGroup className="gap-[8px]">
+            {Array.from({ length: CODE_LENGTH }, (_, i) => (
+              <InputOTPSlot
+                key={i}
+                index={i}
+                className="h-[52px] w-[46px] rounded-[8px] border-[1.5px] border-[#858396] bg-[#fffefa] font-mono text-[22px] text-[#1e2033] first:rounded-[8px] last:rounded-[8px] data-[active=true]:border-[#b64a1d] data-[active=true]:ring-[#b64a1d]/25"
+              />
+            ))}
+          </InputOTPGroup>
+        </InputOTP>
+        {error && (
+          <p role="alert" className={errorText}>
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={busy || code.length !== CODE_LENGTH} className={primary}>
+          {busy ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
+      <div className="flex flex-wrap gap-x-[18px] gap-y-[6px] text-[14px]">
+        <button
+          type="button"
+          className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#6b2f22] underline"
+          disabled={busy}
+          onClick={() => void sendCode(email)}
+        >
+          Send a new code
+        </button>
+        <button
+          type="button"
+          className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#6b2f22] underline"
+          onClick={() => {
+            setStep("email");
+            setError("");
+            setCode("");
+          }}
+        >
+          Use a different email
+        </button>
+      </div>
+    </>
+  );
+}
