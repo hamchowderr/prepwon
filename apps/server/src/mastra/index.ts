@@ -1,5 +1,5 @@
 import { createMastra } from '../app.ts';
-import { mailerFromEnv } from '../mail.ts';
+import { mailerFromEnv } from '@prepwon/auth';
 import { configFromEnv, openServer } from '../server.ts';
 
 /**
@@ -9,7 +9,7 @@ import { configFromEnv, openServer } from '../server.ts';
  * - POST /orgs/:orgId/bookings    a scheduling tool's booking webhook (per-organisation secret)
  * - /mastra/*                     Mastra's own API
  */
-const { handlers } = await openServer(configFromEnv(), mailerFromEnv());
+const { handlers } = await openServer(configFromEnv(), mailerFromEnv(process.env));
 
 export const mastra = createMastra(handlers, {
   port: Number(process.env.PORT ?? 4111),
