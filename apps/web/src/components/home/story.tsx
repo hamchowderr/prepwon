@@ -77,8 +77,8 @@ function BriefReady({ ind }: { ind: Industry }) {
 function LiveNumbers({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-[8px] text-[13px]">
+      <div className="flex flex-col-reverse items-start gap-[8px] sm:flex-row sm:items-center sm:justify-between sm:gap-[12px]">
+        <span className="flex items-center gap-[8px] text-[13px] whitespace-nowrap">
           <i className="h-[8px] w-[8px] rounded-full bg-[#e5484d]" />
           <span className="font-mono">14:32</span> {ind.person}
         </span>
