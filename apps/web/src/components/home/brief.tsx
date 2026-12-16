@@ -133,7 +133,6 @@ export function Brief() {
             </div>
           )}
         </PerIndustry>
-        <p className="ml m-[-24px_0_0] text-[11px]">Sample brief for a sample business</p>
       </div>
     </section>
   );

@@ -166,7 +166,6 @@ export function Hero() {
             </div>
           </div>
           <PerIndustry>{(ind) => <CallCard ind={ind} />}</PerIndustry>
-          <p className="ml m-0 text-[11px]">Sample call · your screen only · the prospect never sees this</p>
         </div>
       </div>
     </section>

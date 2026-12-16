@@ -109,7 +109,6 @@ export function Playbooks() {
             );
           }}
         </PerIndustry>
-        <p className="ml m-0 text-[11px]">Sample playbooks · edit any of them, or write your own</p>
       </div>
     </section>
   );
