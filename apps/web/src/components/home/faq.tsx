@@ -15,7 +15,7 @@ const QUESTIONS: Question[] = [
   },
   {
     q: "Who Is It For?",
-    a: "Automation and AI agencies: the builders who sell automations, AI agents and CRM setups to small businesses, whether you work alone or with a sales team.",
+    a: "Automation and AI agencies: the builders who sell automations, voice agents and CRM setups to small businesses, whether you work alone or with a sales team.",
   },
 ];
 

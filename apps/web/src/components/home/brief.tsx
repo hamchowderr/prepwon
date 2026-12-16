@@ -269,6 +269,10 @@ export function Brief() {
           <br />
           <span>What&apos;s Missing Becomes Your Questions.</span>
         </h2>
+        <p className="m-0 max-w-[720px] text-[18px] leading-[1.6] text-[#9a96aa]">
+          Most builders open the prospect&apos;s website, Google listing and reviews by hand before each call. prepwon
+          does that homework as soon as the call is booked, and turns what it can&apos;t find into questions.
+        </p>
         <IndustryPicker label="See a report for:" />
         <PerIndustry>
           {(ind) => (

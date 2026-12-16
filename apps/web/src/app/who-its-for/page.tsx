@@ -8,7 +8,7 @@ import { SiteShell } from "@/components/site/shell";
 export const metadata: Metadata = {
   title: "Who It's For",
   description:
-    "For automation and AI agencies: automation agencies, AI automation agencies, solo builders and agency sales teams.",
+    "For automation and AI agencies: automation agencies, AI automation agencies, voice AI agencies, solo builders and agency sales teams.",
 };
 
 export default function WhoItsForPage() {

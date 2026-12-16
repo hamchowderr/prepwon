@@ -71,7 +71,7 @@ test("every header menu entry points at a page or section that exists", async ({
     for (const h of await nav.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href")!)))
       hrefs.add(h);
   }
-  expect(hrefs.size).toBe(10);
+  expect(hrefs.size).toBe(11);
   for (const href of hrefs) {
     const [path, hash] = href.split("#");
     await page.goto(base() + (path || "/"));
@@ -500,7 +500,7 @@ test("home report section walks through five sources and lights the report row e
 
 test("Who It's For speaks only to automation and AI agencies", async ({ page }) => {
   await page.goto(base() + "/who-its-for");
-  for (const id of ["agencies", "ai-automation", "solo", "teams"]) {
+  for (const id of ["agencies", "ai-automation", "voice", "solo", "teams"]) {
     await expect(page.locator(`#${id}`)).toHaveCount(1);
   }
   await expect(page.getByRole("heading", { name: /Not Every Gap Needs AI\./ })).toBeVisible();

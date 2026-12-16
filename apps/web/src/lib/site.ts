@@ -27,6 +27,7 @@ export const FOOTER_COLUMNS: { title: string; links: SiteLink[] }[] = [
     links: [
       { href: "/who-its-for#agencies", label: "Automation Agencies" },
       { href: "/who-its-for#ai-automation", label: "AI Automation Agencies" },
+      { href: "/who-its-for#voice", label: "Voice AI Agencies" },
       { href: "/who-its-for#solo", label: "Solo Builders" },
       { href: "/who-its-for#teams", label: "Agency Sales Teams" },
     ],
