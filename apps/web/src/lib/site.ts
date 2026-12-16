@@ -9,7 +9,7 @@ export const MAIN_NAV: SiteLink[] = [
 
 export const SIGN_IN_HREF = "/sign-in";
 export const START_HREF = "/start";
-/** Prepwon is made by Otaku Solutions; its privacy policy and terms cover the site. */
+/** prepwon is made by Otaku Solutions; its privacy policy and terms cover the site. */
 export const PRIVACY_HREF = "https://otakusolutions.io/privacy";
 export const TERMS_HREF = "https://otakusolutions.io/terms";
 

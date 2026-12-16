@@ -1,4 +1,4 @@
-/** Tools Prepwon connects to, with the logo file served from /public/logos. */
+/** Tools prepwon connects to, with the logo file served from /public/logos. */
 export type Tool = { name: string; logo: string };
 
 const tool = (name: string, file: string): Tool => ({ name, logo: `/logos/${file}` });
@@ -32,5 +32,5 @@ export const TOOL_GROUPS: { title: string; does: string; tools: Tool[] }[] = [
     does: "Reads the contact, writes the note",
     tools: [TOOLS.fluentcrm, TOOLS.gohighlevel, TOOLS.hubspot, TOOLS.salesforce],
   },
-  { title: "Team chat", does: "Briefs and summaries", tools: [TOOLS.slack, TOOLS.teams, TOOLS.telegram] },
+  { title: "Team Chat", does: "Reports and summaries", tools: [TOOLS.slack, TOOLS.teams, TOOLS.telegram] },
 ];

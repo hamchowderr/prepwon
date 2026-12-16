@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 const NEXT_STEPS = [
   {
     title: "Connect Your Calendar",
-    body: "Google or Outlook. Prepwon watches for booked calls with a meeting link.",
+    body: "Google or Outlook. prepwon watches for booked calls with a meeting link.",
   },
   {
     title: "Add Your Services",
@@ -38,7 +38,7 @@ export default function StartPage() {
         <div className="pn flex max-w-[480px] flex-col gap-[18px] p-[36px] max-[760px]:p-[24px]">
           <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Start Free</h1>
           <p className="m-0 text-[16px] text-[#9a96aa]">
-            No card. Free while Prepwon is in beta.
+            No card. Free while prepwon is in beta.
           </p>
           <StartForm tone="night" />
           <p className="m-0 text-[13px] text-[#9a96aa]">

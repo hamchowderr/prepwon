@@ -407,6 +407,8 @@ async function notTitleCase(page: Page): Promise<string[]> {
       const bad = words.some((w, i) => {
         const core = w.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, "");
         if (!core || /^[^A-Za-z]/.test(w.replace(/^["“(]/, ""))) return false;
+        // The brand name is written in lowercase on purpose.
+        if (core === "prepwon" || core === "prepwon's") return false;
         if (i > 0 && small.has(core.toLowerCase()) && !/[.:?!]$/.test(words[i - 1] ?? "")) return false;
         return core.split("-").some((part) => part.length > 0 && part[0] !== part[0]!.toUpperCase());
       });
@@ -464,3 +466,12 @@ for (const width of [360, 390]) {
     }
   });
 }
+
+test("home report section walks through five sources and lights the report row each fills", async ({ page }) => {
+  await page.goto(base() + "/");
+  const frames = page.locator(".x-dental [data-src-frame]");
+  await expect(frames).toHaveCount(5);
+  const all = await page.locator(".x-dental [data-src-frame] > div:first-child b").allInnerTexts();
+  expect(all).toEqual(["Their Website", "Their Prices", "Their Reviews", "Dental Practice Industry Data", "Your Services"]);
+  await expect(page.locator(".x-dental .src-hl")).toHaveCount(4 * 2 + 1);
+});

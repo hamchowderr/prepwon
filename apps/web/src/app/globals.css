@@ -537,3 +537,18 @@ input.sr[name=ind]{position:fixed;top:0;left:0}
 .wm{color:transparent;background:linear-gradient(100deg,rgba(243,239,231,.16) 0%,rgba(243,239,231,.16) 42%,rgba(243,239,231,.6) 50%,rgba(243,239,231,.16) 58%,rgba(243,239,231,.16) 100%);background-size:250% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text}
 @media (prefers-reduced-motion:no-preference){.wm{animation:wm 5s cubic-bezier(.45,0,.25,1) infinite}}
 @keyframes wm{0%{background-position:100% 0}70%,100%{background-position:-50% 0}}
+
+/* Home report section: five sources in turn, each lighting the report row it fills. 5 × 3.2s. */
+@media (prefers-reduced-motion:no-preference){
+.src-f{animation:srcf 16s infinite both}
+.src-bar{animation:srcb 16s linear infinite both}
+.src-hl{animation:srch 16s infinite both}
+}
+.src-bar{transform:scaleX(0)}
+@keyframes srcf{0%{opacity:0;transform:translateY(10px)}3%,18%{opacity:1;transform:none}20%,100%{opacity:0;transform:none}}
+@keyframes srcb{0%{transform:scaleX(0)}20%{transform:scaleX(1)}20.5%,100%{transform:scaleX(0)}}
+@keyframes srch{0%,100%{background:transparent}3%,18%{background:rgba(242,184,154,.4)}20%{background:transparent}}
+/* Integrations hero: data moving along each line toward prepwon. */
+.flow{stroke-dasharray:1.2 2.4}
+@media (prefers-reduced-motion:no-preference){.flow{animation:flow 2.4s linear infinite}}
+@keyframes flow{to{stroke-dashoffset:7.2}}

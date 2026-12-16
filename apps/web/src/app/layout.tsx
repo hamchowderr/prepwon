@@ -18,9 +18,9 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Prepwon: turn booked calls into signed clients", template: "%s · Prepwon" },
+  title: { default: "prepwon: turn booked calls into signed clients", template: "%s · prepwon" },
   description:
-    "Prepwon learns each prospect's business before you meet, gives you the questions that fill the gaps, guides you through the call, and writes the follow-up.",
+    "prepwon learns each prospect's business before you meet, gives you the questions that fill the gaps, guides you through the call, and writes the follow-up.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

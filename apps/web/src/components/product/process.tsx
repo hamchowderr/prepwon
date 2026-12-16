@@ -68,7 +68,7 @@ export function ProcessHero() {
             Sales Call.
           </h1>
           <p className="up d2 m-0 max-w-[520px] text-[18px] leading-[1.6] text-[#9a96aa]">
-            When a prospect books with you, Prepwon looks into their business and the problems their industry
+            When a prospect books with you, prepwon looks into their business and the problems their industry
             usually has, then hands you a pre-call report with the questions worth asking.
           </p>
           <div className="up d3 flex flex-wrap gap-[12px]">
@@ -155,14 +155,14 @@ const STEPS: StoryStep[] = [
     text: (ind) => ({
       time: ind.story[0]!.time,
       title: "They Book a Call With You.",
-      body: `${ind.person} books a call through your calendar or booking form. Prepwon picks up the booking with the name, company, website and any answers given. You set up nothing per call.`,
+      body: `${ind.person} books a call through your calendar or booking form. prepwon picks up the booking with the name, company, website and any answers given. You set up nothing per call.`,
     }),
   },
   {
     Visual: Research,
     text: (ind) => ({
       time: "Right After",
-      title: "Prepwon Looks Into the Business.",
+      title: "prepwon Looks Into the Business.",
       body: `It reads ${ind.domain}, Google reviews and listings: what ${ind.company} sells, the prices it shows, how customers book and the software it uses. Every finding keeps its source.`,
     }),
   },
@@ -171,7 +171,7 @@ const STEPS: StoryStep[] = [
     text: (ind) => ({
       time: "A Minute Later",
       title: "It Checks What Usually Goes Wrong in Their Industry.",
-      body: `Each industry has problems that come up again and again. Prepwon checks which ones the research points to for ${ind.company}. They are likely problems to confirm, not facts.`,
+      body: `Each industry has problems that come up again and again. prepwon checks which ones the research points to for ${ind.company}. They are likely problems to confirm, not facts.`,
     }),
   },
   {
@@ -197,7 +197,7 @@ export function ProcessStory() {
     <ScrollStory
       id="process"
       heading="Five Steps Before the Call."
-      sub="Follow One Booking Through Prepwon."
+      sub="Follow One Booking Through prepwon."
       pickerLabel="Sample prospect:"
       steps={STEPS}
     />

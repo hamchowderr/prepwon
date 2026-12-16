@@ -5,7 +5,7 @@ import { normalizeEmail, normalizeWebsite } from "@/lib/sign-in";
 
 export const metadata: Metadata = {
   title: "Sign In",
-  description: "Sign in to Prepwon with a code sent to your work email. No password.",
+  description: "Sign in to prepwon with a code sent to your work email. No password.",
 };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;

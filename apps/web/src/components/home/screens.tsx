@@ -161,7 +161,7 @@ export function Screens() {
             </svg>
             <h3 className="m-[8px_0_0] text-[19px] font-semibold tracking-[-0.02em]">One Playbook</h3>
             <p className="m-0 text-[15px] leading-[1.6] text-[#9a96aa]">
-              Your services, prices and questions, shared by every rep. Prepwon only suggests what you
+              Your services, prices and questions, shared by every rep. prepwon only suggests what you
               actually sell.
             </p>
           </div>

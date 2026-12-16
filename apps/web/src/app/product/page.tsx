@@ -10,7 +10,7 @@ import { SiteShell } from "@/components/site/shell";
 export const metadata: Metadata = {
   title: "How It Works",
   description:
-    "When a prospect books with you, Prepwon looks into the business and the problems its industry usually has, then hands you a pre-call report with the questions worth asking.",
+    "When a prospect books with you, prepwon looks into the business and the problems its industry usually has, then hands you a pre-call report with the questions worth asking.",
 };
 
 export default function Page() {

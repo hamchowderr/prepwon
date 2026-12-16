@@ -70,7 +70,7 @@ export function Playbooks() {
           </h2>
           <p className="m-0 max-w-[380px] text-[16px] leading-[1.6] text-[#9a96aa]">
             Each playbook holds the offer, the leak it fixes and the questions to ask. Add the ones you sell,
-            put in your price, and Prepwon starts suggesting them on calls.
+            put in your price, and prepwon starts suggesting them on calls.
           </p>
         </div>
         <IndustryPicker label="Playbooks for:" />

@@ -63,7 +63,7 @@ export function SiteFooter({ tone }: { tone: Tone }) {
           data-wordmark
           className="wm m-[28px_auto_0] w-fit px-[0.06em] pb-[0.12em] text-center font-serif text-[clamp(88px,24vw,300px)] leading-[1] tracking-[-0.06em]"
         >
-          Prepwon
+          prepwon
         </p>
       </footer>
     );

@@ -64,7 +64,7 @@ function FormulaNotes({ ind }: { ind: Industry }) {
         <div>
           <h3 className="m-0 text-[18px] font-semibold">Filled in From the Call</h3>
           <p className="m-[6px_0_0] text-[14.5px] leading-[1.55] text-[#9a96aa]">
-            Prepwon picks out each figure as {ind.firstName} says it, so the math uses their real
+            prepwon picks out each figure as {ind.firstName} says it, so the math uses their real
             numbers.
           </p>
         </div>

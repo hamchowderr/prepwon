@@ -45,8 +45,13 @@ export type Industry = {
     known: { fact: string; source: string }[];
     leak: string;
     leakSource: string;
+    /** A review that backs up the reviews finding. */
+    review: string;
+    /** The price line on their prices page. */
+    priceRow: { item: string; price: string };
     ask: string[];
-    fits: { name: string; score: number }[];
+    /** `why` says how the service was matched to what the research found. */
+    fits: { name: string; score: number; why: string }[];
   };
   /** Caption under each of the five formula numbers. */
   formulaNotes: string[];
@@ -120,12 +125,12 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Mon 09:02",
         title: "A Prospect Books a Call.",
-        body: "Dana Reyes, owner of Brightside Dental, books Thursday at 10:30 on your calendar. Prepwon sees the booking and starts researching the business. You set up nothing per call.",
+        body: "Dana Reyes, owner of Brightside Dental, books Thursday at 10:30 on your calendar. prepwon sees the booking and starts researching the business. You set up nothing per call.",
       },
       {
         time: "Mon 09:09",
         title: "You Walk in Knowing the Business.",
-        body: "Prepwon reads the website, Google reviews and listings: phone-only booking, a $129 new-patient exam, reviews that mention waiting for a call back. Set against what usually goes wrong for dental practices, that points to a likely leak to confirm. Anything it couldn't find, like how many calls come in, becomes a question for the call.",
+        body: "prepwon reads the website, Google reviews and listings: phone-only booking, a $129 new-patient exam, reviews that mention waiting for a call back. Set against what usually goes wrong for dental practices, that points to a likely problem to confirm. Anything it couldn't find, like how many calls come in, becomes a question for the call.",
       },
       {
         time: "Thu 10:30",
@@ -150,7 +155,7 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Tue 15:40",
         title: "Dana Signs.",
-        body: "The deal moves to Won in your CRM. Prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
+        body: "The deal moves to Won in your CRM. prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
       },
     ],
     booking: {
@@ -160,7 +165,7 @@ export const INDUSTRIES: Industry[] = [
     briefReady: {
       time: "09:09",
       when: "Thursday 10:30",
-      leak: "Likely leak: missed new-patient calls (phone-only booking, 9 reviews mention waiting).",
+      leak: "Likely problem: missed new-patient calls (phone-only booking, 9 reviews mention waiting).",
       askFirst: "Not found, ask first: how many calls a month go to voicemail?",
     },
     live: {
@@ -207,7 +212,7 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     brief: {
-      page: "Contact us",
+      page: "Contact Us",
       quote: "Leave a message and our front desk will return your call within two business days.",
       header: "THU 10:30 · DANA REYES, OWNER",
       known: [
@@ -230,6 +235,8 @@ export const INDUSTRIES: Industry[] = [
       ],
       leak: "New-patient calls go to voicemail and wait up to two days for a reply.",
       leakSource: "/contact",
+      review: "Great cleaning, but I called twice and waited three days for anyone to call me back.",
+      priceRow: { item: "New-Patient Exam", price: "$129" },
       ask: [
         "How many new-patient calls come in a month?",
         "How many of those reach voicemail?",
@@ -239,14 +246,17 @@ export const INDUSTRIES: Industry[] = [
         {
           name: "Missed-Call Text Back",
           score: 92,
+          why: "Answers the likely problem: calls going to voicemail",
         },
         {
           name: "Online Booking",
           score: 81,
+          why: "No online booking on their site",
         },
         {
           name: "Review Requests",
           score: 64,
+          why: "Strong rating already, so it ranks lower",
         },
       ],
     },
@@ -360,12 +370,12 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Mon 08:40",
         title: "A Prospect Books a Call.",
-        body: "Marcus Bell, owner of Bell Heating & Air, books Tuesday at 14:00 on your calendar. Prepwon sees the booking and starts researching the business. You set up nothing per call.",
+        body: "Marcus Bell, owner of Bell Heating & Air, books Tuesday at 14:00 on your calendar. prepwon sees the booking and starts researching the business. You set up nothing per call.",
       },
       {
         time: "Mon 08:47",
         title: "You Walk in Knowing the Business.",
-        body: "Prepwon reads the website, Google reviews and listings: 24/7 repairs, an $89 tune-up, no plan price anywhere, 530 reviews that are almost all one-time repairs. Set against what usually goes wrong for HVAC companies, that points to a likely leak to confirm. Anything it couldn't find, like how many customers are on a plan, becomes a question for the call.",
+        body: "prepwon reads the website, Google reviews and listings: 24/7 repairs, an $89 tune-up, no plan price anywhere, 530 reviews that are almost all one-time repairs. Set against what usually goes wrong for HVAC companies, that points to a likely problem to confirm. Anything it couldn't find, like how many customers are on a plan, becomes a question for the call.",
       },
       {
         time: "Tue 14:00",
@@ -390,7 +400,7 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Fri 11:15",
         title: "Marcus Signs.",
-        body: "The deal moves to Won in your CRM. Prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
+        body: "The deal moves to Won in your CRM. prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
       },
     ],
     booking: {
@@ -400,7 +410,7 @@ export const INDUSTRIES: Industry[] = [
     briefReady: {
       time: "08:47",
       when: "Tuesday 14:00",
-      leak: "Likely leak: one-time customers (no plan page, reviews are single repairs).",
+      leak: "Likely problem: one-time customers (no plan page, reviews are single repairs).",
       askFirst: "Not found, ask first: how many customers are on a plan?",
     },
     live: {
@@ -470,6 +480,8 @@ export const INDUSTRIES: Industry[] = [
       ],
       leak: "Customers buy once and don't come back until something breaks.",
       leakSource: "/services",
+      review: "Fixed our AC the same day. Great tech, we'll call them next time something breaks.",
+      priceRow: { item: "Furnace Tune-Up", price: "$89" },
       ask: [
         "How many customers are on a plan today?",
         "How many repair customers book again within a year?",
@@ -479,14 +491,17 @@ export const INDUSTRIES: Industry[] = [
         {
           name: "Maintenance Plan Program",
           score: 90,
+          why: "Answers the likely problem: one-time customers",
         },
         {
           name: "Seasonal Tune-Up Reminders",
           score: 78,
+          why: "They already sell an $89 tune-up; reminders bring customers back",
         },
         {
           name: "Review Requests",
           score: 55,
+          why: "530 reviews already, so it ranks lower",
         },
       ],
     },
@@ -600,12 +615,12 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Tue 16:20",
         title: "A Prospect Books a Call.",
-        body: "Priya Shah, partner of Shah Family Law, books Wednesday at 11:00 on your calendar. Prepwon sees the booking and starts researching the business. You set up nothing per call.",
+        body: "Priya Shah, partner of Shah Family Law, books Wednesday at 11:00 on your calendar. prepwon sees the booking and starts researching the business. You set up nothing per call.",
       },
       {
         time: "Tue 16:27",
         title: "You Walk in Knowing the Business.",
-        body: "Prepwon reads the website, Google reviews and listings: consultations by form only, a $2,500 flat fee for an uncontested divorce, reviews that mention a slow first reply. Set against what usually goes wrong for law firms, that points to a likely leak to confirm. Anything it couldn't find, like how many inquiries come in, becomes a question for the call.",
+        body: "prepwon reads the website, Google reviews and listings: consultations by form only, a $2,500 flat fee for an uncontested divorce, reviews that mention a slow first reply. Set against what usually goes wrong for law firms, that points to a likely problem to confirm. Anything it couldn't find, like how many inquiries come in, becomes a question for the call.",
       },
       {
         time: "Wed 11:00",
@@ -630,7 +645,7 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Mon 10:05",
         title: "Priya Signs.",
-        body: "The deal moves to Won in your CRM. Prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
+        body: "The deal moves to Won in your CRM. prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
       },
     ],
     booking: {
@@ -640,7 +655,7 @@ export const INDUSTRIES: Industry[] = [
     briefReady: {
       time: "16:27",
       when: "Wednesday 11:00",
-      leak: "Likely leak: slow first reply to inquiries (form only, reviews mention waiting).",
+      leak: "Likely problem: slow first reply to inquiries (form only, reviews mention waiting).",
       askFirst: "Not found, ask first: how many inquiries come in a month?",
     },
     live: {
@@ -687,7 +702,7 @@ export const INDUSTRIES: Industry[] = [
       ],
     },
     brief: {
-      page: "Free consultation",
+      page: "Free Consultation",
       quote: "Submit the form and an attorney will contact you within 1–2 business days.",
       header: "WED 11:00 · PRIYA SHAH, PARTNER",
       known: [
@@ -710,6 +725,8 @@ export const INDUSTRIES: Industry[] = [
       ],
       leak: "New inquiries wait one to two business days for a first reply.",
       leakSource: "/consultation",
+      review: "Very helpful once we talked, but it took two days to hear back after I filled out the form.",
+      priceRow: { item: "Uncontested Divorce", price: "$2,500 Flat Fee" },
       ask: [
         "How many inquiries come in a month?",
         "How many become paid cases?",
@@ -719,14 +736,17 @@ export const INDUSTRIES: Industry[] = [
         {
           name: "Same-Day Intake Follow-Up",
           score: 91,
+          why: "Answers the likely problem: a slow first reply",
         },
         {
           name: "Online Consult Booking",
           score: 84,
+          why: "Consultations are form-only today",
         },
         {
           name: "Review Requests",
           score: 47,
+          why: "4.9 stars already, so it ranks lower",
         },
       ],
     },
@@ -840,12 +860,12 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Wed 13:10",
         title: "A Prospect Books a Call.",
-        body: "Jordan Lee, owner of Glow Aesthetics, books Friday at 09:30 on your calendar. Prepwon sees the booking and starts researching the business. You set up nothing per call.",
+        body: "Jordan Lee, owner of Glow Aesthetics, books Friday at 09:30 on your calendar. prepwon sees the booking and starts researching the business. You set up nothing per call.",
       },
       {
         time: "Wed 13:17",
         title: "You Walk in Knowing the Business.",
-        body: "Prepwon reads the website, Google reviews and listings: booking by phone or Instagram DM, Botox at $13 a unit, no membership, few reviews that mention coming back. Set against what usually goes wrong for med spas, that points to a likely leak to confirm. Anything it couldn't find, like how many clients are active, becomes a question for the call.",
+        body: "prepwon reads the website, Google reviews and listings: booking by phone or Instagram DM, Botox at $13 a unit, no membership, few reviews that mention coming back. Set against what usually goes wrong for med spas, that points to a likely problem to confirm. Anything it couldn't find, like how many clients are active, becomes a question for the call.",
       },
       {
         time: "Fri 09:30",
@@ -870,7 +890,7 @@ export const INDUSTRIES: Industry[] = [
       {
         time: "Thu 17:20",
         title: "Jordan Signs.",
-        body: "The deal moves to Won in your CRM. Prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
+        body: "The deal moves to Won in your CRM. prepwon records the question, the numbers and the offer that closed it, so your next pre-call report for a business like this starts sharper.",
       },
     ],
     booking: {
@@ -880,7 +900,7 @@ export const INDUSTRIES: Industry[] = [
     briefReady: {
       time: "13:17",
       when: "Friday 09:30",
-      leak: "Likely leak: clients who don't rebook (no online calendar, no reminders).",
+      leak: "Likely problem: clients who don't rebook (no online calendar, no reminders).",
       askFirst: "Not found, ask first: how many clients are active?",
     },
     live: {
@@ -950,6 +970,8 @@ export const INDUSTRIES: Industry[] = [
       ],
       leak: "Clients have to remember to rebook, and many don't.",
       leakSource: "/book",
+      review: "Love my results! Just wish it was easier to book my next visit.",
+      priceRow: { item: "Botox", price: "$13 / Unit" },
       ask: [
         "How many active clients do you have?",
         "How many came back in the last 4 months?",
@@ -959,14 +981,17 @@ export const INDUSTRIES: Industry[] = [
         {
           name: "Rebooking Reminders",
           score: 89,
+          why: "Answers the likely problem: clients don't rebook",
         },
         {
           name: "Membership Program",
           score: 80,
+          why: "No membership offered today",
         },
         {
           name: "Online Booking",
           score: 72,
+          why: "Booking is by phone or Instagram DM only",
         },
       ],
     },

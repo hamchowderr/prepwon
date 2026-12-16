@@ -129,7 +129,7 @@ export function Hero() {
             Clients.
           </h1>
           <p className="up d2 m-0 max-w-[520px] text-[18px] leading-[1.6] font-normal text-[#9a96aa]">
-            Prepwon learns each prospect&apos;s business before you meet, gives you the questions that fill
+            prepwon learns each prospect&apos;s business before you meet, gives you the questions that fill
             the gaps, guides you through the call, and writes the follow-up that gets the deal signed.
           </p>
           <StartForm tone="night" askEmail={false} className="up d3" />

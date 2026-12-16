@@ -42,7 +42,7 @@ export function Booking({ ind }: { ind: Industry }) {
         <span className="[border-top:1px_solid_rgba(241,236,246,.10)]" />
       </div>
       <p className="m-[14px_0_0] text-[13px] text-[#f2b89a]">
-        Prepwon started researching the moment this was booked.
+        prepwon started researching the moment this was booked.
       </p>
     </div>
   );
@@ -56,7 +56,7 @@ export function BriefReady({ ind }: { ind: Industry }) {
         <LogoTile src="/logos/slack.svg" alt="Slack" size={20} />
         <div className="flex flex-col gap-[8px] text-[14px]">
           <span>
-            <b className="font-bold">Prepwon</b>{" "}
+            <b className="font-bold">prepwon</b>{" "}
             <span className="font-mono text-[11px] text-[#9a96aa]">{b.time}</span>
           </span>
           <span className="text-[#f3efe7]">
@@ -111,7 +111,7 @@ export function LiveNumbers({ ind }: { ind: Industry }) {
   );
 }
 
-function TheirScreen({ ind }: { ind: Industry }) {
+export function TheirScreen({ ind }: { ind: Industry }) {
   return (
     <div className={PANEL}>
       <div className="flex items-center justify-between">
@@ -130,7 +130,7 @@ function TheirScreen({ ind }: { ind: Industry }) {
   );
 }
 
-function CrmNote({ ind }: { ind: Industry }) {
+export function CrmNote({ ind }: { ind: Industry }) {
   const n = ind.crmNote;
   const rows: [string, string][] = [
     ["Goal", n.goal],

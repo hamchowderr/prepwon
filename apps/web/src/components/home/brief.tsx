@@ -1,9 +1,9 @@
+import { BriefcaseBusiness, Globe, Layers, Star, Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Industry } from "./industries";
 import { IndustryPicker, PerIndustry } from "./picker";
 
 const LABEL = "font-mono text-[11px] tracking-[.08em] text-[#6b2f22]";
-const FACT_CLASSES = ["bf1", "bf2", "bf3", "bf4"];
 const LINE_WIDTHS = ["92%", "78%", "85%", "60%"];
 
 function PageLines() {
@@ -16,34 +16,179 @@ function PageLines() {
   );
 }
 
-/** Their website, being read: the quote that gives the leak away lights up. */
-function SiteRead({ ind }: { ind: Industry }) {
+/** Seconds each source stays on screen; the loop is FRAMES × STEP long (see .src-* in globals.css). */
+const STEP = 3.2;
+const delay = (i: number) => ({ animationDelay: `${i * STEP}s` });
+
+function Browser({ ind, path, children }: { ind: Industry; path: string; children: React.ReactNode }) {
   return (
-    <div className="pn flex flex-col gap-[16px] self-stretch p-[20px]">
-      <div className="flex items-center gap-[8px]">
-        <i className="h-[8px] w-[8px] rounded-full bg-[rgba(241,236,246,.2)]" />
-        <i className="h-[8px] w-[8px] rounded-full bg-[rgba(241,236,246,.2)]" />
-        <span className="ml-[6px] font-mono text-[11.5px] text-[#9a96aa]">{ind.domain}</span>
+    <div className="overflow-hidden rounded-[10px] [border:1px_solid_rgba(241,236,246,.10)]">
+      <div className="flex items-center gap-[6px] bg-[rgba(241,236,246,.05)] p-[8px_12px]">
+        <i className="h-[7px] w-[7px] rounded-full bg-[rgba(241,236,246,.2)]" />
+        <i className="h-[7px] w-[7px] rounded-full bg-[rgba(241,236,246,.2)]" />
+        <span className="ml-[6px] min-w-0 font-mono text-[11px] [overflow-wrap:anywhere] text-[#9a96aa]">
+          {ind.domain}
+          {path}
+        </span>
       </div>
-      <div className="relative flex flex-1 flex-col gap-[12px] overflow-hidden rounded-[10px] bg-[#fbf6ee] p-[18px]">
-        <div className="flex justify-between">
-          <b className="font-serif text-[17px] font-medium text-[#1e2033]">{ind.brief.page}</b>
-          <i className="h-[9px] w-[60px] rounded-[4px] bg-[rgba(30,32,51,.12)]" />
+      <div className="flex flex-col gap-[10px] bg-[#fbf6ee] p-[16px]">{children}</div>
+    </div>
+  );
+}
+
+const MARK = "m-0 rounded-[4px] bg-[rgba(242,184,154,.5)] p-[6px_8px] text-[13px] leading-[1.45] text-[#1e2033]";
+
+type Frame = { title: string; Icon: typeof Globe; view: React.ReactNode; found: string };
+
+function frames(ind: Industry): Frame[] {
+  const b = ind.brief;
+  return [
+    {
+      title: "Their Website",
+      Icon: Globe,
+      view: (
+        <Browser ind={ind} path={b.leakSource}>
+          <b className="font-serif text-[17px] font-medium text-[#1e2033]">{b.page}</b>
+          <PageLines />
+          <p className={MARK}>&ldquo;{b.quote}&rdquo;</p>
+        </Browser>
+      ),
+      found: b.known[0]!.fact,
+    },
+    {
+      title: "Their Prices",
+      Icon: Tag,
+      view: (
+        <Browser ind={ind} path={b.known[1]!.source}>
+          <b className="font-serif text-[17px] font-medium text-[#1e2033]">Prices</b>
+          {["70%", "56%"].map((w) => (
+            <div key={w} className="flex items-center justify-between gap-[12px] p-[0_8px]">
+              <i className="block h-[7px] rounded-[4px] bg-[rgba(30,32,51,.12)]" style={{ width: w }} />
+              <i className="block h-[7px] w-[34px] rounded-[4px] bg-[rgba(30,32,51,.12)]" />
+            </div>
+          ))}
+          <p className={cn(MARK, "flex flex-wrap justify-between gap-x-[12px]")}>
+            <span>{b.priceRow.item}</span>
+            <b className="font-semibold">{b.priceRow.price}</b>
+          </p>
+          {["62%", "48%"].map((w) => (
+            <div key={w} className="flex items-center justify-between gap-[12px] p-[0_8px]">
+              <i className="block h-[7px] rounded-[4px] bg-[rgba(30,32,51,.12)]" style={{ width: w }} />
+              <i className="block h-[7px] w-[34px] rounded-[4px] bg-[rgba(30,32,51,.12)]" />
+            </div>
+          ))}
+        </Browser>
+      ),
+      found: b.known[1]!.fact,
+    },
+    {
+      title: "Their Reviews",
+      Icon: Star,
+      view: (
+        <div className="flex flex-col gap-[10px] rounded-[10px] [border:1px_solid_rgba(241,236,246,.10)] bg-[rgba(241,236,246,.04)] p-[16px]">
+          <div className="flex items-center gap-[3px] text-[#fdcc5c]">
+            {[0, 1, 2, 3].map((n) => (
+              <Star key={n} size={14} fill="currentColor" strokeWidth={0} />
+            ))}
+            <Star size={14} strokeWidth={1.5} />
+            <span className="ml-[8px] font-mono text-[11px] text-[#9a96aa]">Google Reviews</span>
+          </div>
+          <p className="m-0 text-[14px] leading-[1.55] text-[#f3efe7]">&ldquo;{b.review}&rdquo;</p>
         </div>
-        <PageLines />
-        <p className="qt m-0 rounded-[4px] p-[6px_8px] text-[13px] leading-[1.45] text-[#1e2033]">
-          &ldquo;{ind.brief.quote}&rdquo;
-        </p>
-        <PageLines />
-        <i
-          aria-hidden="true"
-          className="scan pointer-events-none absolute right-0 left-0 h-[60px] bg-[linear-gradient(180deg,transparent,rgba(242,184,154,.28),transparent)]"
-        />
+      ),
+      found: b.known[2]!.fact,
+    },
+    {
+      title: `${ind.label} Industry Data`,
+      Icon: Layers,
+      view: (
+        <ul className="m-0 flex list-none flex-col gap-[6px] p-0">
+          {ind.patterns.map((p) => (
+            <li
+              key={p.problem}
+              className={cn(
+                "rounded-[8px] p-[9px_12px] text-[13.5px] [border:1px_solid_rgba(241,236,246,.10)]",
+                p.found ? "bg-[rgba(242,184,154,.12)] text-[#f3efe7] [border-color:rgba(242,184,154,.5)]" : "text-[#9a96aa]",
+              )}
+            >
+              {p.problem}
+            </li>
+          ))}
+        </ul>
+      ),
+      found: b.known[3]!.fact,
+    },
+    {
+      title: "Your Services",
+      Icon: BriefcaseBusiness,
+      view: (
+        <div className="flex flex-col gap-[8px]">
+          <p className="m-0 text-[13px] leading-[1.5] text-[#9a96aa]">
+            Matched against the likely problem and the gaps it found:
+          </p>
+          {b.fits.map((fit, i) => (
+            <div
+              key={fit.name}
+              className={cn(
+                "rounded-[8px] p-[9px_12px] [border:1px_solid_rgba(241,236,246,.10)]",
+                i === 0 && "bg-[rgba(242,184,154,.12)] [border-color:rgba(242,184,154,.5)]",
+              )}
+            >
+              <div className="flex flex-wrap justify-between gap-x-[10px] text-[14px] text-[#f3efe7]">
+                <span>{fit.name}</span>
+                <span className="font-mono text-[12.5px] text-[#9a96aa]">{fit.score}</span>
+              </div>
+              <span className="text-[12.5px] leading-[1.45] text-[#9a96aa]">{fit.why}</span>
+            </div>
+          ))}
+        </div>
+      ),
+      found: `Best fit: ${b.fits[0]!.name}`,
+    },
+  ];
+}
+
+/** Where the report's findings come from: each source in turn, synced with the report row it fills. */
+function SiteRead({ ind }: { ind: Industry }) {
+  const list = frames(ind);
+  return (
+    <div className="pn flex flex-col gap-[16px] self-start p-[20px] lg:sticky lg:top-[110px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-[12px] gap-y-[4px]">
+        <span className="ml text-[11px]">Where prepwon Looks</span>
+        <span className="min-w-0 font-mono text-[11.5px] [overflow-wrap:anywhere] text-[#9a96aa]">{ind.company}</span>
       </div>
-      <p className="m-0 text-[14px] leading-[1.6] text-[#9a96aa]">
-        Prepwon reads their website, reviews and listings, and checks them against what usually goes wrong in
-        their industry. What it can&apos;t find becomes a question for the call.
-      </p>
+      <div className="flex gap-[6px]" aria-hidden="true">
+        {list.map((f, i) => (
+          <span key={f.title} className="h-[3px] flex-1 overflow-hidden rounded-[2px] bg-[rgba(241,236,246,.12)]">
+            <i className="src-bar block h-full origin-left bg-[#f2b89a]" style={delay(i)} />
+          </span>
+        ))}
+      </div>
+      <div className="grid flex-1">
+        {list.map((f, i) => (
+          <div
+            key={f.title}
+            data-src-frame
+            className={cn("src-f flex flex-col gap-[14px] [grid-area:1/1]", i > 0 && "opacity-0")}
+            style={delay(i)}
+          >
+            <div className="flex items-center gap-[10px]">
+              <span className="grid h-[30px] w-[30px] place-items-center rounded-[8px] bg-[rgba(242,184,154,.12)] text-[#f2b89a]">
+                <f.Icon size={16} strokeWidth={1.75} />
+              </span>
+              <b className="text-[15px] font-semibold text-[#f3efe7]">{f.title}</b>
+              <span className="ml-auto font-mono text-[11px] text-[#9a96aa]">
+                {i + 1} / {list.length}
+              </span>
+            </div>
+            {f.view}
+            <p className="m-0 [border-left:2px_solid_#f2b89a] pl-[12px] text-[14px] leading-[1.55] text-[#f3efe7]">
+              {f.found}
+            </p>
+          </div>
+        ))}
+      </div>
+      <p className="m-0 text-[14px] leading-[1.6] text-[#9a96aa]">What it can&apos;t find becomes a question for the call.</p>
     </div>
   );
 }
@@ -65,8 +210,10 @@ function BriefSheet({ ind }: { ind: Industry }) {
         <dl className="m-[8px_0_0] grid grid-cols-[1fr_auto] gap-x-[16px] gap-y-[8px] text-[14.5px] leading-[1.45]">
           {b.known.map((k, i) => (
             <div key={k.fact} className="contents">
-              <dt className={cn(FACT_CLASSES[i], "m-0")}>{k.fact}</dt>
-              <dd className={cn(FACT_CLASSES[i], "m-0 text-right font-mono text-[12px] text-[#5e5c6e]")}>
+              <dt className="src-hl m-0 rounded-[4px] px-[4px]" style={delay(i)}>
+                {k.fact}
+              </dt>
+              <dd className="src-hl m-0 rounded-[4px] px-[4px] text-right font-mono text-[12px] text-[#5e5c6e]" style={delay(i)}>
                 {k.source}
               </dd>
             </div>
@@ -74,9 +221,9 @@ function BriefSheet({ ind }: { ind: Industry }) {
         </dl>
       </div>
       <div>
-        <span className={LABEL}>LIKELY LEAK · CONFIRM ON THE CALL</span>
-        <p className="bf5 m-[6px_0_10px] font-serif text-[23px] leading-[1.3] tracking-[-0.02em]">{b.leak}</p>
-        <p className="bf5 m-0 [border-left:2px_solid_#f2b89a] pl-[12px] text-[14px] leading-[1.55] text-[#4a4858]">
+        <span className={LABEL}>LIKELY PROBLEM · CONFIRM ON THE CALL</span>
+        <p className="m-[6px_0_10px] font-serif text-[23px] leading-[1.3] tracking-[-0.02em]">{b.leak}</p>
+        <p className="m-0 [border-left:2px_solid_#f2b89a] pl-[12px] text-[14px] leading-[1.55] text-[#4a4858]">
           &ldquo;{b.quote}&rdquo; <span className="font-mono text-[12px] text-[#5e5c6e]">{b.leakSource}</span>
         </p>
       </div>
@@ -89,7 +236,7 @@ function BriefSheet({ ind }: { ind: Industry }) {
             ))}
           </ol>
         </div>
-        <div>
+        <div className="src-hl -m-[6px] rounded-[8px] p-[6px]" style={delay(4)}>
           <span className={LABEL}>BEST FITS FROM YOUR SERVICES</span>
           <div className="mt-[8px] flex flex-col gap-[10px] text-[14.5px]">
             {b.fits.map((fit, i) => (

@@ -17,7 +17,7 @@ export function Logo({
   return (
     <Link
       href="/"
-      aria-label="Prepwon home"
+      aria-label="prepwon home"
       className={cn(
         "flex items-center gap-[10px] no-underline",
         night ? "text-[#f3efe7]" : "text-[#1e2033]",
@@ -53,7 +53,7 @@ export function Logo({
           wordClassName,
         )}
       >
-        Prepwon
+        prepwon
       </span>
     </Link>
   );
