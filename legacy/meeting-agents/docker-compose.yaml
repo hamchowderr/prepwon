@@ -1,0 +1,39 @@
+# Meeting agents on Coolify. Coolify routes the domain to port 4111.
+# Secrets come from Infisical: project "Otaku Solutions", Production, folder /otaku.
+services:
+  agents:
+    build: .
+    environment:
+      - SERVICE_FQDN_AGENTS_4111
+      # The public https address, used in the bot's webhook and camera-page links.
+      - PUBLIC_URL=${PUBLIC_URL}
+      - RECALL_API_KEY=${RECALL_API_KEY}
+      - RECALL_REGION=${RECALL_REGION:-us-west-2}
+      # Optional: Recall's workspace verification secret (whsec_...). Each bot's webhook
+      # URL already carries its own random secret; with this set, Recall's signature is checked too.
+      - RECALL_WEBHOOK_SECRET=${RECALL_WEBHOOK_SECRET:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      # Who can sign in (a code is emailed through the hub). "Name <email>", comma separated; "admin" sees all calls.
+      - REPS=${REPS}
+      # Hub WordPress application password (user:pass) for sending sign-in codes; same as Client Desk's.
+      - FLUENTCRM_AUTH=${FLUENTCRM_AUTH}
+      # Calls (scheduled bots, transcripts, notes) survive restarts here: a file on the volume,
+      # or a Turso URL (libsql://...) with DATABASE_AUTH_TOKEN.
+      - DATABASE_URL=${DATABASE_URL:-file:/data/calls.db}
+      - DATABASE_AUTH_TOKEN=${DATABASE_AUTH_TOKEN:-}
+      # The signing secret of the Recall dashboard webhook endpoint for /recall/webhook (whsec_...).
+      - RECALL_WEBHOOK_VERIFICATION_SECRET=${RECALL_WEBHOOK_VERIFICATION_SECRET}
+      # Shared with the hub's bookings snippet (option otaku_meeting_bot_secret), sent as X-Hook-Secret on /bookings.
+      - BOOKINGS_SECRET=${BOOKINGS_SECRET}
+      # Perry's Slack bot token (chat:write) and each rep's Slack member id, so the bot can DM
+      # the live-screen link: "email=UXXXX, email=UYYYY".
+      - SLACK_BOT_TOKEN=${SLACK_BOT_TOKEN:-}
+      - SLACK_USERS=${SLACK_USERS:-}
+      # Optional: one bot name for everyone. Unset, each rep names their own bot (default "<first name>'s notetaker").
+      - BOT_NAME=${BOT_NAME:-}
+    volumes:
+      - calls-data:/data
+    restart: unless-stopped
+
+volumes:
+  calls-data:
