@@ -65,12 +65,12 @@ function CallCard({ ind }: { ind: Industry }) {
             <CallLine key={i} line={line} index={i} />
           ))}
         </div>
-        <div className="grid grid-cols-3 gap-[8px] sm:grid-cols-5">
+        <div className="grid grid-cols-6 gap-[8px] sm:grid-cols-5">
           {call.metrics.map((m) => (
             <div
               key={m.label}
               className={cn(
-                "min-w-0 rounded-[10px] p-[10px_12px]",
+                "min-w-0 rounded-[10px] p-[10px_12px] max-sm:col-span-2 max-sm:[&:nth-child(n+4)]:col-span-3",
                 m.weak
                   ? "[border:1px_solid_rgba(253,204,92,.5)] bg-[rgba(253,204,92,.08)]"
                   : "[border:1px_solid_rgba(241,236,246,.10)] bg-[rgba(255,255,255,.02)]",
@@ -87,12 +87,12 @@ function CallCard({ ind }: { ind: Industry }) {
             </div>
           ))}
         </div>
-        <div className="relative min-h-[118px] max-[520px]:min-h-[150px] rounded-[14px] [border:1px_solid_rgba(255,255,255,.08)] bg-[linear-gradient(160deg,#343b66,#232849)] p-[18px_20px]">
+        <div className="grid rounded-[14px] [border:1px_solid_rgba(255,255,255,.08)] bg-[linear-gradient(160deg,#343b66,#232849)] p-[18px_20px]">
           <span className="ml text-[11px] text-[#fdcc5c]">Ask next</span>
-          <p className="a1 absolute top-[42px] right-[20px] left-[20px] m-0 font-serif text-[25px] max-[520px]:text-[22px] leading-[1.2] tracking-[-0.02em] opacity-0">
+          <p className="a1 [grid-area:2/1] m-[8px_0_0] font-serif text-[25px] max-[520px]:text-[22px] leading-[1.2] tracking-[-0.02em] opacity-0">
             &ldquo;{call.askFirst}&rdquo;
           </p>
-          <p className="a2 absolute top-[42px] right-[20px] left-[20px] m-0 font-serif text-[25px] max-[520px]:text-[22px] leading-[1.2] tracking-[-0.02em]">
+          <p className="a2 [grid-area:2/1] m-[8px_0_0] font-serif text-[25px] max-[520px]:text-[22px] leading-[1.2] tracking-[-0.02em]">
             &ldquo;{call.askNext}&rdquo;
           </p>
         </div>
@@ -147,7 +147,6 @@ export function Hero() {
         </div>
         <div className="up d3 flex min-w-0 flex-col gap-[12px]">
           <div className="flex flex-col gap-[8px]">
-            <span className="ml text-[11px]">See a sample call for your industry</span>
             <div
               role="group"
               aria-label="Sample industry"
