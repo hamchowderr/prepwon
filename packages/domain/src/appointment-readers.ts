@@ -1,13 +1,13 @@
 /**
  * Readers for booking tools that Prepwon reads through the company's
- * connected account instead of a webhook (Zoho Bookings, HubSpot Meetings). Each turns one appointment, as the
+ * connected account instead of a webhook (Zoho Bookings, HubSpot Meetings, Acuity Scheduling). Each turns one appointment, as the
  * tool's list returns it, into the same delivery the webhook readers make, so
  * the booking intake treats both alike. Browser-safe: no Node imports.
  */
 import { type BookingEvent, finish, type ToolDelivery, websiteFromAnswers, zonedToUtc } from './booking-readers.ts'
 
 /** Tools read on a timer through a connected account. */
-export type PolledTool = 'zoho' | 'hubspot'
+export type PolledTool = 'zoho' | 'hubspot' | 'acuity'
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null)
@@ -109,7 +109,37 @@ export function readHubspotMeeting(row: unknown): ToolDelivery | null {
   })
 }
 
+/**
+ * One Acuity appointment, as `{ appointment, canceled }`: Acuity lists booked
+ * and cancelled appointments in separate calls, so the lister says which list
+ * the row came from. A reschedule keeps the id and changes `datetime`.
+ */
+export function readAcuityAppointment(row: unknown): ToolDelivery | null {
+  const r = obj(row)
+  const a = obj(r?.appointment)
+  if (!a || !text(a.id)) return null
+  const answers = (Array.isArray(a.forms) ? a.forms : [])
+    .flatMap((f) => (Array.isArray(obj(f)?.values) ? (obj(f)!.values as unknown[]) : []))
+    .map((v) => obj(v))
+    .filter((v): v is Obj => !!v)
+    .map((v) => ({ label: text(v.name) ?? '', value: v.value }))
+  const isMeeting = (v: unknown) => !!text(v) && MEETING_LINK.test(text(v)!)
+  const link = [a.location, ...answers.map((x) => x.value)].map(text).find(isMeeting)
+  const at = text(a.datetime)
+  const startAt = at && !Number.isNaN(Date.parse(at)) ? new Date(at).toISOString() : null
+  return finish('acuity', r?.canceled === true ? 'cancelled' : 'created', {
+    email: a.email,
+    firstName: a.first_name,
+    lastName: a.last_name,
+    website: websiteFromAnswers(answers.filter((x) => !isMeeting(x.value))),
+    meetingUrl: link ?? null,
+    startAt,
+    id: a.id,
+  })
+}
+
 export const APPOINTMENT_READERS: Record<PolledTool, (appointment: unknown) => ToolDelivery | null> = {
   zoho: readZohoAppointment,
   hubspot: readHubspotMeeting,
+  acuity: readAcuityAppointment,
 }

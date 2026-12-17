@@ -18,6 +18,7 @@ export const TOOLS = {
   telegram: tool("Telegram", "telegram.svg"),
   stripe: tool("Stripe", "stripe.svg"),
   zohoBookings: tool("Zoho Bookings", "zoho.svg"),
+  acuity: tool("Acuity Scheduling", "acuity.png"),
 } as const;
 
 /** The home page's "Works with the tools your team already uses" groups. */

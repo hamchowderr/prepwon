@@ -9,8 +9,8 @@ import { type Applied, deliveryIntake, type Intake } from './intake.ts';
 
 /**
  * Booking tools read through the company's connected account (Zoho Bookings,
- * HubSpot Meetings), for tools with no webhook a company can set up itself.
- * Zoho is linked on the Connections page under the Composio user id
+ * Acuity, HubSpot Meetings), for tools with no webhook a company can set up itself.
+ * Zoho and Acuity are linked on the Connections page under the Composio user id
  * `<orgId>:scheduling`; HubSpot Meetings reuses the company's HubSpot CRM
  * connection (`<orgId>:crm`). A timed check lists the account's appointments and
  * runs each through the same intake as a webhook delivery, keyed by the tool's
@@ -20,7 +20,7 @@ import { type Applied, deliveryIntake, type Intake } from './intake.ts';
 export const schedulingUserId = (orgId: string) => `${orgId}:scheduling`;
 const crmUserId = (orgId: string) => `${orgId}:crm`;
 /** The Composio user id each tool's account is connected under. */
-const USER_ID: Record<PolledTool, (orgId: string) => string> = { zoho: schedulingUserId, hubspot: crmUserId };
+const USER_ID: Record<PolledTool, (orgId: string) => string> = { zoho: schedulingUserId, acuity: schedulingUserId, hubspot: crmUserId };
 
 /** How far back and ahead each check reads. Back covers a cancel just after the start. */
 export const WINDOW = { backMs: 24 * 3600_000, aheadMs: 60 * 24 * 3600_000 };
@@ -129,7 +129,34 @@ export async function listHubspotMeetings(run: ToolRunner, now: Date): Promise<u
   return meetings.map((meeting) => ({ meeting, contact: contacts.get(contactOf.get(String(meeting.id)) ?? '') ?? null }));
 }
 
-const LISTERS: Record<PolledTool, (run: ToolRunner, now: Date) => Promise<unknown[]>> = { zoho: listZohoAppointments, hubspot: listHubspotMeetings };
+/** A date as Acuity's `YYYY-MM-DD`, in UTC. */
+const acuityDate = (at: Date) => at.toISOString().slice(0, 10);
+
+/**
+ * Acuity's booked and cancelled appointments in the window, each marked with
+ * the list it came from (Acuity lists them apart and its rows carry no status).
+ * Acuity has no paging; one call returns up to `max_results`.
+ */
+export async function listAcuityAppointments(run: ToolRunner, now: Date): Promise<unknown[]> {
+  const base = {
+    min_date: acuityDate(new Date(now.getTime() - WINDOW.backMs)),
+    max_date: acuityDate(new Date(now.getTime() + WINDOW.aheadMs)),
+    max_results: 1000,
+  };
+  const rows: unknown[] = [];
+  for (const canceled of [false, true]) {
+    const data = await run.execute('ACUITY_SCHEDULING_LIST_APPOINTMENTS', canceled ? { ...base, canceled: true } : base);
+    const list = pick(data, 'appointments') ?? (Array.isArray(data) ? data : undefined);
+    if (Array.isArray(list)) rows.push(...list.map((appointment) => ({ appointment, canceled })));
+  }
+  return rows;
+}
+
+const LISTERS: Record<PolledTool, (run: ToolRunner, now: Date) => Promise<unknown[]>> = {
+  zoho: listZohoAppointments,
+  hubspot: listHubspotMeetings,
+  acuity: listAcuityAppointments,
+};
 
 /** The intakes one account's appointments ask for. Rows a reader cannot use are left out. */
 export async function readAccount(account: SchedulingAccount, now: Date): Promise<Intake[]> {
@@ -220,14 +247,15 @@ export function schedulingFromComposio(
 }
 
 /**
- * From COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS and/or
- * COMPOSIO_AUTH_CONFIG_HUBSPOT; null without the key or any of them.
+ * From COMPOSIO_API_KEY with any of COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS,
+ * COMPOSIO_AUTH_CONFIG_ACUITY_SCHEDULING and COMPOSIO_AUTH_CONFIG_HUBSPOT; null without the key or all of them.
  */
 export function schedulingFromEnv(env: NodeJS.ProcessEnv): SchedulingFor | null {
   const apiKey = env.COMPOSIO_API_KEY?.trim();
   const zoho = env.COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS?.trim();
+  const acuity = env.COMPOSIO_AUTH_CONFIG_ACUITY_SCHEDULING?.trim();
   const hubspot = env.COMPOSIO_AUTH_CONFIG_HUBSPOT?.trim();
-  if (!apiKey || (!zoho && !hubspot)) return null;
+  if (!apiKey || (!zoho && !acuity && !hubspot)) return null;
   const composio = new Composio({ apiKey, allowTracking: false });
-  return schedulingFromComposio(composio as unknown as { connectedAccounts: ComposioSchedulingAccounts; tools: ComposioTools }, { zoho, hubspot });
+  return schedulingFromComposio(composio as unknown as { connectedAccounts: ComposioSchedulingAccounts; tools: ComposioTools }, { zoho, acuity, hubspot });
 }

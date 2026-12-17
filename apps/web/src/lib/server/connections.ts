@@ -2,7 +2,7 @@ import { Composio } from "@composio/core";
 
 /**
  * The Connections page. CRMs (GoHighLevel, HubSpot, Salesforce), payments
- * (Stripe) and booking tools read by a timed check (Zoho Bookings) connect
+ * (Stripe) and booking tools read by a timed check (Zoho Bookings, Acuity) connect
  * through Composio: "Connect" makes a Composio Connect Link for the
  * organisation's user id for that group (`<orgId>:crm`, `<orgId>:payments`,
  * `<orgId>:scheduling`) and the person signs in on the tool's own page. The
@@ -11,7 +11,7 @@ import { Composio } from "@composio/core";
  */
 export type CrmProvider = "gohighlevel" | "hubspot" | "salesforce";
 export type PaymentProvider = "stripe";
-export type SchedulingProvider = "zoho_bookings";
+export type SchedulingProvider = "zoho_bookings" | "acuity_scheduling";
 export type Provider = CrmProvider | PaymentProvider | SchedulingProvider;
 export type ConnectionGroup = "crm" | "payments" | "scheduling";
 
@@ -25,6 +25,7 @@ export const PAYMENT_PROVIDERS: { id: PaymentProvider; env: string }[] = [{ id: 
 
 /** Booking tools with no per-company webhook: the server reads their appointments on a timer. */
 export const SCHEDULING_PROVIDERS: { id: SchedulingProvider; env: string }[] = [
+  { id: "acuity_scheduling", env: "COMPOSIO_AUTH_CONFIG_ACUITY_SCHEDULING" },
   { id: "zoho_bookings", env: "COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS" },
 ];
 

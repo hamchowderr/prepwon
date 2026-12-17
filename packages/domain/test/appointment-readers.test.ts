@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readHubspotMeeting, readZohoAppointment, zohoWallTime } from '../src/appointment-readers.ts'
+import { readAcuityAppointment, readHubspotMeeting, readZohoAppointment, zohoWallTime } from '../src/appointment-readers.ts'
 
 /** A Zoho Bookings appointment as ZOHO_BOOKINGS_LIST_APPOINTMENTS returns it, with form answers. */
 const appointment = (over: Record<string, unknown> = {}) => ({
@@ -116,5 +116,50 @@ describe('HubSpot Meetings bookings', () => {
   it('has nothing to read without a meeting id', () => {
     expect(readHubspotMeeting({ meeting: { properties: {} } })).toBeNull()
     expect(readHubspotMeeting(null)).toBeNull()
+  })
+})
+
+/** An Acuity appointment as ACUITY_SCHEDULING_LIST_APPOINTMENTS returns it, with intake form answers. */
+const acuity = (over: Record<string, unknown> = {}, canceled = false) => ({
+  canceled,
+  appointment: {
+    id: 1234567,
+    first_name: 'Ada',
+    last_name: 'Example',
+    email: 'ada@example.com',
+    datetime: '2026-12-20T10:00:00-0800',
+    timezone: 'America/Los_Angeles',
+    location: 'https://us02web.zoom.us/j/555',
+    forms: [{ id: 1, name: 'Intake', values: [{ name: 'Business website', value: 'acme-dental.test', field_id: 9 }] }],
+    ...over,
+  },
+})
+
+describe('Acuity appointments', () => {
+  it('reads a booked appointment with its form website, video link and UTC start', () => {
+    const read = readAcuityAppointment(acuity())!
+    expect(read.event).toBe('created')
+    expect(read.toolBookingId).toBe('acuity:1234567')
+    expect(read.result).toEqual({
+      ok: true,
+      booking: expect.objectContaining({
+        prospectEmail: 'ada@example.com',
+        prospectName: 'Ada Example',
+        website: 'https://acme-dental.test',
+        meetingUrl: 'https://us02web.zoom.us/j/555',
+        startAt: '2026-12-20T18:00:00.000Z',
+      }),
+    })
+  })
+
+  it('cancels a row from the cancelled list and finds a video link among the answers', () => {
+    const read = readAcuityAppointment(acuity({ location: 'Phone', forms: [{ values: [{ name: 'Zoom link', value: 'https://acme.zoom.us/j/9' }, { name: 'Website', value: 'acme-dental.test' }] }] }, true))!
+    expect(read.event).toBe('cancelled')
+    expect(read.result).toEqual({ ok: true, booking: expect.objectContaining({ meetingUrl: 'https://acme.zoom.us/j/9', website: 'https://acme-dental.test' }) })
+  })
+
+  it('has nothing to read without an appointment id', () => {
+    expect(readAcuityAppointment({ appointment: { email: 'a@b.test' } })).toBeNull()
+    expect(readAcuityAppointment(undefined)).toBeNull()
   })
 })

@@ -106,8 +106,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
-// COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS and/or _HUBSPOT (tool versions COMPOSIO_TOOLKIT_VERSION_*):
-// companies that connect Zoho Bookings or HubSpot get their appointments and HubSpot Meetings bookings read every 10 minutes.
+// COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS, _ACUITY_SCHEDULING and/or _HUBSPOT (tool versions COMPOSIO_TOOLKIT_VERSION_*):
+// companies that connect Zoho Bookings, Acuity or HubSpot get their appointments and HubSpot Meetings bookings read every 10 minutes.
 const schedulingFor = schedulingFromEnv(process.env);
 if (schedulingFor) {
   startSchedulingSync(
