@@ -50,6 +50,10 @@ describe('apiRoutes', () => {
         seen.push(`follow-up ${orgId} ${bookingId} ${action ?? '-'}`);
         return new Response(null, { status: 200 });
       },
+      rerunReport: async (_req, orgId, bookingId) => {
+        seen.push(`rerun report ${orgId} ${bookingId}`);
+        return new Response(null, { status: 202 });
+      },
       bookingHook: async (_req, orgId) => {
         seen.push(`booking hook ${orgId}`);
         return new Response(null, { status: 200 });
@@ -92,6 +96,7 @@ describe('apiRoutes', () => {
       ['GET', '/follow-up/:orgId/:bookingId', false],
       ['POST', '/follow-up/:orgId/:bookingId/accept', false],
       ['ALL', '/orgs/:orgId/booking-hook', false],
+      ['POST', '/orgs/:orgId/bookings/:bookingId/report', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -112,6 +117,7 @@ describe('apiRoutes', () => {
     for (const i of [18, 19, 20, 21, 22, 23]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
     for (const i of [24, 25, 26, 27, 28, 29]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[30]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[31]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
       'bookings o1',
@@ -136,6 +142,7 @@ describe('apiRoutes', () => {
       'follow-up page o1 b1 false',
       'follow-up page o1 b1 true',
       'booking hook o1',
+      'rerun report o1 b1',
     ]);
   });
 });

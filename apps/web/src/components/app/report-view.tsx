@@ -52,8 +52,11 @@ function value(v: Report["facts"][number]["value"]): string {
   return String(v);
 }
 
-/** One booked call's pre-call report, as the booking workflow stored it. `aside` goes at the top of the side column. */
-export function ReportView({ call, aside }: { call: BookedCall; aside?: React.ReactNode }) {
+/**
+ * One booked call's pre-call report, as the booking workflow stored it. `aside` goes at the top of the side column;
+ * `actions` sits under the status chips.
+ */
+export function ReportView({ call, aside, actions }: { call: BookedCall; aside?: React.ReactNode; actions?: React.ReactNode }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
@@ -87,6 +90,7 @@ export function ReportView({ call, aside }: { call: BookedCall; aside?: React.Re
             <BotChip call={call} />
             <ReportChip call={call} />
           </div>
+          {actions}
         </div>
       </div>
 

@@ -95,10 +95,20 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
       expect(over, `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
   }
+  // A report can be run again; the button fits a phone.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Run Report Again" }).click();
+  await page.waitForURL(`${base()}/app/report/bk1`);
+  await expect(page.getByText("could not be started again")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1440, height: 800 });
+
   // A cancelled call leaves Coming Up and says so on its report.
   await cancelBooking(company);
   await page.goto(`${base()}/app/report/bk1`);
   await expect(page.getByText("Meeting Cancelled")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run Report Again" })).toHaveCount(0);
   await expect(page.locator("[data-sidebar=sidebar]").getByText("No calls booked.")).toBeVisible();
   expect(errors.filter((e) => !/status of 404/.test(e))).toEqual([]);
 });

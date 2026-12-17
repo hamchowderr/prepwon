@@ -1,5 +1,8 @@
 import type { ControlDb } from "@prepwon/db";
 import type { Report } from "@prepwon/domain";
+import { forward } from "./api";
+
+type Env = Record<string, string | undefined>;
 
 type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
 
@@ -110,4 +113,21 @@ export function platformName(url: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+/** Asks the API server to run a booking's report again; it answers at once and researches in the background. */
+export async function rerunReport(
+  orgId: string,
+  bookingId: string,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: true } | { error: string }> {
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/report`, { method: "POST", cookie }, env, fetcher);
+  if (res.ok) return { ok: true };
+  if (res.status === 409) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return { error: body.error === "cancelled" ? "This meeting was cancelled." : "This report is being made right now." };
+  }
+  return { error: "The report could not be started again. Try again in a moment." };
 }

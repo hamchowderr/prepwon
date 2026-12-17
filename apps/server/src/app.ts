@@ -90,6 +90,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
   calendarCallback(request: Request): Promise<Response>;
   /** Recall's calendar.sync_events and calendar.update webhooks. */
   recallWebhook(request: Request): Promise<Response>;
+  /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
+  rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
@@ -392,6 +394,32 @@ export function createHandlers({
       }
     },
 
+    async rerunReport(request, orgId, bookingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!onBooking) return json({ error: 'unavailable', message: 'Reports are not set up on this server' }, 503);
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({
+        sql: 'SELECT b.cancelled_at, r.status FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?',
+        args: [bookingId],
+      });
+      const row = rows[0];
+      if (!row) return json({ error: 'not_found' }, 404);
+      if (row.cancelled_at != null) return json({ error: 'cancelled', message: 'This meeting was cancelled' }, 409);
+      // Claim the report: a second press while it runs finds it researching and starts nothing.
+      const claimed = await db.execute({
+        sql: "UPDATE reports SET status = 'researching', updated_at = ? WHERE booking_id = ? AND status != 'researching' RETURNING id",
+        args: [new Date().toISOString(), bookingId],
+      });
+      if (row.status != null && !claimed.rows[0]) return json({ error: 'running', message: 'This report is being made' }, 409);
+      // The booking workflow is safe to run again: the bot and CRM steps find their rows and do nothing twice.
+      onBooking(orgId, bookingId).catch((error: unknown) => {
+        console.error(`[BOOKING] report rerun failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      return json({ status: 'researching' }, 202);
+    },
+
     async recallWebhook(request) {
       const payload = await request.text();
       const headers = Object.fromEntries(request.headers);
@@ -540,6 +568,11 @@ export function apiRoutes(handlers: Handlers) {
       method: 'ALL',
       ...open,
       handler: (c) => handlers.bookingHook(c.req.raw, c.req.param('orgId')),
+    }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/report', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
   ];
 }

@@ -18,7 +18,7 @@ import { verifyProblems } from '../src/report/problems.ts';
 import { runReportResearch } from '../src/report/research.ts';
 import { botJoinAt, createBookingWorkflow, type Research, runBooking } from '../src/report/workflow.ts';
 import researchFixture from './fixtures/research/example-roofing.json';
-import { PUBLIC_URL, testServer } from './helpers.ts';
+import { PUBLIC_URL, signIn, testServer } from './helpers.ts';
 
 const recorded = researchFixture as ReportResearch;
 
@@ -107,7 +107,7 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
     return { status: String(rows[0]!.status), content: JSON.parse(String(rows[0]!.content)) as Report };
   };
   const calls = async () => (await db.execute('SELECT booking_id, status, bot_id, join_at, hook_secret, note FROM calls')).rows;
-  return { ...server, org, mastra, post, report, calls, researched, failures, db };
+  return { ...server, org, mastra, post, report, calls, researched, failures, pending, db };
 }
 
 /** A CRM that records what Prepwon writes. */
@@ -424,5 +424,57 @@ describe('report pieces', () => {
       for (const word of f.displayName.split(' ')) expect(word, f.displayName).toMatch(/^[A-Z][a-z]*$/);
       expect(f.ask, f.name).toMatch(/\?$/);
     }
+  });
+});
+
+describe('running a report again', () => {
+  const rerun = (t: Awaited<ReturnType<typeof setup>>, bookingId: string, cookie?: string) =>
+    t.handlers.rerunReport(
+      new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings/${bookingId}/report`, { method: 'POST', headers: cookie ? { cookie } : {} }),
+      t.org.id,
+      bookingId,
+    );
+
+  it('lets a rep run a report with gaps again, with no second bot or CRM note', async () => {
+    let fail = true;
+    const { recall, requests } = stubRecall();
+    const crm = recordingCrm();
+    const t = await setup({
+      recall,
+      crm: crm.crm,
+      research: async () => {
+        if (fail) throw new Error('Firecrawl 429');
+        return recorded;
+      },
+    });
+    const bookingId = await t.post();
+    expect((await t.report(bookingId)).status).toBe('incomplete');
+    const bots = requests.length;
+    const notes = crm.log.length;
+
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    fail = false;
+    const res = await rerun(t, bookingId, rep.cookie);
+    expect(res.status).toBe(202);
+    // A second press while it runs starts nothing.
+    expect((await rerun(t, bookingId, rep.cookie)).status).toBe(409);
+    await Promise.all(t.pending.splice(0));
+
+    expect((await t.report(bookingId)).status).toBe('ready');
+    expect(requests).toHaveLength(bots);
+    expect(crm.log).toHaveLength(notes);
+    expect(t.failures).toEqual([]);
+  });
+
+  it('answers 401 signed out and 404 to another org or an unknown booking', async () => {
+    const t = await setup();
+    const bookingId = await t.post();
+    expect((await rerun(t, bookingId)).status).toBe(401);
+    const stranger = await signIn(t, 'other@else.test');
+    expect((await rerun(t, bookingId, stranger.cookie)).status).toBe(404);
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    expect((await rerun(t, 'no-such-booking', rep.cookie)).status).toBe(404);
   });
 });
