@@ -83,6 +83,42 @@ describe('POST /orgs/:orgId/bookings', () => {
     expect((await (await control.openOrgDb(other.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(0);
   });
 
+  it('answers a repeated delivery with the first booking and starts nothing again', async () => {
+    const started: string[] = [];
+    const server = await testServer({ onBooking: async (_org, id) => started.push(id) });
+    const org = await server.control.createOrg({ name: 'Org A' });
+    const secret = await server.control.setBookingsSecret(org.id);
+    const send = async (body: unknown) => {
+      const res = await server.handlers.bookings(post(`/orgs/${org.id}/bookings`, body, { [BOOKINGS_SECRET_HEADER]: secret }), org.id);
+      return { status: res.status, body: (await res.json()) as { id: string; repeated?: boolean } };
+    };
+
+    const first = await send(booking);
+    // The same booking again, with the email in other case and the time in another zone.
+    const again = await send({ ...booking, prospectEmail: 'OWNER@example.com', startAt: '2026-12-17T17:00:00Z' });
+    expect(first.status).toBe(201);
+    expect(again).toEqual({ status: 200, body: { id: first.body.id, repeated: true } });
+
+    const moved = await send({ ...booking, startAt: '2026-12-18T09:00:00-08:00' });
+    expect(moved.status).toBe(201);
+
+    // The scheduling tool's own id wins: same id is one booking even when the time changed.
+    const a = await send({ ...booking, bookingId: 'fb-42' });
+    const b = await send({ ...booking, bookingId: 'fb-42', startAt: '2026-12-19T09:00:00-08:00' });
+    expect(b.body).toEqual({ id: a.body.id, repeated: true });
+
+    const db = await server.control.openOrgDb(org.id);
+    expect((await db.execute('SELECT id FROM bookings')).rows).toHaveLength(3);
+    expect(started).toEqual([first.body.id, moved.body.id, a.body.id]);
+  });
+
+  it('stores one booking when two deliveries arrive at once', async () => {
+    const { handlers, control, org, secret } = await withOrg();
+    const res = await Promise.all([1, 2, 3].map(() => handlers.bookings(post(`/orgs/${org.id}/bookings`, booking, { [BOOKINGS_SECRET_HEADER]: secret }), org.id)));
+    expect(res.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    expect((await (await control.openOrgDb(org.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(1);
+  });
+
   it('refuses a wrong or missing secret and stores nothing', async () => {
     const { handlers, control, org, secret } = await withOrg();
     const other = await control.createOrg({ name: 'Org B' });

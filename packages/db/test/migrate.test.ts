@@ -76,4 +76,25 @@ describe('migrate', () => {
     const { rows } = await client.execute('SELECT id, bookings_secret FROM orgs');
     expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'o1', bookings_secret: null }]);
   });
+
+  it('adds booking_key to an org database that already has bookings, and keeps keys unique', async () => {
+    const client = open(tempDir());
+    const before = ORG_MIGRATIONS.indexOf('ALTER TABLE bookings ADD COLUMN booking_key TEXT');
+    await migrate(client, ORG_MIGRATIONS.slice(0, before));
+    const row = (id: string, key?: string) =>
+      client.execute({
+        sql: `INSERT INTO bookings (id, created_at, payload${key ? ', booking_key' : ''}) VALUES (?, '2026-12-16', '{}'${key ? ', ?' : ''})`,
+        args: key ? [id, key] : [id],
+      });
+    await row('old1');
+    await row('old2');
+
+    await migrate(client, ORG_MIGRATIONS);
+    // Rows with no key, old or new, never clash.
+    await row('new-null');
+    await row('k1', 'id:fb-1');
+    await expect(row('k2', 'id:fb-1')).rejects.toThrow(/UNIQUE/);
+    const { rows } = await client.execute('SELECT id FROM bookings ORDER BY id');
+    expect(rows.map((r) => r.id)).toEqual(['k1', 'new-null', 'old1', 'old2']);
+  });
 });
