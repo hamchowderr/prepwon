@@ -20,7 +20,11 @@ const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
     does: "Reads contacts, opportunities and booking answers. Writes notes and stages you allow.",
     lost: "Reconnect to keep notes flowing.",
   },
-  hubspot: { tool: TOOLS.hubspot, does: "Contacts, notes, deals and meetings.", lost: "Reconnect to keep notes flowing." },
+  hubspot: {
+    tool: TOOLS.hubspot,
+    does: "Contacts, notes, deals and meetings. Calls booked through your HubSpot Meetings links get reports too.",
+    lost: "Reconnect to keep notes flowing.",
+  },
   salesforce: { tool: TOOLS.salesforce, does: "Leads, contacts, tasks and opportunities.", lost: "Reconnect to keep notes flowing." },
   stripe: {
     tool: TOOLS.stripe,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { readZohoAppointment, zohoWallTime } from '../src/appointment-readers.ts'
+import { readHubspotMeeting, readZohoAppointment, zohoWallTime } from '../src/appointment-readers.ts'
 
 /** A Zoho Bookings appointment as ZOHO_BOOKINGS_LIST_APPOINTMENTS returns it, with form answers. */
 const appointment = (over: Record<string, unknown> = {}) => ({
@@ -63,5 +63,58 @@ describe('Zoho Bookings appointments', () => {
     expect(zohoWallTime('05-Jan-2027 09:15:00')).toBe('2027-01-05T09:15:00')
     expect(zohoWallTime('5-jan-2027 09:15')).toBe('2027-01-05T09:15:00')
     expect(zohoWallTime('2027-01-05 09:15')).toBeNull()
+  })
+})
+
+/** A HubSpot Meetings booking as the meetings search returns it, with its contact. */
+const meeting = (props: Record<string, unknown> = {}, contact: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({
+  meeting: {
+    id: '9001',
+    archived: false,
+    properties: {
+      hs_meeting_title: 'Discovery Call',
+      hs_meeting_start_time: '2026-12-20T18:00:00Z',
+      hs_meeting_outcome: 'SCHEDULED',
+      hs_meeting_external_url: 'https://us02web.zoom.us/j/123',
+      hs_meeting_source: 'MEETINGS_PUBLIC',
+      ...props,
+    },
+    ...extra,
+  },
+  contact: { properties: { email: 'ada@acme-dental.test', firstname: 'Ada', lastname: 'Example', website: 'acme-dental.test', ...contact } },
+})
+
+describe('HubSpot Meetings bookings', () => {
+  it('reads a scheduled meeting with its contact, website and video link', () => {
+    const read = readHubspotMeeting(meeting())!
+    expect(read.event).toBe('created')
+    expect(read.toolBookingId).toBe('hubspot:9001')
+    expect(read.result).toEqual({
+      ok: true,
+      booking: expect.objectContaining({
+        prospectEmail: 'ada@acme-dental.test',
+        prospectName: 'Ada Example',
+        website: 'https://acme-dental.test',
+        meetingUrl: 'https://us02web.zoom.us/j/123',
+        startAt: '2026-12-20T18:00:00.000Z',
+      }),
+    })
+  })
+
+  it('reads epoch-millisecond start times and a video link in the location', () => {
+    const read = readHubspotMeeting(meeting({ hs_meeting_start_time: String(Date.parse('2026-12-21T17:30:00Z')), hs_meeting_external_url: null, hs_meeting_location: 'https://meet.google.com/abc-defg-hij' }))!
+    expect(read.result).toEqual({ ok: true, booking: expect.objectContaining({ startAt: '2026-12-21T17:30:00.000Z', meetingUrl: 'https://meet.google.com/abc-defg-hij' }) })
+  })
+
+  it('cancels on a cancelled outcome or an archived meeting, and leaves held meetings alone', () => {
+    expect(readHubspotMeeting(meeting({ hs_meeting_outcome: 'CANCELED' }))!.event).toBe('cancelled')
+    expect(readHubspotMeeting(meeting({}, {}, { archived: true }))!.event).toBe('cancelled')
+    expect(readHubspotMeeting(meeting({ hs_meeting_outcome: 'COMPLETED' }))!.event).toBe('ignored')
+    expect(readHubspotMeeting(meeting({ hs_meeting_outcome: 'NO_SHOW' }))!.event).toBe('ignored')
+  })
+
+  it('has nothing to read without a meeting id', () => {
+    expect(readHubspotMeeting({ meeting: { properties: {} } })).toBeNull()
+    expect(readHubspotMeeting(null)).toBeNull()
   })
 })
