@@ -1,0 +1,43 @@
+import {
+  CalendarDays,
+  FileText,
+  House,
+  type LucideIcon,
+  Plug,
+  Radio,
+  Settings,
+  SquareLibrary,
+  Video,
+} from "lucide-react";
+
+export interface NavItem {
+  title: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+/** The app's pages, in sidebar order. */
+export const NAV: NavItem[] = [
+  { title: "Home", href: "/app", icon: House },
+  { title: "Calls", href: "/app/calls", icon: Video },
+  { title: "Brief", href: "/app/brief", icon: FileText },
+  { title: "Calendar", href: "/app/calendar", icon: CalendarDays },
+  { title: "Playbooks", href: "/app/playbooks", icon: SquareLibrary },
+  { title: "Connections", href: "/app/connections", icon: Plug },
+  { title: "Live call", href: "/app/live", icon: Radio },
+  { title: "Settings", href: "/app/settings", icon: Settings },
+];
+
+/** The nav item a path belongs to: exact for /app, by prefix for the rest. */
+export function activeNav(pathname: string): NavItem | undefined {
+  return NAV.find((item) =>
+    item.href === "/app" ? pathname === "/app" || pathname === "/app/" : pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
+}
+
+/** Two letters for an avatar, from a name or an email. */
+export function initials(text: string): string {
+  const name = text.includes("@") ? text.split("@")[0]!.replace(/[^a-z]/gi, "") : text;
+  const words = name.trim().split(/[\s._-]+/).filter(Boolean);
+  return (words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? "?").slice(0, 2)).toUpperCase();
+}

@@ -1,0 +1,564 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Prepwon website. Colours from the Otaku Solutions tokens (see DESIGN.md, Website).
+   Home is the "Night" design; the other pages are the light "Day" design. */
+
+@theme inline {
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@theme {
+  --color-cream: #fbf6ee;
+  --color-paper: #fffefa;
+  --color-ink: #1e2033;
+  --color-ink-soft: #5e5c6e;
+  --color-rule: #d9d4e6;
+  --color-lilac: #e9e2f2;
+  --color-navy: #3b426d;
+  --color-midnight: #1e2033;
+  --color-peach: #f2b89a;
+  --color-rust: #6b2f22;
+  --color-burnt: #b64a1d;
+  --color-night: #0e0f1c;
+  --color-night-panel: #16172a;
+  --color-night-ink: #f3efe7;
+  --color-night-muted: #9a96aa;
+}
+
+:root {
+  --background: #fbf6ee;
+  --foreground: #1e2033;
+  --primary: #f2b89a;
+  --primary-foreground: #1e2033;
+  --secondary: #e9e2f2;
+  --secondary-foreground: #1e2033;
+  --accent: #e9e2f2;
+  --accent-foreground: #1e2033;
+  --muted: #f3eef8;
+  --muted-foreground: #5e5c6e;
+  --destructive: #b64a1d;
+  --border: #d9d4e6;
+  --input: #858396;
+  --ring: #b64a1d;
+}
+
+.night {
+  --background: #0e0f1c;
+  --foreground: #f3efe7;
+  --muted-foreground: #9a96aa;
+  --border: rgba(241, 236, 246, 0.1);
+  --input: rgba(241, 236, 246, 0.18);
+  --ring: #f2b89a;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--background);
+    color: var(--foreground);
+  }
+}
+
+@layer components {
+  .skip {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 60;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-weight: 700;
+  }
+  .skip:focus {
+    left: 8px;
+  }
+  .show-sm {
+    display: none !important;
+  }
+
+  /* ---------- Day pages ---------- */
+  .day {
+    background: #fbf6ee;
+    color: #1e2033;
+  }
+  .day a {
+    color: #6b2f22;
+  }
+  .day a:hover {
+    color: #b64a1d;
+  }
+  .day :focus-visible {
+    outline: 2px solid #b64a1d;
+    outline-offset: 2px;
+  }
+  .day .skip {
+    background: #fffefa;
+  }
+  .wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 32px;
+    box-sizing: border-box;
+    width: 100%;
+  }
+  .btn {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 15px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .day .pri,
+  .pri {
+    background: #f2b89a;
+    color: #1e2033;
+  }
+  .day .pri:hover,
+  .pri:hover {
+    background: #eea582;
+    color: #1e2033;
+  }
+  .day .sec,
+  .sec {
+    border: 1.5px solid #858396;
+    color: #1e2033;
+    background: #fffefa;
+  }
+  .day .sec:hover,
+  .sec:hover {
+    border-color: #1e2033;
+    color: #1e2033;
+  }
+  .day .nav a {
+    color: #1e2033;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 15px;
+    padding: 10px 4px;
+  }
+  .day .nav a:hover {
+    color: #6b2f22;
+  }
+  .day .ft a {
+    color: #e9e2f2;
+    text-decoration: none;
+    font-size: 15px;
+  }
+  .day .ft a:hover {
+    color: #fff;
+    text-decoration: underline;
+  }
+  .card {
+    background: #fffefa;
+    border: 1px solid #d9d4e6;
+    border-radius: 14px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  @media (max-width: 760px) {
+    .wrap {
+      padding: 0 18px;
+    }
+    .hide-sm {
+      display: none !important;
+    }
+    .show-sm {
+      display: inline-flex !important;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn,
+    .day .nav a {
+      transition:
+        background 0.2s ease-out,
+        color 0.2s ease-out,
+        border-color 0.2s ease-out;
+    }
+  }
+
+  /* ---------- Night (home) ---------- */
+
+.night{background:#0e0f1c;color:#f3efe7}
+.night a{color:#f3efe7}
+.night :focus-visible{outline:2px solid #f2b89a;outline-offset:3px}
+.w{max-width:1240px;margin:0 auto;padding:0 40px;box-sizing:border-box;width:100%}
+.b{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 22px;border-radius:10px;font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap;letter-spacing:-0.01em}
+.bp{background:linear-gradient(180deg,#f6c7ad,#eeaa88);color:#1e2033;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 30px -10px rgba(242,184,154,.55)}
+.bg{border:1px solid rgba(241,236,246,.18);color:#f3efe7;background:rgba(255,255,255,.03)}
+.bg:hover{border-color:rgba(241,236,246,.4)}
+.nl a{color:#9a96aa;text-decoration:none;font-size:14px;padding:10px 6px}
+.nl a:hover{color:#f3efe7}
+.ml{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9a96aa;white-space:nowrap}
+.h2{margin:0;font-family:var(--font-serif);font-weight:400;font-size:64px;line-height:1.02;letter-spacing:-0.045em;color:#f3efe7}
+.h2 span{color:#9a96aa}
+.pn{background:#16172a;border:1px solid rgba(241,236,246,.10);border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.night .skip{background:#f3efe7;color:#0e0f1c}
+@media (max-width:760px){.w{padding:0 20px}
+.hide-sm{display:none !important}
+.show-sm{display:inline-flex !important}
+.h2{font-size:42px}
+.h1{font-size:56px !important}}
+@media (prefers-reduced-motion:no-preference){
+.b,.nl a{transition:all .2s cubic-bezier(.22,1,.36,1)}
+.bp:hover{transform:translateY(-1px)}
+.up{animation:up 1.1s cubic-bezier(.22,1,.36,1) both}
+.d1{animation-delay:.08s}
+.d2{animation-delay:.18s}
+.d3{animation-delay:.3s}
+.d4{animation-delay:.42s}
+.t1{animation:t1 14s -10s infinite}
+.t2{animation:t2 14s -10s infinite}
+.t3{animation:t3 14s -10s infinite}
+.t4{animation:t4 14s -10s infinite}
+.nv{animation:nv 14s -10s infinite}
+.a1{animation:a1 14s -10s infinite}
+.a2{animation:a2 14s -10s infinite}
+.of{animation:of 14s -10s infinite}
+.wv i{animation:wv 1.1s ease-in-out infinite alternate}
+.cur{animation:cur 1.1s steps(2) infinite}
+}
+@keyframes up{from{opacity:0;transform:translateY(18px);filter:blur(6px)}
+to{opacity:1;transform:none;filter:none}}
+@keyframes t1{0%,4%{opacity:0;transform:translateY(6px)}7%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes t2{0%,16%{opacity:0;transform:translateY(6px)}19%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes t3{0%,30%{opacity:0;transform:translateY(6px)}33%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes t4{0%,70%{opacity:0;transform:translateY(6px)}73%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes nv{0%,38%{opacity:0;transform:translateY(6px)}41%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes a2{0%,45%{opacity:0;transform:translateY(6px)}49%,94%{opacity:1;transform:none}98%,100%{opacity:0}}
+@keyframes of{0%,58%{opacity:0;transform:translateY(6px)}61%,94%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes a1{0%,44%{opacity:1}48%,95%{opacity:0}99%,100%{opacity:1}}
+@keyframes wv{from{transform:scaleY(.25)}
+to{transform:scaleY(1)}}
+@keyframes cur{50%{opacity:0}}
+
+.stk{flex:0 0 0px;min-width:0;visibility:hidden}
+.story{timeline-scope:--s1,--s2,--s3,--s4,--s5,--s6,--s7}
+.st1{view-timeline-name:--s1}
+.st2{view-timeline-name:--s2}
+.st3{view-timeline-name:--s3}
+.st4{view-timeline-name:--s4}
+.st5{view-timeline-name:--s5}
+.st6{view-timeline-name:--s6}
+.st7{view-timeline-name:--s7}
+@supports (animation-timeline: view()){@media (prefers-reduced-motion:no-preference) and (min-width:1000px){
+.stk{flex-basis:46%;visibility:visible}
+.inl{display:none}
+.layer{animation:lay linear both;animation-range:cover 28% cover 72%}
+.ly1{animation-timeline:--s1}
+.ly2{animation-timeline:--s2}
+.ly3{animation-timeline:--s3}
+.ly4{animation-timeline:--s4}
+.ly5{animation-timeline:--s5}
+.ly6{animation-timeline:--s6}
+.ly7{animation-timeline:--s7}
+}
+@media (prefers-reduced-motion:no-preference){
+.rail{animation:grow linear both;animation-timeline:view();animation-range:contain 0% contain 100%}
+}
+@media (prefers-reduced-motion:no-preference) and (max-width:999.98px){
+.inl{animation:pic linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
+.stx{animation:lit linear both;animation-timeline:view();animation-range:entry 30% cover 40%}
+}}
+@keyframes pic{0%{opacity:0;transform:translateY(48px) scale(.94);filter:blur(6px)}22%,82%{opacity:1;transform:none;filter:none}100%{opacity:.25;transform:translateY(-24px) scale(.97);filter:blur(3px)}}
+@keyframes lit{from{opacity:.3}
+to{opacity:1}}
+@keyframes lay{0%{opacity:0;transform:translateY(40px) scale(.97);filter:blur(4px)}25%,75%{opacity:1;transform:none;filter:none}100%{opacity:0;transform:translateY(-40px) scale(.97);filter:blur(4px)}}
+@keyframes grow{from{transform:scaleY(0)}
+to{transform:scaleY(1)}}
+
+.qt{background:rgba(242,184,154,.45)}
+@media (prefers-reduced-motion:no-preference){
+.scan{animation:scan 9s cubic-bezier(.45,0,.55,1) infinite}
+.qt{animation:qt 9s infinite}
+.bf1{animation:bf 9s infinite;--a:42%}
+.bf2{animation:bf2 9s infinite}
+.bf3{animation:bf3 9s infinite}
+.bf4{animation:bf4 9s infinite}
+.bf5{animation:bf5 9s infinite}
+.fb{animation:fb 9s cubic-bezier(.22,1,.36,1) infinite}
+}
+@keyframes scan{0%{top:-60px}45%{top:100%}100%{top:100%}}
+@keyframes qt{0%,20%{background:transparent}26%,92%{background:rgba(242,184,154,.45)}100%{background:transparent}}
+@keyframes bf{0%,6%{opacity:.15}10%,94%{opacity:1}100%{opacity:.15}}
+@keyframes bf2{0%,10%{opacity:.15;transform:translateX(-10px)}14%,94%{opacity:1;transform:none}100%{opacity:.15}}
+@keyframes bf3{0%,14%{opacity:.15}18%,94%{opacity:1}100%{opacity:.15}}
+@keyframes bf4{0%,18%{opacity:.15}22%,94%{opacity:1}100%{opacity:.15}}
+@keyframes bf5{0%,26%{opacity:.15}31%,94%{opacity:1}100%{opacity:.15}}
+@keyframes fb{0%,62%{transform:scaleX(0)}74%,94%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+
+@media (prefers-reduced-motion:no-preference){
+.dr{stroke-dasharray:1;animation:dr 6s cubic-bezier(.22,1,.36,1) infinite}
+.d2s{animation-delay:.25s}
+.d3s{animation-delay:.5s}
+.d4s{animation-delay:.75s}
+.d5s{animation-delay:1s}
+.cnt{animation:cnt 6s infinite}
+.pul{transform-box:fill-box;transform-origin:center;animation:pul 2.4s ease-in-out infinite}
+.slip{animation:slip 6s cubic-bezier(.22,1,.36,1) infinite}
+}
+@keyframes dr{0%{stroke-dashoffset:1}25%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:1}}
+@keyframes cnt{0%,10%{opacity:0}25%,88%{opacity:1}100%{opacity:0}}
+@keyframes pul{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.5}}
+@keyframes slip{0%{transform:translateY(24px);opacity:0}18%,88%{transform:none;opacity:1}100%{transform:translateY(-8px);opacity:0}}
+
+@media (prefers-reduced-motion:no-preference){.typ{animation:typ 5s steps(11) infinite}}
+@keyframes typ{0%,10%{width:0}50%,90%{width:var(--w)}100%{width:0}}
+.pkb{background:rgba(255,255,255,.04);border-color:rgba(241,236,246,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Fixed so choosing an industry never scrolls the page to the hidden radio. */
+input.sr[name=ind]{position:fixed;top:0;left:0}
+.x{display:none}
+.root:has(#ind-dental:checked) .x-dental{display:block}
+.root:has(#ind-dental:checked) .pk-dental{background:#f2b89a;color:#1e2033;border-color:#f2b89a}
+.root:has(#ind-hvac:checked) .x-hvac{display:block}
+.root:has(#ind-hvac:checked) .pk-hvac{background:#f2b89a;color:#1e2033;border-color:#f2b89a}
+.root:has(#ind-law:checked) .x-law{display:block}
+.root:has(#ind-law:checked) .pk-law{background:#f2b89a;color:#1e2033;border-color:#f2b89a}
+.root:has(#ind-spa:checked) .x-spa{display:block}
+.root:has(#ind-spa:checked) .pk-spa{background:#f2b89a;color:#1e2033;border-color:#f2b89a}
+.pk{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 15px 0 12px;border-radius:999px;border:1px solid rgba(241,236,246,.10);font-size:13.5px;color:#f3efe7;cursor:pointer;transition:all .2s}
+.pk:hover{border-color:rgba(242,184,154,.5)}
+.ic{transform-origin:50% 50%;color:#f2b89a}
+.root:has(#ind-dental:checked) .pk-dental .ic{color:#1e2033}
+.root:has(#ind-hvac:checked) .pk-hvac .ic{color:#1e2033}
+.root:has(#ind-law:checked) .pk-law .ic{color:#1e2033}
+.root:has(#ind-spa:checked) .pk-spa .ic{color:#1e2033}
+@media (prefers-reduced-motion:no-preference){.root:has(#ind-dental:checked) .pk-dental .ic,.pk-dental:hover .ic{animation:ic-dental 2.4s ease-in-out infinite}
+.root:has(#ind-hvac:checked) .pk-hvac .ic,.pk-hvac:hover .ic{animation:ic-hvac 1.6s linear infinite}
+.root:has(#ind-law:checked) .pk-law .ic,.pk-law:hover .ic{animation:ic-law 2.6s ease-in-out infinite}
+.root:has(#ind-spa:checked) .pk-spa .ic,.pk-spa:hover .ic{animation:ic-spa 2s ease-in-out infinite}}
+@keyframes ic-dental{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes ic-hvac{to{transform:rotate(360deg)}}
+@keyframes ic-law{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+@keyframes ic-spa{0%,100%{transform:scale(.9);opacity:.8}50%{transform:scale(1.08) translateY(-1px);opacity:1}}
+.root:has(#ind-dental:focus-visible) .pk-dental{outline:2px solid #f2b89a;outline-offset:2px}
+.root:has(#ind-hvac:focus-visible) .pk-hvac{outline:2px solid #f2b89a;outline-offset:2px}
+.root:has(#ind-law:focus-visible) .pk-law{outline:2px solid #f2b89a;outline-offset:2px}
+.root:has(#ind-spa:focus-visible) .pk-spa{outline:2px solid #f2b89a;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.fx{animation:fx 7s cubic-bezier(.22,1,.36,1) infinite both}}
+@keyframes fx{0%{opacity:.25;transform:translateY(8px)}8%,90%{opacity:1;transform:none}100%{opacity:.25}}
+}
+
+/* ---------- App (/app) ----------
+   Every app colour is a --pw-* variable so the theme picker can swap them
+   (DESIGN.md, "App, D second pass"). Night is the default; Paper is the light
+   theme. The picker writes data-pw-theme / data-pw-accent / data-pw-size on <html>. */
+
+@theme inline {
+  --color-pw-bg: var(--pw-bg);
+  --color-pw-surface: var(--pw-surface);
+  --color-pw-panel: var(--pw-panel);
+  --color-pw-line: var(--pw-line);
+  --color-pw-ink: var(--pw-ink);
+  --color-pw-ink2: var(--pw-ink2);
+  --color-pw-ink3: var(--pw-ink3);
+  --color-pw-accent: var(--pw-accent);
+  --color-pw-on-accent: var(--pw-on-accent);
+  --color-pw-hl: var(--pw-hl);
+  --color-pw-bar: var(--pw-bar);
+  --color-pw-good: var(--pw-good);
+  --color-pw-good-bg: var(--pw-good-bg);
+  --color-pw-warn: var(--pw-warn);
+  --color-pw-warn-bg: var(--pw-warn-bg);
+  --color-pw-live: #fdcc5c;
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --animate-caret-blink: caret-blink 1.25s ease-out infinite;
+}
+
+@keyframes caret-blink {
+  0%,
+  70%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  50% {
+    opacity: 0;
+  }
+}
+
+:root,
+:root[data-pw-theme="night"] {
+  --pw-bg: #12131f;
+  --pw-surface: #171828;
+  --pw-panel: #1c1d30;
+  --pw-line: #2c2d44;
+  --pw-ink: #f2eee6;
+  --pw-ink2: #c3c1d3;
+  --pw-ink3: #9896ad;
+  --pw-accent: #f2b89a;
+  --pw-on-accent: #14151f;
+  --pw-hl: rgba(242, 184, 154, 0.14);
+  --pw-bar: #c3c1d3;
+  --pw-good: #8fd1a5;
+  --pw-good-bg: rgba(143, 209, 165, 0.12);
+  --pw-warn: #f2b89a;
+  --pw-warn-bg: rgba(242, 184, 154, 0.12);
+}
+
+:root[data-pw-theme="paper"] {
+  --pw-bg: #fbf6ee;
+  --pw-surface: #fffefa;
+  --pw-panel: #f6f0e6;
+  --pw-line: #e2dccf;
+  --pw-ink: #1e2033;
+  --pw-ink2: #3d3f55;
+  --pw-ink3: #5e5c6e;
+  --pw-accent: #3b426d;
+  --pw-on-accent: #fbf6ee;
+  --pw-hl: rgba(59, 66, 109, 0.08);
+  --pw-bar: #3b426d;
+  --pw-good: #2f6b45;
+  --pw-good-bg: #eef6f0;
+  --pw-warn: #6b2f22;
+  --pw-warn-bg: #f8ebe4;
+}
+
+:root[data-pw-accent="peach"] {
+  --pw-accent: #f2b89a;
+  --pw-on-accent: #1e2033;
+  --pw-hl: rgba(242, 184, 154, 0.16);
+}
+:root[data-pw-accent="navy"] {
+  --pw-accent: #3b426d;
+  --pw-on-accent: #fbf6ee;
+  --pw-hl: rgba(108, 118, 180, 0.16);
+}
+:root[data-pw-accent="green"] {
+  --pw-accent: #2f6b45;
+  --pw-on-accent: #fbf6ee;
+  --pw-hl: rgba(64, 140, 92, 0.16);
+}
+:root[data-pw-accent="rust"] {
+  --pw-accent: #b64a1d;
+  --pw-on-accent: #fffefa;
+  --pw-hl: rgba(182, 74, 29, 0.14);
+}
+
+:root[data-pw-size="xs"] {
+  font-size: 93.75%;
+}
+:root[data-pw-size="lg"] {
+  font-size: 112.5%;
+}
+
+.pw-app,
+:root[data-pw-theme] {
+  --background: var(--pw-bg);
+  --foreground: var(--pw-ink);
+  --card: var(--pw-surface);
+  --card-foreground: var(--pw-ink);
+  --popover: var(--pw-surface);
+  --popover-foreground: var(--pw-ink);
+  --primary: var(--pw-accent);
+  --primary-foreground: var(--pw-on-accent);
+  --secondary: var(--pw-panel);
+  --secondary-foreground: var(--pw-ink);
+  --accent: var(--pw-hl);
+  --accent-foreground: var(--pw-ink);
+  --muted: var(--pw-panel);
+  --muted-foreground: var(--pw-ink3);
+  --border: var(--pw-line);
+  --input: var(--pw-ink3);
+  --ring: var(--pw-accent);
+  --sidebar: var(--pw-surface);
+  --sidebar-foreground: var(--pw-ink2);
+  --sidebar-accent: var(--pw-hl);
+  --sidebar-accent-foreground: var(--pw-ink);
+  --sidebar-border: var(--pw-line);
+  --sidebar-ring: var(--pw-accent);
+  --sidebar-primary: var(--pw-accent);
+  --sidebar-primary-foreground: var(--pw-on-accent);
+}
+
+@layer base {
+  .pw-app {
+    background: var(--pw-bg);
+    color: var(--pw-ink);
+    font-family: var(--font-sans);
+  }
+  .pw-app :focus-visible {
+    outline: 2px solid var(--pw-accent);
+    outline-offset: 2px;
+  }
+  .pw-app a {
+    color: inherit;
+  }
+}
+
+/* Footer wordmark: soft text with a light band that sweeps across it. */
+.wm{color:transparent;background:linear-gradient(100deg,rgba(243,239,231,.16) 0%,rgba(243,239,231,.16) 42%,rgba(243,239,231,.6) 50%,rgba(243,239,231,.16) 58%,rgba(243,239,231,.16) 100%);background-size:250% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text}
+@media (prefers-reduced-motion:no-preference){.wm{animation:wm 5s cubic-bezier(.45,0,.25,1) infinite}}
+@keyframes wm{0%{background-position:100% 0}70%,100%{background-position:-50% 0}}
+
+/* Home report section: five sources in turn, each lighting the report row it fills. 5 × 3.2s. */
+@media (prefers-reduced-motion:no-preference){
+.src-f{animation:srcf 16s infinite both}
+.src-bar{animation:srcb 16s linear infinite both}
+.src-hl{animation:srch 16s infinite both}
+}
+.src-bar{transform:scaleX(0)}
+@keyframes srcf{0%{opacity:0;transform:translateY(10px)}3%,18%{opacity:1;transform:none}20%,100%{opacity:0;transform:none}}
+@keyframes srcb{0%{transform:scaleX(0)}20%{transform:scaleX(1)}20.5%,100%{transform:scaleX(0)}}
+@keyframes srch{0%,100%{background:transparent}3%,18%{background:rgba(242,184,154,.4)}20%{background:transparent}}
+/* Header menus: one panel that resizes, content slides in from the side it came from. */
+.nav-viewport[data-state=open]{animation:navIn .2s cubic-bezier(.22,1,.36,1)}
+.nav-viewport[data-state=closed]{animation:navOut .15s ease-in forwards}
+.nav-content[data-motion=from-start]{animation:navFromL .25s cubic-bezier(.22,1,.36,1)}
+.nav-content[data-motion=from-end]{animation:navFromR .25s cubic-bezier(.22,1,.36,1)}
+.nav-content[data-motion=to-start]{animation:navToL .2s ease-in forwards}
+.nav-content[data-motion=to-end]{animation:navToR .2s ease-in forwards}
+@keyframes navIn{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+@keyframes navOut{to{opacity:0;transform:translateY(-4px) scale(.98)}}
+@keyframes navFromL{from{opacity:0;transform:translateX(-40px)}}
+@keyframes navFromR{from{opacity:0;transform:translateX(40px)}}
+@keyframes navToL{to{opacity:0;transform:translateX(-40px)}}
+@keyframes navToR{to{opacity:0;transform:translateX(40px)}}
+@media (prefers-reduced-motion:reduce){.nav-viewport,.nav-content{animation:none!important}}
