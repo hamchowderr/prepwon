@@ -12,6 +12,8 @@ import {
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
+import type { CallNotes } from '../aftercall/notes.ts';
+
 /**
  * Writes the follow-up page from the report, the call and what the org sells.
  * The model writes the words and picks services from the org's own list; code
@@ -54,6 +56,8 @@ export interface FollowUpInput {
   report: Report | null;
   call: CallState | null;
   services: (PricedService & { does: string })[];
+  /** The rep's notes written from the recording after the call, when there are any. */
+  notes?: CallNotes | null;
 }
 
 const safe = (t: string) => t.replace(/<\/?(report|call|services|company)\b[^>]*>?/gi, '');
@@ -73,6 +77,13 @@ export function followUpPrompt(input: FollowUpInput): string {
     const goal = call.goal?.why ? `Goal they gave: ${safe(call.goal.why)}\n` : '';
     const gap = call.gap ? `Gap found: (${call.gap.lever}) ${safe(call.gap.evidence)}\n` : '';
     parts.push(`<call>\n${goal}${gap}${lines.join('\n')}\n</call>`);
+  }
+  if (input.notes) {
+    const n = input.notes;
+    const steps = n.nextSteps.map((x) => `- (${x.owner === 'rep' ? 'Agency' : 'Owner'}) ${safe(x.step)}${x.when ? ` (${safe(x.when)})` : ''}`);
+    const goal = n.goal ? `Goal: ${safe(n.goal)}\n` : '';
+    const problems = n.problems.map((p) => `- ${safe(p)}`).join('\n');
+    parts.push(`<call>\nNotes from the whole call:\n${safe(n.summary)}\n${goal}Problems they described:\n${problems || '- none'}\nNext steps:\n${steps.join('\n') || '- none'}\n</call>`);
   }
   parts.push(`<services>\n${input.services.map((s) => `- id ${s.id}: ${safe(s.name)}. ${safe(s.does)}`).join('\n') || '- none'}\n</services>`);
   return parts.join('\n\n');

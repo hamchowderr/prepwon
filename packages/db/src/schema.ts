@@ -229,4 +229,35 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     PRIMARY KEY (calendar_id, key)
   )`,
+  // After the call: the transcript Recall made from the recording, the notes written from it,
+  // and what was done with them. `id` is the call's id in `calls` or `calendar_bots`.
+  `CREATE TABLE call_notes (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('booking', 'calendar')),
+    booking_id TEXT,
+    user_id TEXT,
+    bot_id TEXT NOT NULL,
+    recording_id TEXT,
+    transcript_id TEXT,
+    status TEXT NOT NULL CHECK (status IN ('transcribing', 'writing', 'ready', 'failed')),
+    transcript TEXT,
+    notes TEXT CHECK (notes IS NULL OR json_valid(notes)),
+    follow_up TEXT CHECK (follow_up IS NULL OR follow_up IN ('drafted', 'kept', 'skipped', 'failed')),
+    crm TEXT CHECK (crm IS NULL OR crm IN ('written', 'skipped', 'failed')),
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX call_notes_booking ON call_notes (booking_id)',
+  'CREATE INDEX call_notes_bot ON call_notes (bot_id)',
+  // What the app tells reps (notes ready, notes failed). `user_id` null: every member of the org.
+  `CREATE TABLE notices (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    link TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX notices_created ON notices (created_at)',
 ];

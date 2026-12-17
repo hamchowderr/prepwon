@@ -1,0 +1,4 @@
+[
+  { "participant": { "id": 100, "name": "Sam Rivera", "is_host": true }, "words": [{ "text": "Thanks", "start_timestamp": { "relative": 1.2 } }, { "text": "for", "start_timestamp": { "relative": 1.5 } }, { "text": "your", "start_timestamp": { "relative": 1.7 } }, { "text": "time,", "start_timestamp": { "relative": 1.9 } }, { "text": "Dana.", "start_timestamp": { "relative": 2.2 } }] },
+  { "participant": { "id": 200, "name": "Dana Owner", "is_host": false }, "words": [{ "text": "Half", "start_timestamp": { "relative": 4.0 } }, { "text": "our", "start_timestamp": { "relative": 4.2 } }, { "text": "calls", "start_timestamp": { "relative": 4.4 } }, { "text": "go", "start_timestamp": { "relative": 4.6 } }, { "text": "to", "start_timestamp": { "relative": 4.7 } }, { "text": "voicemail.", "start_timestamp": { "relative": 4.9 } }] }
+]
