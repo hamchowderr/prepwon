@@ -3,13 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@tursodatabase/api": "^2.0.6",
     "kysely": "^0.29.9",
     "kysely-libsql": "^0.7.1"
   },

@@ -6,8 +6,6 @@ export interface ServerConfig {
   /** Control database URL: `file:` locally, `libsql://` on Turso. */
   controlDbUrl: string;
   controlDbToken?: string;
-  /** Folder for organisation databases when they are local files. */
-  dataDir: string;
   /** Better Auth secret, at least 32 characters. */
   authSecret: string;
   /** The public URL people open, e.g. https://app.prepwon.com. */
@@ -33,7 +31,6 @@ export function readConfig(env: Env = process.env): ServerConfig {
   return {
     controlDbUrl: env.PREPWON_CONTROL_DB_URL || "file:./data/control.db",
     controlDbToken: env.PREPWON_CONTROL_DB_TOKEN || undefined,
-    dataDir: env.PREPWON_DATA_DIR || "./data/orgs",
     authSecret,
     baseURL,
     production,
