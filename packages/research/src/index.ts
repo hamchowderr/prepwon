@@ -62,7 +62,7 @@ export { readUrlsFromToolResult } from './read-urls.ts';
 export * from './schemas.ts';
 export { BLOCKED_DOMAINS_LABEL, isBlockedUrl } from './tools/filters.ts';
 export { firecrawlAgentTool } from './tools/firecrawl-agent.ts';
-export { isFirecrawlProgressEvent, type FirecrawlProgressEvent } from './tools/firecrawl-client.ts';
+export { firecrawlClient, isFirecrawlProgressEvent, withFirecrawlRetry, type FirecrawlProgressEvent } from './tools/firecrawl-client.ts';
 export { mapTool, scrapeTool, searchTool } from './tools/firecrawl.ts';
 export {
   gather,

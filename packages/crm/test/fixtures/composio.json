@@ -1,0 +1,17 @@
+{
+  "_about": "Tool results in the shape Composio returns ({ data, error, successful }), with data holding each CRM's own API response body as its docs show it (HubSpot CRM v3, HighLevel API v2). Not live recordings: replace with recordings from a connected test account.",
+  "HUBSPOT_READ_ALL_PROPERTIES_FOR_OBJECT_TYPE": { "successful": true, "error": null, "data": { "results": [ { "name": "email", "label": "Email" }, { "name": "lifecyclestage", "label": "Lifecycle Stage" }, { "name": "prepwon_focus", "label": "Prepwon Focus" } ] } },
+  "HUBSPOT_SEARCH_CONTACTS_BY_CRITERIA": { "successful": true, "error": null, "data": { "total": 1, "results": [ { "id": "51", "properties": { "email": "dana@roofing.test", "firstname": "Dana", "lastname": "Reyes", "prepwon_focus": "Conversion", "hs_object_id": "51" }, "archived": false } ] } },
+  "HUBSPOT_SEARCH_CONTACTS_BY_CRITERIA_EMPTY": { "successful": true, "error": null, "data": { "total": 0, "results": [] } },
+  "HUBSPOT_CREATE_CONTACT": { "successful": true, "error": null, "data": { "id": "77", "properties": { "email": "new@roofing.test" }, "archived": false } },
+  "HUBSPOT_CREATE_PROPERTY_FOR_SPECIFIED_OBJECT_TYPE": { "successful": true, "error": null, "data": { "name": "prepwon_report", "label": "Prepwon Report", "type": "string", "fieldType": "textarea", "groupName": "contactinformation" } },
+  "HUBSPOT_PARTIALLY_UPDATE_CONTACT_USING_CONTACT_ID": { "successful": true, "error": null, "data": { "id": "51", "properties": { "prepwon_focus": "Conversion" } } },
+  "HUBSPOT_CREATE_CRM_OBJECT_WITH_PROPERTIES": { "successful": true, "error": null, "data": { "id": "9001", "properties": { "hs_note_body": "<p>…</p>" } } },
+  "HIGHLEVEL_LOCATION_LOCATIONS_GET_CUSTOM_FIELDS": { "successful": true, "error": null, "data": { "customFields": [ { "id": "cf_source", "name": "Lead Source", "fieldKey": "contact.lead_source", "dataType": "TEXT" }, { "id": "cf_focus", "name": "Prepwon Focus", "fieldKey": "contact.prepwon_focus", "dataType": "LARGE_TEXT" } ] } },
+  "HIGHLEVEL_LOCATION_CONTACTS_GET_DUPLICATE_CONTACT": { "successful": true, "error": null, "data": { "contact": { "id": "ghl_c1", "email": "dana@roofing.test", "firstName": "Dana", "lastName": "Reyes", "customFields": [ { "id": "cf_source", "value": "Google Ads" }, { "id": "cf_focus", "value": "Conversion" } ] } } },
+  "HIGHLEVEL_LOCATION_CONTACTS_GET_DUPLICATE_CONTACT_EMPTY": { "successful": true, "error": null, "data": { "contact": null } },
+  "HIGHLEVEL_LOCATION_CONTACTS_CREATE_CONTACT": { "successful": true, "error": null, "data": { "contact": { "id": "ghl_new", "email": "new@roofing.test" } } },
+  "HIGHLEVEL_LOCATION_LOCATIONS_CREATE_CUSTOM_FIELD": { "successful": true, "error": null, "data": { "customField": { "id": "cf_report", "name": "Prepwon Report", "fieldKey": "contact.prepwon_report", "dataType": "LARGE_TEXT" } } },
+  "HIGHLEVEL_LOCATION_CONTACTS_UPDATE_CONTACT": { "successful": true, "error": null, "data": { "succeded": true, "contact": { "id": "ghl_c1" } } },
+  "HIGHLEVEL_LOCATION_CONTACTS_CREATE_NOTE": { "successful": true, "error": null, "data": { "note": { "id": "note_1", "body": "…" } } }
+}
