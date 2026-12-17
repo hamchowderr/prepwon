@@ -15,7 +15,11 @@ const config: NextConfig = {
   typescript: { ignoreBuildErrors: true },
   // Prepwon is in beta with no pricing; old links land on the start page.
   async redirects() {
-    return [{ source: "/pricing", destination: "/start", permanent: false }];
+    return [
+      { source: "/pricing", destination: "/start", permanent: false },
+      // The pre-call report was called the brief.
+      { source: "/app/brief", destination: "/app/report", permanent: true },
+    ];
   },
 };
 

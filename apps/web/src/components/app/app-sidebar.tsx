@@ -27,11 +27,18 @@ import {
 } from "@/components/ui/sidebar";
 import { authClient } from "@/lib/auth-client";
 import { TODAY } from "@/lib/sample";
+import { LocalTime } from "./local-time";
 import { activeNav, initials, NAV } from "./nav";
 
 export interface ShellUser {
   name: string;
   email: string;
+}
+/** A coming-up booked call in the sidebar. */
+export interface ShellCall {
+  bookingId: string;
+  name: string;
+  startsAt: string | null;
 }
 export interface ShellOrg {
   name: string;
@@ -42,7 +49,8 @@ export interface ShellOrg {
 
 const roleLabel = (role: string) => (role === "owner" ? "Owner" : "Member");
 
-export function AppSidebar({ user, org }: { user: ShellUser; org: ShellOrg }) {
+/** `calls` is null until the org has any booking; the sidebar then shows the sample day. */
+export function AppSidebar({ user, org, calls = null }: { user: ShellUser; org: ShellOrg; calls?: ShellCall[] | null }) {
   const pathname = usePathname();
   const active = activeNav(pathname);
   const { isMobile } = useSidebar();
@@ -96,24 +104,48 @@ export function AppSidebar({ user, org }: { user: ShellUser; org: ShellOrg }) {
             ))}
           </SidebarMenu>
         </SidebarGroup>
-        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel className="text-xs text-pw-ink3">Today&apos;s calls · Sample</SidebarGroupLabel>
-          <SidebarMenu>
-            {TODAY.map((call, i) => (
-              <SidebarMenuItem key={call.id}>
-                <SidebarMenuButton asChild className="h-auto items-start py-2" isActive={i === 0 && pathname === "/app"}>
-                  <Link href={i === 0 ? "/app" : "/app/brief"}>
-                    <span className="w-10 flex-none pt-px font-mono text-xs text-pw-ink2">{call.time}</span>
-                    <span className="grid leading-tight">
-                      <span className="truncate text-sm font-semibold text-pw-ink">{call.business}</span>
-                      <span className="truncate text-xs text-pw-ink3">{call.status}</span>
-                    </span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        {calls ? (
+          <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+            <SidebarGroupLabel className="text-xs text-pw-ink3">Coming Up</SidebarGroupLabel>
+            {calls.length === 0 ? (
+              <p className="m-0 px-2 text-xs text-pw-ink3">No calls booked.</p>
+            ) : (
+              <SidebarMenu>
+                {calls.map((call) => (
+                  <SidebarMenuItem key={call.bookingId}>
+                    <SidebarMenuButton asChild className="h-auto items-start py-2" isActive={pathname === `/app/report/${call.bookingId}`}>
+                      <Link href={`/app/report/${call.bookingId}`}>
+                        <span className="grid leading-tight">
+                          <span className="truncate text-sm font-semibold text-pw-ink">{call.name}</span>
+                          <span className="truncate text-xs text-pw-ink3">{call.startsAt ? <LocalTime iso={call.startsAt} /> : "No time set"}</span>
+                        </span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            )}
+          </SidebarGroup>
+        ) : (
+          <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+            <SidebarGroupLabel className="text-xs text-pw-ink3">Today&apos;s calls · Sample</SidebarGroupLabel>
+            <SidebarMenu>
+              {TODAY.map((call, i) => (
+                <SidebarMenuItem key={call.id}>
+                  <SidebarMenuButton asChild className="h-auto items-start py-2" isActive={i === 0 && pathname === "/app"}>
+                    <Link href={i === 0 ? "/app" : "/app/report"}>
+                      <span className="w-10 flex-none pt-px font-mono text-xs text-pw-ink2">{call.time}</span>
+                      <span className="grid leading-tight">
+                        <span className="truncate text-sm font-semibold text-pw-ink">{call.business}</span>
+                        <span className="truncate text-xs text-pw-ink3">{call.status}</span>
+                      </span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

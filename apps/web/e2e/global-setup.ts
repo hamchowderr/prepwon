@@ -63,6 +63,8 @@ export default async function globalSetup() {
   const server = spawn(process.execPath, ["server.js"], { cwd: STANDALONE, env, stdio: ["ignore", log, log] });
   process.env.BASE_URL = base;
   process.env.PREPWON_TEST_MAILBOX = mailbox;
+  // Tests that need bookings write them into this folder's databases, as the booking workflow would.
+  process.env.PREPWON_E2E_DATA = data;
   try {
     await waitForServer(process.env.BASE_URL, 30_000);
   } catch (error) {

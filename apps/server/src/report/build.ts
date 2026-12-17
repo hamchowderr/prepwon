@@ -1,8 +1,7 @@
-import { LEVER_INFO, LEVERS, type Lever, liftGain, type Values, weakestLever } from '@prepwon/domain';
+import { LEVER_INFO, LEVERS, type Lever, liftGain, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
-import type { Problem } from './problems.ts';
 
 /**
  * Usual numbers for an industry, from the org's playbook library. Every value
@@ -17,52 +16,10 @@ export interface Playbook {
   source: string;
 }
 
-/** A service the org sells, with its own price (null until set). */
-export interface ServiceOption {
-  id: string;
-  name: string;
-  lever: Lever;
-  price: number | null;
-}
-
 /** Finds the org's playbook for an industry (or null) and the services it sells. */
 export type FindPlaybook = (orgId: string, industry: string | null) => Promise<{ playbook: Playbook | null; services: ServiceOption[] }>;
 
-export interface ReportFact {
-  field: string;
-  label: string;
-  value: string | number | boolean | string[];
-  source: string | null;
-  quote: string | null;
-}
-
-export interface Report {
-  version: 1;
-  prospect: { name: string; email: string; website: string };
-  company: { name: string | null; domain: string | null; description: string | null };
-  industry: string | null;
-  facts: ReportFact[];
-  /** Fields the research found nothing for. */
-  notFound: string[];
-  /** A question for the call for each field the research found nothing for, with what was checked. */
-  openQuestions: { field: string; label: string; question: string; checked: string | null }[];
-  /** Likely problems to confirm on the call, the focus lever's first. */
-  problems: Problem[];
-  /**
-   * Where the profit formula says to start, from the playbook's usual numbers.
-   * Null without a playbook for the industry. `gain` is an estimate a year.
-   */
-  focus: { lever: Lever; name: string; gain: number; playbook: string; source: string } | null;
-  /**
-   * The org's services that work on the focus lever, cheapest first, to weigh
-   * once the call confirms the problem. Empty without a focus.
-   */
-  fixes: ServiceOption[];
-  /** The numbers to ask for, so the formula can run on what the owner says. */
-  numbersToAsk: { lever: Lever; name: string; question: string }[];
-  /** What went wrong while making the report, in plain words. */
-  notes: string[];
-}
+export type { Report, ReportFact, ServiceOption };
 
 const QUESTIONS: Record<Lever, string> = {
   leads: 'About how many enquiries do you get in a month?',

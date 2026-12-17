@@ -87,8 +87,8 @@ export function CallsView() {
               <h1 className="m-0 font-serif text-[2.25rem] leading-tight font-medium text-pw-ink">{call.business}</h1>
               <p className="m-0 text-sm text-pw-ink2">
                 Priya Shah, Office manager ·{" "}
-                <Link href="/app/brief" className="font-bold underline">
-                  Open the brief
+                <Link href="/app/report" className="font-bold underline">
+                  Open the report
                 </Link>
               </p>
             </div>

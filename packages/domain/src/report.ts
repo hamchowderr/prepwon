@@ -1,0 +1,60 @@
+/**
+ * The pre-call report, as the booking workflow stores it in `reports.content`.
+ * The server writes it; the app reads it. Types only.
+ */
+import type { Lever } from './levers.js'
+
+/** A likely problem to confirm on the call, tied to a lever and a quote from the research. */
+export interface Problem {
+  lever: Lever
+  problem: string
+  quote: string
+  source: string
+  ask: string
+  /** Where the quote came from: this business, or what is usual in its industry. */
+  basis: 'business' | 'industry'
+}
+
+/** A service the org sells, with its own price (null until set). */
+export interface ServiceOption {
+  id: string
+  name: string
+  lever: Lever
+  price: number | null
+}
+
+export interface ReportFact {
+  field: string
+  label: string
+  value: string | number | boolean | string[]
+  source: string | null
+  quote: string | null
+}
+
+export interface Report {
+  version: 1
+  prospect: { name: string; email: string; website: string }
+  company: { name: string | null; domain: string | null; description: string | null }
+  industry: string | null
+  facts: ReportFact[]
+  /** Fields the research found nothing for. */
+  notFound: string[]
+  /** A question for the call for each field the research found nothing for, with what was checked. */
+  openQuestions?: { field: string; label: string; question: string; checked: string | null }[]
+  /** Likely problems to confirm on the call, the focus lever's first. */
+  problems: Problem[]
+  /**
+   * Where the profit formula says to start, from the playbook's usual numbers.
+   * Null without a playbook for the industry. `gain` is an estimate a year.
+   */
+  focus: { lever: Lever; name: string; gain: number; playbook: string; source: string } | null
+  /**
+   * The org's services that work on the focus lever, cheapest first, to weigh
+   * once the call confirms the problem. Empty without a focus.
+   */
+  fixes: ServiceOption[]
+  /** The numbers to ask for, so the formula can run on what the owner says. */
+  numbersToAsk: { lever: Lever; name: string; question: string }[]
+  /** What went wrong while making the report, in plain words. */
+  notes: string[]
+}
