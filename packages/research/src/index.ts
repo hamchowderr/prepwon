@@ -64,3 +64,19 @@ export { BLOCKED_DOMAINS_LABEL, isBlockedUrl } from './tools/filters.ts';
 export { firecrawlAgentTool } from './tools/firecrawl-agent.ts';
 export { firecrawlClient, isFirecrawlProgressEvent, withFirecrawlRetry, type FirecrawlProgressEvent } from './tools/firecrawl-client.ts';
 export { mapTool, scrapeTool, searchTool } from './tools/firecrawl.ts';
+export {
+  gather,
+  hostOf,
+  listingLocation,
+  nameFromTitle,
+  pickListing,
+  pickPages,
+  recordText,
+  recordsOf,
+  sameName,
+  type Doc,
+  type DocKind,
+  type GatherOptions,
+  type Gathered,
+} from './fixed/gather.ts';
+export { firecrawlSources, type Page, type SearchOptions, type Sources } from './fixed/sources.ts';
