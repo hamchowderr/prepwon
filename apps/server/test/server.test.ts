@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -227,6 +227,16 @@ describe('openMastraStore', () => {
       expect((await stat(file)).isFile()).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the server image', () => {
+  it('keeps every database it writes on the /data volume', async () => {
+    const dockerfile = await readFile(new URL('../Dockerfile', import.meta.url), 'utf8');
+    expect(dockerfile).toMatch(/^VOLUME \/data$/m);
+    for (const key of ['PREPWON_CONTROL_DB_URL', 'PREPWON_MASTRA_DB_URL', 'PREPWON_DATA_DIR']) {
+      expect(dockerfile, key).toMatch(new RegExp(`${key}=(file:)?/data/`));
     }
   });
 });
