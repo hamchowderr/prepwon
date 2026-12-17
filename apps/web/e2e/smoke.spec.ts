@@ -66,8 +66,12 @@ test("every header menu entry points at a page or section that exists", async ({
   const nav = page.locator("header nav").first();
   const hrefs = new Set<string>();
   for (const link of NAV) {
-    await nav.getByRole("button", { name: link.name, exact: true }).hover();
-    await expect(nav.locator(`a[href="${link.path}"]`).last()).toBeVisible();
+    // A hover that lands before the page hydrates opens nothing: hover again until the menu shows.
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await nav.getByRole("button", { name: link.name, exact: true }).hover();
+      await expect(nav.locator(`a[href="${link.path}"]`).last()).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
     for (const h of await nav.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href")!)))
       hrefs.add(h);
   }
