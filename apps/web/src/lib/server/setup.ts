@@ -21,10 +21,17 @@ export function validateSetup(fields: SetupFields): SetupErrors {
   return errors;
 }
 
-/** The organisation the app opens for this user: their first one, or null before setup. */
-export async function currentOrg(control: ControlDb, userId: string): Promise<UserOrg | null> {
-  const orgs = await control.orgsForUser(userId);
-  return orgs[0] ?? null;
+/**
+ * The organisation the app opens for this user: the one they last switched
+ * to (`preferred`) when they are still in it, else their first one, or null
+ * before setup.
+ */
+export async function currentOrg(control: ControlDb, userId: string, preferred?: string | null): Promise<UserOrg | null> {
+  return pickOrg(await control.orgsForUser(userId), preferred);
+}
+
+export function pickOrg(orgs: UserOrg[], preferred?: string | null): UserOrg | null {
+  return (preferred ? orgs.find((o) => o.id === preferred) : undefined) ?? orgs[0] ?? null;
 }
 
 export type SetupResult = { ok: true; org: UserOrg } | { ok: false; errors: SetupErrors };

@@ -1,5 +1,11 @@
 import { appendFile } from "node:fs/promises";
-import { mailerFromEnv as authMailerFromEnv, type MailEnvOptions, type SendCode } from "@prepwon/auth";
+import {
+  mailerFromEnv as authMailerFromEnv,
+  mailSenderFromEnv as authMailSenderFromEnv,
+  type MailEnvOptions,
+  type SendCode,
+  type SendMail,
+} from "@prepwon/auth";
 import { isLoopback } from "./config";
 
 /**
@@ -11,7 +17,7 @@ import { isLoopback } from "./config";
  * tests. It is honoured only outside production, or on a server whose public
  * URL is this machine (the e2e suite runs a production build on 127.0.0.1).
  */
-export type { SendCode };
+export type { SendCode, SendMail };
 
 export function fileMailer(path: string): SendCode {
   return async (email, code) => {
@@ -30,4 +36,18 @@ export function mailerFromEnv(env: Env, baseURL: string, deps: MailEnvOptions = 
     return fileMailer(env.PREPWON_TEST_MAILBOX);
   }
   return authMailerFromEnv(env, { ...deps, log });
+}
+
+/** Other emails (team invites) go to the same test mailbox file, one JSON line each. */
+export function fileMailSender(path: string): SendMail {
+  return async (email, { subject, text }) => {
+    await appendFile(path, `${JSON.stringify({ email, subject, text, at: new Date().toISOString() })}\n`);
+  };
+}
+
+/** Picks how other emails are sent, by the same rules as sign-in codes. */
+export function mailSenderFromEnv(env: Env, baseURL: string, deps: MailEnvOptions = {}): SendMail {
+  const production = env.NODE_ENV === "production";
+  if (!env.TOSEND_API_KEY && env.PREPWON_TEST_MAILBOX && (!production || isLoopback(baseURL))) return fileMailSender(env.PREPWON_TEST_MAILBOX);
+  return authMailSenderFromEnv(env, deps);
 }

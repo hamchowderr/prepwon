@@ -8,6 +8,7 @@ import { requireOrg } from "@/lib/server/session";
 /** Sends the person to the tool's sign-in through a Composio Connect Link for their organisation. */
 export async function connectTool(form: FormData): Promise<void> {
   const { org } = await requireOrg();
+  if (org.role !== "owner") redirect("/app/connections?error=owner");
   const provider = String(form.get("provider") ?? "");
   if (!isProvider(provider)) redirect("/app/connections?error=unknown");
   const { config } = await services();
@@ -23,6 +24,7 @@ export async function connectTool(form: FormData): Promise<void> {
 
 export async function disconnectTool(form: FormData): Promise<void> {
   const { org } = await requireOrg();
+  if (org.role !== "owner") redirect("/app/connections?error=owner");
   const provider = String(form.get("provider") ?? "");
   if (!isProvider(provider)) redirect("/app/connections?error=unknown");
   try {

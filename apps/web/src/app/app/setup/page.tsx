@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { normalizeWebsite } from "@/lib/sign-in";
 import { services } from "@/lib/server/services";
 import { requireUser } from "@/lib/server/session";
-import { currentOrg } from "@/lib/server/setup";
+import { orgsForSignedIn } from "@/lib/server/team";
 import { SetupForm } from "./setup-form";
 
 export const metadata: Metadata = { title: "Set up your company" };
@@ -14,7 +14,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 export default async function SetupPage({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
   const { control } = await services();
-  if (await currentOrg(control, user.id)) redirect("/app");
+  if ((await orgsForSignedIn(control, user)).org) redirect("/app");
   const raw = (await searchParams).website;
   const website = normalizeWebsite((Array.isArray(raw) ? raw[0] : raw) ?? "");
   const guess = website ? website.split("/")[0]!.replace(/^www\./, "").split(".")[0]! : "";

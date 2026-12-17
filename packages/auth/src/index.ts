@@ -89,4 +89,17 @@ export async function signedInUser(auth: Auth, headers: Headers): Promise<Signed
   return { id, email, name };
 }
 
-export { codeEmail, mailerFromEnv, parseSender, toSendMailer, type MailEnvOptions, type Sender, type ToSendClient } from './mail.ts';
+export {
+  codeEmail,
+  inviteEmail,
+  mailerFromEnv,
+  mailSenderFromEnv,
+  parseSender,
+  toSendMail,
+  toSendMailer,
+  type MailEnvOptions,
+  type MailMessage,
+  type SendMail,
+  type Sender,
+  type ToSendClient,
+} from './mail.ts';

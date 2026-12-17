@@ -3,12 +3,14 @@ import { dirname, resolve } from "node:path";
 import { type Auth, type AuthOptions, createAuth, migrateAuth } from "@prepwon/auth";
 import { authDatabase, type ControlDb, openControlDb, orgDbOptionsFromEnv } from "@prepwon/db";
 import { readConfig, type ServerConfig } from "./config";
-import { mailerFromEnv, type SendCode } from "./mailer";
+import { mailerFromEnv, mailSenderFromEnv, type SendCode, type SendMail } from "./mailer";
 
 export interface Services {
   config: ServerConfig;
   control: ControlDb;
   auth: Auth;
+  /** Sends emails other than sign-in codes, such as team invites. */
+  sendMail: SendMail;
 }
 
 type Env = Record<string, string | undefined>;
@@ -23,9 +25,10 @@ async function ensureFileDir(url: string): Promise<void> {
  * Opens the control database, applies its migrations and Better Auth's, and
  * builds the auth instance. Both migrations are safe to run again.
  */
-export async function startServices(env: Env = process.env, sendCode?: SendCode): Promise<Services> {
+export async function startServices(env: Env = process.env, sendCode?: SendCode, sendMail?: SendMail): Promise<Services> {
   const config = readConfig(env);
   const send = sendCode ?? mailerFromEnv(env, config.baseURL);
+  const mail = sendMail ?? mailSenderFromEnv(env, config.baseURL);
   await ensureFileDir(config.controlDbUrl);
   const control = openControlDb({ url: config.controlDbUrl, authToken: config.controlDbToken, ...orgDbOptionsFromEnv(env) });
   try {
@@ -37,7 +40,7 @@ export async function startServices(env: Env = process.env, sendCode?: SendCode)
       sendCode: send,
     };
     await migrateAuth(options);
-    return { config, control, auth: createAuth(options) };
+    return { config, control, auth: createAuth(options), sendMail: mail };
   } catch (error) {
     control.close();
     throw error;

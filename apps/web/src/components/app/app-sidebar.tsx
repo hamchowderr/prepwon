@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { Check, ChevronsUpDown, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { switchOrg } from "@/app/app/(main)/org-actions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +42,7 @@ export interface ShellCall {
   startsAt: string | null;
 }
 export interface ShellOrg {
+  id: string;
   name: string;
   website: string | null;
   role: string;
@@ -50,11 +52,43 @@ export interface ShellOrg {
 const roleLabel = (role: string) => (role === "owner" ? "Owner" : "Member");
 
 /** `calls` is null until the org has any booking; the sidebar then shows the sample day. */
-export function AppSidebar({ user, org, calls = null }: { user: ShellUser; org: ShellOrg; calls?: ShellCall[] | null }) {
+/** `orgs` lists every company the person belongs to; with more than one, the header switches between them. */
+export function AppSidebar({
+  user,
+  org,
+  orgs = [],
+  calls = null,
+}: {
+  user: ShellUser;
+  org: ShellOrg;
+  orgs?: ShellOrg[];
+  calls?: ShellCall[] | null;
+}) {
   const pathname = usePathname();
   const active = activeNav(pathname);
   const { isMobile } = useSidebar();
   const [signingOut, setSigningOut] = useState(false);
+  const [switching, startSwitch] = useTransition();
+
+  function openOrg(id: string) {
+    const form = new FormData();
+    form.set("orgId", id);
+    startSwitch(() => switchOrg(form));
+  }
+
+  const orgBadge = (
+    <>
+      <span className="flex aspect-square size-8 items-center justify-center rounded-[8px] bg-pw-accent font-serif text-base font-semibold text-pw-on-accent">
+        {org.name.slice(0, 1).toUpperCase()}
+      </span>
+      <span className="grid flex-1 text-left leading-tight">
+        <span className="truncate text-sm font-bold text-pw-ink">{org.name}</span>
+        <span className="truncate text-xs text-pw-ink3">
+          {org.website ?? "Your company"} · {roleLabel(org.role)}
+        </span>
+      </span>
+    </>
+  );
 
   async function signOut() {
     setSigningOut(true);
@@ -68,19 +102,38 @@ export function AppSidebar({ user, org, calls = null }: { user: ShellUser; org: 
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip={org.name}>
-              <Link href="/app">
-                <span className="flex aspect-square size-8 items-center justify-center rounded-[8px] bg-pw-accent font-serif text-base font-semibold text-pw-on-accent">
-                  {org.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-bold text-pw-ink">{org.name}</span>
-                  <span className="truncate text-xs text-pw-ink3">
-                    {org.website ?? "Your company"} · {roleLabel(org.role)}
-                  </span>
-                </span>
-              </Link>
-            </SidebarMenuButton>
+            {orgs.length > 1 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton
+                    size="lg"
+                    tooltip={org.name}
+                    aria-label="Switch company"
+                    disabled={switching}
+                    className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                  >
+                    {orgBadge}
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="min-w-56 rounded-lg" side={isMobile ? "bottom" : "right"} align="start" sideOffset={4}>
+                  <DropdownMenuLabel className="text-xs text-pw-ink3">Your Companies</DropdownMenuLabel>
+                  {orgs.map((o) => (
+                    <DropdownMenuItem key={o.id} onSelect={() => o.id !== org.id && openOrg(o.id)}>
+                      <span className="grid min-w-0 flex-1 leading-tight">
+                        <span className="truncate text-sm font-semibold">{o.name}</span>
+                        <span className="truncate text-xs text-pw-ink3">{roleLabel(o.role)}</span>
+                      </span>
+                      {o.id === org.id && <Check aria-label="Open now" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <SidebarMenuButton size="lg" asChild tooltip={org.name}>
+                <Link href="/app">{orgBadge}</Link>
+              </SidebarMenuButton>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>

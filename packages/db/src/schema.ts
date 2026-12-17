@@ -24,6 +24,17 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
   'CREATE INDEX org_members_user ON org_members (user_id)',
   // The SHA-256 (hex) of the organisation's bookings webhook secret; null until one is set.
   'ALTER TABLE orgs ADD COLUMN bookings_secret TEXT',
+  // An owner's invite of a teammate by email. Signing in with that email joins the organisation.
+  `CREATE TABLE org_invites (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL REFERENCES orgs(id),
+    email TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+    invited_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    accepted_at TEXT
+  )`,
+  'CREATE INDEX org_invites_email ON org_invites (email)',
 ];
 
 /** Each organisation's own database. */

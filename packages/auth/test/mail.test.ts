@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SendEmailParams } from 'tosend';
-import { codeEmail, mailerFromEnv, parseSender, toSendMailer } from '../src/index.ts';
+import { codeEmail, inviteEmail, mailerFromEnv, mailSenderFromEnv, parseSender, toSendMailer } from '../src/index.ts';
 
 function fakeClient() {
   const sent: SendEmailParams[] = [];
@@ -71,5 +71,39 @@ describe('mailerFromEnv', () => {
     const lines: string[] = [];
     await mailerFromEnv({ NODE_ENV: 'development' }, { log: (l) => lines.push(l) })('rep@example.com', '999000');
     expect(lines).toEqual(['[sign-in] code for rep@example.com: 999000']);
+  });
+});
+
+describe('inviteEmail', () => {
+  it('names the inviter, the company and the sign-in link, with html escaped', () => {
+    const m = inviteEmail({ inviter: 'Sam <Lee>', company: 'Acme & Co', url: 'https://app.example.com/sign-in?email=a%40b.com' });
+    expect(m.subject).toBe('Sam <Lee> invited you to Acme & Co on Prepwon');
+    expect(m.html).toContain('Sam &lt;Lee&gt;');
+    expect(m.html).toContain('Acme &amp; Co');
+    expect(m.html).toContain('href="https://app.example.com/sign-in?email=a%40b.com"');
+    expect(m.text).toContain('https://app.example.com/sign-in?email=a%40b.com');
+  });
+  it('falls back to "A teammate" when the inviter has no name', () => {
+    expect(inviteEmail({ inviter: ' ', company: 'Acme', url: 'https://x.test' }).subject).toBe('A teammate invited you to Acme on Prepwon');
+  });
+});
+
+describe('mailSenderFromEnv', () => {
+  it('sends through toSend when a key and sender are set', async () => {
+    const fake = fakeClient();
+    const send = mailSenderFromEnv({ TOSEND_API_KEY: 'k1', MAIL_FROM: 'Prepwon <hi@example.com>' }, { client: fake.factory });
+    await send('sam@example.com', { subject: 'S', html: '<p>H</p>', text: 'T' });
+    expect(fake.keys).toEqual(['k1']);
+    expect(fake.sent).toEqual([{ from: { name: 'Prepwon', email: 'hi@example.com' }, to: [{ email: 'sam@example.com' }], subject: 'S', html: '<p>H</p>', text: 'T' }]);
+  });
+  it('logs outside production when no key is set', async () => {
+    const lines: string[] = [];
+    const send = mailSenderFromEnv({}, { log: (l) => lines.push(l) });
+    await send('sam@example.com', { subject: 'Hello', html: '', text: '' });
+    expect(lines).toEqual(['[mail] to sam@example.com: Hello']);
+  });
+  it('refuses production without a key, and a key without a sender', () => {
+    expect(() => mailSenderFromEnv({ NODE_ENV: 'production' })).toThrow(/Email is not set up/);
+    expect(() => mailSenderFromEnv({ TOSEND_API_KEY: 'k' })).toThrow(/MAIL_FROM/);
   });
 });

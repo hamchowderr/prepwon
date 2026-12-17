@@ -16,3 +16,4 @@ export {
 export { migrate } from './migrate.ts';
 export { orgDbOptionsFromEnv, type TursoDatabases, type TursoOptions, tursoDbName, tursoOrgDbProvisioner } from './turso.ts';
 export { CONTROL_MIGRATIONS, ORG_MIGRATIONS } from './schema.ts';
+export { INVITE_DAYS, type Invite, type Member, normalizeEmail, TeamError, type TeamStore, teamStore } from './team.ts';

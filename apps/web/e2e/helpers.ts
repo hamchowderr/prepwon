@@ -5,14 +5,14 @@ import type { Page } from "@playwright/test";
 
 export const base = () => process.env.BASE_URL!;
 
-async function codeFor(email: string): Promise<string> {
+export async function codeFor(email: string): Promise<string> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     let text = "";
     try {
       text = readFileSync(process.env.PREPWON_TEST_MAILBOX!, "utf8");
     } catch {}
-    const code = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { email: string; code: string }).filter((m) => m.email === email).at(-1)?.code;
+    const code = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { email: string; code?: string }).filter((m) => m.email === email && m.code).at(-1)?.code;
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -64,4 +64,19 @@ export async function seedPastCall(company: string) {
   } finally {
     control.close();
   }
+}
+
+/** The last invite email sent to this address, from the test mailbox file. */
+export async function inviteFor(email: string): Promise<{ subject: string; text: string }> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    let text = "";
+    try {
+      text = readFileSync(process.env.PREPWON_TEST_MAILBOX!, "utf8");
+    } catch {}
+    const mail = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { email: string; subject?: string; text?: string }).filter((m) => m.email === email && m.subject).at(-1);
+    if (mail) return { subject: mail.subject!, text: mail.text ?? "" };
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`No invite for ${email}`);
 }

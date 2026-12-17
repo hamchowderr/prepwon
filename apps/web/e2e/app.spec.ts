@@ -55,8 +55,8 @@ async function codeFor(email: string): Promise<string> {
     const codes = text
       .split("\n")
       .filter(Boolean)
-      .map((line) => JSON.parse(line) as { email: string; code: string })
-      .filter((m) => m.email === email);
+      .map((line) => JSON.parse(line) as { email: string; code?: string })
+      .filter((m): m is { email: string; code: string } => m.email === email && Boolean(m.code));
     if (codes.length > 0) return codes.at(-1)!.code;
     await new Promise((r) => setTimeout(r, 100));
   }
