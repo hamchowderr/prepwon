@@ -17,6 +17,7 @@ export const TOOLS = {
   slack: tool("Slack", "slack.svg"),
   telegram: tool("Telegram", "telegram.svg"),
   stripe: tool("Stripe", "stripe.svg"),
+  zohoBookings: tool("Zoho Bookings", "zoho.svg"),
 } as const;
 
 /** The home page's "Works with the tools your team already uses" groups. */

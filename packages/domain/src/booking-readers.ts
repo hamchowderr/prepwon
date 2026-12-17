@@ -82,8 +82,8 @@ const MAPPING: BookingMapping = {
 }
 
 /** Reads the fields a reader picked out, with the same checks as a hand-made mapping. */
-function finish(
-  tool: ReadyTool,
+export function finish(
+  tool: string,
   event: BookingEvent,
   fields: { email: unknown; name?: unknown; firstName?: unknown; lastName?: unknown; website: string | null; meetingUrl: unknown; startAt: string | null; id: unknown },
   replaces: unknown = null,
