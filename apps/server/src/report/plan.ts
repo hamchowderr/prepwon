@@ -1,129 +1,113 @@
-import type { EnrichFieldDefinitionType, ResearchPlanType } from '@prepwon/research';
-
 /**
- * What a pre-call report researches about the business that booked, and the
- * problems usual for its industry. Fixed in code, so no planner call runs per
- * booking. Every value comes back with the page and quote it rests on.
+ * What every pre-call report fills in about the business that booked. Each
+ * item comes back found, with the words and page it rests on, or not found,
+ * with what was checked and a question for the call.
  */
-export const REPORT_PLAN: ResearchPlanType = {
-  interpretation: 'Pre-call report: what the business sells and to whom, how its customers buy, what reviews say, and what usually goes wrong in its industry.',
-  fields: [
-    {
-      name: 'company_description',
-      displayName: 'What They Do',
-      description: 'What the business sells and to whom, in one or two sentences, from its own pages',
-      type: 'string',
-      examples: [],
-      strategy: 'search',
-    },
-    {
-      name: 'industry',
-      displayName: 'Industry',
-      description: 'The industry the business works in, in two or three words (for example "residential roofing")',
-      type: 'string',
-      examples: ['residential roofing', 'dental practice', 'marketing agency'],
-      strategy: 'search',
-    },
-    {
-      name: 'services',
-      displayName: 'Services',
-      description: 'The main services or products the business offers',
-      type: 'array',
-      examples: [],
-      strategy: 'search',
-    },
-    {
-      name: 'target_customers',
-      displayName: 'Customers',
-      description: 'Who the business sells to: customer type, size or area',
-      type: 'string',
-      examples: [],
-      strategy: 'search',
-    },
-    {
-      name: 'location',
-      displayName: 'Location',
-      description: 'Where the business is based: city and state or country',
-      type: 'string',
-      examples: [],
-      strategy: 'search',
-    },
-    {
-      name: 'how_customers_buy',
-      displayName: 'How Customers Buy',
-      description:
-        'How a new customer gets a price, books or buys, as the website shows it: quote form, phone, online booking, checkout, and any reply time it promises',
-      type: 'string',
-      examples: [],
-      strategy: 'search',
-    },
-    {
-      name: 'review_themes',
-      displayName: 'What Reviews Say',
-      description: 'What customers praise or complain about in public reviews, one short theme each',
-      type: 'array',
-      examples: [],
-      strategy: 'search',
-    },
-    {
-      name: 'industry_problems',
-      displayName: 'Usual Problems In The Industry',
-      description:
-        'What usually goes wrong for businesses in this industry in getting enquiries, turning them into customers, getting repeat business, pricing or keeping costs down, from industry articles, surveys or trade bodies. One short problem each.',
-      type: 'array',
-      examples: [],
-      strategy: 'search',
-    },
-  ],
-  groups: [
-    {
-      id: 'company',
-      label: 'The business',
-      fieldNames: ['company_description', 'industry', 'services', 'target_customers', 'location'],
-      strategy: 'search',
-      queries: ['{company}', 'site:{domain} about', 'site:{domain} services'],
-      preferredSources: ['the business website', 'business listings'],
-      instructions: 'Use the business’s own pages first. Listings may confirm the location.',
-    },
-    {
-      id: 'buying',
-      label: 'How customers buy',
-      fieldNames: ['how_customers_buy'],
-      strategy: 'search',
-      queries: ['site:{domain} contact', 'site:{domain} quote', 'site:{domain} book'],
-      preferredSources: ['the business website'],
-      instructions: 'Report only what the pages show a visitor can do. A missing feature is not evidence: some pages may not have been read.',
-    },
-    {
-      id: 'reviews',
-      label: 'Reviews',
-      fieldNames: ['review_themes'],
-      strategy: 'search',
-      queries: ['{company} reviews', '{company} {domain} reviews'],
-      preferredSources: ['Google reviews', 'Yelp', 'Trustpilot', 'industry review sites'],
-      instructions: 'Quote the review words themselves. Themes that several reviews share are better than one-offs.',
-    },
-    {
-      id: 'industry',
-      label: 'Usual problems in the industry',
-      fieldNames: ['industry_problems'],
-      strategy: 'search',
-      queries: ['{company} industry', '{company} competitors'],
-      preferredSources: ['industry associations', 'trade publications', 'industry surveys'],
-      instructions:
-        'First name the business’s industry from the company context. Then search for what usually goes wrong for businesses in that industry with getting and keeping customers, pricing and costs. Use industry sources, not pages about this one business. Each problem needs a quote from a page you read.',
-    },
-  ],
-};
+export interface ChecklistItem {
+  name: string;
+  displayName: string;
+  description: string;
+  /** A list of short items, or one value. */
+  type: 'string' | 'array';
+  /** The question to ask on the call when nothing was found. */
+  ask: string;
+}
 
-/** The fields as `enrichRow` takes them. */
-export const REPORT_FIELDS: EnrichFieldDefinitionType[] = REPORT_PLAN.fields.map(({ name, displayName, description, type, examples }) => ({
-  name,
-  displayName,
-  description,
-  type,
-  examples,
-}));
+export const REPORT_CHECKLIST: ChecklistItem[] = [
+  {
+    name: 'company_description',
+    displayName: 'What They Do',
+    description: 'What the business sells and to whom, in one or two sentences, from its own pages',
+    type: 'string',
+    ask: 'In a sentence, what do you sell and who buys it?',
+  },
+  {
+    name: 'industry',
+    displayName: 'Industry',
+    description: 'The industry the business works in, in two or three words (for example "residential roofing")',
+    type: 'string',
+    ask: 'How would you describe your industry?',
+  },
+  {
+    name: 'services',
+    displayName: 'Services',
+    description: 'The main services or products the business offers',
+    type: 'array',
+    ask: 'Which services bring in most of your work?',
+  },
+  {
+    name: 'target_customers',
+    displayName: 'Customers',
+    description: 'Who the business sells to: customer type, size or area',
+    type: 'string',
+    ask: 'Who is your best customer?',
+  },
+  {
+    name: 'location',
+    displayName: 'Location',
+    description: 'Where the business is based: city and state or country',
+    type: 'string',
+    ask: 'Which areas do you serve?',
+  },
+  {
+    name: 'how_customers_buy',
+    displayName: 'How Customers Buy',
+    description:
+      'How a new customer gets a price, books or buys, as the website shows it: quote form, phone, online booking, checkout, and any reply time it promises',
+    type: 'string',
+    ask: 'When someone new gets in touch, what happens next?',
+  },
+  {
+    name: 'rating',
+    displayName: 'Rating And Reviews',
+    description: 'The Maps rating and number of reviews, and whether the monthly trend is rising or falling',
+    type: 'string',
+    ask: 'How do you get reviews from happy customers today?',
+  },
+  {
+    name: 'review_themes',
+    displayName: 'What Reviews Say',
+    description: 'What customers praise or complain about in reviews, one short theme each',
+    type: 'array',
+    ask: 'What do customers most often thank you for, or complain about?',
+  },
+  {
+    name: 'owner_replies',
+    displayName: 'Owner Replies To Reviews',
+    description: 'Whether the owner replies to reviews and how often, from the reviews and the rating trend',
+    type: 'string',
+    ask: 'Who answers your reviews today?',
+  },
+  {
+    name: 'tools_used',
+    displayName: 'Tools They Use',
+    description: 'Software the business uses that the pages or tool lists show: booking, CRM, phone, chat, payments, website builder',
+    type: 'array',
+    ask: 'Which tools do you use to book jobs and follow up with customers?',
+  },
+  {
+    name: 'runs_ads',
+    displayName: 'Runs Ads',
+    description: 'Whether the business runs Google ads, from the ads library',
+    type: 'string',
+    ask: 'Do you pay for ads today, and where do most new customers come from?',
+  },
+  {
+    name: 'hiring',
+    displayName: 'Hiring',
+    description: 'Roles the business is hiring for now, from job posts or its careers page',
+    type: 'array',
+    ask: 'Are you hiring, and for which roles?',
+  },
+  {
+    name: 'industry_problems',
+    displayName: 'Usual Problems In The Industry',
+    description:
+      'What usually goes wrong for businesses in this industry in getting enquiries, turning them into customers, getting repeat business, pricing or keeping costs down, from industry articles, surveys or trade bodies. One short problem each.',
+    type: 'array',
+    ask: 'What makes it hard to grow a business like yours right now?',
+  },
+];
 
 /** The label shown for a field name. */
-export const FIELD_LABELS: Record<string, string> = Object.fromEntries(REPORT_PLAN.fields.map((f) => [f.name, f.displayName]));
+export const FIELD_LABELS: Record<string, string> = Object.fromEntries(REPORT_CHECKLIST.map((f) => [f.name, f.displayName]));

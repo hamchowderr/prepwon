@@ -1,23 +1,24 @@
 /**
  * The booking workflow end to end with no network: a booking posted to the
- * webhook is researched (a recorded `enrichRow` result in
+ * webhook is researched (a recorded research result in
  * `test/fixtures/research/`), its likely problems come from AIMock
  * (`test/fixtures/aimock/report-problems.json`), the report is built and saved
  * in the org's database, and the bot is scheduled against a stubbed Recall API.
  */
 import { RecallClient } from '@prepwon/meetings';
-import type { EnrichRowOutputType } from '@prepwon/research';
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
 import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
-import { REPORT_PLAN } from '../src/report/plan.ts';
+import type { ReportResearch } from '../src/report/checklist.ts';
+import { REPORT_CHECKLIST } from '../src/report/plan.ts';
 import { verifyProblems } from '../src/report/problems.ts';
-import { botJoinAt, createBookingWorkflow, type Research, researchEmail, runBooking, runEnrichRow } from '../src/report/workflow.ts';
+import { runReportResearch } from '../src/report/research.ts';
+import { botJoinAt, createBookingWorkflow, type Research, runBooking } from '../src/report/workflow.ts';
 import researchFixture from './fixtures/research/example-roofing.json';
 import { PUBLIC_URL, testServer } from './helpers.ts';
 
-const recorded = researchFixture as unknown as EnrichRowOutputType;
+const recorded = researchFixture as ReportResearch;
 
 const PLAYBOOK: Playbook = {
   name: 'Residential Roofing',
@@ -75,7 +76,7 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
       research:
         options.research ??
         (async (_m, input) => {
-          researched.push(input.email);
+          researched.push(input.website);
           return recorded;
         }),
       now: () => NOW,
@@ -112,15 +113,23 @@ describe('booking workflow', () => {
     const t = await setup({ recall });
     const bookingId = await t.post();
 
-    // A personal address names no business, so research starts from the website's domain.
-    expect(t.researched).toEqual(['contact@example-roofing.com']);
+    // Research starts from the website the booking gave, whatever the email address.
+    expect(t.researched).toEqual(['https://www.example-roofing.com/']);
 
     const { status, content } = await t.report(bookingId);
     expect(status).toBe('ready');
     expect(content.company).toEqual({ name: 'Example Roofing', domain: 'example-roofing.com', description: expect.stringContaining('roofs') });
     expect(content.industry).toBe('residential roofing');
     expect(content.facts.map((f) => f.label)).toEqual(['What They Do', 'Industry', 'Services', 'Location', 'How Customers Buy', 'What Reviews Say']);
-    expect(content.notFound).toEqual(['Customers']);
+    expect(content.notFound).toEqual(['Customers', 'Rating And Reviews', 'Owner Replies To Reviews', 'Tools They Use', 'Runs Ads', 'Hiring']);
+    expect(content.openQuestions[0]).toEqual({
+      field: 'target_customers',
+      label: 'Customers',
+      question: 'Do you work with businesses too, or only homeowners?',
+      checked: 'The home and contact pages',
+    });
+    // An item the research left out gets the checklist's own question.
+    expect(content.openQuestions[1]).toMatchObject({ field: 'rating', question: 'How do you get reviews from happy customers today?', checked: null });
     // Two of the model's four problems survive the checks: one claims a loss, one cites the wrong page.
     expect(content.problems.map((p) => [p.lever, p.basis, p.source])).toEqual([
       ['conv', 'business', 'https://www.example-roofing.com/contact'],
@@ -251,12 +260,6 @@ describe('bookings webhook', () => {
 });
 
 describe('report pieces', () => {
-  it('researches the booking email only when it is at the website domain', () => {
-    expect(researchEmail('ada@example-roofing.com', 'https://www.example-roofing.com/')).toBe('ada@example-roofing.com');
-    expect(researchEmail('ada@mail.example-roofing.com', 'https://example-roofing.com')).toBe('ada@mail.example-roofing.com');
-    expect(researchEmail('ada@gmail.com', 'https://www.Example-Roofing.com/about')).toBe('contact@example-roofing.com');
-  });
-
   it('reuses research a restarted step already finished', async () => {
     const started: string[] = [];
     const fake = (earlier: unknown) =>
@@ -269,10 +272,10 @@ describe('report pieces', () => {
           },
         }),
       }) as never;
-    const input = { sessionId: 's', rowIndex: 0, email: 'a@b.co', plan: REPORT_PLAN, fields: [] } as never;
-    expect(await runEnrichRow(fake({ status: 'success', result: { reused: true } }), input, 'r1-research')).toEqual({ reused: true });
+    const input = { website: 'https://b.co' };
+    expect(await runReportResearch(fake({ status: 'success', result: { reused: true } }), input, 'r1-research')).toEqual({ reused: true });
     expect(started).toEqual([]);
-    expect(await runEnrichRow(fake({ status: 'failed' }), input, 'r1-research')).toBe(recorded);
+    expect(await runReportResearch(fake({ status: 'failed' }), input, 'r1-research')).toBe(recorded);
     expect(started).toEqual(['r1-research']);
   });
 
@@ -308,9 +311,12 @@ describe('report pieces', () => {
     expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
   });
 
-  it('researches every field of the plan in exactly one group', () => {
-    const grouped = REPORT_PLAN.groups.flatMap((g) => g.fieldNames).sort();
-    expect(grouped).toEqual(REPORT_PLAN.fields.map((f) => f.name).sort());
-    for (const g of REPORT_PLAN.groups) for (const q of g.queries) expect(q).toMatch(/\{company\}|\{domain\}/);
+  it('has one checklist item per field, each with a Title Case label and a question for the call', () => {
+    const names = REPORT_CHECKLIST.map((f) => f.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const f of REPORT_CHECKLIST) {
+      for (const word of f.displayName.split(' ')) expect(word, f.displayName).toMatch(/^[A-Z][a-z]*$/);
+      expect(f.ask, f.name).toMatch(/\?$/);
+    }
   });
 });
