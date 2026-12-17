@@ -16,6 +16,7 @@ import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
 import { followUpAgent } from './followup/draft.ts';
+import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
@@ -55,6 +56,8 @@ export interface ServerDeps {
   followUpFiles?: PageFiles;
   /** Writes follow-up pages. Default: the follow-up agent. */
   followUpWriter?: Pick<import('@mastra/core/agent').Agent, 'generate'>;
+  /** Writes follow-up emails. Default: the follow-up email agent. */
+  followUpEmailWriter?: Pick<import('@mastra/core/agent').Agent, 'generate'>;
   /** Makes pay links in each org's connected Stripe. Without it, reps paste their own. */
   payLinks?: PayLinksFor | null;
 }
@@ -141,6 +144,7 @@ export function createHandlers({
   publicUrl,
   followUpFiles,
   followUpWriter,
+  followUpEmailWriter,
   payLinks,
 }: ServerDeps): Handlers {
   /**
@@ -176,6 +180,7 @@ export function createHandlers({
       access: (request, orgId) => access(request, orgId, { memberWrites: true }),
       files: followUpFiles,
       agent: followUpWriter ?? followUpAgent,
+      emailAgent: followUpEmailWriter ?? followUpEmailAgent,
       secret: screenSecret ?? '',
       appUrl: appUrl ?? publicUrl ?? '',
       payLinks,
@@ -465,7 +470,7 @@ export function apiRoutes(handlers: Handlers) {
       ...open,
       handler: (c) => handlers.followUp(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
-    ...(['draft', 'publish'] as const).map((action: FollowUpAction) =>
+    ...(['draft', 'publish', 'email'] as const).map((action: FollowUpAction) =>
       registerApiRoute(`/orgs/:orgId/follow-ups/:bookingId/${action}`, {
         method: 'POST',
         ...open,
@@ -507,7 +512,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent },
     workflows: {
       ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),

@@ -28,6 +28,15 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
   expect(link).toMatch(/\/f\/org\/bk1\?token=/);
 
+  // The follow-up email: the page link and the prospect by name, opened in the rep's own mail app.
+  await page.getByRole("button", { name: "Write The Email" }).click();
+  await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, Dana");
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(/^Hi Dana,[\s\S]*\/f\/org\/bk1\?token=/);
+  await expect(page.getByText("To dana@ridgeroofing.example")).toBeVisible();
+  await page.getByLabel("Subject").fill("Your plan, Dana");
+  const mailto = await page.getByRole("link", { name: "Open In Email" }).getAttribute("href");
+  expect(mailto).toMatch(/^mailto:dana%40ridgeroofing\.example\?subject=Your%20plan%2C%20Dana&body=Hi%20Dana/);
+
   // The prospect: no sign-in, the rep's prices, and an accept.
   const prospect = await context.browser()!.newPage();
   await prospect.setViewportSize({ width: 390, height: 844 });

@@ -183,4 +183,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
   "ALTER TABLE follow_ups ADD COLUMN pay_source TEXT CHECK (pay_source IS NULL OR pay_source IN ('stripe', 'rep'))",
   'ALTER TABLE follow_ups ADD COLUMN pay_link_id TEXT',
   'ALTER TABLE follow_ups ADD COLUMN pay_amount REAL',
+  // The follow-up email draft the rep copies and sends from their own mail.
+  'ALTER TABLE follow_ups ADD COLUMN email_subject TEXT',
+  'ALTER TABLE follow_ups ADD COLUMN email_body TEXT',
+  'ALTER TABLE follow_ups ADD COLUMN email_at TEXT',
 ];

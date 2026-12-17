@@ -76,6 +76,7 @@ type StubFollowUp = {
   acceptedAt: string | null;
   acceptedName: string | null;
   pay: { url: string; source: "rep"; linkId: null; amount: null } | null;
+  email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
 };
 
 function draftPage(): FollowUpPage {
@@ -131,18 +132,29 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       push();
       return send(200, { step });
     }
-    const fu = url.pathname.match(/^\/orgs\/[^/]+\/follow-ups\/([^/]+)(?:\/(draft|publish))?$/);
+    const fu = url.pathname.match(/^\/orgs\/[^/]+\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
     if (fu) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, bookingId, action] = fu as unknown as [string, string, string | undefined];
       const f = followUps.get(bookingId);
       if (req.method === "GET") return send(200, forRep(bookingId));
       if (action === "draft") {
-        followUps.set(bookingId, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null });
+        followUps.set(bookingId, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null, email: null });
         return send(201, forRep(bookingId));
       }
       if (!f) return send(404, { error: "not_found" });
       if (action === "publish") f.status = "published";
+      else if (action === "email") {
+        if (f.status !== "published") return send(409, { error: "not_published", message: "Make the page live first: the email links to it." });
+        const link = `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}`;
+        f.email = {
+          subject: `${f.page.headline}, ${f.page.to.name.split(" ")[0]}`,
+          body: `Hi ${f.page.to.name.split(" ")[0]},\n\nThanks for your time today. Here is the plan:\n\n${link}\n\nSam`,
+          writtenAt: new Date().toISOString(),
+          to: "dana@ridgeroofing.example",
+        };
+        return send(201, forRep(bookingId));
+      }
       else {
         const edit = JSON.parse(body) as {
           headline: string;

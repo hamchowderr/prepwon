@@ -44,6 +44,8 @@ export interface FollowUp {
   lastOpenedAt: string | null;
   /** The pay link on the page, if any. */
   pay: Pay | null;
+  /** The follow-up email draft, once written. */
+  email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
 }
 
 export type PaySource = 'stripe' | 'rep';
@@ -97,7 +99,15 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         typeof row.pay_url === 'string' && (row.pay_source === 'stripe' || row.pay_source === 'rep')
           ? { url: row.pay_url, source: row.pay_source, linkId: str(row.pay_link_id), amount: typeof row.pay_amount === 'number' ? row.pay_amount : null }
           : null,
+      email:
+        typeof row.email_subject === 'string' && typeof row.email_body === 'string'
+          ? { subject: row.email_subject, body: row.email_body, writtenAt: str(row.email_at) ?? '', to: await prospectEmail(bookingId) }
+          : null,
     };
+  }
+
+  async function prospectEmail(bookingId: string): Promise<string | null> {
+    return str((await db.execute({ sql: 'SELECT prospect_email FROM bookings WHERE id = ?', args: [bookingId] })).rows[0]?.prospect_email);
   }
 
   return {
@@ -152,6 +162,26 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         args: [at, at, bookingId],
       });
       return r.rowsAffected > 0;
+    },
+
+    /** The call and the rep's recorded outcome, for the follow-up email. */
+    async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null }> {
+      const call = (
+        await db.execute({ sql: 'SELECT l.state FROM calls c JOIN live_calls l ON l.id = c.id WHERE c.booking_id = ?', args: [bookingId] })
+      ).rows[0];
+      const deal = (await db.execute({ sql: 'SELECT stage, next_step, next_at FROM deals WHERE booking_id = ?', args: [bookingId] })).rows[0];
+      return {
+        call: parse<CallState>(call?.state),
+        outcome: deal ? { stage: String(deal.stage), nextStep: str(deal.next_step), nextAt: str(deal.next_at) } : null,
+      };
+    },
+
+    async saveEmail(bookingId: string, email: { subject: string; body: string }): Promise<void> {
+      const at = now().toISOString();
+      await db.execute({
+        sql: 'UPDATE follow_ups SET email_subject = ?, email_body = ?, email_at = ?, updated_at = ? WHERE booking_id = ?',
+        args: [email.subject, email.body, at, at, bookingId],
+      });
     },
 
     /** Sets or clears the page's pay link. */
