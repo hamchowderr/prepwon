@@ -177,4 +177,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
     at TEXT NOT NULL
   )`,
   'CREATE INDEX follow_up_events_booking ON follow_up_events (booking_id, at)',
+  // The page's pay link: made in the org's Stripe ('stripe', with its link id and the
+  // total it charges) or pasted by the rep ('rep').
+  'ALTER TABLE follow_ups ADD COLUMN pay_url TEXT',
+  "ALTER TABLE follow_ups ADD COLUMN pay_source TEXT CHECK (pay_source IS NULL OR pay_source IN ('stripe', 'rep'))",
+  'ALTER TABLE follow_ups ADD COLUMN pay_link_id TEXT',
+  'ALTER TABLE follow_ups ADD COLUMN pay_amount REAL',
 ];

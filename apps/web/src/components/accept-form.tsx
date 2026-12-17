@@ -4,19 +4,27 @@ import { useId, useState } from "react";
 import { primaryAction } from "@/components/app/parts";
 import { cn } from "@/lib/utils";
 
-/** The prospect types their name to accept the plan. */
-export function AcceptForm({ action, acceptedName }: { action: string; acceptedName: string | null }) {
+/** The prospect types their name to accept the plan, then pays through the agency's own pay link when there is one. */
+export function AcceptForm({ action, acceptedName, payUrl }: { action: string; acceptedName: string | null; payUrl: string | null }) {
   const id = useId();
   const [name, setName] = useState("");
   const [done, setDone] = useState<string | null>(acceptedName);
+  const [pay, setPay] = useState<string | null>(payUrl);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   if (done)
     return (
-      <p role="status" className="m-0 rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5 text-pw-ink">
-        Accepted by {done}. We will be in touch to book the kickoff.
-      </p>
+      <div role="status" className="flex flex-col gap-4 rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5 text-pw-ink">
+        <p className="m-0">
+          Accepted by {done}. {pay ? "Pay below to get started; we will be in touch to book the kickoff." : "We will be in touch to book the kickoff."}
+        </p>
+        {pay && (
+          <a href={pay} rel="noreferrer noopener" className={cn(primaryAction, "min-h-11 w-full text-base")}>
+            Pay Now
+          </a>
+        )}
+      </div>
     );
 
   async function submit(e: React.FormEvent) {
@@ -27,7 +35,9 @@ export function AcceptForm({ action, acceptedName }: { action: string; acceptedN
     try {
       const res = await fetch(action, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
       if (!res.ok) throw new Error(String(res.status));
-      setDone(((await res.json()) as { acceptedName: string | null }).acceptedName ?? name.trim());
+      const data = (await res.json()) as { acceptedName: string | null; payUrl?: string | null };
+      if (data.payUrl !== undefined) setPay(data.payUrl);
+      setDone(data.acceptedName ?? name.trim());
     } catch {
       setError("That did not go through. Try again in a moment.");
     } finally {

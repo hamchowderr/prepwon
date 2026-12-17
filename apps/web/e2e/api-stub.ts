@@ -68,7 +68,15 @@ const STUB_SERVICES = [
   { id: "sv2", name: "Review Requests", price: 900 },
 ];
 
-type StubFollowUp = { status: "draft" | "published"; page: FollowUpPage; opens: number; lastOpenedAt: string | null; acceptedAt: string | null; acceptedName: string | null };
+type StubFollowUp = {
+  status: "draft" | "published";
+  page: FollowUpPage;
+  opens: number;
+  lastOpenedAt: string | null;
+  acceptedAt: string | null;
+  acceptedName: string | null;
+  pay: { url: string; source: "rep"; linkId: null; amount: null } | null;
+};
 
 function draftPage(): FollowUpPage {
   return {
@@ -95,7 +103,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const followUps = new Map<string, StubFollowUp>();
   const forRep = (bookingId: string) => {
     const f = followUps.get(bookingId);
-    return { followUp: f ? { bookingId, publishedAt: null, ...f } : null, url: f?.status === "published" ? `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null };
+    return {
+      followUp: f ? { bookingId, publishedAt: null, ...f } : null,
+      url: f?.status === "published" ? `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
+      // Stripe is not connected here: the rep pastes a pay link.
+      stripe: "not-connected",
+    };
   };
 
   const server: Server = createServer(async (req, res) => {
@@ -125,13 +138,22 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const f = followUps.get(bookingId);
       if (req.method === "GET") return send(200, forRep(bookingId));
       if (action === "draft") {
-        followUps.set(bookingId, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null });
+        followUps.set(bookingId, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null });
         return send(201, forRep(bookingId));
       }
       if (!f) return send(404, { error: "not_found" });
       if (action === "publish") f.status = "published";
       else {
-        const edit = JSON.parse(body) as { headline: string; intro: string; sections: { kind: SectionKind; body: string }[]; serviceIds: string[] };
+        const edit = JSON.parse(body) as {
+          headline: string;
+          intro: string;
+          sections: { kind: SectionKind; body: string }[];
+          serviceIds: string[];
+          payUrl?: string;
+        };
+        if (edit.payUrl !== undefined && edit.payUrl && !edit.payUrl.startsWith("https://"))
+          return send(400, { error: "invalid", message: "The pay link must start with https://" });
+        if (edit.payUrl !== undefined) f.pay = edit.payUrl ? { url: edit.payUrl, source: "rep", linkId: null, amount: null } : null;
         f.page = {
           ...f.page,
           headline: edit.headline,
@@ -153,7 +175,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         f.opens += 1;
         f.lastOpenedAt = new Date().toISOString();
       }
-      return send(200, { page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName });
+      return send(200, { page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.pay?.url ?? null });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

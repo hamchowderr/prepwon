@@ -131,6 +131,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   const hubspot = page.getByRole("button", { name: "Sign in with HubSpot" });
   await expect(hubspot).toBeDisabled();
   await expect(page.getByText("Not set up on this server yet").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Stripe" })).toBeDisabled();
 
   // Settings: Paper theme sticks across a reload; reset brings Night back.
   await page.goto(`${base()}/app/settings`);

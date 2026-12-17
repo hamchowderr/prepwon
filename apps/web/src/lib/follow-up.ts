@@ -10,9 +10,14 @@ export interface FollowUp {
   acceptedName: string | null;
   opens: number;
   lastOpenedAt: string | null;
+  /** The pay link on the page: made in the org's Stripe, or pasted by the rep. */
+  pay: { url: string; source: "stripe" | "rep"; linkId: string | null; amount: number | null } | null;
 }
 
-export type RepFollowUp = { followUp: FollowUp | null; url: string | null };
+/** Whether the org's Stripe makes pay links: off on this server, not connected, or connected. */
+export type StripeState = "unavailable" | "not-connected" | "connected";
+
+export type RepFollowUp = { followUp: FollowUp | null; url: string | null; stripe: StripeState; payError?: string };
 
 /** What the prospect's page receives. */
-export type PublicFollowUp = { page: FollowUpPage; acceptedAt: string | null; acceptedName: string | null };
+export type PublicFollowUp = { page: FollowUpPage; acceptedAt: string | null; acceptedName: string | null; payUrl: string | null };

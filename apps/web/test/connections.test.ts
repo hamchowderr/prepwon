@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   type ComposioAccounts,
   composioFromEnv,
+  connectionStates,
   connectLink,
   crmStates,
   crmUserId,
   disconnect,
+  paymentsUserId,
 } from "@/lib/server/connections";
 
 type Account = Awaited<ReturnType<ComposioAccounts["list"]>>["items"][number];
@@ -121,5 +123,42 @@ describe("disconnect", () => {
     const fake = fakeAccounts([account("org1", "ac_hub", "ACTIVE"), account("org2", "ac_hub", "ACTIVE")]);
     await disconnect(composioFromEnv(ENV, () => fake.accounts), "org1", "hubspot");
     expect(fake.calls.filter((c) => c[0] === "delete")).toEqual([["delete", "org1:crm|ac_hub|ACTIVE"]]);
+  });
+});
+
+describe("payments", () => {
+  const PAY_ENV = { ...ENV, COMPOSIO_AUTH_CONFIG_STRIPE: "ac_stripe" };
+  const payAccount = (orgId: string, status: string): Account => ({
+    id: `${paymentsUserId(orgId)}|ac_stripe|${status}`,
+    status,
+    authConfig: { id: "ac_stripe" },
+    createdAt: "2026-12-02T10:00:00Z",
+  });
+
+  it("reads Stripe under <orgId>:payments, apart from the CRM accounts", async () => {
+    const fake = fakeAccounts([payAccount("org1", "ACTIVE"), payAccount("org2", "ACTIVE")]);
+    const setup = composioFromEnv(PAY_ENV, () => fake.accounts);
+    expect(setup.authConfigs.stripe).toBe("ac_stripe");
+    const { states } = await connectionStates(setup, "org1", "payments");
+    expect(states).toEqual([expect.objectContaining({ provider: "stripe", state: "connected", accountId: "org1:payments|ac_stripe|ACTIVE" })]);
+    expect(fake.calls[0]).toEqual(["list", { userIds: ["org1:payments"], authConfigIds: ["ac_stripe"] }]);
+    const crm = await crmStates(setup, "org1");
+    expect(crm.states.map((s) => s.provider)).toEqual(["gohighlevel", "hubspot", "salesforce"]);
+  });
+
+  it("is unavailable until the server has a Stripe auth config", async () => {
+    const { states } = await connectionStates(composioFromEnv(ENV, () => fakeAccounts().accounts), "org1", "payments");
+    expect(states).toEqual([{ provider: "stripe", state: "unavailable" }]);
+  });
+
+  it("links and disconnects Stripe on the payments user id", async () => {
+    const fake = fakeAccounts([payAccount("org1", "ACTIVE"), payAccount("org2", "ACTIVE")]);
+    const setup = composioFromEnv(PAY_ENV, () => fake.accounts);
+    await connectLink(setup, "org1", "stripe", "https://app.example.com/app/connections");
+    await disconnect(setup, "org1", "stripe");
+    expect(fake.calls.filter((c) => c[0] !== "list")).toEqual([
+      ["link", "org1:payments", "ac_stripe", { callbackUrl: "https://app.example.com/app/connections" }],
+      ["delete", "org1:payments|ac_stripe|ACTIVE"],
+    ]);
   });
 });

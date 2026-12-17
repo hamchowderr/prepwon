@@ -1,17 +1,26 @@
 import type { Metadata } from "next";
 import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { TOOLS, type Tool } from "@/lib/integrations";
-import { composioFromEnv, type CrmProvider, type CrmState, crmStates } from "@/lib/server/connections";
+import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
 import { requireOrg } from "@/lib/server/session";
-import { connectCrm, disconnectCrm } from "./actions";
+import { connectTool, disconnectTool } from "./actions";
 
 export const metadata: Metadata = { title: "Connections" };
 export const dynamic = "force-dynamic";
 
-const CRM_INFO: Record<CrmProvider, { tool: Tool; does: string }> = {
-  gohighlevel: { tool: TOOLS.gohighlevel, does: "Reads contacts, opportunities and booking answers. Writes notes and stages you allow." },
-  hubspot: { tool: TOOLS.hubspot, does: "Contacts, notes, deals and meetings." },
-  salesforce: { tool: TOOLS.salesforce, does: "Leads, contacts, tasks and opportunities." },
+const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
+  gohighlevel: {
+    tool: TOOLS.gohighlevel,
+    does: "Reads contacts, opportunities and booking answers. Writes notes and stages you allow.",
+    lost: "Reconnect to keep notes flowing.",
+  },
+  hubspot: { tool: TOOLS.hubspot, does: "Contacts, notes, deals and meetings.", lost: "Reconnect to keep notes flowing." },
+  salesforce: { tool: TOOLS.salesforce, does: "Leads, contacts, tasks and opportunities.", lost: "Reconnect to keep notes flowing." },
+  stripe: {
+    tool: TOOLS.stripe,
+    does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.",
+    lost: "Reconnect so new follow-up pages get a pay link.",
+  },
 };
 
 const NOT_SET_UP = "Not set up on this server yet";
@@ -62,8 +71,8 @@ function ComingNext({ tool, does }: { tool: Tool; does: string }) {
   );
 }
 
-function CrmRow({ state }: { state: CrmState }) {
-  const { tool, does } = CRM_INFO[state.provider];
+function ConnectionRow({ state }: { state: ConnectionState }) {
+  const { tool, does, lost } = INFO[state.provider];
   const signIn = `Sign in with ${tool.name}`;
   if (state.state === "unavailable") {
     return (
@@ -91,7 +100,7 @@ function CrmRow({ state }: { state: CrmState }) {
         does={does}
         account={`Sign in with your ${tool.name} account. You can disconnect any time.`}
         actions={
-          <form action={connectCrm}>
+          <form action={connectTool}>
             {provider}
             <button type="submit" className={primaryAction}>
               {signIn}
@@ -111,19 +120,19 @@ function CrmRow({ state }: { state: CrmState }) {
       account={
         connected
           ? `Connected for your whole company since ${since}.`
-          : `The sign-in stopped working (${state.status.toLowerCase()}). Reconnect to keep notes flowing.`
+          : `The sign-in stopped working (${state.status.toLowerCase()}). ${lost}`
       }
       actions={
         <>
           {!connected && (
-            <form action={connectCrm}>
+            <form action={connectTool}>
               {provider}
               <button type="submit" className={primaryAction}>
                 Reconnect
               </button>
             </form>
           )}
-          <form action={disconnectCrm}>
+          <form action={disconnectTool}>
             {provider}
             <button type="submit" className={secondaryAction}>
               Disconnect
@@ -139,7 +148,8 @@ function CrmRow({ state }: { state: CrmState }) {
 export default async function ConnectionsPage({ searchParams }: { searchParams: Search }) {
   const { org } = await requireOrg();
   const params = await searchParams;
-  const { states, error } = await crmStates(composioFromEnv(), org.id);
+  const setup = composioFromEnv();
+  const [{ states, error }, payments] = await Promise.all([crmStates(setup, org.id), connectionStates(setup, org.id, "payments")]);
   const connectedCount = states.filter((s) => s.state === "connected").length;
   const failed = typeof params.error === "string" ? params.error : "";
   const back = typeof params.back === "string" ? params.back : "";
@@ -150,9 +160,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         title="Connections"
         lede="Connect the tools your team already uses, each with its own sign-in. Every brief, call and outcome lands on the right contact."
       />
-      {(error || failed) && (
+      {(error || payments.error || failed) && (
         <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
-          {error ??
+          {error ?? payments.error ??
             "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
         </p>
       )}
@@ -166,7 +176,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         <PanelHead id="crm-title" title="CRM" aside={`${connectedCount} of ${states.length + 1} connected · one sign-in for the whole company`} />
         <ul className="m-0 list-none p-0">
           {states.map((s) => (
-            <CrmRow key={s.provider} state={s} />
+            <ConnectionRow key={s.provider} state={s} />
           ))}
           <ComingNext
             tool={TOOLS.fluentcrm}
@@ -192,9 +202,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           </ul>
         </Panel>
         <Panel aria-labelledby="pay-title">
-          <PanelHead id="pay-title" title="Payments" />
+          <PanelHead id="pay-title" title="Payments" aside="One sign-in for the whole company" />
           <ul className="m-0 list-none p-0">
-            <ComingNext tool={TOOLS.stripe} does="Puts a pay link on the follow-up page after a call." />
+            {payments.states.map((s) => (
+              <ConnectionRow key={s.provider} state={s} />
+            ))}
           </ul>
         </Panel>
         <Panel aria-labelledby="meet-title">

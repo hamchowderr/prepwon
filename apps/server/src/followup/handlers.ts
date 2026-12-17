@@ -6,7 +6,8 @@ import { type FollowUpPage, priceLines, SECTION_HEADINGS, SECTION_KINDS, without
 import { z } from 'zod';
 
 import { draftFollowUp } from './draft.ts';
-import { type FollowUp, followUpStore, type PageFiles } from './store.ts';
+import type { PayLinksFor } from './pay.ts';
+import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles } from './store.ts';
 
 export type FollowUpAction = 'draft' | 'publish';
 
@@ -28,7 +29,12 @@ export interface FollowUpDeps {
   secret: string;
   /** The web app's address: the page lives there. */
   appUrl: string;
+  /** Makes pay links in the org's own Stripe; absent when the server has no Stripe connection set up. */
+  payLinks?: PayLinksFor | null;
 }
+
+/** Whether the org's Stripe can make pay links: off on this server, not connected, or connected. */
+export type StripeState = 'unavailable' | 'not-connected' | 'connected';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -51,6 +57,13 @@ export const followUpEdit = z.strictObject({
   intro: body(600),
   sections: z.array(z.strictObject({ kind: z.enum(SECTION_KINDS), body: body(1200) })).max(SECTION_KINDS.length),
   serviceIds: z.array(z.string()).max(8),
+  /** A pay link the rep pastes; an empty string removes it. Left out, the link stays as it is. */
+  payUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((u) => u === '' || (URL.canParse(u) && u.startsWith('https://')), 'The pay link must start with https://')
+    .optional(),
 });
 
 export const acceptInput = z.strictObject({ name: z.string().trim().min(1).max(120) });
@@ -63,9 +76,50 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-export function createFollowUpHandlers({ control, access, files, agent, secret, appUrl }: FollowUpDeps): FollowUpHandlers {
+export function createFollowUpHandlers({ control, access, files, agent, secret, appUrl, payLinks }: FollowUpDeps): FollowUpHandlers {
   const link = (orgId: string, bookingId: string) => `${appUrl}/f/${orgId}/${bookingId}?token=${followUpToken(secret, orgId, bookingId)}`;
-  const forRep = (orgId: string, f: FollowUp | null) => ({ followUp: f, url: f?.status === 'published' ? link(orgId, f.bookingId) : null });
+
+  /** The org's Stripe link maker; a Composio failure reads as not connected rather than failing the request. */
+  async function stripeFor(orgId: string) {
+    if (!payLinks) return { state: 'unavailable' as StripeState, maker: null };
+    try {
+      const maker = await payLinks(orgId);
+      return { state: (maker ? 'connected' : 'not-connected') as StripeState, maker };
+    } catch (error) {
+      console.error(`[FOLLOW-UP] Stripe lookup failed for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
+      return { state: 'not-connected' as StripeState, maker: null };
+    }
+  }
+
+  async function forRep(orgId: string, f: FollowUp | null, payError?: string) {
+    const { state } = await stripeFor(orgId);
+    return { followUp: f, url: f?.status === 'published' ? link(orgId, f.bookingId) : null, stripe: state, ...(payError ? { payError } : {}) };
+  }
+
+  /**
+   * Keeps a Stripe pay link in step with the page's total: made when Stripe
+   * is connected and the page has priced services, remade when the total or
+   * the services change (the old link is switched off), removed when nothing
+   * is priced. A rep's own link is left alone. Returns a message when Stripe
+   * failed; the page still publishes.
+   */
+  async function syncPay(orgId: string, store: FollowUpStore, f: FollowUp): Promise<string | undefined> {
+    if (f.pay?.source === 'rep') return undefined;
+    const { maker } = await stripeFor(orgId);
+    if (!maker) return undefined;
+    const total = f.page.total;
+    const current = f.pay?.source === 'stripe' ? f.pay : null;
+    if (current && total !== null && current.amount === total) return undefined;
+    try {
+      const made = total !== null && total > 0 ? await maker.create({ lines: f.page.lines, bookingId: f.bookingId }) : null;
+      await store.setPay(f.bookingId, made ? { url: made.url, source: 'stripe', linkId: made.id, amount: total } : null);
+      if (current?.linkId) await maker.deactivate(current.linkId).catch(() => undefined);
+      return undefined;
+    } catch (error) {
+      console.error(`[FOLLOW-UP] pay link failed for ${f.bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+      return "Stripe didn't make a pay link just now. Try again, or paste a link of your own.";
+    }
+  }
 
   return {
     async followUp(request, orgId, bookingId, action) {
@@ -74,7 +128,7 @@ export function createFollowUpHandlers({ control, access, files, agent, secret, 
       if (!files || !secret) return json({ error: 'unavailable', message: 'Follow-up pages are not set up on this server' }, 503);
       const store = followUpStore(await control.openOrgDb(orgId), files, orgId);
 
-      if (a.method === 'GET' && !action) return json(forRep(orgId, await store.read(bookingId)));
+      if (a.method === 'GET' && !action) return json(await forRep(orgId, await store.read(bookingId)));
 
       if (a.method === 'POST' && action === 'draft') {
         const input = await store.input(bookingId);
@@ -88,7 +142,7 @@ export function createFollowUpHandlers({ control, access, files, agent, secret, 
           return json({ error: 'draft_failed', message: 'The page could not be written. Try again.' }, 502);
         }
         await store.save(bookingId, page);
-        return json(forRep(orgId, await store.read(bookingId)), 201);
+        return json(await forRep(orgId, await store.read(bookingId)), 201);
       }
 
       const current = await store.read(bookingId);
@@ -110,12 +164,27 @@ export function createFollowUpHandlers({ control, access, files, agent, secret, 
           total,
         };
         await store.save(bookingId, page);
-        return json(forRep(orgId, await store.read(bookingId)));
+        const sameServices = lines.map((l) => l.serviceId).join() === current.page.lines.map((l) => l.serviceId).join();
+        const payUrl = parsed.data.payUrl;
+        if (payUrl !== undefined && payUrl !== (current.pay?.source === 'rep' ? current.pay.url : '')) {
+          // The rep's own link replaces a Stripe one, and removing it lets Stripe make one again.
+          await store.setPay(bookingId, payUrl ? { url: payUrl, source: 'rep', linkId: null, amount: null } : null);
+          const old = current.pay?.source === 'stripe' ? current.pay.linkId : null;
+          if (old) await (await stripeFor(orgId)).maker?.deactivate(old).catch(() => undefined);
+        } else if (!sameServices && current.pay?.source === 'stripe') {
+          // Same total, other services: the link names the old ones, so it is remade.
+          await store.setPay(bookingId, { ...current.pay, amount: null });
+        }
+        let after = (await store.read(bookingId))!;
+        const payError = after.status === 'published' ? await syncPay(orgId, store, after) : undefined;
+        if (payError === undefined) after = (await store.read(bookingId))!;
+        return json(await forRep(orgId, after, payError));
       }
 
       if (a.method === 'POST' && action === 'publish') {
         await store.publish(bookingId);
-        return json(forRep(orgId, await store.read(bookingId)));
+        const payError = await syncPay(orgId, store, (await store.read(bookingId))!);
+        return json(await forRep(orgId, await store.read(bookingId), payError));
       }
       return json({ error: 'method_not_allowed' }, 405);
     },
@@ -131,14 +200,14 @@ export function createFollowUpHandlers({ control, access, files, agent, secret, 
       if (!accept) {
         if (request.method.toUpperCase() !== 'GET') return json({ error: 'method_not_allowed' }, 405);
         await store.opened(bookingId);
-        return json({ page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName });
+        return json({ page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.pay?.url ?? null });
       }
       if (request.method.toUpperCase() !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const parsed = acceptInput.safeParse(await readJson(request));
       if (!parsed.success) return json({ error: 'invalid', message: 'Type your name to accept' }, 400);
       await store.accept(bookingId, parsed.data.name);
       const after = await store.read(bookingId);
-      return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null });
+      return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null, payUrl: after?.pay?.url ?? null });
     },
   };
 }

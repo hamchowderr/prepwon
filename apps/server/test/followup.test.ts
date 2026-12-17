@@ -10,11 +10,12 @@ import { describe, expect, it } from 'vitest';
 
 import { followUpToken } from '../src/followup/handlers.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
+import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
 import { PUBLIC_URL, SECRET, signIn, testServer } from './helpers.ts';
 
-async function setup() {
+async function setup(payLinks?: PayLinksFor) {
   const dir = (await import('./helpers.ts')).tempDir();
-  const server = await testServer({ followUpFiles: new LocalFilesystem({ basePath: join(dir, 'workspace') }), appUrl: 'https://app.prepwon.test' });
+  const server = await testServer({ followUpFiles: new LocalFilesystem({ basePath: join(dir, 'workspace') }), appUrl: 'https://app.prepwon.test', payLinks });
   const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
   const rep = await signIn(server, 'sam@acme-automation.test');
   const stranger = await signIn(server, 'other@else.test');
@@ -45,7 +46,7 @@ async function setup() {
 describe('follow-up pages', () => {
   it('drafts a page with the org prices, publishes it, records opens and turns an accept into a won deal', async () => {
     const { org, db, rep_, page, accept, token } = await setup();
-    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null });
+    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable' });
 
     const drafted = await rep_('POST', '/draft');
     expect(drafted.status).toBe(201);
@@ -105,6 +106,79 @@ describe('follow-up pages', () => {
     await db.execute("INSERT INTO deals (booking_id, stage, reason, updated_by, created_at, updated_at) VALUES ('bk1', 'lost', 'Price', 'u1', 'x', 'x')");
     await accept('Dana Owner');
     expect((await db.execute("SELECT stage, reason FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ stage: 'lost', reason: 'Price' });
+  });
+
+  it("makes a Stripe pay link in the org's own Stripe on publish and remakes it when the price changes", async () => {
+    const calls: unknown[][] = [];
+    let n = 0;
+    const maker: PayLinkMaker = {
+      async create(r) {
+        calls.push(['create', r.bookingId, r.lines.map((l) => l.serviceId)]);
+        n += 1;
+        return { id: `plink_${n}`, url: `https://buy.stripe.test/${n}` };
+      },
+      async deactivate(id) {
+        calls.push(['deactivate', id]);
+      },
+    };
+    const orgs: string[] = [];
+    const { org, rep_, page, accept } = await setup(async (orgId) => {
+      orgs.push(orgId);
+      return maker;
+    });
+    const draft = (await (await rep_('POST', '/draft')).json()) as any;
+    expect(draft.stripe).toBe('connected');
+    expect(draft.followUp.pay).toBeNull(); // no link until the page goes live
+    expect(calls).toEqual([]);
+
+    const live = (await (await rep_('POST', '/publish')).json()) as any;
+    expect(live.followUp.pay).toEqual({ url: 'https://buy.stripe.test/1', source: 'stripe', linkId: 'plink_1', amount: 1500 });
+    expect(calls).toEqual([['create', 'bk1', ['sv1', 'sv2']]]);
+    expect(orgs.every((o) => o === org.id)).toBe(true);
+    expect(((await (await page()).json()) as any).payUrl).toBe('https://buy.stripe.test/1');
+
+    // Publishing again at the same price keeps the link.
+    await rep_('POST', '/publish');
+    expect(calls).toHaveLength(1);
+
+    // A new price on a live page: a new link, and the old one is switched off.
+    const edit = { headline: 'Every call answered', intro: '', sections: [], serviceIds: ['sv1', 'sv3'] };
+    const changed = (await (await rep_('PUT', '', edit)).json()) as any;
+    expect(changed.followUp.pay).toMatchObject({ url: 'https://buy.stripe.test/2', amount: 4500 });
+    expect(calls.slice(1)).toEqual([['create', 'bk1', ['sv1', 'sv3']], ['deactivate', 'plink_1']]);
+
+    // The rep's own link wins, and the Stripe one is switched off; removing it brings Stripe back on publish.
+    const own = (await (await rep_('PUT', '', { ...edit, payUrl: 'https://pay.example.com/acme' })).json()) as any;
+    expect(own.followUp.pay).toEqual({ url: 'https://pay.example.com/acme', source: 'rep', linkId: null, amount: null });
+    expect(calls.at(-1)).toEqual(['deactivate', 'plink_2']);
+    expect(((await (await accept('Dana Owner')).json()) as any).payUrl).toBe('https://pay.example.com/acme');
+    const bad = await rep_('PUT', '', { ...edit, payUrl: 'http://pay.example.com' });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as any).message).toBe('The pay link must start with https://');
+    const back = (await (await rep_('PUT', '', { ...edit, payUrl: '' })).json()) as any;
+    expect(back.followUp.pay).toMatchObject({ source: 'stripe', url: 'https://buy.stripe.test/3' });
+  });
+
+  it("lets the rep paste a pay link when Stripe isn't connected, and still publishes when Stripe fails", async () => {
+    const { rep_, page } = await setup(async () => null);
+    await rep_('POST', '/draft');
+    const pasted = (await (await rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'], payUrl: 'https://pay.example.com/acme' })).json()) as any;
+    expect(pasted.stripe).toBe('not-connected');
+    expect(pasted.followUp.pay.source).toBe('rep');
+    await rep_('POST', '/publish');
+    expect(((await (await page()).json()) as any).payUrl).toBe('https://pay.example.com/acme');
+
+    const failing = await setup(async () => ({
+      create: async () => {
+        throw new Error('stripe down');
+      },
+      deactivate: async () => undefined,
+    }));
+    await failing.rep_('POST', '/draft');
+    const res = (await (await failing.rep_('POST', '/publish')).json()) as any;
+    expect(res.followUp.status).toBe('published');
+    expect(res.followUp.pay).toBeNull();
+    expect(res.payError).toMatch(/paste a link of your own/);
   });
 
   it('answers 503 without a workspace', async () => {

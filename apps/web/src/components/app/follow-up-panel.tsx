@@ -12,11 +12,45 @@ const field =
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
-type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[] };
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string };
 
 function toDraft(f: FollowUp): Draft {
   const sections = Object.fromEntries(SECTION_KINDS.map((k) => [k, f.page.sections.find((s) => s.kind === k)?.body ?? ""])) as Record<SectionKind, string>;
-  return { headline: f.page.headline, intro: f.page.intro, sections, serviceIds: f.page.lines.map((l) => l.serviceId) };
+  return {
+    headline: f.page.headline,
+    intro: f.page.intro,
+    sections,
+    serviceIds: f.page.lines.map((l) => l.serviceId),
+    payUrl: f.pay?.source === "rep" ? f.pay.url : "",
+  };
+}
+
+/** Where the page's pay button goes: the org's Stripe link, the rep's own, or nothing yet. */
+function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) {
+  const text = "m-0 text-sm text-pw-ink2";
+  if (f.pay?.source === "stripe")
+    return (
+      <p className={text}>
+        Stripe pay link for {f.pay.amount === null ? "the chosen services" : money(f.pay.amount)}:{" "}
+        <a href={f.pay.url} target="_blank" rel="noreferrer noopener" className="break-all text-pw-accent underline">
+          {f.pay.url}
+        </a>
+        . It is remade when the price changes. Paste a link below to use your own instead.
+      </p>
+    );
+  if (f.pay?.source === "rep") return <p className={text}>The page&apos;s Pay Now button opens this link. Clear it to stop.</p>;
+  if (stripe === "connected")
+    return <p className={text}>When the page goes live, Prepwon makes a pay link in your Stripe for the priced services. Or paste your own below.</p>;
+  if (stripe === "unavailable") return <p className={text}>Paste a link where the prospect can pay, such as a Stripe or PayPal link.</p>;
+  return (
+    <p className={text}>
+      Paste a link where the prospect can pay, such as a Stripe or PayPal link. Or{" "}
+      <a href="/app/connections" className="text-pw-accent underline">
+        connect Stripe
+      </a>{" "}
+      and Prepwon makes one for you.
+    </p>
+  );
 }
 
 /** The rep writes, edits and sends the prospect's follow-up page, and sees when it is opened and accepted. */
@@ -38,6 +72,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
       if (!res.ok) throw new Error(data.message ?? "That did not work. Try again.");
       setState(data);
       if (data.followUp) setDraft(toDraft(data.followUp));
+      if (data.payError) setError(data.payError);
       return data;
     } catch (e) {
       setError(e instanceof Error ? e.message : "That did not work. Try again.");
@@ -53,6 +88,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
       intro: draft.intro,
       sections: SECTION_KINDS.map((kind) => ({ kind, body: draft.sections[kind] })).filter((s) => s.body.trim()),
       serviceIds: draft.serviceIds,
+      payUrl: draft.payUrl.trim(),
     };
   const save = () => call("save", base, "PUT", edit());
   const publish = async () => (await save()) && call("publish", `${base}/publish`, "POST");
@@ -154,6 +190,21 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                 </label>
               ))}
             </fieldset>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${id}-pay`} className="text-sm font-bold text-pw-ink">
+                {state?.stripe === "connected" ? "Your Own Pay Link (Optional)" : "Pay Link"}
+              </label>
+              <PayNote f={f} stripe={state?.stripe ?? "unavailable"} />
+              <input
+                id={`${id}-pay`}
+                type="url"
+                inputMode="url"
+                placeholder="https://"
+                value={draft.payUrl}
+                onChange={(e) => setDraft({ ...draft, payUrl: e.target.value })}
+                className={cn(field, "min-h-11")}
+              />
+            </div>
             {error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={save} disabled={busy !== null} className={secondaryAction}>

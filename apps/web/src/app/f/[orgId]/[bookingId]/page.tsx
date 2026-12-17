@@ -21,7 +21,7 @@ export default async function FollowUpPublicPage({
   if (!safeId(orgId) || !safeId(bookingId) || !token) notFound();
   const res = await forward(`/follow-up/${orgId}/${bookingId}?token=${encodeURIComponent(token)}`, {});
   if (!res.ok) notFound();
-  const { page, acceptedName } = (await res.json()) as PublicFollowUp;
+  const { page, acceptedName, payUrl } = (await res.json()) as PublicFollowUp;
   return (
     <div className="pw-app flex min-h-svh flex-col">
       <header className="border-b border-pw-line px-5 py-4">
@@ -29,7 +29,7 @@ export default async function FollowUpPublicPage({
       </header>
       <main id="main" className="mx-auto w-full max-w-2xl min-w-0 flex-1 p-5 sm:py-10">
         <FollowUpView page={page}>
-          <AcceptForm action={`/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`} acceptedName={acceptedName} />
+          <AcceptForm action={`/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`} acceptedName={acceptedName} payUrl={payUrl ?? null} />
         </FollowUpView>
       </main>
     </div>
