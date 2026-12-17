@@ -23,7 +23,9 @@ import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } 
 
 import { createLiveHandlers, type LiveAction, type LiveHandlers } from './live/handlers.ts';
 import type { LiveCalls } from './live/service.ts';
+import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
+import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
 
 export interface ServerDeps {
@@ -488,17 +490,24 @@ export interface MastraOptions {
   storage?: MastraCompositeStore;
   /** The booking workflow; without it, bookings are stored and nothing more. */
   bookingWorkflow?: ReturnType<typeof createBookingWorkflow>;
+  /** The report research workflow. Default: the fixed steps on the Firecrawl API. */
+  reportResearchWorkflow?: ReturnType<typeof createReportResearchWorkflow>;
 }
 
 /**
  * The server's Mastra instance: the routes, the research engine's agents,
- * workflow and classifier, and the booking workflow with its problems agent.
+ * workflow and classifier, the report research with its checklist agent, and
+ * the booking workflow with its problems agent.
  */
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent },
-    workflows: { ...researchWorkflows, ...(options.bookingWorkflow && { booking: options.bookingWorkflow }) },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent },
+    workflows: {
+      ...researchWorkflows,
+      reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
+      ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),
+    },
     classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },
   });
