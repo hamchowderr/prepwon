@@ -112,6 +112,30 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     };
   };
 
+  // A booking tool's test delivery that the guess cannot fully read: no website, no zoned start key.
+  const sampleHook = () => ({
+    tool: null as string | null,
+    mapping: null as Record<string, string> | null,
+    deliveries: [
+      {
+        id: 1,
+        receivedAt: new Date().toISOString(),
+        status: "incomplete",
+        bookingId: null as string | null,
+        missing: ["website", "startAt"],
+        fields: [
+          { path: "guest.email", value: "dana@gmail.com" },
+          { path: "guest.name", value: "Dana Ortiz" },
+          { path: "booking.when", value: "2026-12-18T17:00:00Z" },
+          { path: "booking.meeting", value: "https://meet.google.com/abc-defg-hij" },
+          { path: "answers.business_site", value: "ridgeroofing.example" },
+        ],
+        guess: { prospectEmail: "guest.email", prospectName: "guest.name", meetingUrl: "booking.meeting" },
+      },
+    ],
+  });
+  const hooks = new Map<string, ReturnType<typeof sampleHook>>();
+
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
     const send = (status: number, body: unknown) => {
@@ -131,6 +155,25 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       state = applyExtraction(state, s.extraction, state.transcript.length);
       push();
       return send(200, { step });
+    }
+    const hookPath = url.pathname.match(/^\/orgs\/([^/]+)\/booking-hook$/);
+    if (hookPath) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const hook = hooks.get(hookPath[1]!) ?? sampleHook();
+      hooks.set(hookPath[1]!, hook);
+      if (req.method === "PUT") {
+        const saved = JSON.parse(body) as { tool: string; mapping: Record<string, string> };
+        hook.tool = saved.tool;
+        hook.mapping = saved.mapping;
+        const d = hook.deliveries[0]!;
+        // Like the server: the test booking is booked once every field it lacked is mapped.
+        if (d.status === "incomplete" && saved.mapping.website && saved.mapping.startAt) {
+          d.status = "booked";
+          d.bookingId = "bk_test";
+          d.missing = [];
+        }
+      }
+      return send(200, hook);
     }
     const fu = url.pathname.match(/^\/orgs\/[^/]+\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
     if (fu) {

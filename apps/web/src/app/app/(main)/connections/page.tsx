@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { TOOLS, type Tool } from "@/lib/integrations";
 import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
+import { headers } from "next/headers";
+import { apiBase } from "@/lib/server/api";
+import { loadHook } from "@/lib/server/booking-hook";
 import { requireOrg } from "@/lib/server/session";
 import { connectTool, disconnectTool } from "./actions";
+import { BookingWebhook } from "./booking-webhook";
 
 export const metadata: Metadata = { title: "Connections" };
 export const dynamic = "force-dynamic";
@@ -149,7 +153,12 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const { org } = await requireOrg();
   const params = await searchParams;
   const setup = composioFromEnv();
-  const [{ states, error }, payments] = await Promise.all([crmStates(setup, org.id), connectionStates(setup, org.id, "payments")]);
+  const ready = apiBase() !== null;
+  const [{ states, error }, payments, hook] = await Promise.all([
+    crmStates(setup, org.id),
+    connectionStates(setup, org.id, "payments"),
+    ready ? loadHook(org.id, (await headers()).get("cookie")) : Promise.resolve(null),
+  ]);
   const connectedCount = states.filter((s) => s.state === "connected").length;
   const failed = typeof params.error === "string" ? params.error : "";
   const back = typeof params.back === "string" ? params.back : "";
@@ -177,6 +186,13 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           You&apos;re back from signing in. The list below shows what is connected now.
         </p>
       )}
+
+      <BookingWebhook
+        owner={owner}
+        ready={ready}
+        view={hook && "view" in hook ? hook.view : null}
+        error={hook && "error" in hook ? hook.error : null}
+      />
 
       <Panel aria-labelledby="crm-title">
         <PanelHead id="crm-title" title="CRM" aside={`${connectedCount} of ${states.length + 1} connected · one sign-in for the whole company`} />
