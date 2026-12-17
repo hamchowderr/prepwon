@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { isPlatform } from "@/lib/calendars";
-import { removeCalendar, startConnect } from "@/lib/server/calendars";
+import { isPlatform, isSkipScope } from "@/lib/calendars";
+import { removeCalendar, setSkip, startConnect } from "@/lib/server/calendars";
 import { requireOrg } from "@/lib/server/session";
 
 /** Pages that show calendars; `from` sends the rep back to the one they used. */
@@ -33,4 +33,15 @@ export async function disconnectCalendar(form: FormData): Promise<void> {
   revalidatePath("/app/calendar");
   revalidatePath("/app/connections");
   redirect(`${backTo(form)}?calendar=${"error" in removed ? "failed" : "removed"}`);
+}
+
+/** Skips a meeting's bot (or every meeting in its series), or brings it back. */
+export async function skipMeeting(form: FormData): Promise<void> {
+  const { org } = await requireOrg();
+  const scope = String(form.get("scope") ?? "");
+  if (!isSkipScope(scope)) redirect("/app/calendar?calendar=skip-failed");
+  const undo = form.get("undo") === "1";
+  const done = await setSkip(org.id, String(form.get("calendar") ?? ""), String(form.get("event") ?? ""), scope, !undo, (await headers()).get("cookie"));
+  revalidatePath("/app/calendar");
+  redirect(`/app/calendar?calendar=${"error" in done ? "skip-failed" : undo ? "unskipped" : "skipped"}`);
 }

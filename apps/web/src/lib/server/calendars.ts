@@ -1,4 +1,4 @@
-import type { CalendarEvent, CalendarPlatform, CalendarsView } from "../calendars";
+import type { CalendarEvent, CalendarPlatform, CalendarsView, SkipScope } from "../calendars";
 import { apiBase, forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -61,6 +61,28 @@ export async function removeCalendar(
 ): Promise<{ ok: true } | { error: string }> {
   const res = await forward(`/orgs/${orgId}/calendars/${encodeURIComponent(calendarId)}`, { method: "DELETE", cookie }, env, fetcher);
   if (!res.ok) return { error: await message(res, "The calendar could not be disconnected. Try again in a moment.") };
+  return { ok: true };
+}
+
+/** Skips a meeting (or its series), or undoes that; the API server removes or brings back its bot. */
+export async function setSkip(
+  orgId: string,
+  calendarId: string,
+  eventId: string,
+  scope: SkipScope,
+  skip: boolean,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: true } | { error: string }> {
+  const res = await forward(
+    `/orgs/${orgId}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}/skip`,
+    { method: skip ? "POST" : "DELETE", cookie, body: JSON.stringify({ scope }) },
+    env,
+    fetcher,
+  );
+  if (res.status === 404) return { error: "That meeting is no longer on your calendar." };
+  if (!res.ok) return { error: await message(res, "That meeting could not be changed. Try again in a moment.") };
   return { ok: true };
 }
 

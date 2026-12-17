@@ -15,6 +15,9 @@ const NOTICE: Record<string, { tone: "good" | "warn"; text: string }> = {
   connected: { tone: "good", text: "Your calendar is connected. Meetings with a link and someone from outside your company get a bot." },
   removed: { tone: "good", text: "The calendar is disconnected. Its meetings no longer get a bot." },
   failed: { tone: "warn", text: "That didn't work: the calendar sign-in did not finish. Try again, and allow Prepwon to read your calendar." },
+  skipped: { tone: "good", text: "Skipped. No bot joins that meeting." },
+  unskipped: { tone: "good", text: "The bot is back on that meeting." },
+  "skip-failed": { tone: "warn", text: "That meeting could not be changed. Try again in a moment." },
 };
 
 /** The rep's calendars and their coming meetings, or a sample agenda until one is connected. */
@@ -28,7 +31,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   let events: CalendarEvent[] | null = null;
   let error = loaded && "error" in loaded ? loaded.error : null;
   if (view && view.calendars.length > 0) {
-    const lists = await Promise.all(view.calendars.map((c) => loadEvents(org.id, c.id, cookie)));
+    const lists = await Promise.all(
+      view.calendars.map(async (c) => {
+        const l = await loadEvents(org.id, c.id, cookie);
+        return "error" in l ? l : l.map((e) => ({ ...e, calendarId: c.id }));
+      }),
+    );
     events = lists
       .flatMap((l) => {
         if ("error" in l) {

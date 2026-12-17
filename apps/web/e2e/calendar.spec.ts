@@ -22,9 +22,24 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(page.getByText("Sample agenda.")).toHaveCount(0);
   const coming = page.getByRole("region", { name: "Coming Up" });
   await expect(coming.getByText("Intro call · Ridge Roofing")).toBeVisible();
-  await expect(coming.getByText("Bot Joins")).toBeVisible();
+  await expect(coming.getByText("Bot Joins")).toHaveCount(2);
   await expect(coming.getByText("No Bot · Only your team")).toBeVisible();
+  await expect(coming.getByText("2 bots scheduled")).toBeVisible();
+
+  // Skip a one-off meeting; only a meeting in a series offers Skip Series.
+  await expect(coming.getByRole("button", { name: "Skip Series: Intro call · Ridge Roofing" })).toHaveCount(0);
+  await coming.getByRole("button", { name: "Skip: Intro call · Ridge Roofing" }).click();
+  await expect(page).toHaveURL(/calendar=skipped$/);
+  await expect(page.getByRole("status")).toContainText("Skipped. No bot joins that meeting.");
   await expect(coming.getByText("1 bot scheduled")).toBeVisible();
+  await coming.getByRole("button", { name: "Skip Series: Weekly coaching" }).click();
+  await expect(coming.getByText("Series Skipped")).toBeVisible();
+  await expect(coming.getByText("0 bots scheduled")).toBeVisible();
+  // Undo brings both bots back.
+  await coming.getByRole("button", { name: "Undo: Weekly coaching" }).click();
+  await expect(page).toHaveURL(/calendar=unskipped$/);
+  await coming.getByRole("button", { name: "Undo: Intro call · Ridge Roofing" }).click();
+  await expect(coming.getByText("2 bots scheduled")).toBeVisible();
 
   // Connections shows the same calendar.
   await page.goto(`${base()}/app/connections`);

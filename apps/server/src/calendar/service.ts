@@ -65,7 +65,14 @@ export interface UpcomingEvent {
   /** Whether the rule gives it a bot, and why not. */
   decision: Decision;
   bot: 'scheduled' | 'failed' | null;
+  /** The recurring series it belongs to, or null. */
+  seriesId: string | null;
+  /** Whether the rep skipped this meeting, or its whole series. */
+  skipped: SkipScope | null;
 }
+
+/** What a rep skips: one meeting, or every meeting in its recurring series. */
+export type SkipScope = 'event' | 'series';
 
 export interface SyncResult {
   scheduled: number;
@@ -100,6 +107,23 @@ export function calendarService(deps: CalendarDeps) {
     const site = (await deps.control.getOrg(orgId))?.website;
     const domains = [owner?.split('@')[1], site ? siteHost(site) : undefined];
     return { kind: 'external', tag: '[notetaker]', internalDomains: [...new Set(domains.filter((d): d is string => !!d).map((d) => d.toLowerCase()))] };
+  }
+
+  async function skipsOf(db: Client, calendarId: string): Promise<Set<string>> {
+    const { rows } = await db.execute({ sql: 'SELECT key FROM calendar_skips WHERE calendar_id = ?', args: [calendarId] });
+    return new Set(rows.map((r) => String(r.key)));
+  }
+
+  /** Whether the rep skipped this event, or the series it belongs to. */
+  function skipOf(skips: Set<string>, ev: RecallCalendarEvent, seriesId: string | null): SkipScope | null {
+    if (skips.has(`event:${ev.id}`)) return 'event';
+    return seriesId && skips.has(`series:${seriesId}`) ? 'series' : null;
+  }
+
+  /** The rule's decision, unless the rep skipped the meeting. */
+  function decision(ev: RecallCalendarEvent, owner: string | null, rule: RecordRule, skips: Set<string>): Decision {
+    const d = decide(ev, owner, rule, now().getTime());
+    return d.record && skipOf(skips, ev, eventFacts(ev, owner).seriesId) ? { record: false, reason: 'skipped' } : d;
   }
 
   /** A booking whose call already has a bot for this meeting. */
@@ -179,6 +203,16 @@ export function calendarService(deps: CalendarDeps) {
     return { id, created: true };
   }
 
+  /** The skip key of an upcoming event on this calendar, or null when there is no such event or series. */
+  async function skipKey(calendar: Calendar, eventId: string, scope: SkipScope): Promise<string | null> {
+    const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
+    const ev = events.find((e) => e.id === eventId && !e.is_deleted);
+    if (!ev) return null;
+    if (scope === 'event') return `event:${ev.id}`;
+    const series = eventFacts(ev, calendar.email?.toLowerCase() ?? null).seriesId;
+    return series ? `series:${series}` : null;
+  }
+
   async function runSync(orgId: string, calendarId: string, updatedSince?: string): Promise<SyncResult> {
     const result: SyncResult = { scheduled: 0, removed: 0, booked: 0, created: 0, skipped: {} };
     const db = await deps.control.openOrgDb(orgId);
@@ -188,9 +222,10 @@ export function calendarService(deps: CalendarDeps) {
     const rule = await ruleFor(orgId, owner);
     const org = await deps.control.getOrg(orgId);
     const events = [...(await deps.recall.listCalendarEvents(calendarId, { updatedSince }))].sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const skips = await skipsOf(db, calendarId);
 
     for (const ev of events) {
-      const d = decide(ev, owner, rule, now().getTime());
+      const d = decision(ev, owner, rule, skips);
       const mine = (await db.execute({ sql: 'SELECT * FROM calendar_bots WHERE event_id = ?', args: [ev.id] })).rows[0];
       const set = (id: string, fields: Record<string, unknown>) => {
         const keys = Object.keys(fields);
@@ -209,6 +244,11 @@ export function calendarService(deps: CalendarDeps) {
           result.removed++;
         }
         if (mine?.booking_id != null && CALLED_OFF.has(d.reason)) await cancelBooking(db, orgId, String(mine.booking_id));
+        // A skipped meeting keeps a booking that came from the booking tool; one made only from the event goes.
+        if (mine?.booking_id != null && d.reason === 'skipped') {
+          const made = await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ? AND booking_key = ?', args: [String(mine.booking_id), `calendar:${ev.id}`] });
+          if (made.rows[0]) await cancelBooking(db, orgId, String(mine.booking_id));
+        }
         continue;
       }
       const meetingUrl = ev.meeting_url!;
@@ -348,6 +388,7 @@ export function calendarService(deps: CalendarDeps) {
       const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
       const { rows } = await db.execute({ sql: "SELECT event_id, status FROM calendar_bots WHERE calendar_id = ? AND status IN ('scheduled', 'failed')", args: [calendar.id] });
       const bots = new Map(rows.map((r) => [String(r.event_id), r.status as 'scheduled' | 'failed']));
+      const skips = await skipsOf(db, calendar.id);
       return events
         .filter((ev) => !ev.is_deleted)
         .sort((a, b) => a.start_time.localeCompare(b.start_time))
@@ -360,10 +401,36 @@ export function calendarService(deps: CalendarDeps) {
             endAt: ev.end_time,
             meetingUrl: ev.meeting_url,
             guests: facts.guests,
-            decision: decide(ev, owner, rule, now().getTime()),
+            decision: decision(ev, owner, rule, skips),
             bot: bots.get(ev.id) ?? null,
+            seriesId: facts.seriesId,
+            skipped: skipOf(skips, ev, facts.seriesId),
           };
         });
+    },
+
+    /**
+     * Skips one meeting, or its whole series, then syncs so its bot is removed
+     * (and a booking made only from the event is cancelled). Later meetings of
+     * a skipped series are skipped as they sync.
+     */
+    async skip(orgId: string, calendar: Calendar, eventId: string, scope: SkipScope): Promise<boolean> {
+      const key = await skipKey(calendar, eventId, scope);
+      if (!key) return false;
+      const db = await deps.control.openOrgDb(orgId);
+      await db.execute({ sql: 'INSERT OR IGNORE INTO calendar_skips (calendar_id, key, created_at) VALUES (?, ?, ?)', args: [calendar.id, key, now().toISOString()] });
+      await this.sync(orgId, calendar.id);
+      return true;
+    },
+
+    /** Undoes a skip; the next sync gives the meeting its bot again. */
+    async unskip(orgId: string, calendar: Calendar, eventId: string, scope: SkipScope): Promise<boolean> {
+      const key = await skipKey(calendar, eventId, scope);
+      if (!key) return false;
+      const db = await deps.control.openOrgDb(orgId);
+      await db.execute({ sql: 'DELETE FROM calendar_skips WHERE calendar_id = ? AND key = ?', args: [calendar.id, key] });
+      await this.sync(orgId, calendar.id);
+      return true;
     },
 
     /**

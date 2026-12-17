@@ -111,7 +111,7 @@ async function setup(options: { calendars?: boolean; website?: string } = {}) {
   await server.control.addMember(org.id, owner.userId, 'owner');
   await server.control.addMember(org.id, rep.userId, 'member');
 
-  const call = async (who: { cookie: string } | null, method: string, calendarId?: string, action?: 'connect' | 'events', body?: unknown) => {
+  const call = async (who: { cookie: string } | null, method: string, calendarId?: string, action?: 'connect' | 'events' | 'skip', body?: unknown, eventId?: string) => {
     const res = await server.handlers.calendars(
       new Request(`${PUBLIC_URL}/orgs/${org.id}/calendars`, {
         method,
@@ -121,6 +121,7 @@ async function setup(options: { calendars?: boolean; website?: string } = {}) {
       org.id,
       calendarId,
       action,
+      eventId,
     );
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null };
@@ -281,6 +282,54 @@ describe('calendar sync', () => {
     await t.db.execute({ sql: "INSERT INTO calls (id, booking_id, status, bot_id, created_at) VALUES ('c1', ?, 'scheduled', 'booking-bot', 'x')", args: [bookingId] });
     t.fake.setEvents([gEvent({ id: 'ev3', start_time: '2026-12-20T15:00:00Z', end_time: '2026-12-20T15:30:00Z', meeting_url: 'https://meet.google.com/ppp-qqqq-rrr' }, ['ana@plumbing.test'])]);
     expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ scheduled: 0, booked: 1 });
+  });
+
+  it('skips one meeting or a whole series, removes their bots and calendar-made bookings, and undoes it', async () => {
+    const t = await setup();
+    await t.connect();
+    const weekly = (id: string, day: number) =>
+      gEvent({
+        id,
+        start_time: `2026-12-${day}T21:00:00Z`,
+        end_time: `2026-12-${day}T22:00:00Z`,
+        meeting_url: `https://zoom.us/j/12345${day}`,
+        raw: { summary: 'Coaching', status: 'confirmed', recurringEventId: 'coach', attendees: [{ email: REP, self: true, responseStatus: 'accepted' }, { email: 'coach@coaching.test' }] },
+      });
+    t.fake.setEvents([gEvent(), weekly('w1', 23)]);
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'scheduled']]);
+    const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at FROM bookings ORDER BY starts_at')).rows;
+    expect((await bookings()).map((b) => b.cancelled_at)).toEqual([null, null]);
+
+    // A stranger can't, an unknown event is 404, and a one-off meeting has no series to skip.
+    expect((await t.call(t.stranger, 'POST', 'cal1', 'skip', { scope: 'event' }, 'w1')).status).toBe(404);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'event' }, 'nope')).status).toBe(404);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'series' }, 'ev1')).status).toBe(404);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'all' }, 'w1')).status).toBe(400);
+
+    expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'series' }, 'w1')).status).toBe(200);
+    expect(t.fake.log.at(-1)).toBe('unbot w1');
+    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'removed']]);
+    expect((await bookings()).map((b) => [b.prospect_email, b.cancelled_at === null])).toEqual([['owner@roofing.test', true], ['coach@coaching.test', false]]);
+
+    // The next meeting of the series syncs in skipped, and shows so.
+    t.fake.setEvents([gEvent(), weekly('w1', 23), weekly('w2', 30)]);
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    expect(t.fake.log.filter((l) => l.startsWith('bot w'))).toEqual(['bot w1 2026-12-23T21:00:00Z-https://zoom.us/j/1234523']);
+    const listed = (await t.call(t.rep, 'GET', 'cal1', 'events')).body.events.map((e: { id: string; decision: unknown; skipped: unknown; seriesId: unknown }) => [e.id, e.decision, e.skipped, e.seriesId]);
+    expect(listed).toEqual([
+      ['ev1', { record: true }, null, null],
+      ['w1', { record: false, reason: 'skipped' }, 'series', 'coach'],
+      ['w2', { record: false, reason: 'skipped' }, 'series', 'coach'],
+    ]);
+
+    // One meeting on its own, then undo both.
+    expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
+    expect(t.fake.log.at(-1)).toBe('unbot ev1');
+    expect((await t.call(t.rep, 'DELETE', 'cal1', 'skip', { scope: 'series' }, 'w2')).status).toBe(200);
+    expect(t.fake.log.filter((l) => l.startsWith('bot w')).slice(-2)).toEqual(['bot w1 2026-12-23T21:00:00Z-https://zoom.us/j/1234523', 'bot w2 2026-12-30T21:00:00Z-https://zoom.us/j/1234530']);
+    expect((await t.call(t.rep, 'DELETE', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
+    expect((await t.bots()).every((b) => b.status === 'scheduled')).toBe(true);
   });
 
   it('makes a booking with a report from a hand-sent invite, and follows its moves and cancel', async () => {

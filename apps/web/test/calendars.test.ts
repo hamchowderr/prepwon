@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { isPlatform } from "@/lib/calendars";
-import { loadCalendars, loadEvents, removeCalendar, startConnect } from "@/lib/server/calendars";
+import { isPlatform, isSkipScope } from "@/lib/calendars";
+import { loadCalendars, loadEvents, removeCalendar, setSkip, startConnect } from "@/lib/server/calendars";
 
 const env = { PREPWON_API_URL: "https://api.example" };
 const view = {
@@ -55,6 +55,21 @@ describe("connecting and disconnecting", () => {
     expect(ok).toHaveBeenCalledWith("https://api.example/orgs/org_1/calendars/cal_1", expect.objectContaining({ method: "DELETE" }));
     const gone = vi.fn(async () => Response.json({ error: "not_found" }, { status: 404 }));
     expect(await removeCalendar("org_1", "cal_1", null, env, gone)).toEqual({ error: "That calendar is not connected any more." });
+  });
+
+  it("skips a meeting or its series, and undoes it, on the API server", async () => {
+    const ok = vi.fn(async () => Response.json({ ok: true }));
+    expect(await setSkip("org_1", "cal_1", "ev 1", "series", true, "c=1", env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(
+      "https://api.example/orgs/org_1/calendars/cal_1/events/ev%201/skip",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ scope: "series" }) }),
+    );
+    expect(await setSkip("org_1", "cal_1", "ev1", "event", false, null, env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenLastCalledWith("https://api.example/orgs/org_1/calendars/cal_1/events/ev1/skip", expect.objectContaining({ method: "DELETE" }));
+    const gone = vi.fn(async () => Response.json({ error: "not_found" }, { status: 404 }));
+    expect(await setSkip("org_1", "cal_1", "ev1", "event", true, null, env, gone)).toEqual({ error: "That meeting is no longer on your calendar." });
+    expect(isSkipScope("series")).toBe(true);
+    expect(isSkipScope("all")).toBe(false);
   });
 
   it("knows the two platforms only", () => {

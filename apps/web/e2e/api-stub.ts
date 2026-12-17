@@ -138,12 +138,20 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const hooks = new Map<string, ReturnType<typeof sampleHook>>();
   // Reps' calendars: the sign-in page is this stub's own, standing in for Google's.
   const calendars = new Map<string, { id: string; userId: string; platform: string; email: string; status: string }[]>();
-  const calendarEvents = () => {
+  // Skipped meetings per calendar: "event:<id>" or "series:<id>".
+  const skips = new Map<string, Set<string>>();
+  const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    const skipped = skips.get(calendarId) ?? new Set<string>();
+    const withSkip = (ev: { id: string; seriesId: string | null; decision: { record: boolean; reason?: string }; bot: string | null }) => {
+      const scope = skipped.has(`event:${ev.id}`) ? "event" : ev.seriesId && skipped.has(`series:${ev.seriesId}`) ? "series" : null;
+      return scope ? { ...ev, skipped: scope, decision: { record: false, reason: "skipped" }, bot: null } : { ...ev, skipped: null };
+    };
     return [
-      { id: "ev1", title: "Intro call · Ridge Roofing", startAt: at(26), endAt: at(26.5), meetingUrl: "https://meet.google.com/abc-defg-hij", guests: [{ email: "dana@ridgeroofing.example", name: "Dana Ortiz" }], decision: { record: true }, bot: "scheduled" },
-      { id: "ev2", title: "Team standup", startAt: at(27), endAt: at(27.5), meetingUrl: "https://zoom.us/j/123", guests: [], decision: { record: false, reason: "internal_only" }, bot: null },
-    ];
+      { id: "ev1", title: "Intro call · Ridge Roofing", startAt: at(26), endAt: at(26.5), meetingUrl: "https://meet.google.com/abc-defg-hij", guests: [{ email: "dana@ridgeroofing.example", name: "Dana Ortiz" }], decision: { record: true }, bot: "scheduled", seriesId: null },
+      { id: "ev2", title: "Team standup", startAt: at(27), endAt: at(27.5), meetingUrl: "https://zoom.us/j/123", guests: [], decision: { record: false, reason: "internal_only" }, bot: null, seriesId: null },
+      { id: "ev3", title: "Weekly coaching", startAt: at(50), endAt: at(51), meetingUrl: "https://zoom.us/j/456", guests: [{ email: "coach@coaching.example", name: null }], decision: { record: true }, bot: "scheduled", seriesId: "coach" },
+    ].map(withSkip);
   };
 
   const server: Server = createServer(async (req, res) => {
@@ -172,6 +180,21 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       res.writeHead(302, { location: `${appUrl}/app/calendar?calendar=connected` });
       return res.end();
     }
+    const skip = url.pathname.match(/^\/orgs\/([^/]+)\/calendars\/([^/]+)\/events\/([^/]+)\/skip$/);
+    if (skip) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, calendarId, eventId] = skip as unknown as [string, string, string, string];
+      if (!(calendars.get(orgId) ?? []).some((c) => c.id === calendarId)) return send(404, { error: "not_found" });
+      const ev = calendarEvents(calendarId).find((e) => e.id === eventId);
+      const scope = (JSON.parse(body || "{}") as { scope?: string }).scope;
+      const key = scope === "series" ? (ev?.seriesId ? `series:${ev.seriesId}` : null) : scope === "event" && ev ? `event:${ev.id}` : null;
+      if (!key) return send(404, { error: "not_found" });
+      const set = skips.get(calendarId) ?? new Set<string>();
+      if (req.method === "POST") set.add(key);
+      else set.delete(key);
+      skips.set(calendarId, set);
+      return send(200, { ok: true });
+    }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -180,7 +203,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!seg && req.method === "GET") return send(200, { platforms: ["google_calendar"], calendars: list });
       if (seg === "connect" && req.method === "POST") return send(200, { url: `http://${req.headers.host}/__calendar-signin?org=${orgId}` });
       if (!list.some((c) => c.id === seg)) return send(404, { error: "not_found" });
-      if (sub === "events") return send(200, { events: calendarEvents() });
+      if (sub === "events") return send(200, { events: calendarEvents(seg!) });
       if (req.method === "DELETE") {
         calendars.set(orgId, list.filter((c) => c.id !== seg));
         res.writeHead(204);

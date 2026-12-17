@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { type CalendarEvent, SKIP_LABEL } from "@/lib/calendars";
 import { AGENDA } from "@/lib/sample";
 import { cn } from "@/lib/utils";
+import { skipMeeting } from "./actions";
 
 const RULES = [
   { id: "booked", title: "Booked sales calls only", body: "Bots join events booked through your booking tool or CRM." },
@@ -101,9 +102,51 @@ function meetingApp(url: string | null): string {
 }
 
 function botChip(ev: CalendarEvent): React.ReactNode {
+  if (ev.skipped) return <Chip>{ev.skipped === "series" ? "Series Skipped" : "Skipped"}</Chip>;
   if (ev.bot === "failed") return <Chip tone="warn">Bot Failed</Chip>;
   if (ev.decision.record) return <Chip tone="good">Bot Joins</Chip>;
   return <Chip>No Bot · {SKIP_LABEL[ev.decision.reason]}</Chip>;
+}
+
+/** One small form button that skips a meeting (or its series), or undoes that. */
+function SkipButton({ ev, scope, undo, children }: { ev: CalendarEvent; scope: "event" | "series"; undo?: boolean; children: string }) {
+  return (
+    <form action={skipMeeting}>
+      <input type="hidden" name="calendar" value={ev.calendarId ?? ""} />
+      <input type="hidden" name="event" value={ev.id} />
+      <input type="hidden" name="scope" value={scope} />
+      {undo && <input type="hidden" name="undo" value="1" />}
+      <button
+        type="submit"
+        aria-label={`${children}: ${ev.title}`}
+        className="rounded-full border border-pw-line px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-pw-ink2 hover:border-pw-ink3 hover:text-pw-ink"
+      >
+        {children}
+      </button>
+    </form>
+  );
+}
+
+/** The bot chip, with Skip (and Skip Series) on a meeting that gets a bot, or Undo on a skipped one. */
+function BotControls({ ev }: { ev: CalendarEvent }) {
+  const buttons = !ev.calendarId
+    ? null
+    : ev.skipped
+      ? <SkipButton ev={ev} scope={ev.skipped} undo>Undo</SkipButton>
+      : ev.decision.record
+        ? (
+            <>
+              <SkipButton ev={ev} scope="event">Skip</SkipButton>
+              {ev.seriesId && <SkipButton ev={ev} scope="series">Skip Series</SkipButton>}
+            </>
+          )
+        : null;
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-2">
+      {botChip(ev)}
+      {buttons}
+    </span>
+  );
 }
 
 function RealCalendar({ accounts, events }: { accounts: React.ReactNode; events: CalendarEvent[] }) {
@@ -128,7 +171,7 @@ function RealCalendar({ accounts, events }: { accounts: React.ReactNode; events:
           <PanelHead id="rule-title" title="Which Calls Get a Bot" />
           <p className="m-0 px-5 pb-5 text-sm text-pw-ink2">
             Meetings with a meeting link and at least one guest from outside your company. Meetings with only your team, and
-            meetings you declined, are skipped.
+            meetings you declined, are skipped. Skip any other meeting, or its whole series, from the list.
           </p>
         </Panel>
       </div>
@@ -157,7 +200,7 @@ function RealCalendar({ accounts, events }: { accounts: React.ReactNode; events:
                       {ev.guests.length > 0 && ` · ${ev.guests.length} ${ev.guests.length === 1 ? "guest" : "guests"}`}
                     </span>
                   </span>
-                  {botChip(ev)}
+                  <BotControls ev={ev} />
                 </li>
               ))}
             </ul>

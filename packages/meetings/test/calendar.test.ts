@@ -55,8 +55,15 @@ describe('the calendar opt-in rule', () => {
       meeting_url: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=x',
       raw: { subject: 'Discovery', isCancelled: false, responseStatus: { response: 'organizer' }, attendees: [{ emailAddress: { address: 'Ana@Client.example', name: 'Ana Ruiz' }, type: 'required' }, { emailAddress: { address: 'room@agency.example' }, type: 'resource' }] },
     })
-    expect(eventFacts(outlook, OWNER)).toEqual({ title: 'Discovery', cancelled: false, ownerResponse: 'organizer', guests: [{ email: 'ana@client.example', name: 'Ana Ruiz' }] })
+    expect(eventFacts(outlook, OWNER)).toEqual({ title: 'Discovery', cancelled: false, ownerResponse: 'organizer', guests: [{ email: 'ana@client.example', name: 'Ana Ruiz' }], seriesId: null })
     expect(decide(outlook, OWNER, RULE)).toEqual({ record: true })
+  })
+  it('reads the recurring series of Google and Outlook events', () => {
+    const google = gEvent()
+    google.raw = { ...(google.raw as object), recurringEventId: 'g-series' }
+    expect(eventFacts(google, OWNER).seriesId).toBe('g-series')
+    expect(eventFacts(gEvent(), OWNER).seriesId).toBeNull()
+    expect(eventFacts(gEvent({ raw: { subject: 'Weekly', seriesMasterId: 'o-series' } }), OWNER).seriesId).toBe('o-series')
   })
   it("uses Recall's deduplicate-all key and matches a meeting by link and start minute", () => {
     expect(deduplicationKey({ start_time: '2026-12-20T17:00:00Z', meeting_url: 'https://meet.google.com/abc' })).toBe('2026-12-20T17:00:00Z-https://meet.google.com/abc')
