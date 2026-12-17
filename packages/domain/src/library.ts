@@ -1,4 +1,4 @@
-import type { Lever, Values } from './levers.js'
+import type { Lever, Values } from './levers.ts'
 
 /**
  * The shared library an organisation starts from: usual numbers for the
