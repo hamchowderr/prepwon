@@ -4,8 +4,9 @@ import type { RecallClient } from '@prepwon/meetings';
 import type { Notify } from '../notices/store.ts';
 import { notesLink } from './workflow.ts';
 
-/** The Recall events the after-call path reads. */
-export const AFTER_CALL_EVENTS = ['recording.done', 'transcript.done', 'transcript.failed'] as const;
+/** The Recall events the call path reads: the bot getting in, then the recording and its transcript. */
+export const BOT_JOIN_EVENTS = ['bot.in_waiting_room', 'bot.in_call_recording'] as const;
+export const AFTER_CALL_EVENTS = [...BOT_JOIN_EVENTS, 'recording.done', 'transcript.done', 'transcript.failed'] as const;
 export type AfterCallEvent = (typeof AFTER_CALL_EVENTS)[number];
 
 /** A Recall recording or transcript webhook body (artifact status change). */
@@ -65,6 +66,16 @@ export function afterCallEvents(deps: AfterCallEventDeps) {
       if (!call) return;
       const { db } = call;
       const at = now().toISOString();
+
+      if (type === 'bot.in_waiting_room' || type === 'bot.in_call_recording') {
+        // Once per call: the waiting room and the start of recording both count.
+        const link = `/app/live/${call.id}`;
+        if ((await db.execute({ sql: "SELECT 1 FROM notices WHERE kind = 'bot_joined' AND link = ?", args: [link] })).rows[0]) return;
+        const text = type === 'bot.in_waiting_room' ? 'Your notetaker is in the waiting room. Admit it to start the live screen.' : 'Your notetaker is in the call. Open the live screen.';
+        await deps.notify(orgId, { userId: call.userId, kind: 'bot_joined', text, link });
+        return;
+      }
+
       await db.execute({
         sql: `INSERT INTO call_notes (id, source, booking_id, user_id, bot_id, status, created_at, updated_at)
               VALUES (?, ?, ?, ?, ?, 'transcribing', ?, ?) ON CONFLICT (id) DO NOTHING`,

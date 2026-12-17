@@ -21,6 +21,7 @@ import { appNotifier } from '../src/notices/store.ts';
 import recordingDone from './fixtures/recall/recording-done.json';
 import transcriptDone from './fixtures/recall/transcript-done.json';
 import transcriptFailed from './fixtures/recall/transcript-failed.json';
+import botInCall from './fixtures/recall/bot-in-call.json';
 import download from './fixtures/recall/transcript-download.json';
 import { PUBLIC_URL, signIn, tempDir, testServer, tick } from './helpers.ts';
 
@@ -194,6 +195,16 @@ describe('notes after the call', () => {
     expect(await t.webhook(transcriptDone)).toBe(202);
     expect(t.log).toHaveLength(2);
     expect(await t.notices(t.rep)).toHaveLength(1);
+  });
+
+  it('tells the reps once when the notetaker joins the call', async () => {
+    const t = await setup();
+    expect(await t.webhook(botInCall, WHSEC, (b) => (b.event = 'bot.in_waiting_room'))).toBe(202);
+    expect(await t.webhook(botInCall)).toBe(202);
+    const told = [['bot_joined', 'Your notetaker is in the waiting room. Admit it to start the live screen.', '/app/live/call-1']];
+    expect((await t.notices(t.rep)).map((x) => [x.kind, x.text, x.link])).toEqual(told);
+    // Joining starts no notes.
+    expect(await t.notesRow()).toBeUndefined();
   });
 
   it('refuses an event without a good signature', async () => {

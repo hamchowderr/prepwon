@@ -58,6 +58,18 @@ describe('apiRoutes', () => {
         seen.push(`booking hook ${orgId}`);
         return new Response(null, { status: 200 });
       },
+      noticeChannels: async (_req, orgId, platform, action) => {
+        seen.push(`notice channels ${orgId} ${platform ?? '-'} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      slackCallback: async () => {
+        seen.push('slack callback');
+        return new Response(null, { status: 302 });
+      },
+      noticeWebhook: async (_req, platform) => {
+        seen.push(`notice webhook ${platform}`);
+        return new Response(null, { status: 200 });
+      },
       notices: async (_req, orgId) => {
         seen.push(`notices ${orgId}`);
         return new Response(null, { status: 200 });
@@ -102,6 +114,12 @@ describe('apiRoutes', () => {
       ['ALL', '/orgs/:orgId/booking-hook', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/report', false],
       ['GET', '/orgs/:orgId/notices', false],
+      ['GET', '/orgs/:orgId/notice-channels', false],
+      ['DELETE', '/orgs/:orgId/notice-channels/:platform', false],
+      ['POST', '/orgs/:orgId/notice-channels/:platform/connect', false],
+      ['GET', '/notices/slack/callback', false],
+      ['POST', '/notices/teams/webhook', false],
+      ['POST', '/notices/telegram/webhook', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -124,6 +142,9 @@ describe('apiRoutes', () => {
     await handlerOf(routes[30]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[31]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[32]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[33]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [34, 35]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
+    for (const i of [36, 37, 38]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
       'bookings o1',
@@ -150,6 +171,12 @@ describe('apiRoutes', () => {
       'booking hook o1',
       'rerun report o1 b1',
       'notices o1',
+      'notice channels o1 - -',
+      'notice channels o1 slack -',
+      'notice channels o1 slack connect',
+      'slack callback',
+      'notice webhook teams',
+      'notice webhook telegram',
     ]);
   });
 });

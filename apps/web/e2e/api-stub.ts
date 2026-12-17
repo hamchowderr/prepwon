@@ -136,6 +136,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     ],
   });
   const hooks = new Map<string, ReturnType<typeof sampleHook>>();
+  const chats = new Map<string, { platform: string; label: string; createdAt: string }[]>();
+  const chatCodes = new Map<string, string>();
   // Reps' calendars: the sign-in page is this stub's own, standing in for Google's.
   const calendars = new Map<string, { id: string; userId: string; platform: string; email: string; status: string }[]>();
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
@@ -206,6 +208,41 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (sub === "events") return send(200, { events: calendarEvents(seg!) });
       if (req.method === "DELETE") {
         calendars.set(orgId, list.filter((c) => c.id !== seg));
+        res.writeHead(204);
+        return res.end();
+      }
+      return send(405, { error: "method_not_allowed" });
+    }
+    // Chat apps for notices: Slack's sign-in is this stub's own page; Telegram gives a code the bot (POST /__chat-start) redeems.
+    if (url.pathname === "/__slack-signin") {
+      const orgId = url.searchParams.get("org") ?? "";
+      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== "slack"), { platform: "slack", label: "Agency Workspace", createdAt: new Date().toISOString() }]);
+      res.writeHead(302, { location: `${appUrl}/app/connections?slack=connected` });
+      return res.end();
+    }
+    if (url.pathname === "/__chat-start") {
+      const orgId = [...chatCodes.entries()].find(([code]) => code === url.searchParams.get("code"))?.[1];
+      if (!orgId) return send(404, { error: "unknown_code" });
+      chatCodes.delete(url.searchParams.get("code")!);
+      chats.set(orgId, [...(chats.get(orgId) ?? []), { platform: "telegram", label: "Sam", createdAt: new Date().toISOString() }]);
+      return send(200, { ok: true });
+    }
+    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram)(\/connect)?)?$/);
+    if (chat) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, platform, connect] = chat as unknown as [string, string, string | undefined, string | undefined];
+      const list = chats.get(orgId) ?? [];
+      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "telegram"], channels: list });
+      if (platform && connect && req.method === "POST") {
+        if (platform === "slack") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__slack-signin?org=${orgId}` });
+        if (platform !== "telegram") return send(503, { error: "unavailable" });
+        const code = `TG${String(Date.now()).slice(-6)}`;
+        chatCodes.set(code, orgId);
+        return send(200, { kind: "code", code, url: `https://t.me/prepwon_test_bot?start=${code}` });
+      }
+      if (platform && !connect && req.method === "DELETE") {
+        if (!list.some((c) => c.platform === platform)) return send(404, { error: "not_found" });
+        chats.set(orgId, list.filter((c) => c.platform !== platform));
         res.writeHead(204);
         return res.end();
       }
