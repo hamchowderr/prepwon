@@ -1,7 +1,5 @@
-import { signedInUser } from "@prepwon/auth";
 import { forward, safeId } from "@/lib/server/api";
-import { services } from "@/lib/server/services";
-import { currentOrg } from "@/lib/server/setup";
+import { requestOrg } from "@/lib/server/request-org";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +12,9 @@ async function handle(request: Request, { params }: { params: Promise<{ callId: 
   if (!safeId(callId) || !(action in PATHS)) return Response.json({ error: "not_found" }, { status: 404 });
   const wantPost = action === "math";
   if ((request.method === "POST") !== wantPost) return Response.json({ error: "method_not_allowed" }, { status: 405 });
-  const { auth, control } = await services();
-  const user = await signedInUser(auth, request.headers);
-  if (!user) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const org = await currentOrg(control, user.id);
-  if (!org) return Response.json({ error: "not_found" }, { status: 404 });
+  const found = await requestOrg(request);
+  if ("error" in found) return found.error;
+  const { org } = found;
   return forward(`/orgs/${org.id}/calls/${callId}/${PATHS[action as Action]}`, {
     method: request.method,
     cookie: request.headers.get("cookie"),
