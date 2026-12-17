@@ -7,6 +7,8 @@ import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { libraryFinder } from '../library.ts';
+import { agentExtractor } from '../live/extract.ts';
+import { liveCalls } from '../live/service.ts';
 import { createBookingWorkflow, runBooking } from '../report/workflow.ts';
 import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
 
@@ -21,6 +23,9 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
  * - /orgs/:orgId/calendars[/connect|/:id|/:id/events]  each rep's own calendar (Recall Calendar V2)
  * - GET  /calendar/oauth/callback  the calendar sign-in's answer
  * - POST /recall/calendar          Recall's calendar.* webhooks (RECALL_WEBHOOK_SECRET)
+ * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
+ * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
+ * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
@@ -33,6 +38,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   calendars: recall && calendarLogin.platforms.length ? (control) => calendarService({ control, recall, auth: calendarLogin, publicUrl: config.publicUrl }) : undefined,
   recallWebhookSecret: process.env.RECALL_WEBHOOK_SECRET,
   appUrl: process.env.PREPWON_APP_URL || config.publicUrl,
+  live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
 export const mastra = createMastra(handlers, {

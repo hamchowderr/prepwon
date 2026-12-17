@@ -1,0 +1,282 @@
+/** Live calls: a recorded call replayed through the bot's webhook, the rep's view and the prospect's screen. */
+import { createHash } from 'node:crypto';
+
+import type { ControlDb } from '@prepwon/db';
+import { describe, expect, it } from 'vitest';
+
+import { agentExtractor } from '../src/live/extract.ts';
+import { screenToken } from '../src/live/handlers.ts';
+import { EXTRACTION_FAILED, type LiveCalls, liveCalls } from '../src/live/service.ts';
+import type { FindPlaybook } from '../src/report/build.ts';
+import { PUBLIC_URL, SECRET, testServer, tick } from './helpers.ts';
+
+const HOOK = 'hook-secret-for-the-booking-bot';
+const CAL_HOOK = 'hook-secret-for-the-calendar-bot';
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+
+/** One line of a Recall `transcript.data` event. */
+const said = (id: number, name: string, text: string, at: number, isHost = false) => ({
+  event: 'transcript.data',
+  data: {
+    bot: { id: 'bot-1' },
+    data: { participant: { id, name, is_host: isHost }, words: text.split(' ').map((w, i) => ({ text: w, start_timestamp: { relative: at + i * 0.3 } })) },
+  },
+});
+const speech = (id: number, name: string, on: boolean, at: number) => ({
+  event: on ? 'participant_events.speech_on' : 'participant_events.speech_off',
+  data: { bot: { id: 'bot-1' }, data: { participant: { id, name }, timestamp: { relative: at } } },
+});
+
+const REP = (text: string, at: number) => said(1, 'Sam Rivera', text, at, true);
+const PROSPECT = (text: string, at: number) => said(2, 'Dana Owner', text, at);
+
+/** A recorded discovery call with a roofer, in three parts; the model reads each part once. */
+const RECORDING = [
+  [
+    REP('Thanks for booking. What are you hoping to get to this year?', 1),
+    PROSPECT('We want to hit about two million in revenue, so I can hire a second crew.', 6),
+  ],
+  [
+    REP('Got it. How many enquiries come in a month?', 14),
+    PROSPECT('Around 60 calls a month, and maybe one in five turn into a job.', 18),
+  ],
+  [
+    REP('And a typical job?', 26),
+    PROSPECT('Around six grand a job, people rarely come back, and we keep about 25 cents on the dollar.', 29),
+    PROSPECT('Honestly half the calls go to voicemail and nobody calls back. What would fixing that be worth to us?', 38),
+  ],
+];
+
+async function signIn(server: Awaited<ReturnType<typeof testServer>>, email: string, name?: string) {
+  const req = (path: string, body: unknown) =>
+    new Request(`${PUBLIC_URL}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: PUBLIC_URL }, body: JSON.stringify(body) });
+  await server.handlers.auth(req('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }));
+  await tick();
+  const code = server.sent.filter((s) => s.email === email).at(-1)!.code;
+  const res = await server.handlers.auth(req('/api/auth/sign-in/email-otp', { email, otp: code }));
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+  const session = (await (await server.handlers.auth(new Request(`${PUBLIC_URL}/api/auth/get-session`, { headers: { cookie } }))).json()) as { user: { id: string } };
+  if (name) await server.control.client.execute({ sql: 'UPDATE auth_user SET name = ? WHERE id = ?', args: [name, session.user.id] });
+  return { cookie, userId: session.user.id };
+}
+
+/** The org's roofing playbook and two priced services; the third has no price, so it is no offer. */
+const findPlaybook: FindPlaybook = async (_orgId, industry) => ({
+  playbook: industry === 'Roofing' ? { name: 'Roofing', values: { leads: 600, conv: 0.25, tx: 1, sale: 9000, margin: 0.3 }, source: 'Usual figures' } : null,
+  services: [
+    { id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000 },
+    { id: 'sv2', name: 'Review Requests', lever: 'leads', price: 1500 },
+    { id: 'sv3', name: 'Reactivation', lever: 'tx', price: null },
+  ],
+});
+
+async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract'] } = {}) {
+  let live!: LiveCalls;
+  const server = await testServer({
+    live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, debounceMs: 60_000 })),
+  });
+  const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
+  const owner = await signIn(server, 'owner@acme-automation.test');
+  const rep = await signIn(server, 'sam@acme-automation.test', 'Sam Rivera');
+  const otherRep = await signIn(server, 'kim@acme-automation.test');
+  const stranger = await signIn(server, 'other@else.test');
+  await server.control.addMember(org.id, owner.userId, 'owner');
+  await server.control.addMember(org.id, rep.userId, 'member');
+  await server.control.addMember(org.id, otherRep.userId, 'member');
+
+  const db = await server.control.openOrgDb(org.id);
+  const at = '2026-12-17T10:00:00Z';
+  const payload = { prospectEmail: 'dana@roofing.test', prospectName: 'Dana Owner', website: 'https://roofing.test', meetingUrl: 'https://meet.google.com/abc-defg-hij', startAt: at };
+  await db.execute({ sql: 'INSERT INTO bookings (id, created_at, payload) VALUES (?, ?, ?)', args: ['bk1', at, JSON.stringify(payload)] });
+  await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify({ industry: 'Roofing' }), at, at] });
+  await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, bot_id, hook_secret, created_at) VALUES ('call1', 'bk1', 'scheduled', 'bot-1', ?, ?)", args: [sha256(HOOK), at] });
+  await db.execute({ sql: "INSERT INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES ('cal1', ?, 'google_calendar', 'connected', ?, ?)", args: [rep.userId, at, at] });
+  await db.execute({
+    sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, bot_id, hook_secret, created_at, updated_at) VALUES ('cb1', 'ev1', 'cal1', 'scheduled', 'bot-2', ?, ?, ?)",
+    args: [sha256(CAL_HOOK), at, at],
+  });
+
+  const post = (callId: string, body: unknown, token = callId === 'cb1' ? CAL_HOOK : HOOK) =>
+    server.handlers.transcript(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/transcript?token=${token}`, { method: 'POST', body: JSON.stringify(body) }), org.id, callId);
+  const view = async (who: { cookie: string } | null, callId = 'call1') => {
+    const res = await server.handlers.call(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/live`, { headers: who ? { cookie: who.cookie } : {} }), org.id, callId, 'view');
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+  const math = (who: { cookie: string }, show: unknown, callId = 'call1') =>
+    server.handlers.call(
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/math`, { method: 'POST', headers: { cookie: who.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ show }) }),
+      org.id,
+      callId,
+      'math',
+    );
+  const screen = async (token = screenToken(SECRET, org.id, 'call1'), callId = 'call1') => {
+    const res = await server.handlers.screen(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/screen?token=${encodeURIComponent(token)}`), org.id, callId, false);
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+  const ref = async (callId = 'call1') => (await live.find(org.id, callId))!;
+  return { server, org, owner, rep, otherRep, stranger, post, view, math, screen, live: () => live, ref };
+}
+
+describe('live call replay', () => {
+  it('updates the numbers, the gap and the next question as a recorded call plays', async () => {
+    const t = await setup();
+    const seen: Record<string, any>[] = [];
+    for (const part of RECORDING) {
+      for (const event of part) expect((await t.post('call1', event)).status).toBe(200);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      seen.push((await t.view(t.rep)).body);
+    }
+
+    // After the goal: no numbers yet, the next question asks why.
+    expect(seen[0]!.goal).toEqual({ amount: 2_000_000, why: 'to hire a second crew' });
+    expect(seen[0]!.said).toEqual({});
+    expect(seen[0]!.steps[seen[0]!.step]).toBe('Why It Matters');
+    expect(seen[0]!.askNext.question).toMatch(/second crew/);
+
+    // Leads and conversion come in, normalized by the model; the goal stays.
+    expect(seen[1]!.said.leads).toMatchObject({ value: 720, quote: 'around 60 calls a month' });
+    expect(seen[1]!.said.conv.value).toBe(0.2);
+    expect(seen[1]!.goal.amount).toBe(2_000_000);
+    expect(seen[1]!.estimated).toBe(true);
+
+    // The rest arrive; code drops the misheard 900 purchases a year, so tx stays the playbook's estimate.
+    const last = seen[2]!;
+    expect(Object.keys(last.said).sort()).toEqual(['conv', 'leads', 'margin', 'sale']);
+    expect(last.gap).toEqual({ lever: 'conv', evidence: 'half the calls go to voicemail and nobody calls back' });
+    expect(last.steps[last.step]).toBe('Pick The Fix');
+    expect(last.moneyQuestion.text).toBe('What would fixing that be worth to us?');
+    expect(last.estimated).toBe(true);
+
+    // The formula runs in code on what they said, with the playbook's tx (1) for the missing number.
+    const conv = last.board.find((b: { lever: string }) => b.lever === 'conv');
+    expect(conv).toMatchObject({ value: 0.2, said: true, weakest: true });
+    expect(conv.gain).toBeCloseTo(720 * 0.2 * 0.1 * 1 * 6000 * 0.25);
+    expect(last.board.find((b: { lever: string }) => b.lever === 'tx')).toMatchObject({ value: 1, said: false });
+
+    // Only priced services are offers; the confirmed gap's fix comes first.
+    expect(last.offers.map((o: { offer: { name: string }; fit: string }) => [o.offer.name, o.fit])).toEqual([
+      ['Missed-Call Text Back', 'strong'],
+      ['Review Requests', 'possible'],
+    ]);
+    expect(last.offers[0].offer).toEqual({ id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000 });
+
+    // The rep's lines are labelled from the meeting host; the transcript keeps every line in order.
+    expect(last.transcript.map((l: { rep: boolean }) => l.rep)).toEqual([true, false, true, false, true, false, false]);
+    expect(last.prospect).toBe('Dana Owner');
+  });
+
+  it('streams each change to the rep', async () => {
+    const t = await setup();
+    const abort = new AbortController();
+    const res = await t.server.handlers.call(
+      new Request(`${PUBLIC_URL}/orgs/${t.org.id}/calls/call1/live/stream`, { headers: { cookie: t.rep.cookie }, signal: abort.signal }),
+      t.org.id,
+      'call1',
+      'stream',
+    );
+    expect(res.headers.get('content-type')).toBe('text/event-stream');
+    const reader = res.body!.getReader();
+    const next = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value).replace(/^data: /, '').trim());
+    expect((await next()).transcript).toEqual([]);
+    await t.post('call1', RECORDING[0]![0]);
+    expect((await next()).transcript).toHaveLength(1);
+    await t.post('call1', RECORDING[0]![1]);
+    expect((await next()).transcript).toHaveLength(2);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect((await next()).goal.amount).toBe(2_000_000);
+    abort.abort();
+  });
+
+  it('counts talk time from speech events', async () => {
+    const t = await setup();
+    // A calendar bot: the rep is known by name, so their speech counts as the rep's.
+    for (const e of [speech(1, 'Sam Rivera', true, 0), speech(1, 'Sam Rivera', false, 10), speech(2, 'Dana Owner', true, 10), speech(2, 'Dana Owner', false, 40)]) {
+      expect((await t.post('cb1', e)).status).toBe(200);
+    }
+    const { body } = await t.view(t.rep, 'cb1');
+    expect(body.talkTime).toEqual({
+      repPercent: 25,
+      speakers: [
+        { name: 'Dana Owner', seconds: 30, rep: false },
+        { name: 'Sam Rivera', seconds: 10, rep: true },
+      ],
+    });
+    expect(body.repName).toBe('Sam Rivera');
+    // A calendar event has no research, so no money figures until all five numbers are said.
+    expect(body.offers).toEqual([]);
+  });
+
+  it('keeps the lines flowing when the model fails, and says so', async () => {
+    const t = await setup({
+      extract: async () => {
+        throw new Error('model down');
+      },
+    });
+    await t.post('call1', RECORDING[0]![1]);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body.error).toBe(EXTRACTION_FAILED);
+    expect(body.transcript).toHaveLength(1);
+  });
+
+  it('marks an answer the schema rejects as a missed update', async () => {
+    const t = await setup();
+    await t.post('call1', REP('This line makes the mock fail', 2));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect((await t.view(t.rep)).body.error).toBe(EXTRACTION_FAILED);
+  });
+});
+
+describe('prospect screen', () => {
+  it('shows only what the prospect said, and only while the rep shows the math', async () => {
+    const t = await setup();
+    for (const part of RECORDING) {
+      for (const event of part) await t.post('call1', event);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+    }
+    const off = await t.screen();
+    expect(off.status).toBe(200);
+    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, goal: null, gap: null });
+
+    expect((await t.math(t.rep, true)).status).toBe(200);
+    const on = (await t.screen()).body;
+    expect(Object.keys(on).sort()).toEqual(['gap', 'goal', 'prospect', 'said', 'showMath']);
+    expect(Object.keys(on.said).sort()).toEqual(['conv', 'leads', 'margin', 'sale']);
+    // Nothing the prospect did not say: no estimates, offers, prices, coaching or transcript.
+    const text = JSON.stringify(on);
+    for (const word of ['offers', 'board', 'price', 'askNext', 'transcript', 'estimated', 'talkTime', 'Missed-Call', 'gain']) expect(text).not.toContain(word);
+  });
+
+  it('refuses a missing or wrong link token and another call’s token', async () => {
+    const t = await setup();
+    expect((await t.screen('')).status).toBe(401);
+    expect((await t.screen('nope')).status).toBe(401);
+    expect((await t.screen(screenToken(SECRET, t.org.id, 'cb1'))).status).toBe(401);
+    expect((await t.screen(screenToken('another-secret-that-is-32-characters-long', t.org.id, 'call1'))).status).toBe(401);
+    expect((await t.view(t.rep)).body.screenUrl).toBe(`${PUBLIC_URL}/orgs/${t.org.id}/calls/call1/screen?token=${screenToken(SECRET, t.org.id, 'call1')}`);
+  });
+});
+
+describe('access', () => {
+  it('takes bot events only with the call’s own secret', async () => {
+    const t = await setup();
+    expect((await t.post('call1', RECORDING[0]![0], 'wrong')).status).toBe(401);
+    expect((await t.post('call1', RECORDING[0]![0], CAL_HOOK)).status).toBe(401);
+    expect((await t.post('missing', RECORDING[0]![0])).status).toBe(401);
+    expect((await t.post('call1', 'not an event')).status).toBe(200);
+    expect((await t.view(t.rep)).body.transcript).toEqual([]);
+  });
+
+  it('shows a calendar call only to its rep and the owner', async () => {
+    const t = await setup();
+    expect((await t.view(null)).status).toBe(401);
+    expect((await t.view(t.stranger)).status).toBe(404);
+    expect((await t.view(t.otherRep)).status).toBe(200);
+    expect((await t.view(t.otherRep, 'cb1')).status).toBe(404);
+    expect((await t.view(t.rep, 'cb1')).status).toBe(200);
+    expect((await t.view(t.owner, 'cb1')).status).toBe(200);
+    expect((await t.view(t.owner, 'nope')).status).toBe(404);
+    expect((await t.math(t.otherRep, true, 'cb1')).status).toBe(404);
+    expect((await t.math(t.rep, 'yes')).status).toBe(400);
+  });
+});

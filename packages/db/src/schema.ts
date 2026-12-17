@@ -135,4 +135,13 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // A call's live state while its bot listens: the transcript, what the prospect said, the next question.
+  // `id` is the call's id in `calls` (a booking's bot) or `calendar_bots` (a calendar event's bot).
+  `CREATE TABLE live_calls (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('booking', 'calendar')),
+    state TEXT NOT NULL CHECK (json_valid(state)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
