@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Chip, Logo, PageTitle, Panel, PanelHead, SampleNote } from "@/components/app/parts";
+import { useEffect, useState } from "react";
+import { Chip, PageTitle, Panel, PanelHead, SampleNote } from "@/components/app/parts";
 import { Switch } from "@/components/ui/switch";
-import { TOOLS } from "@/lib/integrations";
+import { type CalendarEvent, SKIP_LABEL } from "@/lib/calendars";
 import { AGENDA } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 
@@ -25,41 +25,161 @@ const SETTINGS = [
   "Read the website when a call is booked",
 ];
 
-/** Which booked calls get a bot (Calendar.html). Calendars connect through the meeting-bot service, which comes next. */
-export function CalendarView() {
+type Notice = { tone: "good" | "warn"; text: string };
+
+/**
+ * The rep's calendars and which of their meetings get a bot (Calendar.html).
+ * With a calendar connected it lists the real meetings; until then a sample agenda.
+ */
+export function CalendarView({
+  accounts,
+  events,
+  notice,
+  error,
+}: {
+  accounts: React.ReactNode;
+  events: CalendarEvent[] | null;
+  notice: Notice | null;
+  error: string | null;
+}) {
+  return (
+    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+      <PageTitle
+        title="Calendar"
+        lede="Connect your calendar and a bot joins your meetings with people from outside your company."
+      />
+      {notice && (
+        <p
+          role={notice.tone === "warn" ? "alert" : "status"}
+          className={cn(
+            "m-0 rounded-[10px] px-4 py-3 text-sm font-semibold",
+            notice.tone === "good" ? "bg-pw-good-bg text-pw-good" : "bg-pw-warn-bg text-pw-warn",
+          )}
+        >
+          {notice.text}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+          {error}
+        </p>
+      )}
+      {events ? <RealCalendar accounts={accounts} events={events} /> : <SampleCalendar accounts={accounts} />}
+    </div>
+  );
+}
+
+function CalendarsPanel({ accounts }: { accounts: React.ReactNode }) {
+  return (
+    <Panel aria-labelledby="calendars-title">
+      <PanelHead id="calendars-title" title="Your Calendars" />
+      <p className="m-0 px-5 pb-3 text-sm text-pw-ink2">
+        Each rep connects their own. Bookings from your booking tool land on these calendars, so bots find them here.
+      </p>
+      {accounts}
+      <p className="m-0 border-t border-pw-line px-5 py-3 text-xs text-pw-ink3">
+        A meeting that isn&apos;t on a calendar? <Link href="/app/live" className="underline">Send a bot by link</Link>.
+      </p>
+    </Panel>
+  );
+}
+
+/** The rep's own time zone, known only in the browser; UTC until then so the first render matches the server's. */
+function useTimeZone(): string {
+  const [zone, setZone] = useState("UTC");
+  useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  return zone;
+}
+
+function meetingApp(url: string | null): string {
+  if (!url) return "No meeting link";
+  if (/zoom\.us/.test(url)) return "Zoom";
+  if (/meet\.google\.com/.test(url)) return "Google Meet";
+  if (/teams\.(microsoft|live)\.com/.test(url)) return "Microsoft Teams";
+  if (/webex\.com/.test(url)) return "Webex";
+  return "Meeting link";
+}
+
+function botChip(ev: CalendarEvent): React.ReactNode {
+  if (ev.bot === "failed") return <Chip tone="warn">Bot Failed</Chip>;
+  if (ev.decision.record) return <Chip tone="good">Bot Joins</Chip>;
+  return <Chip>No Bot · {SKIP_LABEL[ev.decision.reason]}</Chip>;
+}
+
+function RealCalendar({ accounts, events }: { accounts: React.ReactNode; events: CalendarEvent[] }) {
+  const zone = useTimeZone();
+  const day = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: zone });
+  const time = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: zone });
+  const days: { day: string; items: CalendarEvent[] }[] = [];
+  for (const ev of events) {
+    const d = day(ev.startAt);
+    const last = days.at(-1);
+    if (last?.day === d) last.items.push(ev);
+    else days.push({ day: d, items: [ev] });
+  }
+  const joining = events.filter((e) => e.decision.record && e.bot !== "failed").length;
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[24rem_minmax(0,1fr)]">
+      <div className="flex flex-col gap-4">
+        <CalendarsPanel accounts={accounts} />
+        <Panel aria-labelledby="rule-title">
+          <PanelHead id="rule-title" title="Which Calls Get a Bot" />
+          <p className="m-0 px-5 pb-5 text-sm text-pw-ink2">
+            Meetings with a meeting link and at least one guest from outside your company. Meetings with only your team, and
+            meetings you declined, are skipped.
+          </p>
+        </Panel>
+      </div>
+      <Panel className="self-start overflow-hidden" aria-labelledby="coming-title">
+        <PanelHead id="coming-title" title="Coming Up" aside={`${joining} ${joining === 1 ? "bot" : "bots"} scheduled`} />
+        {days.length === 0 && <p className="m-0 px-5 pb-5 text-sm text-pw-ink2">No meetings coming up on your calendar.</p>}
+        {days.map((d) => (
+          <div key={d.day}>
+            <p className="m-0 bg-pw-panel px-5 py-2 text-xs font-bold tracking-[0.08em] text-pw-warn uppercase">{d.day}</p>
+            <ul className="m-0 list-none p-0">
+              {d.items.map((ev) => (
+                <li
+                  key={ev.id}
+                  className={cn(
+                    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-pw-line px-5 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto]",
+                    !ev.decision.record && "bg-pw-panel/50",
+                  )}
+                >
+                  <span className="font-mono text-xs text-pw-ink2 max-sm:col-span-2">
+                    {time(ev.startAt)} – {time(ev.endAt)}
+                  </span>
+                  <span className="min-w-0 leading-tight">
+                    <span className="block text-sm font-bold break-words text-pw-ink">{ev.title}</span>
+                    <span className="text-xs text-pw-ink3">
+                      {meetingApp(ev.meetingUrl)}
+                      {ev.guests.length > 0 && ` · ${ev.guests.length} ${ev.guests.length === 1 ? "guest" : "guests"}`}
+                    </span>
+                  </span>
+                  {botChip(ev)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </Panel>
+    </div>
+  );
+}
+
+function SampleCalendar({ accounts }: { accounts: React.ReactNode }) {
   const [rule, setRule] = useState("outside");
   const [bots, setBots] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(AGENDA.flatMap((d) => d.items.map((i) => [i.title, i.bot]))),
   );
 
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
-      <PageTitle
-        title="Calendar"
-        lede="Bots join the calls on your calendars by the rule you pick. Turn any one call on or off."
-      />
+    <>
       <SampleNote>Sample agenda. Your own calls show here once a calendar is connected.</SampleNote>
       <div className="grid gap-5 xl:grid-cols-[24rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
-          <Panel>
-            <PanelHead title="Your calendars" />
-            <p className="m-0 px-5 pb-3 text-sm text-pw-ink2">
-              Bookings from your booking tool land on these calendars, so bots find them here. Each rep connects their own.
-            </p>
-            {[TOOLS.googleCalendar, TOOLS.outlookCalendar].map((tool) => (
-              <div key={tool.name} className="flex items-center gap-3 border-t border-pw-line px-5 py-3">
-                <Logo src={tool.logo} alt="" />
-                <div className="flex-1 leading-tight">
-                  <p className="m-0 text-sm font-bold text-pw-ink">{tool.name}</p>
-                  <p className="m-0 text-xs text-pw-ink3">Signs in with your {tool.name.split(" ")[0]} account</p>
-                </div>
-                <Chip>Coming next</Chip>
-              </div>
-            ))}
-            <p className="m-0 border-t border-pw-line px-5 py-3 text-xs text-pw-ink3">
-              Calendar sign-in is being built. Until then, <Link href="/app/live" className="underline">send a bot by link</Link>.
-            </p>
-          </Panel>
+          <CalendarsPanel accounts={accounts} />
 
           <Panel>
             <PanelHead title="Which calls get a bot" />
@@ -146,6 +266,6 @@ export function CalendarView() {
           ))}
         </Panel>
       </div>
-    </div>
+    </>
   );
 }

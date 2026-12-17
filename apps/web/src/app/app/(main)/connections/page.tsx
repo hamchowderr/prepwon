@@ -5,6 +5,8 @@ import { type ConnectionState, composioFromEnv, connectionStates, crmStates, typ
 import { headers } from "next/headers";
 import { apiBase } from "@/lib/server/api";
 import { loadHook } from "@/lib/server/booking-hook";
+import { loadCalendars } from "@/lib/server/calendars";
+import { CalendarAccounts } from "@/components/app/calendar-accounts";
 import { requireOrg } from "@/lib/server/session";
 import { connectTool, disconnectTool } from "./actions";
 import { BookingWebhook } from "./booking-webhook";
@@ -154,10 +156,12 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const setup = composioFromEnv();
   const ready = apiBase() !== null;
-  const [{ states, error }, payments, hook] = await Promise.all([
+  const cookie = (await headers()).get("cookie");
+  const [{ states, error }, payments, hook, calendars] = await Promise.all([
     crmStates(setup, org.id),
     connectionStates(setup, org.id, "payments"),
-    ready ? loadHook(org.id, (await headers()).get("cookie")) : Promise.resolve(null),
+    ready ? loadHook(org.id, cookie) : Promise.resolve(null),
+    loadCalendars(org.id, cookie),
   ]);
   const connectedCount = states.filter((s) => s.state === "connected").length;
   const failed = typeof params.error === "string" ? params.error : "";
@@ -179,6 +183,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
           {error ?? payments.error ??
             "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
+        </p>
+      )}
+      {params.calendar === "failed" && (
+        <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+          That didn&apos;t work: the calendar sign-in did not start. Try again in a moment.
         </p>
       )}
       {back && !failed && (
@@ -210,10 +219,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel aria-labelledby="cal-title">
           <PanelHead id="cal-title" title="Calendar" aside="Each rep connects their own" />
-          <ul className="m-0 list-none p-0">
-            <ComingNext tool={TOOLS.googleCalendar} does="Sees booked calls with a meeting link, so the bot can join." />
-            <ComingNext tool={TOOLS.outlookCalendar} does="Microsoft 365 or Outlook.com calendars, the same way." />
-          </ul>
+          <CalendarAccounts view={calendars && "view" in calendars ? calendars.view : null} from="connections" />
         </Panel>
         <Panel aria-labelledby="msg-title">
           <PanelHead id="msg-title" title="Messages" aside="Briefs and summaries where your team talks" />

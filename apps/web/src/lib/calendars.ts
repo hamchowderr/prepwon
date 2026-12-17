@@ -1,0 +1,56 @@
+/**
+ * Reps' own calendars. The API server signs each rep in to Google or Outlook,
+ * hands the calendar to the meeting-bot service and decides which meetings get
+ * a bot; the web app lists, connects and removes them through it.
+ */
+export type CalendarPlatform = "google_calendar" | "microsoft_outlook";
+
+export interface ConnectedCalendar {
+  id: string;
+  userId: string;
+  platform: CalendarPlatform;
+  email: string | null;
+  /** The meeting-bot service's word for it: connected or disconnected. */
+  status: string;
+}
+
+export interface CalendarsView {
+  /** The calendars this server can sign in to. */
+  platforms: CalendarPlatform[];
+  calendars: ConnectedCalendar[];
+}
+
+export type SkipReason = "deleted" | "cancelled" | "past" | "no_link" | "declined" | "internal_only" | "not_tagged" | "rule_off";
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startAt: string;
+  endAt: string;
+  meetingUrl: string | null;
+  guests: { email: string; name: string | null }[];
+  decision: { record: true } | { record: false; reason: SkipReason };
+  bot: "scheduled" | "failed" | null;
+}
+
+/** Why a meeting gets no bot, in the rep's words. */
+export const SKIP_LABEL: Record<SkipReason, string> = {
+  deleted: "Deleted",
+  cancelled: "Cancelled",
+  past: "Already over",
+  no_link: "No meeting link",
+  declined: "You declined",
+  internal_only: "Only your team",
+  not_tagged: "Not turned on",
+  rule_off: "Bots are off",
+};
+
+export const PLATFORM_NAME: Record<CalendarPlatform, string> = {
+  google_calendar: "Google Calendar",
+  microsoft_outlook: "Outlook Calendar",
+};
+
+export function isPlatform(value: string): value is CalendarPlatform {
+  return value === "google_calendar" || value === "microsoft_outlook";
+}
+

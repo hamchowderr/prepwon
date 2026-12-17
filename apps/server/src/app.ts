@@ -364,7 +364,7 @@ export function createHandlers({
     async calendarCallback(request) {
       const q = new URL(request.url).searchParams;
       const back = (result: 'connected' | 'failed') => {
-        const to = new URL('/settings/calendar', appUrl ?? new URL(request.url).origin);
+        const to = new URL('/app/calendar', appUrl ?? new URL(request.url).origin);
         to.searchParams.set('calendar', result);
         return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
       };
