@@ -1,5 +1,7 @@
 import { type Auth, signedInUser } from '@prepwon/auth';
 import type { ControlDb } from '@prepwon/db';
+import { createHash } from 'node:crypto';
+
 import { Mastra } from '@mastra/core';
 import { registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
@@ -43,7 +45,20 @@ export const bookingInput = z.looseObject({
   website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }),
   meetingUrl: z.url(),
   startAt: z.iso.datetime({ offset: true }),
+  /** The scheduling tool's own id for the booking, when it sends one. */
+  bookingId: z.string().trim().min(1).max(200).optional(),
 });
+
+/**
+ * One key per booking, so a delivery the scheduling tool repeats is not a
+ * second booking: its own booking id when it sends one, otherwise who booked,
+ * which meeting and when.
+ */
+export function bookingKey(booking: BookingInput): string {
+  if (booking.bookingId) return `id:${booking.bookingId}`;
+  const parts = [booking.prospectEmail.toLowerCase(), booking.meetingUrl, new Date(booking.startAt).toISOString()];
+  return `sha256:${createHash('sha256').update(parts.join('\n')).digest('hex')}`;
+}
 
 export type BookingInput = z.infer<typeof bookingInput>;
 
@@ -87,21 +102,29 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
       }
 
       const booking = parsed.data;
-      const id = crypto.randomUUID();
+      const key = bookingKey(booking);
       const db = await control.openOrgDb(orgId);
-      await db.execute({
-        sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      // A repeated delivery finds the key taken and gets the first booking's id; nothing starts again.
+      const inserted = await db.execute({
+        sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT (booking_key) WHERE booking_key IS NOT NULL DO NOTHING RETURNING id`,
         args: [
-          id,
+          crypto.randomUUID(),
           new Date().toISOString(),
           JSON.stringify(booking),
           booking.prospectEmail.toLowerCase(),
           booking.website,
           booking.meetingUrl,
           new Date(booking.startAt).toISOString(),
+          key,
         ],
       });
+      if (!inserted.rows[0]) {
+        const { rows } = await db.execute({ sql: 'SELECT id FROM bookings WHERE booking_key = ?', args: [key] });
+        return json({ id: String(rows[0]!.id), repeated: true }, 200);
+      }
+      const id = String(inserted.rows[0].id);
       onBooking?.(orgId, id).catch((error: unknown) => {
         console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
       });

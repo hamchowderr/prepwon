@@ -80,4 +80,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // Names one booking across repeated webhook deliveries. Null on older rows and
+  // on rows older code writes, so the partial unique index never sees them.
+  'ALTER TABLE bookings ADD COLUMN booking_key TEXT',
+  'CREATE UNIQUE INDEX bookings_key ON bookings (booking_key) WHERE booking_key IS NOT NULL',
 ];
