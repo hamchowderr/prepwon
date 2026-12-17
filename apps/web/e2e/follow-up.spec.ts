@@ -17,6 +17,12 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
 
   await page.getByLabel("Headline").fill("Every call answered");
   await page.getByLabel("Review Requests").check();
+  // Stripe is not connected: the rep pastes their own pay link.
+  await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections");
+  await page.getByLabel("Pay Link").fill("http://pay.example.com/acme");
+  await page.getByRole("button", { name: "Make The Link Live" }).click();
+  await expect(page.getByText("The pay link must start with https://")).toBeVisible();
+  await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
   await page.getByRole("button", { name: "Make The Link Live" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
@@ -35,7 +41,9 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await expect(prospect.getByText("Type your name to accept.")).toBeVisible();
   await prospect.getByLabel("Your Name").fill("Dana Ortiz");
   await prospect.getByRole("button", { name: "Accept The Plan" }).click();
-  await expect(prospect.getByRole("status")).toHaveText(/Accepted by Dana Ortiz/);
+  await expect(prospect.getByRole("status")).toContainText(/Accepted by Dana Ortiz/);
+  await expect(prospect.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://pay.example.com/acme");
+  if (process.env.SHOTS_DIR) await prospect.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-pay-390.png`, fullPage: true });
 
   // A wrong token finds nothing.
   await prospect.goto(link!.replace(/token=.*/, "token=wrong"));
@@ -48,5 +56,6 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-panel-1440.png`, fullPage: true });
   }
-  expect(errors.filter((e) => !/status of 404/.test(e))).toEqual([]);
+  // 400 is the refused http:// pay link, 404 the wrong token.
+  expect(errors.filter((e) => !/status of (400|404)/.test(e))).toEqual([]);
 });

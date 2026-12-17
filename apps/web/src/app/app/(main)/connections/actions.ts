@@ -1,15 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { composioFromEnv, connectLink, disconnect, isCrmProvider } from "@/lib/server/connections";
+import { composioFromEnv, connectLink, disconnect, isProvider } from "@/lib/server/connections";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 
-/** Sends the person to the CRM's sign-in through a Composio Connect Link for their organisation. */
-export async function connectCrm(form: FormData): Promise<void> {
+/** Sends the person to the tool's sign-in through a Composio Connect Link for their organisation. */
+export async function connectTool(form: FormData): Promise<void> {
   const { org } = await requireOrg();
   const provider = String(form.get("provider") ?? "");
-  if (!isCrmProvider(provider)) redirect("/app/connections?error=unknown");
+  if (!isProvider(provider)) redirect("/app/connections?error=unknown");
   const { config } = await services();
   let url: string;
   try {
@@ -21,10 +21,10 @@ export async function connectCrm(form: FormData): Promise<void> {
   redirect(url);
 }
 
-export async function disconnectCrm(form: FormData): Promise<void> {
+export async function disconnectTool(form: FormData): Promise<void> {
   const { org } = await requireOrg();
   const provider = String(form.get("provider") ?? "");
-  if (!isCrmProvider(provider)) redirect("/app/connections?error=unknown");
+  if (!isProvider(provider)) redirect("/app/connections?error=unknown");
   try {
     await disconnect(composioFromEnv(), org.id, provider);
   } catch (error) {
