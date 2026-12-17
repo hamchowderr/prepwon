@@ -268,6 +268,92 @@ describe('calendar sync', () => {
     expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ scheduled: 0, booked: 1 });
   });
 
+  it('makes a booking with a report from a hand-sent invite, and follows its moves and cancel', async () => {
+    const t = await setup();
+    await t.connect();
+    const created: string[] = [];
+    const changes: [string, string][] = [];
+    const svc = calendarService({
+      control: t.server.control,
+      recall: t.fake.recall,
+      auth: { platforms: [], authUrl: () => new URL('https://x'), refreshToken: async () => '', client: () => ({ id: '', secret: '' }) },
+      publicUrl: PUBLIC_URL,
+      bookings: { created: (_o, id) => void created.push(id), changed: (_o, id, c) => void changes.push([id, c]) },
+      now: () => NOW,
+    });
+
+    t.fake.setEvents([gEvent()]);
+    expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ scheduled: 1, created: 1 });
+    const booking = async () => (await t.db.execute('SELECT id, prospect_email, prospect_website, starts_at, cancelled_at, payload FROM bookings')).rows;
+    const [b] = await booking();
+    expect(b).toMatchObject({ prospect_email: 'owner@roofing.test', prospect_website: 'https://roofing.test', starts_at: '2026-12-18T15:00:00.000Z', cancelled_at: null });
+    expect(JSON.parse(String(b!.payload))).toMatchObject({ prospectName: 'owner', website: 'https://roofing.test' });
+    expect(created).toEqual([b!.id]);
+    expect((await t.db.execute('SELECT booking_id FROM calendar_bots')).rows[0]!.booking_id).toBe(b!.id);
+
+    // The same sync again makes nothing new.
+    expect((await svc.sync(t.org.id, 'cal1')).created).toBe(0);
+
+    t.fake.setEvents([gEvent({ start_time: '2026-12-18T17:00:00Z', end_time: '2026-12-18T17:30:00Z' })]);
+    await svc.sync(t.org.id, 'cal1');
+    expect((await booking())[0]).toMatchObject({ starts_at: '2026-12-18T17:00:00.000Z' });
+
+    t.fake.setEvents([gEvent({ start_time: '2026-12-18T17:00:00Z', end_time: '2026-12-18T17:30:00Z', is_deleted: true })]);
+    await svc.sync(t.org.id, 'cal1');
+    expect((await booking())[0]!.cancelled_at).not.toBeNull();
+    expect((await booking())).toHaveLength(1);
+    expect(changes).toEqual([
+      [b!.id, 'moved'],
+      [b!.id, 'cancelled'],
+    ]);
+  });
+
+  it('gives a guest with a personal email a booking with no website', async () => {
+    const t = await setup();
+    await t.connect();
+    const svc = calendarService({ control: t.server.control, recall: t.fake.recall, auth: { platforms: [], authUrl: () => new URL('https://x'), refreshToken: async () => '', client: () => ({ id: '', secret: '' }) }, publicUrl: PUBLIC_URL, now: () => NOW });
+    t.fake.setEvents([gEvent({}, ['dana.roofs@gmail.com'])]);
+    await svc.sync(t.org.id, 'cal1');
+    expect((await t.db.execute('SELECT prospect_website FROM bookings')).rows).toEqual([expect.objectContaining({ prospect_website: null })]);
+  });
+
+  it('joins a calendar meeting to its webhook booking: one booking, one report', async () => {
+    const t = await setup();
+    await t.connect();
+    const created: string[] = [];
+    const svc = calendarService({
+      control: t.server.control,
+      recall: t.fake.recall,
+      auth: { platforms: [], authUrl: () => new URL('https://x'), refreshToken: async () => '', client: () => ({ id: '', secret: '' }) },
+      publicUrl: PUBLIC_URL,
+      bookings: { created: (_o, id) => void created.push(id), changed: () => {} },
+      now: () => NOW,
+    });
+    const secret = await t.server.control.setBookingsSecret(t.org.id);
+    const deliver = (body: unknown) =>
+      t.server.handlers.bookings(
+        new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret }, body: JSON.stringify(body) }),
+        t.org.id,
+      );
+    const form = { prospectEmail: 'owner@roofing.test', prospectName: 'Dana Ortiz', website: 'https://ridgeroofing.test', meetingUrl: 'https://meet.google.com/abc-defg-hij', startAt: '2026-12-18T15:00:00Z' };
+
+    // Webhook first (the usual order): the calendar event joins that booking.
+    const { id } = (await (await deliver(form)).json()) as { id: string };
+    t.fake.setEvents([gEvent()]);
+    expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ created: 0 });
+    expect((await t.db.execute('SELECT booking_id FROM calendar_bots')).rows[0]!.booking_id).toBe(id);
+    expect(created).toEqual([]);
+
+    // Calendar first: the webhook fills in the booking the invite made, and its report is made again from the form's website.
+    t.fake.setEvents([gEvent({ id: 'ev9', start_time: '2026-12-21T15:00:00Z', end_time: '2026-12-21T15:30:00Z', meeting_url: 'https://meet.google.com/kkk-llll-mmm' }, ['pat@hvac.test'])]);
+    await svc.sync(t.org.id, 'cal1');
+    const fromCalendar = created.at(-1)!;
+    const res = await deliver({ ...form, prospectEmail: 'Pat@hvac.test', prospectName: 'Pat Lee', website: 'https://coolair.test', meetingUrl: 'https://meet.google.com/kkk-llll-mmm', startAt: '2026-12-21T15:00:00Z' });
+    expect(await res.json()).toEqual({ id: fromCalendar, status: 'booked' });
+    const rows = (await t.db.execute("SELECT id, prospect_website FROM bookings WHERE prospect_email = 'pat@hvac.test'")).rows;
+    expect(rows).toEqual([expect.objectContaining({ id: fromCalendar, prospect_website: 'https://coolair.test' })]);
+  });
+
   it('records a disconnect, ignores calendars it did not connect, and removes a calendar', async () => {
     const t = await setup();
     await t.connect();

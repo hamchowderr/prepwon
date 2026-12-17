@@ -38,6 +38,20 @@ async function seedBooking(company: string) {
   }
 }
 
+/** Marks the booking cancelled, as the server does when the booking tool or the rep's calendar calls it off. */
+async function cancelBooking(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute({ sql: "UPDATE bookings SET cancelled_at = ? WHERE id = 'bk1'", args: [new Date().toISOString()] });
+    await db.execute("UPDATE calls SET status = 'no_bot', note = 'The meeting was cancelled.' WHERE booking_id = 'bk1'");
+  } finally {
+    control.close();
+  }
+}
+
 test("a booked call's report replaces the samples on Home, Report and Calls", async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
@@ -81,5 +95,10 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
       expect(over, `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
   }
+  // A cancelled call leaves Coming Up and says so on its report.
+  await cancelBooking(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await expect(page.getByText("Meeting Cancelled")).toBeVisible();
+  await expect(page.locator("[data-sidebar=sidebar]").getByText("No calls booked.")).toBeVisible();
   expect(errors.filter((e) => !/status of 404/.test(e))).toEqual([]);
 });

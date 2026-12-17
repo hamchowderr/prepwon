@@ -153,15 +153,52 @@ export async function applyIntake(
     return { status: 'moved', bookingId: earlier.id, missing: [] };
   }
 
+  // The rep's calendar may have made this booking first, from the meeting invite: the delivery fills it in.
+  const at = Date.parse(booking.startAt);
+  const fromCalendar = (
+    await db.execute({
+      sql: `SELECT id, prospect_website FROM bookings WHERE booking_key LIKE 'calendar:%' AND cancelled_at IS NULL
+            AND lower(prospect_email) = ? AND starts_at BETWEEN ? AND ?`,
+      args: [booking.prospectEmail.toLowerCase(), new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
+    })
+  ).rows[0];
+  if (fromCalendar) {
+    const calendarId = String(fromCalendar.id);
+    await db.execute({
+      sql: 'UPDATE bookings SET payload = ?, prospect_website = ?, meeting_url = ?, starts_at = ?, booking_key = ? WHERE id = ?',
+      args: [JSON.stringify(booking), booking.website || null, booking.meetingUrl, startsAt, key, calendarId],
+    });
+    // A better website than the invite's email domain: the report is made again from it (one bot, one CRM note still).
+    if ((fromCalendar.prospect_website ?? '') !== booking.website) hooks.created(calendarId);
+    return { status: 'booked', bookingId: calendarId, missing: [] };
+  }
+
+  const id = await insertBooking(db, booking, key, now);
+  // Lost a race with the same delivery: the first one stands.
+  if (!id) return { status: 'repeated', bookingId: (await find(key))?.id ?? null, missing: [] };
+  hooks.created(id);
+  return { status: 'booked', bookingId: id, missing: [] };
+}
+
+/**
+ * Stores a new booking under its key, or answers null when one with that key
+ * exists. A booking with no website (a guest with a personal email) stores none.
+ */
+export async function insertBooking(db: Client, booking: IntakeBooking, key: string, now: () => Date = () => new Date()): Promise<string | null> {
   const inserted = await db.execute({
     sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (booking_key) WHERE booking_key IS NOT NULL DO NOTHING RETURNING id`,
-    args: [crypto.randomUUID(), now().toISOString(), JSON.stringify(booking), booking.prospectEmail.toLowerCase(), booking.website, booking.meetingUrl, startsAt, key],
+    args: [
+      crypto.randomUUID(),
+      now().toISOString(),
+      JSON.stringify(booking),
+      booking.prospectEmail.toLowerCase(),
+      booking.website || null,
+      booking.meetingUrl,
+      new Date(booking.startAt).toISOString(),
+      key,
+    ],
   });
-  // Lost a race with the same delivery: the first one stands.
-  if (!inserted.rows[0]) return { status: 'repeated', bookingId: (await find(key))?.id ?? null, missing: [] };
-  const id = String(inserted.rows[0].id);
-  hooks.created(id);
-  return { status: 'booked', bookingId: id, missing: [] };
+  return inserted.rows[0] ? String(inserted.rows[0].id) : null;
 }

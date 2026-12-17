@@ -64,6 +64,19 @@ describe("booked calls", () => {
     expect(await bookedCall(db, "missing")).toBeNull();
   });
 
+  it("moves a cancelled call out of the coming-up list and never shows it as live", async () => {
+    const { db, book } = await orgDb();
+    await book("kept", "2026-12-17T12:05:00Z", "Kim Kept");
+    await book("called-off", "2026-12-17T12:10:00Z", "Cal Off");
+    await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('c-off', 'called-off', 'scheduled', 'x')");
+    await db.execute({ sql: "UPDATE bookings SET cancelled_at = ? WHERE id = 'called-off'", args: [NOW.toISOString()] });
+    const { upcoming, past } = await bookedCalls(db, NOW);
+    expect(upcoming.map((c) => c.bookingId)).toEqual(["kept"]);
+    expect(past.map((c) => [c.bookingId, c.cancelledAt])).toEqual([["called-off", NOW.toISOString()]]);
+    expect(upcoming[0]!.cancelledAt).toBeNull();
+    expect(await liveNow(db, NOW)).toBeNull();
+  });
+
   it("names the meeting platform from its link", () => {
     expect(platformName("https://us02web.zoom.us/j/123")).toBe("Zoom");
     expect(platformName("https://meet.google.com/abc-defg-hij")).toBe("Google Meet");

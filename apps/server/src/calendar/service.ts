@@ -17,6 +17,9 @@ import {
   sameMeeting,
 } from '@prepwon/meetings';
 
+import { isPersonalEmail } from '@prepwon/domain';
+
+import { insertBooking } from '../bookings/intake.ts';
 import type { CalendarAuth } from './oauth.ts';
 
 export type CalendarRecall = Pick<
@@ -29,8 +32,16 @@ export interface CalendarDeps {
   recall: CalendarRecall;
   auth: CalendarAuth;
   publicUrl: string;
+  /** Told about each booking a calendar event makes, moves or cancels: starts its report, or moves or stops its bot. */
+  bookings?: {
+    created: (orgId: string, bookingId: string) => void;
+    changed: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => void;
+  };
   now?: () => Date;
 }
+
+/** Skip reasons that mean the meeting is off, so its booking is cancelled. */
+const CALLED_OFF = new Set(['deleted', 'cancelled', 'declined']);
 
 /** A sign-in started more than this long ago is refused. */
 export const CONNECT_TTL_MS = 10 * 60_000;
@@ -59,6 +70,8 @@ export interface SyncResult {
   scheduled: number;
   removed: number;
   booked: number;
+  /** Bookings made from calendar events with no webhook booking. */
+  created: number;
   skipped: Record<string, number>;
 }
 
@@ -99,8 +112,74 @@ export function calendarService(deps: CalendarDeps) {
     return rows.some((r) => sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at }));
   }
 
+  /** Cancels a booking whose calendar event was called off; its bot is removed with the event. */
+  async function cancelBooking(db: Client, orgId: string, bookingId: string) {
+    const { rowsAffected } = await db.execute({
+      sql: 'UPDATE bookings SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL',
+      args: [now().toISOString(), bookingId],
+    });
+    if (rowsAffected) deps.bookings?.changed(orgId, bookingId, 'cancelled');
+  }
+
+  /** Follows the event's new time or link on its booking. */
+  async function moveBooking(db: Client, orgId: string, bookingId: string, meetingUrl: string, startAt: string) {
+    const startsAt = new Date(startAt).toISOString();
+    const { rowsAffected } = await db.execute({
+      sql: `UPDATE bookings SET starts_at = ?, meeting_url = ?, cancelled_at = NULL
+            WHERE id = ? AND (starts_at IS NOT ? OR meeting_url IS NOT ? OR cancelled_at IS NOT NULL)`,
+      args: [startsAt, meetingUrl, bookingId, startsAt, meetingUrl],
+    });
+    if (rowsAffected) deps.bookings?.changed(orgId, bookingId, 'moved');
+  }
+
+  /**
+   * The booking this event is: a webhook booking from one of its guests at the
+   * same time (or for the same meeting), else a new booking made from the event.
+   * Its website is the guest's email domain, or none for a personal email (the
+   * report then asks for it on the call).
+   */
+  async function bookingFor(
+    db: Client,
+    orgId: string,
+    ev: RecallCalendarEvent,
+    guests: { email: string; name: string | null }[],
+    guest: { email: string; name: string | null },
+    meetingUrl: string,
+  ): Promise<{ id: string; created: boolean } | null> {
+    const at = Date.parse(ev.start_time);
+    const { rows } = await db.execute({
+      sql: `SELECT id, prospect_email, meeting_url, starts_at FROM bookings
+            WHERE cancelled_at IS NULL AND starts_at BETWEEN ? AND ?`,
+      args: [new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
+    });
+    const emails = new Set(guests.map((g) => g.email.toLowerCase()));
+    const match = rows.find(
+      (r) => emails.has(String(r.prospect_email).toLowerCase()) || sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at }),
+    );
+    if (match) return { id: String(match.id), created: false };
+    const email = guest.email.toLowerCase();
+    const id = await insertBooking(
+      db,
+      {
+        prospectEmail: email,
+        prospectName: guest.name?.trim() || email.split('@')[0]!,
+        website: isPersonalEmail(email) ? '' : `https://${email.split('@')[1]}`,
+        meetingUrl,
+        startAt: ev.start_time,
+      },
+      `calendar:${ev.id}`,
+      now,
+    );
+    if (!id) {
+      const existing = (await db.execute({ sql: 'SELECT id FROM bookings WHERE booking_key = ?', args: [`calendar:${ev.id}`] })).rows[0];
+      return existing ? { id: String(existing.id), created: false } : null;
+    }
+    deps.bookings?.created(orgId, id);
+    return { id, created: true };
+  }
+
   async function runSync(orgId: string, calendarId: string, updatedSince?: string): Promise<SyncResult> {
-    const result: SyncResult = { scheduled: 0, removed: 0, booked: 0, skipped: {} };
+    const result: SyncResult = { scheduled: 0, removed: 0, booked: 0, created: 0, skipped: {} };
     const db = await deps.control.openOrgDb(orgId);
     const calendar = await deps.recall.getCalendar(calendarId);
     await db.execute({ sql: 'UPDATE calendars SET status = ?, email = ?, updated_at = ? WHERE id = ?', args: [calendar.status, calendar.platform_email, now().toISOString(), calendarId] });
@@ -128,6 +207,7 @@ export function calendarService(deps: CalendarDeps) {
           await set(String(mine.id), { status: 'removed', note: null });
           result.removed++;
         }
+        if (mine?.booking_id != null && CALLED_OFF.has(d.reason)) await cancelBooking(db, orgId, String(mine.booking_id));
         continue;
       }
       const meetingUrl = ev.meeting_url!;
@@ -136,6 +216,7 @@ export function calendarService(deps: CalendarDeps) {
         result.booked++;
         continue;
       }
+      const guests = externalGuests(eventFacts(ev, owner), rule.internalDomains);
 
       const id = mine ? String(mine.id) : randomUUID();
       if (!mine) {
@@ -147,7 +228,7 @@ export function calendarService(deps: CalendarDeps) {
         });
       }
       const secret = randomBytes(24).toString('base64url');
-      const guest = externalGuests(eventFacts(ev, owner), rule.internalDomains)[0];
+      const guest = guests[0];
       // Recall fills meeting_url and join_at from the event.
       const { meeting_url: _url, join_at: _at, ...botConfig } = createBotBody({
         meetingUrl,
@@ -165,6 +246,14 @@ export function calendarService(deps: CalendarDeps) {
       } catch (error) {
         console.warn(`[CALENDAR] bot not scheduled for event ${ev.id}: ${error instanceof Error ? error.message : String(error)}`);
         await set(id, { status: 'failed', note: 'The meeting bot could not be scheduled.' });
+      }
+      // After the bot, so the booking's workflow finds it and shares it instead of sending a second one.
+      const linked = mine?.booking_id == null ? null : String(mine.booking_id);
+      if (linked) await moveBooking(db, orgId, linked, meetingUrl, ev.start_time);
+      else if (guest) {
+        const booking = await bookingFor(db, orgId, ev, guests, guest, meetingUrl);
+        if (booking) await set(id, { booking_id: booking.id });
+        if (booking?.created) result.created++;
       }
     }
     return result;

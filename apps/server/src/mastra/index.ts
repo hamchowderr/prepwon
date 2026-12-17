@@ -4,6 +4,7 @@ import { mailerFromEnv } from '@prepwon/auth';
 import { createMastra } from '../app.ts';
 import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
+import { bookingChanges } from '../bookings/changes.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
@@ -35,11 +36,28 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
 const config = configFromEnv();
 const recall = recallFromEnv(process.env);
 const calendarLogin = calendarAuth(calendarAppsFromEnv(process.env), config.publicUrl);
+const logged = (what: string) => (error: unknown) => console.error(`[BOOKING] ${what}: ${error instanceof Error ? error.message : String(error)}`);
+const onBooking = (orgId: string, bookingId: string) => runBooking(mastra, control, orgId, bookingId);
+// Moves or removes a booking's own bot when the booking tool or the calendar moves or cancels it.
+const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'cancelled') =>
+  bookingChanges({ control, recall, publicUrl: config.publicUrl })(orgId, bookingId, change);
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
-  onBooking: (orgId, bookingId) => runBooking(mastra, control, orgId, bookingId),
+  onBooking,
+  onBookingChange,
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
   // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
-  calendars: recall && calendarLogin.platforms.length ? (control) => calendarService({ control, recall, auth: calendarLogin, publicUrl: config.publicUrl }) : undefined,
+  calendars: recall && calendarLogin.platforms.length ? (control) =>
+          calendarService({
+            control,
+            recall,
+            auth: calendarLogin,
+            publicUrl: config.publicUrl,
+            // Meetings with no webhook booking become bookings with reports.
+            bookings: {
+              created: (orgId, id) => void onBooking(orgId, id).catch(logged(`workflow failed for ${id}`)),
+              changed: (orgId, id, change) => void onBookingChange(orgId, id, change).catch(logged(`${change} handling failed for ${id}`)),
+            },
+          }) : undefined,
   recallWebhookSecret: process.env.RECALL_WEBHOOK_SECRET,
   appUrl: process.env.PREPWON_APP_URL || config.publicUrl,
   // R2_BUCKET, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY; else a folder beside the org databases.
