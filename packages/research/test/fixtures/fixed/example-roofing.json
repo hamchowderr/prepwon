@@ -1,0 +1,62 @@
+{
+  "map": [
+    "https://www.example-roofing.com/",
+    "https://www.example-roofing.com/about",
+    "https://www.example-roofing.com/services",
+    "https://www.example-roofing.com/blog/how-long-does-a-roof-last",
+    "https://www.example-roofing.com/contact",
+    "https://www.example-roofing.com/careers",
+    "https://other-site.example/contact"
+  ],
+  "pages": {
+    "https://www.example-roofing.com/": { "title": "Example Roofing | Springfield Roofers", "markdown": "# Example Roofing\n\nFamily-owned roofers repairing and replacing roofs for Springfield homeowners since 2009.\n\nRoof replacement, roof repair and gutter installation." },
+    "https://www.example-roofing.com/about": { "title": "About | Example Roofing", "markdown": "We are a family roofing company with 12 crew members." },
+    "https://www.example-roofing.com/services": { "title": "Services | Example Roofing", "markdown": "Asphalt shingle roofs, metal roofs, storm damage repair." },
+    "https://www.example-roofing.com/contact": { "title": "Contact | Example Roofing", "markdown": "1200 Main Street, Springfield, IL\n\nFill in the form for a free estimate and we will call you back within 2 business days." },
+    "https://www.example-roofing.com/careers": { "title": "Careers | Example Roofing", "markdown": "We are hiring an office coordinator." }
+  },
+  "alexandria": {
+    "firecrawl-maps businesses/search": {
+      "count": 2,
+      "has_more": false,
+      "results": [
+        { "name": "Springfield Roofing Pros", "address": "40 Oak Ave, Springfield, IL 62701", "address_lines": ["40 Oak Ave", "Springfield, IL 62701"], "website": "https://springfieldroofingpros.example/", "feature_id": "0x1:0x2", "maps_url": "https://maps.firecrawl.dev/place/0x1%3A0x2", "name_match": "none", "rating": 4.9, "review_count": 300 },
+        { "name": "Example Roofing", "address": "1200 Main St, Springfield, IL 62704", "address_lines": ["1200 Main St", "Springfield, IL 62704"], "website": "http://example-roofing.com/", "phone": "(217) 555-0100", "categories": ["Roofing contractor"], "business_status": "operational", "feature_id": "0x8:0x9", "maps_url": "https://maps.firecrawl.dev/place/0x8%3A0x9", "name_match": "partial", "rating": 4.3, "review_count": 87, "opening_hours": [{ "date": "2026-12-14", "day": "Monday", "hours": ["7 AM–5 PM"] }, { "date": "2026-12-20", "day": "Sunday", "hours": [] }] }
+      ]
+    },
+    "firecrawl-maps businesses/reviews": {
+      "count": 2,
+      "feature_id": "0x8:0x9",
+      "reviews": [
+        { "rating": 2, "relative_time": "2 weeks ago", "text": "Great roof but it took a week and three calls to get a quote.", "owner_response": null },
+        { "rating": 5, "relative_time": "a month ago", "text": "Fast repair after the storm.", "owner_response": { "text": "Thanks for trusting us!" } },
+        { "rating": 5, "relative_time": "a month ago", "text": null, "owner_response": null }
+      ]
+    },
+    "firecrawl-maps businesses/rating_trend": {
+      "feature_id": "0x8:0x9",
+      "months": [
+        { "month": "2026-11", "review_count": 3, "average_rating": 3.6666, "owner_responses": 0 },
+        { "month": "2026-10", "review_count": 5, "average_rating": 4.6, "owner_responses": 1 }
+      ],
+      "source_url": "https://maps.firecrawl.dev/place/0x8%3A0x9",
+      "summary": { "owner_response_rate": 0.125, "sample_size": 8 }
+    },
+    "predictleads companies/technology-detections": {
+      "data": [
+        { "id": "t1", "type": "technology_detection", "attributes": { "first_seen_at": "2024-02-01", "last_seen_at": "2026-12-01" }, "relationships": { "technology": { "data": { "id": "wordpress", "type": "technology" } } } }
+      ]
+    },
+    "adstransparency-google-com ad-transparency/search_advertisers": { "advertisers": [] },
+    "bbb-business-profiles-ratings-complaint businesses/search": {
+      "results": [
+        { "name": "Example Roofing LLC", "rating": "A+", "accredited": true, "city": "Springfield", "state": "IL", "url": "https://www.bbb.org/us/il/springfield/profile/roofing-contractors/example-roofing-0001" },
+        { "name": "Springfield Gutter Co", "rating": "B", "accredited": false, "city": "Springfield", "state": "IL", "url": "https://www.bbb.org/us/il/springfield/profile/gutters/springfield-gutter-0002" }
+      ]
+    }
+  },
+  "search": [
+    { "url": "https://www.angi.com/companylist/us/il/springfield/example-roofing-reviews-1.htm", "title": "Example Roofing | Reviews | Angi", "markdown": "Example Roofing. 4.5 stars from 22 Angi reviews. Responds within a day." },
+    { "url": "https://www.angi.com/companylist/us/il/springfield/other-roofer.htm", "title": "Other Roofer | Angi", "markdown": "Other Roofer serves Springfield." }
+  ]
+}

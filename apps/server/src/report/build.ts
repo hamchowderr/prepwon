@@ -1,7 +1,7 @@
 import { LEVER_INFO, LEVERS, type Lever, liftGain, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
-import { FIELD_LABELS, REPORT_PLAN } from './plan.ts';
+import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
 
 /**
  * Usual numbers for an industry, from the org's playbook library. Every value
@@ -31,7 +31,7 @@ const QUESTIONS: Record<Lever, string> = {
 
 export interface ReportInput {
   prospect: Report['prospect'];
-  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult> } | null;
+  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult>; unknown?: { field: string; reason: string; checked?: string }[] } | null;
   problems: Problem[];
   playbook: Playbook | null;
   services?: ServiceOption[];
@@ -43,13 +43,18 @@ const text = (v: EnrichmentResult['value'] | undefined) => (v === undefined ? nu
 /** Builds the report in code: the research's facts, the checked problems, and the formula's focus. */
 export function buildReport({ prospect, research, problems, playbook, services = [], notes }: ReportInput): Report {
   const enrichments = research?.enrichments ?? {};
-  const facts: ReportFact[] = REPORT_PLAN.fields.flatMap((f) => {
+  const facts: ReportFact[] = REPORT_CHECKLIST.flatMap((f) => {
     const r = enrichments[f.name];
     if (!r || f.name === 'industry_problems') return [];
     const first = r.corroboration?.evidence[0];
     return [{ field: f.name, label: FIELD_LABELS[f.name]!, value: r.value, source: r.source ?? first?.source_url ?? null, quote: first?.exact_text ?? null }];
   });
-  const notFound = research ? REPORT_PLAN.fields.filter((f) => !enrichments[f.name]).map((f) => f.displayName) : [];
+  const missing = research ? REPORT_CHECKLIST.filter((f) => !enrichments[f.name]) : [];
+  const notFound = missing.map((f) => f.displayName);
+  const openQuestions = missing.map((f) => {
+    const u = research?.unknown?.find((x) => x.field === f.name);
+    return { field: f.name, label: f.displayName, question: u?.reason || f.ask, checked: u?.checked ?? null };
+  });
 
   const focusLever = playbook ? weakestLever(playbook.values, playbook.lifts) : null;
   const focus =
@@ -76,6 +81,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     industry: text(enrichments.industry?.value),
     facts,
     notFound,
+    openQuestions,
     problems: [...problems].sort((a, b) => order(a) - order(b)),
     focus,
     fixes: focusLever

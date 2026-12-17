@@ -1,0 +1,13 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Business: Example Roofing",
+        "systemMessage": "You fill a fixed checklist"
+      },
+      "response": {
+        "content": "{\"company\": {\"name\": \"Example Roofing\", \"description\": \"Roof repair and replacement in Springfield.\"}, \"items\": [{\"field\": \"company_description\", \"found\": true, \"value\": \"Family-owned roofers repairing and replacing roofs for Springfield homeowners.\", \"quote\": \"Family-owned roofers repairing and replacing roofs for Springfield homeowners\", \"url\": \"https://www.example-roofing.com/\", \"checked\": \"\", \"question\": \"\"}, {\"field\": \"location\", \"found\": true, \"value\": \"Springfield, IL\", \"quote\": \"Address: 1200 Main St, Springfield, IL 62704\", \"url\": \"https://maps.firecrawl.dev/place/0x8%3A0x9\", \"checked\": \"\", \"question\": \"\"}, {\"field\": \"rating\", \"found\": true, \"value\": \"4.3 from 87 reviews\", \"quote\": \"Rating: 4.3 from 87 reviews\", \"url\": \"https://maps.firecrawl.dev/place/0x8%3A0x9\", \"checked\": \"\", \"question\": \"\"}, {\"field\": \"how_customers_buy\", \"found\": true, \"value\": \"A free estimate form, with a call back within 2 business days.\", \"quote\": \"we will call you back within 2 business days\", \"url\": \"https://www.example-roofing.com/\", \"checked\": \"\", \"question\": \"\"}, {\"field\": \"hiring\", \"found\": false, \"value\": \"\", \"quote\": \"\", \"url\": \"\", \"checked\": \"Job posts and the careers page\", \"question\": \"Are you hiring anyone for the office?\"}, {\"field\": \"services\", \"found\": true, \"value\": \"Roof replacement; roof repair; gutter installation\", \"quote\": \"Roof replacement, roof repair and gutter installation\", \"url\": \"https://www.example-roofing.com/\", \"checked\": \"\", \"question\": \"\"}]}"
+      }
+    }
+  ]
+}

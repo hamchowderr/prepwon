@@ -1,6 +1,4 @@
 {
-  "rowIndex": 0,
-  "email": "contact@example-roofing.com",
   "company": {
     "companyName": "Example Roofing",
     "domain": "example-roofing.com",
@@ -190,8 +188,8 @@
   "unknown": [
     {
       "field": "target_customers",
-      "reason": "No page said who they sell to beyond homeowners."
+      "reason": "Do you work with businesses too, or only homeowners?",
+      "checked": "The home and contact pages"
     }
-  ],
-  "groups": []
+  ]
 }
