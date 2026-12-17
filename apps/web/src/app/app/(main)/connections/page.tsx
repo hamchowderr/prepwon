@@ -27,6 +27,11 @@ const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
     does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.",
     lost: "Reconnect so new follow-up pages get a pay link.",
   },
+  zoho_bookings: {
+    tool: TOOLS.zohoBookings,
+    does: "Reads new, moved and cancelled appointments every 10 minutes, with the booking form answers. Changes nothing in Zoho.",
+    lost: "Reconnect so new appointments keep getting reports.",
+  },
 };
 
 const NOT_SET_UP = "Not set up on this server yet";
@@ -157,9 +162,10 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const setup = composioFromEnv();
   const ready = apiBase() !== null;
   const cookie = (await headers()).get("cookie");
-  const [{ states, error }, payments, hook, calendars] = await Promise.all([
+  const [{ states, error }, payments, scheduling, hook, calendars] = await Promise.all([
     crmStates(setup, org.id),
     connectionStates(setup, org.id, "payments"),
+    connectionStates(setup, org.id, "scheduling"),
     ready ? loadHook(org.id, cookie) : Promise.resolve(null),
     loadCalendars(org.id, cookie),
   ]);
@@ -179,9 +185,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           Only an owner of your company can connect or disconnect tools. You can see what is connected.
         </p>
       )}
-      {(error || payments.error || (failed && failed !== "owner")) && (
+      {(error || payments.error || scheduling.error || (failed && failed !== "owner")) && (
         <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
-          {error ?? payments.error ??
+          {error ?? payments.error ?? scheduling.error ??
             "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
         </p>
       )}
@@ -202,6 +208,15 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         view={hook && "view" in hook ? hook.view : null}
         error={hook && "error" in hook ? hook.error : null}
       />
+
+      <Panel aria-labelledby="tools-title">
+        <PanelHead id="tools-title" title="Booking Tools" aside="One sign-in for the whole company" />
+        <ul className="m-0 list-none p-0">
+          {scheduling.states.map((s) => (
+            <ConnectionRow key={s.provider} state={s} owner={owner} />
+          ))}
+        </ul>
+      </Panel>
 
       <Panel aria-labelledby="crm-title">
         <PanelHead id="crm-title" title="CRM" aside={`${connectedCount} of ${states.length + 1} connected · one sign-in for the whole company`} />

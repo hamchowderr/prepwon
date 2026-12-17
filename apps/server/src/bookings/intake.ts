@@ -8,6 +8,7 @@ import {
   readDelivery,
   readerFor,
   type SignatureScheme,
+  type ToolDelivery,
 } from '@prepwon/domain';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -49,21 +50,29 @@ export function interpret(hook: BookingHook | null, body: unknown): Intake {
   if (own.success) return { event: 'created', booking: own.data, replaces: null, toolBookingId: null };
   const read = readerFor(hook?.tool)?.read(body);
   if (read) {
-    if (read.event === 'ignored') return { event: 'ignored' };
-    if (read.result.ok) return { event: read.event, booking: read.result.booking, replaces: read.replaces, toolBookingId: read.toolBookingId };
-    // A cancel needs only the tool's id: the booking it names is already stored.
-    if (read.event === 'cancelled' && read.toolBookingId) return { event: 'cancelled-unread', toolBookingId: read.toolBookingId };
     // The owner's own mapping can fill what the reader could not (a form that asks differently).
     const mapped = hook?.mapping && Object.keys(hook.mapping).length ? readDelivery(body, hook.mapping) : null;
-    if (mapped?.ok && read.event !== 'cancelled') {
-      return { event: read.event, booking: { ...mapped.booking, ...(read.toolBookingId && { bookingId: read.toolBookingId }) }, replaces: read.replaces, toolBookingId: read.toolBookingId };
-    }
-    return { event: 'incomplete', missing: read.result.missing, toolBookingId: read.toolBookingId };
+    return deliveryIntake(read, mapped?.ok ? mapped.booking : null);
   }
   const result = readDelivery(body, hook?.mapping ?? guessMapping(flattenDelivery(body)));
   return result.ok
     ? { event: 'created', booking: result.booking, replaces: null, toolBookingId: null }
     : { event: 'incomplete', missing: result.missing, toolBookingId: null };
+}
+
+/**
+ * What a ready-made reader's delivery asks for. `fallback` is the booking the
+ * owner's own mapping read, used when the reader could not read one.
+ */
+export function deliveryIntake(read: ToolDelivery, fallback: IntakeBooking | null = null): Intake {
+  if (read.event === 'ignored') return { event: 'ignored' };
+  if (read.result.ok) return { event: read.event, booking: read.result.booking, replaces: read.replaces, toolBookingId: read.toolBookingId };
+  // A cancel needs only the tool's id: the booking it names is already stored.
+  if (read.event === 'cancelled' && read.toolBookingId) return { event: 'cancelled-unread', toolBookingId: read.toolBookingId };
+  if (fallback && read.event !== 'cancelled') {
+    return { event: read.event, booking: { ...fallback, ...(read.toolBookingId && { bookingId: read.toolBookingId }) }, replaces: read.replaces, toolBookingId: read.toolBookingId };
+  }
+  return { event: 'incomplete', missing: read.result.missing, toolBookingId: read.toolBookingId };
 }
 
 const hmacHex = (secret: string, data: string) => createHmac('sha256', secret).update(data).digest('hex');
@@ -145,10 +154,12 @@ export async function applyIntake(
   // The new booking is already stored (a repeated delivery of the move): that one stands.
   const earlier = current ?? replaced;
   if (earlier) {
-    if (earlier.startsAt === startsAt && earlier.meetingUrl === booking.meetingUrl) return { status: 'repeated', bookingId: earlier.id, missing: [] };
+    // No link in the delivery keeps the stored one (the calendar invite's), so a timed re-read is not a move.
+    const meetingUrl = booking.meetingUrl || earlier.meetingUrl;
+    if (earlier.startsAt === startsAt && earlier.meetingUrl === meetingUrl) return { status: 'repeated', bookingId: earlier.id, missing: [] };
     await db.execute({
       sql: `UPDATE bookings SET starts_at = ?, meeting_url = ?, payload = ?, booking_key = ?, cancelled_at = NULL WHERE id = ?`,
-      args: [startsAt, booking.meetingUrl, JSON.stringify(booking), key, earlier.id],
+      args: [startsAt, meetingUrl, JSON.stringify(booking), key, earlier.id],
     });
     hooks.changed(earlier.id, 'moved');
     return { status: 'moved', bookingId: earlier.id, missing: [] };
@@ -166,7 +177,8 @@ export async function applyIntake(
   if (fromCalendar) {
     const calendarId = String(fromCalendar.id);
     await db.execute({
-      sql: 'UPDATE bookings SET payload = ?, prospect_website = ?, meeting_url = ?, starts_at = ?, booking_key = ? WHERE id = ?',
+      // A booking tool that gives no link (Zoho, a phone call) keeps the invite's meeting link.
+      sql: `UPDATE bookings SET payload = ?, prospect_website = ?, meeting_url = COALESCE(NULLIF(?, ''), meeting_url), starts_at = ?, booking_key = ? WHERE id = ?`,
       args: [JSON.stringify(booking), booking.website || null, booking.meetingUrl, startsAt, key, calendarId],
     });
     // A better website than the invite's email domain: the report is made again from it (one bot, one CRM note still).
