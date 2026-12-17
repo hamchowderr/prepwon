@@ -210,7 +210,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
     id TEXT PRIMARY KEY,
     received_at TEXT NOT NULL,
     body TEXT NOT NULL CHECK (json_valid(body)),
-    status TEXT NOT NULL CHECK (status IN ('booked', 'repeated', 'incomplete')),
+    -- moved, cancelled and ignored are written by the ready-made readers of known booking tools.
+    status TEXT NOT NULL CHECK (status IN ('booked', 'repeated', 'incomplete', 'moved', 'cancelled', 'ignored')),
     booking_id TEXT,
     missing TEXT CHECK (missing IS NULL OR json_valid(missing))
   )`,
