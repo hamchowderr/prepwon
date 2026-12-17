@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  calc, fmt, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
+  calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
   type Offer, type Values,
 } from '../src/index.js'
 
@@ -99,3 +99,63 @@ describe('package hygiene', () => {
     for (const code of src) expect(code).not.toMatch(/DEFAULT_ESTIMATES|priceText|ADMIN_RATE/)
   })
 })
+
+describe('library', () => {
+  it('has whole template ids, sane numbers, and no prices', () => {
+    const ids = PLAYBOOK_TEMPLATES.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const p of PLAYBOOK_TEMPLATES) {
+      expect(p.values.conv).toBeGreaterThan(0);
+      expect(p.values.conv).toBeLessThanOrEqual(1);
+      expect(p.values.margin).toBeLessThanOrEqual(1);
+      for (const src of Object.values(p.sources)) if (src) expect(src).toMatch(/^https:\/\//);
+    }
+    for (const s of SERVICE_TEMPLATES) expect(s).not.toHaveProperty('price');
+  });
+
+  it('names every industry in Title Case', () => {
+    for (const p of PLAYBOOK_TEMPLATES) {
+      for (const word of p.name.split(' ')) expect(word, p.name).toMatch(/^(HVAC|[A-Z][a-z]+)$/);
+    }
+  });
+
+  it('lists the industries builders sell to', () => {
+    const names = PLAYBOOK_TEMPLATES.map((p) => p.name);
+    expect(names).toHaveLength(23);
+    for (const n of ['Property Management', 'Moving Company', 'Car Detailing', 'Trucking', 'Cleaning Service', 'Roadside Assistance', 'Salon', 'General Contractor', 'Law Firm', 'Online Service Business']) {
+      expect(names).toContain(n);
+    }
+  });
+
+  it.each([
+    ['residential property management', 'Property Management'],
+    ['local movers', 'Moving Company'],
+    ['mobile auto detailing', 'Car Detailing'],
+    ['flatbed trucking', 'Trucking'],
+    ['house cleaning and maid service', 'Cleaning Service'],
+    ['24/7 towing', 'Roadside Assistance'],
+    ['hair salon', 'Salon'],
+    ['kitchen remodeling', 'General Contractor'],
+    ['estate planning law firm', 'Law Firm'],
+    ['digital marketing agency', 'Online Service Business'],
+    ['personal injury law firm', 'Personal Injury Law'],
+    ['duct cleaning', 'HVAC'],
+    ['drain cleaning', 'Plumbing'],
+    ['roofing contractor', 'Roofing'],
+    ['truck accident lawyer', 'Personal Injury Law'],
+  ])('matches %s to %s', (industry, name) => {
+    expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)?.name).toBe(name);
+  });
+
+  it('matches an industry by name or match words at a word start, longest first', () => {
+    const books = [
+      { name: 'Roofing', match: ['roof'] },
+      { name: 'Plumbing', match: ['plumb'] },
+      { name: 'Commercial Roofing', match: ['commercial roof'] },
+    ];
+    expect(matchPlaybook('residential roofing', books)?.name).toBe('Roofing');
+    expect(matchPlaybook('Commercial roofing contractor', books)?.name).toBe('Commercial Roofing');
+    expect(matchPlaybook('waterproofing', books)).toBeNull();
+    expect(matchPlaybook(null, books)).toBeNull();
+  });
+});

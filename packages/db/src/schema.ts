@@ -58,6 +58,28 @@ export const ORG_MIGRATIONS: readonly string[] = [
     note TEXT,
     created_at TEXT NOT NULL
   )`,
+  // The org's own playbooks: usual numbers for an industry its prospects work in, copied from a template or its own.
+  `CREATE TABLE playbooks (
+    id TEXT PRIMARY KEY,
+    template_id TEXT,
+    name TEXT NOT NULL,
+    match TEXT NOT NULL CHECK (json_valid(match)),
+    numbers TEXT NOT NULL CHECK (json_valid(numbers)),
+    sources TEXT NOT NULL CHECK (json_valid(sources)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // What the org sells, the lever each fixes, and its own price (null until set).
+  `CREATE TABLE services (
+    id TEXT PRIMARY KEY,
+    template_id TEXT,
+    name TEXT NOT NULL,
+    lever TEXT NOT NULL CHECK (lever IN ('leads', 'conv', 'tx', 'sale', 'margin')),
+    does TEXT NOT NULL,
+    price REAL CHECK (price IS NULL OR price >= 0),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   // Names one booking across repeated webhook deliveries. Null on older rows and
   // on rows older code writes, so the partial unique index never sees them.
   'ALTER TABLE bookings ADD COLUMN booking_key TEXT',

@@ -17,8 +17,16 @@ export interface Playbook {
   source: string;
 }
 
-/** Finds the org's playbook for an industry, or null. */
-export type FindPlaybook = (orgId: string, industry: string | null) => Promise<Playbook | null>;
+/** A service the org sells, with its own price (null until set). */
+export interface ServiceOption {
+  id: string;
+  name: string;
+  lever: Lever;
+  price: number | null;
+}
+
+/** Finds the org's playbook for an industry (or null) and the services it sells. */
+export type FindPlaybook = (orgId: string, industry: string | null) => Promise<{ playbook: Playbook | null; services: ServiceOption[] }>;
 
 export interface ReportFact {
   field: string;
@@ -43,6 +51,11 @@ export interface Report {
    * Null without a playbook for the industry. `gain` is an estimate a year.
    */
   focus: { lever: Lever; name: string; gain: number; playbook: string; source: string } | null;
+  /**
+   * The org's services that work on the focus lever, cheapest first, to weigh
+   * once the call confirms the problem. Empty without a focus.
+   */
+  fixes: ServiceOption[];
   /** The numbers to ask for, so the formula can run on what the owner says. */
   numbersToAsk: { lever: Lever; name: string; question: string }[];
   /** What went wrong while making the report, in plain words. */
@@ -62,13 +75,14 @@ export interface ReportInput {
   research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult> } | null;
   problems: Problem[];
   playbook: Playbook | null;
+  services?: ServiceOption[];
   notes: string[];
 }
 
 const text = (v: EnrichmentResult['value'] | undefined) => (v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v));
 
 /** Builds the report in code: the research's facts, the checked problems, and the formula's focus. */
-export function buildReport({ prospect, research, problems, playbook, notes }: ReportInput): Report {
+export function buildReport({ prospect, research, problems, playbook, services = [], notes }: ReportInput): Report {
   const enrichments = research?.enrichments ?? {};
   const facts: ReportFact[] = REPORT_PLAN.fields.flatMap((f) => {
     const r = enrichments[f.name];
@@ -105,6 +119,9 @@ export function buildReport({ prospect, research, problems, playbook, notes }: R
     notFound,
     problems: [...problems].sort((a, b) => order(a) - order(b)),
     focus,
+    fixes: focusLever
+      ? services.filter((x) => x.lever === focusLever).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name))
+      : [],
     numbersToAsk: LEVERS.map((lever) => ({ lever, name: LEVER_INFO[lever].name, question: QUESTIONS[lever] })),
     notes,
   };

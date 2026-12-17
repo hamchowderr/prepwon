@@ -10,7 +10,7 @@ import type { EnrichRowOutputType } from '@prepwon/research';
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
-import { buildReport, type Playbook, type Report } from '../src/report/build.ts';
+import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
 import { REPORT_PLAN } from '../src/report/plan.ts';
 import { verifyProblems } from '../src/report/problems.ts';
 import { botJoinAt, createBookingWorkflow, type Research, researchEmail, runBooking, runEnrichRow } from '../src/report/workflow.ts';
@@ -47,7 +47,7 @@ function stubRecall(status = 201) {
   return { requests, recall: new RecallClient({ apiKey: 'stub', fetch: fetchStub, sleep: async () => {} }) };
 }
 
-async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: () => Promise<Playbook | null> } = {}) {
+async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: FindPlaybook } = {}) {
   const pending: Promise<unknown>[] = [];
   const failures: string[] = [];
   const researched: string[] = [];
@@ -66,7 +66,12 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
       control: server.control,
       recall: options.recall === undefined ? stubRecall().recall : options.recall,
       publicUrl: PUBLIC_URL,
-      findPlaybook: options.findPlaybook ?? (async (_org, industry) => (industry === 'residential roofing' ? (options.playbook === undefined ? PLAYBOOK : options.playbook) : null)),
+      findPlaybook:
+        options.findPlaybook ??
+        (async (_org, industry) => ({
+          playbook: industry === 'residential roofing' ? (options.playbook === undefined ? PLAYBOOK : options.playbook) : null,
+          services: [],
+        })),
       research:
         options.research ??
         (async (_m, input) => {
