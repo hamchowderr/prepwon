@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ToolRunner } from '@prepwon/crm';
 
 import { applyIntake, insertBooking } from '../src/bookings/intake.ts';
-import { listHubspotMeetings, listZohoAppointments, schedulingFromComposio, syncScheduling, zohoTime } from '../src/bookings/scheduling.ts';
+import { listAcuityAppointments, listHubspotMeetings, listZohoAppointments, schedulingFromComposio, syncScheduling, zohoTime } from '../src/bookings/scheduling.ts';
 import { testServer } from './helpers.ts';
 
 const NOW = new Date('2026-12-17T22:00:00Z');
@@ -252,5 +252,70 @@ describe('HubSpot Meetings through the HubSpot connection', () => {
     expect(accounts.map((a) => a.tool).sort()).toEqual(['hubspot', 'zoho']);
     await accounts.find((a) => a.tool === 'hubspot')!.run.execute('HUBSPOT_SEARCH_CRM_OBJECTS_BY_CRITERIA', {});
     expect(execute).toHaveBeenCalledWith('HUBSPOT_SEARCH_CRM_OBJECTS_BY_CRITERIA', { userId: 'org-1:crm', connectedAccountId: 'ca_hs', arguments: {} });
+  });
+});
+
+describe('Acuity through a connected account', () => {
+  const acuityRow = (over: Record<string, unknown> = {}) => ({
+    id: 777,
+    first_name: 'Ada',
+    last_name: 'Example',
+    email: 'ada@acme-dental.test',
+    datetime: '2026-12-20T10:00:00-0800',
+    location: 'https://us02web.zoom.us/j/555',
+    forms: [],
+    ...over,
+  });
+
+  it('books, moves and cancels an appointment, reading the booked and cancelled lists', async () => {
+    let booked: unknown[] = [acuityRow()];
+    let canceled: unknown[] = [];
+    const seen: Record<string, unknown>[] = [];
+    const run: ToolRunner = {
+      async execute(slug, args) {
+        expect(slug).toBe('ACUITY_SCHEDULING_LIST_APPOINTMENTS');
+        seen.push(args);
+        return { data: { appointments: args.canceled ? canceled : booked } };
+      },
+    };
+    const t = await setup(() => []);
+    const deps = { ...t.deps, accountsFor: async (orgId: string) => (orgId === t.org.id ? [{ tool: 'acuity' as const, run }] : []) };
+
+    expect(await syncScheduling(deps)).toEqual({ orgs: 1, applied: 1, failed: 0 });
+    await syncScheduling(deps);
+    const [row] = await t.bookings();
+    expect(row).toMatchObject({ prospect_email: 'ada@acme-dental.test', starts_at: '2026-12-20T18:00:00.000Z', meeting_url: 'https://us02web.zoom.us/j/555', booking_key: 'id:acuity:777' });
+    const id = String(row!.id);
+    expect(seen.slice(0, 2)).toEqual([
+      { min_date: '2026-12-16', max_date: '2027-02-15', max_results: 1000 },
+      { min_date: '2026-12-16', max_date: '2027-02-15', max_results: 1000, canceled: true },
+    ]);
+
+    booked = [acuityRow({ datetime: '2026-12-21T10:00:00-0800' })];
+    await syncScheduling(deps);
+    booked = [];
+    canceled = [acuityRow({ datetime: '2026-12-21T10:00:00-0800' })];
+    await syncScheduling(deps);
+    expect((await t.bookings())[0]).toMatchObject({ id, starts_at: '2026-12-21T18:00:00.000Z' });
+    expect((await t.bookings())[0]!.cancelled_at).not.toBeNull();
+    expect(t.changed).toEqual([[id, 'moved'], [id, 'cancelled']]);
+    expect(t.created).toEqual([id]);
+  });
+
+  it('marks each row with the list it came from', async () => {
+    const run: ToolRunner = { execute: async (_s, args) => ({ data: { appointments: [{ id: args.canceled ? 2 : 1 }] } }) };
+    expect(await listAcuityAppointments(run, NOW)).toEqual([
+      { appointment: { id: 1 }, canceled: false },
+      { appointment: { id: 2 }, canceled: true },
+    ]);
+  });
+
+  it('finds Acuity under <orgId>:scheduling beside Zoho', async () => {
+    const list = vi.fn(async () => ({ items: [{ id: 'ca_a', status: 'ACTIVE', authConfig: { id: 'ac_acuity' } }, { id: 'ca_z', status: 'ACTIVE', authConfig: { id: 'ac_zoho' } }] }));
+    const execute = vi.fn(async () => ({ data: {}, error: null, successful: true }));
+    const accounts = await schedulingFromComposio({ connectedAccounts: { list }, tools: { execute } }, { zoho: 'ac_zoho', acuity: 'ac_acuity' })('org-1');
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith({ userIds: ['org-1:scheduling'], authConfigIds: ['ac_zoho', 'ac_acuity'], statuses: ['ACTIVE'] });
+    expect(accounts.map((a) => a.tool)).toEqual(['acuity', 'zoho']);
   });
 });
