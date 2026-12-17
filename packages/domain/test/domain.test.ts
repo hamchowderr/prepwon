@@ -113,6 +113,40 @@ describe('library', () => {
     for (const s of SERVICE_TEMPLATES) expect(s).not.toHaveProperty('price');
   });
 
+  it('names every industry in Title Case', () => {
+    for (const p of PLAYBOOK_TEMPLATES) {
+      for (const word of p.name.split(' ')) expect(word, p.name).toMatch(/^(HVAC|[A-Z][a-z]+)$/);
+    }
+  });
+
+  it('lists the industries builders sell to', () => {
+    const names = PLAYBOOK_TEMPLATES.map((p) => p.name);
+    expect(names).toHaveLength(23);
+    for (const n of ['Property Management', 'Moving Company', 'Car Detailing', 'Trucking', 'Cleaning Service', 'Roadside Assistance', 'Salon', 'General Contractor', 'Law Firm', 'Online Service Business']) {
+      expect(names).toContain(n);
+    }
+  });
+
+  it.each([
+    ['residential property management', 'Property Management'],
+    ['local movers', 'Moving Company'],
+    ['mobile auto detailing', 'Car Detailing'],
+    ['flatbed trucking', 'Trucking'],
+    ['house cleaning and maid service', 'Cleaning Service'],
+    ['24/7 towing', 'Roadside Assistance'],
+    ['hair salon', 'Salon'],
+    ['kitchen remodeling', 'General Contractor'],
+    ['estate planning law firm', 'Law Firm'],
+    ['digital marketing agency', 'Online Service Business'],
+    ['personal injury law firm', 'Personal Injury Law'],
+    ['duct cleaning', 'HVAC'],
+    ['drain cleaning', 'Plumbing'],
+    ['roofing contractor', 'Roofing'],
+    ['truck accident lawyer', 'Personal Injury Law'],
+  ])('matches %s to %s', (industry, name) => {
+    expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)?.name).toBe(name);
+  });
+
   it('matches an industry by name or match words at a word start, longest first', () => {
     const books = [
       { name: 'Roofing', match: ['roof'] },
