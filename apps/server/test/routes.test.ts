@@ -34,6 +34,18 @@ describe('apiRoutes', () => {
         seen.push('recall webhook');
         return new Response(null, { status: 202 });
       },
+      transcript: async (_req, orgId, callId) => {
+        seen.push(`transcript ${orgId} ${callId}`);
+        return new Response(null, { status: 200 });
+      },
+      call: async (_req, orgId, callId, action) => {
+        seen.push(`call ${orgId} ${callId} ${action}`);
+        return new Response(null, { status: 200 });
+      },
+      screen: async (_req, orgId, callId, stream) => {
+        seen.push(`screen ${orgId} ${callId} ${stream}`);
+        return new Response(null, { status: 200 });
+      },
     };
     const routes = apiRoutes(handlers);
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
@@ -53,6 +65,12 @@ describe('apiRoutes', () => {
       ['POST', '/recall/calendar', false],
       ['POST', '/orgs/:orgId/company/draft', false],
       ['POST', '/orgs/:orgId/company/approve', false],
+      ['POST', '/orgs/:orgId/calls/:callId/transcript', false],
+      ['GET', '/orgs/:orgId/calls/:callId/live', false],
+      ['GET', '/orgs/:orgId/calls/:callId/live/stream', false],
+      ['POST', '/orgs/:orgId/calls/:callId/math', false],
+      ['GET', '/orgs/:orgId/calls/:callId/screen', false],
+      ['GET', '/orgs/:orgId/calls/:callId/screen/stream', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -69,6 +87,7 @@ describe('apiRoutes', () => {
     await handlerOf(routes[12]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[13]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[15]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [16, 17, 18, 19, 20, 21]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
       'bookings o1',
@@ -78,6 +97,12 @@ describe('apiRoutes', () => {
       'calendar callback',
       'recall webhook',
       'company o1 approve',
+      'transcript o1 k1',
+      'call o1 k1 view',
+      'call o1 k1 stream',
+      'call o1 k1 math',
+      'screen o1 k1 false',
+      'screen o1 k1 true',
     ]);
   });
 });

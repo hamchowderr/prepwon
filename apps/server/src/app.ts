@@ -11,10 +11,13 @@ import { verifyRecallWebhook } from '@prepwon/meetings';
 
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
+import { liveCallAgent } from './live/extract.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
+import { createLiveHandlers, type LiveAction, type LiveHandlers } from './live/handlers.ts';
+import type { LiveCalls } from './live/service.ts';
 import { problemsAgent } from './report/problems.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
 
@@ -34,9 +37,15 @@ export interface ServerDeps {
   recallWebhookSecret?: string;
   /** Where a rep lands after the calendar sign-in. */
   appUrl?: string;
+  /** Live calls: the bots' transcripts, the rep's view and the prospect's screen. Without it, those routes answer 503. */
+  live?: LiveCalls;
+  /** Signs the prospect screen's links. */
+  screenSecret?: string;
+  /** The server's public URL, for the prospect screen's link. */
+  publicUrl?: string;
 }
 
-export interface Handlers {
+export interface Handlers extends LiveHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -92,7 +101,7 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ da
   return { error: json({ error: 'invalid', message: issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid body' }, 400) };
 }
 
-export function createHandlers({ control, auth, onBooking, draftCompany, calendars, recallWebhookSecret, appUrl }: ServerDeps): Handlers {
+export function createHandlers({ control, auth, onBooking, draftCompany, calendars, recallWebhookSecret, appUrl, live, screenSecret, publicUrl }: ServerDeps): Handlers {
   /**
    * The signed-in user's role in the org, or the answer to send instead:
    * 401 signed out, 404 not a member (another org's data is not found), 403 a
@@ -113,6 +122,13 @@ export function createHandlers({ control, auth, onBooking, draftCompany, calenda
   }
 
   return {
+    // Reps switch the prospect screen's numbers on their own calls, so members may write there.
+    ...createLiveHandlers({
+      live,
+      access: (request, orgId) => access(request, orgId, { memberWrites: true }),
+      screenSecret: screenSecret ?? '',
+      publicUrl: publicUrl ?? '',
+    }),
     auth: (request) => auth.handler(request),
 
     async bookings(request, orgId) {
@@ -362,6 +378,29 @@ export function apiRoutes(handlers: Handlers) {
         handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), action),
       }),
     ),
+    registerApiRoute('/orgs/:orgId/calls/:callId/transcript', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.transcript(c.req.raw, c.req.param('orgId'), c.req.param('callId')),
+    }),
+    ...([
+      ['live', 'GET', 'view'],
+      ['live/stream', 'GET', 'stream'],
+      ['math', 'POST', 'math'],
+    ] as const).map(([path, method, action]: readonly [string, 'GET' | 'POST', LiveAction]) =>
+      registerApiRoute(`/orgs/:orgId/calls/:callId/${path}`, {
+        method,
+        ...open,
+        handler: (c) => handlers.call(c.req.raw, c.req.param('orgId'), c.req.param('callId'), action),
+      }),
+    ),
+    ...([false, true] as const).map((stream) =>
+      registerApiRoute(`/orgs/:orgId/calls/:callId/screen${stream ? '/stream' : ''}`, {
+        method: 'GET',
+        ...open,
+        handler: (c) => handlers.screen(c.req.raw, c.req.param('orgId'), c.req.param('callId'), stream),
+      }),
+    ),
   ];
 }
 
@@ -384,7 +423,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, companyProfile: companyAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, companyProfile: companyAgent, liveCall: liveCallAgent },
     workflows: { ...researchWorkflows, ...(options.bookingWorkflow && { booking: options.bookingWorkflow }) },
     classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },

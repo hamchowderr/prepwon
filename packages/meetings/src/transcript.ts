@@ -68,3 +68,26 @@ export function readableTranscript(parts: TranscriptPart[]): string {
     .filter(Boolean)
     .join('\n')
 }
+
+/** A participant starting or stopping speaking, from `participant_events.speech_on` / `speech_off`. */
+export type SpeechEvent = { participantId: number; name: string; on: boolean; at: number }
+
+type ParticipantEvent = {
+  event?: string
+  data?: {
+    data?: { participant?: { id?: number; name?: string | null }; timestamp?: { relative?: number | null } | null }
+    bot?: { id?: string }
+  }
+}
+
+/** The speech event in a realtime webhook body, or null for other events. `at` is seconds from the start of the recording. */
+export function speechFrom(body: unknown): SpeechEvent | null {
+  const ev = body as ParticipantEvent
+  const on = ev?.event === 'participant_events.speech_on'
+  if (!on && ev?.event !== 'participant_events.speech_off') return null
+  const d = ev.data?.data
+  const id = d?.participant?.id
+  const at = d?.timestamp?.relative
+  if (typeof id !== 'number' || typeof at !== 'number') return null
+  return { participantId: id, name: d?.participant?.name?.trim() || `Speaker ${id}`, on, at }
+}
