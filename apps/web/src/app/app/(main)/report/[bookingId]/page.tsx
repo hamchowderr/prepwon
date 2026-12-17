@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CallNotesPanel } from "@/components/app/call-notes";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
 import { Chip, Panel, PanelHead } from "@/components/app/parts";
 import { ReportView } from "@/components/app/report-view";
+import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
@@ -33,6 +35,7 @@ export default async function BookingReportPage({
   const call = await bookedCall(db, bookingId);
   if (!call) notFound();
   const deal = await dealFor(db, bookingId);
+  const notes = await callNotesFor(db, bookingId);
   const orgServices = (await db.execute("SELECT id, name, price FROM services ORDER BY name")).rows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
@@ -68,6 +71,11 @@ export default async function BookingReportPage({
   return (
     <div className="px-5 py-6 sm:px-8">
       <ReportView call={call} aside={outcome} actions={actions} />
+      {notes && (
+        <div className="mt-5 max-w-3xl">
+          <CallNotesPanel notes={notes} />
+        </div>
+      )}
       {res.status !== 503 && (
         <div className="mt-5 max-w-3xl">
           <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />

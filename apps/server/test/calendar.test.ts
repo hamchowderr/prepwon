@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
 import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
+import { appNotifier, noticeStore } from '../src/notices/store.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -100,7 +101,7 @@ async function setup(options: { calendars?: boolean; website?: string } = {}) {
   };
   let clock = NOW;
   const server = await testServer({
-    calendars: options.calendars === false ? undefined : (control: ControlDb) => calendarService({ control, recall: fake.recall, auth, publicUrl: PUBLIC_URL, now: () => clock }),
+    calendars: options.calendars === false ? undefined : (control: ControlDb) => calendarService({ control, recall: fake.recall, auth, publicUrl: PUBLIC_URL, now: () => clock, notify: appNotifier(control) }),
     recallWebhookSecret: WHSEC,
     appUrl: 'https://app.prepwon.test',
   });
@@ -424,6 +425,13 @@ describe('calendar sync', () => {
     t.fake.calendars.set('cal1', { ...t.fake.calendars.get('cal1')!, status: 'disconnected' });
     await t.webhook({ event: 'calendar.update', data: { calendar_id: 'cal1' } });
     expect((await t.call(t.rep, 'GET')).body.calendars[0].status).toBe('disconnected');
+    // The rep who connected it is told once, with a link to connect it again.
+    const notices = async (who: { userId: string }) => (await noticeStore(t.server.control).list(t.org.id, who.userId)).map((n) => [n.kind, n.text, n.link]);
+    const told = [['calendar_disconnected', `Your calendar (${t.fake.calendars.get('cal1')!.platform_email}) disconnected, so new meetings get no notetaker. Connect it again.`, '/app/calendar']];
+    expect(await notices(t.rep)).toEqual(told);
+    await t.webhook({ event: 'calendar.update', data: { calendar_id: 'cal1' } });
+    expect(await notices(t.rep)).toEqual(told);
+    expect(await notices(t.owner)).toEqual([]);
 
     t.fake.calendars.set('other', { id: 'other', platform: 'google_calendar', platform_email: 'x@y.test', status: 'connected', metadata: {} });
     expect(await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'other' } })).toBe(202);

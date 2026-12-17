@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { BOOKING_FIELD_LABELS } from "@prepwon/domain";
 import { apiBase } from "@/lib/server/api";
 import { hookFromForm, saveHook, webhookAddress } from "@/lib/server/booking-hook";
+import { type ChatStep, isChatPlatform, removeChatChannel, startChatConnect } from "@/lib/server/notice-channels";
 import { composioFromEnv, connectLink, disconnect, isProvider } from "@/lib/server/connections";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
@@ -72,4 +73,27 @@ export async function saveBookingHook(_prev: BookingHookState, form: FormData): 
   if (newest?.status === "booked" || newest?.status === "repeated")
     return { ok: true, message: "Saved. The test booking is now a booking, and new bookings will be read the same way." };
   return { ok: true, message: newest ? "Saved." : "Saved. Send a test booking from your tool to check it." };
+}
+
+export type ChatConnectState = { step: ChatStep | null; error: string | null };
+
+/** Starts linking a chat app: Slack goes to its sign-in, Teams and Telegram show a code to send the bot. */
+export async function connectChat(_prev: ChatConnectState, form: FormData): Promise<ChatConnectState> {
+  const { org } = await requireOrg();
+  const platform = String(form.get("platform") ?? "");
+  if (!isChatPlatform(platform)) return { step: null, error: "Unknown chat app." };
+  const step = await startChatConnect(org.id, platform, (await headers()).get("cookie"));
+  if ("error" in step) return { step: null, error: step.error };
+  if (step.kind === "redirect") redirect(step.url);
+  return { step, error: null };
+}
+
+/** Stops the rep's notices in one chat app. */
+export async function disconnectChat(form: FormData): Promise<void> {
+  const { org } = await requireOrg();
+  const platform = String(form.get("platform") ?? "");
+  if (!isChatPlatform(platform)) redirect("/app/connections?chat=failed");
+  const done = await removeChatChannel(org.id, platform, (await headers()).get("cookie"));
+  revalidatePath("/app/connections");
+  redirect(`/app/connections?chat=${"error" in done ? "failed" : "removed"}`);
 }

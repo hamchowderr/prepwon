@@ -19,6 +19,11 @@ import { z } from 'zod';
 
 import { verifyRecallWebhook } from '@prepwon/meetings';
 
+import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
+import { callNotesAgent } from './aftercall/notes.ts';
+import { NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NAMES, SLACK_CALLBACK_PATH } from './notices/channels.ts';
+import { noticeStore } from './notices/store.ts';
+
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
@@ -38,6 +43,7 @@ import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
 import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
+import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
 import { siteUrl } from './site.ts';
 
 export interface ServerDeps {
@@ -72,6 +78,10 @@ export interface ServerDeps {
   followUpEmailWriter?: Pick<import('@mastra/core/agent').Agent, 'generate'>;
   /** Makes pay links in each org's connected Stripe. Without it, reps paste their own. */
   payLinks?: PayLinksFor | null;
+  /** Recall's recording and transcript events: notes after the call. Without it, those events are ignored. */
+  afterCall?: AfterCallEvents;
+  /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
+  noticeChannels?: NoticeChannels;
 }
 
 export interface Handlers extends LiveHandlers, FollowUpHandlers {
@@ -90,6 +100,14 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
   calendarCallback(request: Request): Promise<Response>;
   /** Recall's calendar.sync_events and calendar.update webhooks. */
   recallWebhook(request: Request): Promise<Response>;
+  /** The signed-in member's newest notices: their own and the org-wide ones. */
+  notices(request: Request, orgId: string): Promise<Response>;
+  /** The member's own chat apps for notices: list, connect, disconnect. */
+  noticeChannels(request: Request, orgId: string, platform?: string, action?: 'connect'): Promise<Response>;
+  /** Slack's answer to installing Prepwon's app. */
+  slackCallback(request: Request): Promise<Response>;
+  /** The Teams and Telegram bots' webhooks. */
+  noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
   rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
@@ -170,6 +188,8 @@ export function createHandlers({
   followUpWriter,
   followUpEmailWriter,
   payLinks,
+  afterCall,
+  noticeChannels,
 }: ServerDeps): Handlers {
   /**
    * The signed-in user's role in the org, or the answer to send instead:
@@ -394,6 +414,52 @@ export function createHandlers({
       }
     },
 
+    async notices(request, orgId) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      return json({ notices: await noticeStore(control).list(orgId, a.userId) });
+    },
+
+    async noticeChannels(request, orgId, platform, action) {
+      // Each rep links and unlinks their own accounts.
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (!noticeChannels) return json({ error: 'unavailable', message: 'Chat apps are not set up on this server' }, 503);
+      if (!platform && a.method === 'GET') {
+        return json({ platforms: noticeChannels.platforms, channels: await noticeChannels.list(orgId, a.userId) });
+      }
+      if (!platform || !(NOTICE_PLATFORMS as readonly string[]).includes(platform)) return json({ error: 'not_found' }, 404);
+      const p = platform as NoticePlatform;
+      if (action === 'connect' && a.method === 'POST') {
+        if (!noticeChannels.platforms.includes(p)) return json({ error: 'unavailable', message: `${PLATFORM_NAMES[p]} is not set up on this server` }, 503);
+        return json(await noticeChannels.connect(orgId, a.userId, p));
+      }
+      if (!action && a.method === 'DELETE') return (await noticeChannels.remove(orgId, a.userId, p)) ? new Response(null, { status: 204 }) : json({ error: 'not_found' }, 404);
+      return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async slackCallback(request) {
+      const back = (result: string) => {
+        const to = new URL('/app/connections', appUrl ?? new URL(request.url).origin);
+        to.searchParams.set('slack', result);
+        return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+      };
+      if (!noticeChannels || new URL(request.url).searchParams.get('error')) return back('failed');
+      try {
+        const r = await noticeChannels.slackCallback(request);
+        return back(r.linked ? 'connected' : (r.reason ?? 'failed'));
+      } catch (error) {
+        console.warn(`[NOTICES] Slack install failed: ${error instanceof Error ? error.message : String(error)}`);
+        return back('failed');
+      }
+    },
+
+    noticeWebhook(request, platform) {
+      if (!noticeChannels) return Promise.resolve(json({ error: 'unavailable' }, 503));
+      return noticeChannels.webhook(platform, request);
+    },
+
     async rerunReport(request, orgId, bookingId) {
       const a = await access(request, orgId, { memberWrites: true });
       if ('error' in a) return a.error;
@@ -429,6 +495,14 @@ export function createHandlers({
         event = JSON.parse(payload);
       } catch {
         return json({ error: 'invalid' }, 400);
+      }
+      if (isAfterCallEvent(event.event)) {
+        if (!afterCall) return json({ ok: true });
+        // Answer at once: Recall retries a webhook that waits too long.
+        void afterCall.handle(event as RecallArtifactEvent).catch((error: unknown) => {
+          console.error(`[AFTER-CALL] ${event.event} failed: ${error instanceof Error ? error.message : String(error)}`);
+        });
+        return json({ ok: true }, 202);
       }
       const calendarId = event.data?.calendar_id;
       if (!calendars || !calendarId || (event.event !== 'calendar.sync_events' && event.event !== 'calendar.update')) return json({ ok: true });
@@ -574,6 +648,22 @@ export function apiRoutes(handlers: Handlers) {
       ...open,
       handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/notices', { method: 'GET', ...open, handler: (c) => handlers.notices(c.req.raw, c.req.param('orgId')) }),
+    registerApiRoute('/orgs/:orgId/notice-channels', { method: 'GET', ...open, handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId')) }),
+    registerApiRoute('/orgs/:orgId/notice-channels/:platform', {
+      method: 'DELETE',
+      ...open,
+      handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId'), c.req.param('platform')),
+    }),
+    registerApiRoute('/orgs/:orgId/notice-channels/:platform/connect', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId'), c.req.param('platform'), 'connect'),
+    }),
+    registerApiRoute(SLACK_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.slackCallback(c.req.raw) }),
+    ...(['teams', 'telegram'] as const).map((platform) =>
+      registerApiRoute(`/notices/${platform}/webhook`, { method: 'POST', ...open, handler: (c) => handlers.noticeWebhook(c.req.raw, platform) }),
+    ),
   ];
 }
 
@@ -589,6 +679,8 @@ export interface MastraOptions {
   bookingWorkflow?: ReturnType<typeof createBookingWorkflow>;
   /** The report research workflow. Default: the fixed steps on the Firecrawl API. */
   reportResearchWorkflow?: ReturnType<typeof createReportResearchWorkflow>;
+  /** Notes after the call; without it, finished recordings get no notes. */
+  afterCallWorkflow?: ReturnType<typeof createAfterCallWorkflow>;
 }
 
 /**
@@ -599,11 +691,12 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent },
     workflows: {
       ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
       ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),
+      ...(options.afterCallWorkflow && { afterCall: options.afterCallWorkflow }),
     },
     classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },

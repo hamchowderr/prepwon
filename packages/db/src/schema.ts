@@ -35,6 +35,24 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     accepted_at TEXT
   )`,
   'CREATE INDEX org_invites_email ON org_invites (email)',
+  // Prepwon's Slack app in each workspace it is installed in: the bot token, encrypted (AES-256-GCM, Chat SDK's encryptToken).
+  `CREATE TABLE slack_installs (
+    team_id TEXT PRIMARY KEY,
+    bot_token TEXT NOT NULL CHECK (json_valid(bot_token)),
+    bot_user_id TEXT,
+    team_name TEXT,
+    enterprise_install INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )`,
+  // A rep's one-time code that links a chat app to their account: sent to the Telegram or Teams bot,
+  // or carried through Slack's sign-in as its state. `code_hash` is the SHA-256 (hex) of the code.
+  `CREATE TABLE notice_links (
+    code_hash TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK (platform IN ('slack', 'teams', 'telegram')),
+    expires_at TEXT NOT NULL
+  )`,
 ];
 
 /** Each organisation's own database. */
@@ -228,5 +246,47 @@ export const ORG_MIGRATIONS: readonly string[] = [
     key TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (calendar_id, key)
+  )`,
+  // After the call: the transcript Recall made from the recording, the notes written from it,
+  // and what was done with them. `id` is the call's id in `calls` or `calendar_bots`.
+  `CREATE TABLE call_notes (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('booking', 'calendar')),
+    booking_id TEXT,
+    user_id TEXT,
+    bot_id TEXT NOT NULL,
+    recording_id TEXT,
+    transcript_id TEXT,
+    status TEXT NOT NULL CHECK (status IN ('transcribing', 'writing', 'ready', 'failed')),
+    transcript TEXT,
+    notes TEXT CHECK (notes IS NULL OR json_valid(notes)),
+    follow_up TEXT CHECK (follow_up IS NULL OR follow_up IN ('drafted', 'kept', 'skipped', 'failed')),
+    crm TEXT CHECK (crm IS NULL OR crm IN ('written', 'skipped', 'failed')),
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX call_notes_booking ON call_notes (booking_id)',
+  'CREATE INDEX call_notes_bot ON call_notes (bot_id)',
+  // What the app tells reps (notes ready, notes failed). `user_id` null: every member of the org.
+  `CREATE TABLE notices (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    link TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX notices_created ON notices (created_at)',
+  // Where each rep gets a copy of their notices: a Chat SDK channel id on Slack, Teams or Telegram.
+  // `install` is the Slack workspace (team id) whose bot token posts there; null on the other platforms.
+  `CREATE TABLE notice_channels (
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK (platform IN ('slack', 'teams', 'telegram')),
+    destination TEXT NOT NULL,
+    install TEXT,
+    label TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, platform)
   )`,
 ];

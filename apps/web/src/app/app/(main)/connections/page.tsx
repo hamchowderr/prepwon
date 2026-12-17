@@ -7,6 +7,8 @@ import { apiBase } from "@/lib/server/api";
 import { loadHook } from "@/lib/server/booking-hook";
 import { loadCalendars } from "@/lib/server/calendars";
 import { CalendarAccounts } from "@/components/app/calendar-accounts";
+import { ChatAccounts } from "@/components/app/chat-accounts";
+import { loadChatChannels } from "@/lib/server/notice-channels";
 import { requireOrg } from "@/lib/server/session";
 import { connectTool, disconnectTool } from "./actions";
 import { BookingWebhook } from "./booking-webhook";
@@ -42,6 +44,18 @@ const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
     lost: "Reconnect so new appointments keep getting reports.",
   },
 };
+
+type Notice = { tone: "good" | "warn"; text: string };
+/** Where Slack's sign-in comes back: `?slack=` from the API server. */
+const SLACK_RESULT: Record<string, Notice> = {
+  connected: { tone: "good", text: "Slack is connected. Your notices come to you there now." },
+  no_member: { tone: "warn", text: "That didn't work: nobody in that Slack workspace uses your sign-in email. Connect the workspace where you use it." },
+  expired: { tone: "warn", text: "That didn't work: the Slack sign-in took too long or was already used. Choose Connect Slack again." },
+  unavailable: { tone: "warn", text: "Slack is not set up on this server yet." },
+  failed: { tone: "warn", text: "That didn't work: the Slack sign-in did not finish. Try again in a moment." },
+};
+const CHAT_REMOVED: Notice = { tone: "good", text: "Disconnected. Your notices stay in the app." };
+const CHAT_FAILED: Notice = { tone: "warn", text: "That chat app could not be disconnected. Try again in a moment." };
 
 const NOT_SET_UP = "Not set up on this server yet";
 
@@ -171,17 +185,20 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const setup = composioFromEnv();
   const ready = apiBase() !== null;
   const cookie = (await headers()).get("cookie");
-  const [{ states, error }, payments, scheduling, hook, calendars] = await Promise.all([
+  const [{ states, error }, payments, scheduling, hook, calendars, chat] = await Promise.all([
     crmStates(setup, org.id),
     connectionStates(setup, org.id, "payments"),
     connectionStates(setup, org.id, "scheduling"),
     ready ? loadHook(org.id, cookie) : Promise.resolve(null),
     loadCalendars(org.id, cookie),
+    loadChatChannels(org.id, cookie),
   ]);
   const connectedCount = states.filter((s) => s.state === "connected").length;
   const failed = typeof params.error === "string" ? params.error : "";
   const back = typeof params.back === "string" ? params.back : "";
   const owner = org.role === "owner";
+  const chatNotice =
+    typeof params.slack === "string" ? (SLACK_RESULT[params.slack] ?? SLACK_RESULT.failed!) : params.chat === "removed" ? CHAT_REMOVED : params.chat === "failed" ? CHAT_FAILED : null;
 
   return (
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
@@ -203,6 +220,14 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       {params.calendar === "failed" && (
         <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
           That didn&apos;t work: the calendar sign-in did not start. Try again in a moment.
+        </p>
+      )}
+      {chatNotice && (
+        <p
+          role={chatNotice.tone === "good" ? "status" : "alert"}
+          className={`m-0 rounded-[10px] px-4 py-3 text-sm font-semibold ${chatNotice.tone === "good" ? "bg-pw-good-bg text-pw-good" : "bg-pw-warn-bg text-pw-warn"}`}
+        >
+          {chatNotice.text}
         </p>
       )}
       {back && !failed && (
@@ -246,12 +271,8 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           <CalendarAccounts view={calendars && "view" in calendars ? calendars.view : null} from="connections" />
         </Panel>
         <Panel aria-labelledby="msg-title">
-          <PanelHead id="msg-title" title="Messages" aside="Reports and summaries where your team talks" />
-          <ul className="m-0 list-none p-0">
-            <ComingNext tool={TOOLS.slack} does="Posts each report and call summary to a channel you pick." />
-            <ComingNext tool={TOOLS.teams} does="The same, in a Teams channel." />
-            <ComingNext tool={TOOLS.telegram} does="Sends your reports to you in Telegram." />
-          </ul>
+          <PanelHead id="msg-title" title="Notices" aside="Each rep connects their own" />
+          <ChatAccounts view={chat && "view" in chat ? chat.view : null} />
         </Panel>
         <Panel aria-labelledby="pay-title">
           <PanelHead id="pay-title" title="Payments" aside="One sign-in for the whole company" />

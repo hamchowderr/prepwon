@@ -1,0 +1,66 @@
+import type { ControlDb } from "@prepwon/db";
+
+type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
+
+/**
+ * Notes after the call and the rep's notices, read from the org's own database.
+ * The server writes both: the after-call workflow once Recall's transcript of
+ * the recording is done.
+ */
+export type CallNotesStatus = "transcribing" | "writing" | "ready" | "failed";
+
+export interface CallNotes {
+  status: CallNotesStatus;
+  error: string | null;
+  notes: {
+    summary: string;
+    goal: string | null;
+    problems: string[];
+    agreed: string[];
+    nextSteps: { step: string; owner: "rep" | "prospect"; when: string | null }[];
+    openQuestions: string[];
+  } | null;
+  followUp: "drafted" | "kept" | "skipped" | "failed" | null;
+  crm: "written" | "skipped" | "failed" | null;
+}
+
+export interface Notice {
+  id: string;
+  kind: string;
+  text: string;
+  link: string | null;
+  createdAt: string;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+
+function parse<T>(v: unknown): T | null {
+  if (typeof v !== "string") return null;
+  try {
+    return JSON.parse(v) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** The newest notes of a booking's call, or null before its recording is done. */
+export async function callNotesFor(db: Client, bookingId: string): Promise<CallNotes | null> {
+  const r = (await db.execute({ sql: "SELECT * FROM call_notes WHERE booking_id = ? ORDER BY updated_at DESC LIMIT 1", args: [bookingId] })).rows[0];
+  if (!r) return null;
+  return {
+    status: r.status as CallNotesStatus,
+    error: str(r.error),
+    notes: parse<CallNotes["notes"]>(r.notes),
+    followUp: str(r.follow_up) as CallNotes["followUp"],
+    crm: str(r.crm) as CallNotes["crm"],
+  };
+}
+
+/** The member's newest notices: their own and the org-wide ones. */
+export async function noticesFor(db: Client, userId: string, limit = 5): Promise<Notice[]> {
+  const { rows } = await db.execute({
+    sql: "SELECT id, kind, text, link, created_at FROM notices WHERE user_id IS NULL OR user_id = ? ORDER BY created_at DESC LIMIT ?",
+    args: [userId, limit],
+  });
+  return rows.map((r) => ({ id: String(r.id), kind: String(r.kind), text: String(r.text), link: str(r.link), createdAt: String(r.created_at) }));
+}

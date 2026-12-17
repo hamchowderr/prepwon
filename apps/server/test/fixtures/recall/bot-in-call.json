@@ -1,0 +1,7 @@
+{
+  "event": "bot.in_call_recording",
+  "data": {
+    "data": { "code": "in_call_recording", "sub_code": null, "updated_at": "2026-12-17T15:31:00.000Z" },
+    "bot": { "id": "bot-1", "metadata": { "org": "ORG_ID", "call": "call-1", "booking": "bk1" } }
+  }
+}
