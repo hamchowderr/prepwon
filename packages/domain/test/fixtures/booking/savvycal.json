@@ -1,0 +1,136 @@
+{
+  "created_at": "2026-07-06T14:00:00Z",
+  "data": {
+    "event": {
+      "attendees": [
+        {
+          "created_at": "2026-07-01T09:30:00Z",
+          "display_name": "Sam Host",
+          "email": "sam@example.com",
+          "fields": [],
+          "first_name": null,
+          "id": "attendee_01J5KC6T9PKRFGT8V2WD9Y8H6X",
+          "last_name": null,
+          "marketing_opt_in": null,
+          "object": "event_attendee",
+          "organizer": true,
+          "phone_number": null,
+          "response_status": "accepted",
+          "scheduler": false,
+          "time_zone": "America/New_York"
+        },
+        {
+          "created_at": "2026-07-01T09:30:00Z",
+          "display_name": "Pat Example",
+          "email": "pat@example.com",
+          "fields": [
+            {
+              "id": "topics",
+              "label": "Topics",
+              "options": [
+                {
+                  "id": "pricing",
+                  "value": "Pricing"
+                }
+              ],
+              "type": "checkboxes",
+              "value": null
+            },
+            {
+              "id": "website",
+              "label": "Website",
+              "type": "text",
+              "value": "https://ridgeroofing.example",
+              "options": []
+            }
+          ],
+          "first_name": null,
+          "id": "attendee_01J5KC7W2NB4HXQ9E3DZ8MPA5T",
+          "last_name": null,
+          "marketing_opt_in": false,
+          "object": "event_attendee",
+          "organizer": false,
+          "phone_number": "+16135550199",
+          "response_status": "accepted",
+          "scheduler": true,
+          "time_zone": "America/Toronto"
+        }
+      ],
+      "attendees_omitted": false,
+      "body": {
+        "details": "Bring your questions.",
+        "include_attendees": true,
+        "include_fields": true,
+        "include_link_name": true
+      },
+      "buffers": {
+        "after_duration": 15,
+        "before_duration": 0
+      },
+      "cancel_reason": null,
+      "canceled_at": null,
+      "conferencing": {
+        "instructions": null,
+        "join_url": "https://zoom.us/j/1234567890",
+        "meeting_id": "1234567890",
+        "type": "zoom"
+      },
+      "created_at": "2026-07-01T09:30:00Z",
+      "duration": 30,
+      "end_at": "2026-07-06T14:30:00Z",
+      "group": null,
+      "id": "event_01J5KC2G3MHPCECSQ6KM6FMDPC",
+      "link": {
+        "id": "link_01J5KC2G3MHPCECSQ6KM6FMDPC",
+        "name": "Intro Call",
+        "object": "link",
+        "state": "active",
+        "url": "https://savvycal.com/pat/intro"
+      },
+      "location": "https://zoom.us/j/1234567890",
+      "location_settings": [
+        {
+          "instance_id": "zoom_user_123",
+          "type": "zoom"
+        }
+      ],
+      "metadata": {
+        "utm_source": "newsletter"
+      },
+      "object": "event",
+      "organizer": {
+        "display_name": "Sam Host",
+        "email": "sam@example.com",
+        "id": "attendee_01J5KC6T9PKRFGT8V2WD9Y8H6X",
+        "object": "event_attendee"
+      },
+      "original_end_at": null,
+      "original_start_at": null,
+      "payment": null,
+      "poll": null,
+      "reschedule_reason": null,
+      "rescheduled_at": null,
+      "scheduler": {
+        "display_name": "Pat Example",
+        "email": "pat@example.com",
+        "id": "attendee_01J5KC7W2NB4HXQ9E3DZ8MPA5T",
+        "object": "event_attendee"
+      },
+      "scope": {
+        "id": "scope_01J5KC4R7NHQFGT8V2WD9Y8H6X",
+        "name": "Pat Example",
+        "object": "scope",
+        "slug": "pat",
+        "type": "individual"
+      },
+      "start_at": "2026-07-06T14:00:00Z",
+      "state": "confirmed",
+      "summary": "Intro Call",
+      "url": "https://savvycal.com/events/2f1b6c1e-6d0a-4c7e-9a52-5d2f0c1b7e3a"
+    }
+  },
+  "id": "payload_01J5KC8V1MKRFGT8V2WD9Y8H6X",
+  "object": "webhook_notification",
+  "type": "event.created",
+  "version": "2026-12-11"
+}

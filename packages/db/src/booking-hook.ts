@@ -9,10 +9,12 @@ import type { Client } from '@libsql/client';
 export interface BookingHook {
   tool: string;
   mapping: Record<string, string>;
+  /** The tool's signing secret, when the owner gave one. */
+  signingSecret: string | null;
   updatedAt: string;
 }
 
-export type DeliveryStatus = 'booked' | 'repeated' | 'incomplete';
+export type DeliveryStatus = 'booked' | 'repeated' | 'incomplete' | 'moved' | 'cancelled' | 'ignored';
 
 export interface BookingDelivery {
   id: string;
@@ -38,16 +40,26 @@ export function bookingHookStore(db: Client, now: () => Date = () => new Date())
 
   return {
     async get(): Promise<BookingHook | null> {
-      const { rows } = await db.execute('SELECT tool, mapping, updated_at FROM booking_hook WHERE id = 1');
+      const { rows } = await db.execute('SELECT tool, mapping, signing_secret, updated_at FROM booking_hook WHERE id = 1');
       const r = rows[0];
-      return r ? { tool: String(r.tool), mapping: JSON.parse(String(r.mapping)) as Record<string, string>, updatedAt: String(r.updated_at) } : null;
+      return r
+        ? {
+            tool: String(r.tool),
+            mapping: JSON.parse(String(r.mapping)) as Record<string, string>,
+            signingSecret: r.signing_secret == null ? null : String(r.signing_secret),
+            updatedAt: String(r.updated_at),
+          }
+        : null;
     },
 
-    async save(tool: string, mapping: Record<string, string>): Promise<void> {
+    /** Saves the tool and mapping; a signing secret is replaced only when one is given (null clears it). */
+    async save(tool: string, mapping: Record<string, string>, signingSecret?: string | null): Promise<void> {
+      const keep = signingSecret === undefined;
       await db.execute({
-        sql: `INSERT INTO booking_hook (id, tool, mapping, updated_at) VALUES (1, ?, ?, ?)
-              ON CONFLICT (id) DO UPDATE SET tool = excluded.tool, mapping = excluded.mapping, updated_at = excluded.updated_at`,
-        args: [tool, JSON.stringify(mapping), now().toISOString()],
+        sql: `INSERT INTO booking_hook (id, tool, mapping, signing_secret, updated_at) VALUES (1, ?, ?, ?, ?)
+              ON CONFLICT (id) DO UPDATE SET tool = excluded.tool, mapping = excluded.mapping, updated_at = excluded.updated_at
+              ${keep ? '' : ', signing_secret = excluded.signing_secret'}`,
+        args: [tool, JSON.stringify(mapping), signingSecret ?? null, now().toISOString()],
       });
     },
 

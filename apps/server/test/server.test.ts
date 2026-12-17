@@ -97,15 +97,15 @@ describe('POST /orgs/:orgId/bookings', () => {
     // The same booking again, with the email in other case and the time in another zone.
     const again = await send({ ...booking, prospectEmail: 'OWNER@example.com', startAt: '2026-12-17T17:00:00Z' });
     expect(first.status).toBe(201);
-    expect(again).toEqual({ status: 200, body: { id: first.body.id, repeated: true } });
+    expect(again).toEqual({ status: 200, body: { id: first.body.id, status: 'repeated' } });
 
     const moved = await send({ ...booking, startAt: '2026-12-18T09:00:00-08:00' });
     expect(moved.status).toBe(201);
 
-    // The scheduling tool's own id wins: same id is one booking even when the time changed.
+    // The scheduling tool's own id wins: the same id at a new time moves that booking.
     const a = await send({ ...booking, bookingId: 'fb-42' });
     const b = await send({ ...booking, bookingId: 'fb-42', startAt: '2026-12-19T09:00:00-08:00' });
-    expect(b.body).toEqual({ id: a.body.id, repeated: true });
+    expect(b).toEqual({ status: 200, body: { id: a.body.id, status: 'moved' } });
 
     const db = await server.control.openOrgDb(org.id);
     expect((await db.execute('SELECT id FROM bookings')).rows).toHaveLength(3);

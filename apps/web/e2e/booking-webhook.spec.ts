@@ -23,14 +23,26 @@ test("an owner makes the booking webhook address and maps a test booking", async
   await expect(panel.getByLabel("Email")).toHaveValue("guest.email");
   await expect(panel.getByLabel("Meeting Link")).toHaveValue("booking.meeting");
 
-  await panel.getByLabel("Booking Tool").selectOption({ label: "FluentBooking" });
+  // A tool without a ready-made reader: the owner maps the fields.
+  await panel.getByLabel("Booking Tool").selectOption({ label: "Another Tool" });
   await panel.getByLabel("Website").selectOption("answers.business_site");
   await panel.getByLabel("Start Time").selectOption("booking.when");
-  await panel.getByRole("button", { name: "Save Mapping" }).click();
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel.getByText("Saved. The test booking is now a booking")).toBeVisible();
   await expect(panel.getByText("Booked", { exact: true })).toBeVisible();
-  await expect(panel.getByLabel("Booking Tool")).toHaveValue("fluentbooking");
+  await expect(panel.getByLabel("Booking Tool")).toHaveValue("other");
   await expect(panel.getByLabel("Website")).toHaveValue("answers.business_site");
+
+  // A tool with a ready-made reader: setup steps and its signing secret instead of a mapping.
+  await panel.getByLabel("Booking Tool").selectOption({ label: "Cal.com" });
+  await expect(panel.getByText("Set Up In Cal.com")).toBeVisible();
+  await expect(panel.getByRole("list", { name: "Booking Fields" })).toHaveCount(0);
+  await expect(panel.getByText("Prepwon reads Cal.com bookings by itself")).toBeVisible();
+  await panel.getByLabel("Signing Secret").fill("calcom-signing-secret");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel.getByText("Deliveries without a matching signature are refused.")).toBeVisible();
+  await expect(panel.getByLabel("Signing Secret")).toHaveAttribute("placeholder", /^Saved/);
+  await expect(panel.getByLabel("Signing Secret")).toHaveValue("");
 
   // Phones: the mapping rows fit with no sideways scroll.
   await page.setViewportSize({ width: 390, height: 844 });

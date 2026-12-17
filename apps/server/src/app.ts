@@ -1,6 +1,5 @@
 import { type Auth, signedInUser } from '@prepwon/auth';
 import { type BookingHookStore, bookingHookStore, type ControlDb } from '@prepwon/db';
-import { createHash } from 'node:crypto';
 
 import type { Client } from '@libsql/client';
 
@@ -13,16 +12,14 @@ import {
   BOOKING_FIELDS,
   flattenDelivery,
   guessMapping,
-  type IntakeBooking,
-  type IntakeResult,
   PLAYBOOK_TEMPLATES,
-  readDelivery,
   SERVICE_TEMPLATES,
 } from '@prepwon/domain';
 import { z } from 'zod';
 
 import { verifyRecallWebhook } from '@prepwon/meetings';
 
+import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
@@ -50,6 +47,8 @@ export interface ServerDeps {
    * workflow. The webhook answers 201 whatever this does.
    */
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
+  /** Called, without waiting, when the booking tool moves or cancels a stored booking. */
+  onBookingChange?: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => Promise<unknown>;
   /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
   draftCompany?: (website: string) => Promise<CompanyDraft>;
   /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
@@ -105,37 +104,7 @@ export type LibraryKind = 'templates' | 'playbooks' | 'services';
 export const BOOKINGS_SECRET_HEADER = 'x-hook-secret';
 export const MAX_BOOKING_BYTES = 64 * 1024;
 
-/** A booking from a scheduling tool. Fields beyond these are kept in the payload. */
-export const bookingInput = z.looseObject({
-  prospectEmail: z.email(),
-  prospectName: z.string().trim().min(1).max(200),
-  website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }),
-  meetingUrl: z.url(),
-  startAt: z.iso.datetime({ offset: true }),
-  /** The scheduling tool's own id for the booking, when it sends one. */
-  bookingId: z.string().trim().min(1).max(200).optional(),
-});
-
-/**
- * One key per booking, so a delivery the scheduling tool repeats is not a
- * second booking: its own booking id when it sends one, otherwise who booked,
- * which meeting and when.
- */
-export function bookingKey(booking: IntakeBooking): string {
-  if (booking.bookingId) return `id:${booking.bookingId}`;
-  const parts = [booking.prospectEmail.toLowerCase(), booking.meetingUrl, new Date(booking.startAt).toISOString()];
-  return `sha256:${createHash('sha256').update(parts.join('\n')).digest('hex')}`;
-}
-
-export type BookingInput = z.infer<typeof bookingInput>;
-
-/** A booking in Prepwon's own format, or the tool's delivery read with the org's mapping (or a guess). */
-async function readBooking(hooks: BookingHookStore, body: unknown): Promise<IntakeResult> {
-  const own = bookingInput.safeParse(body);
-  if (own.success) return { ok: true, booking: own.data };
-  const hook = await hooks.get();
-  return readDelivery(body, hook?.mapping ?? guessMapping(flattenDelivery(body)));
-}
+export { bookingInput, bookingKey } from './bookings/intake.ts';
 
 /** What Send A Test shows: the tool, its mapping and the last deliveries with their fields. */
 async function hookView(hooks: BookingHookStore) {
@@ -144,6 +113,8 @@ async function hookView(hooks: BookingHookStore) {
   return {
     tool: hook?.tool ?? null,
     mapping: hook?.mapping ?? null,
+    // Whether deliveries are checked; the secret itself never leaves the server.
+    signed: Boolean(hook?.signingSecret),
     deliveries: deliveries.map((d) => {
       const fields = flattenDelivery(d.body);
       return { id: d.id, receivedAt: d.receivedAt, status: d.status, bookingId: d.bookingId, missing: d.missing, fields, guess: guessMapping(fields) };
@@ -154,6 +125,8 @@ async function hookView(hooks: BookingHookStore) {
 export const bookingHookInput = z.strictObject({
   tool: z.string().trim().min(1).max(60),
   mapping: z.partialRecord(z.enum(BOOKING_FIELDS), z.string().trim().min(1).max(300)),
+  /** The tool's signing secret: a new one replaces the old, null clears it, left out keeps it. */
+  signingSecret: z.string().trim().min(8).max(300).nullable().optional(),
 });
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -176,6 +149,7 @@ export function createHandlers({
   control,
   auth,
   onBooking,
+  onBookingChange,
   draftCompany,
   calendars,
   recallWebhookSecret,
@@ -207,33 +181,20 @@ export function createHandlers({
     return { userId: user.id, method, role };
   }
 
-  /** Saves a booking once (a repeated delivery finds the first one) and starts its workflow. */
-  async function saveBooking(db: Client, orgId: string, booking: IntakeBooking): Promise<{ id: string; repeated: boolean }> {
-    const key = bookingKey(booking);
-    const inserted = await db.execute({
-      sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (booking_key) WHERE booking_key IS NOT NULL DO NOTHING RETURNING id`,
-      args: [
-        crypto.randomUUID(),
-        new Date().toISOString(),
-        JSON.stringify(booking),
-        booking.prospectEmail.toLowerCase(),
-        booking.website,
-        booking.meetingUrl,
-        new Date(booking.startAt).toISOString(),
-        key,
-      ],
+  /** Stores what a delivery asks for and starts the workflow of each new booking. */
+  function apply(db: Client, orgId: string, intake: Intake): Promise<Applied> {
+    return applyIntake(db, intake, {
+      created: (id) => {
+        onBooking?.(orgId, id).catch((error: unknown) => {
+          console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      },
+      changed: (id, change) => {
+        onBookingChange?.(orgId, id, change).catch((error: unknown) => {
+          console.error(`[BOOKING] ${change} handling failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      },
     });
-    if (!inserted.rows[0]) {
-      const { rows } = await db.execute({ sql: 'SELECT id FROM bookings WHERE booking_key = ?', args: [key] });
-      return { id: String(rows[0]!.id), repeated: true };
-    }
-    const id = String(inserted.rows[0].id);
-    onBooking?.(orgId, id).catch((error: unknown) => {
-      console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
-    });
-    return { id, repeated: false };
   }
 
   return {
@@ -273,14 +234,15 @@ export function createHandlers({
       }
       const db = await control.openOrgDb(orgId);
       const hooks = bookingHookStore(db);
-      const read = await readBooking(hooks, body);
-      if (!read.ok) {
-        await hooks.record(body, 'incomplete', null, read.missing);
-        return json({ error: 'incomplete', missing: read.missing, message: `Missing: ${read.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(', ')}` }, 422);
+      const hook = await hooks.get();
+      // A tool that signs its deliveries is checked once the owner gives Prepwon its signing secret.
+      if (signatureRefused(hook, request.headers, text)) return json({ error: 'bad_signature', message: 'The signature does not match' }, 401);
+      const applied = await apply(db, orgId, interpret(hook, body));
+      await hooks.record(body, applied.status, applied.bookingId, applied.missing);
+      if (applied.status === 'incomplete') {
+        return json({ error: 'incomplete', missing: applied.missing, message: `Missing: ${applied.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(', ')}` }, 422);
       }
-      const saved = await saveBooking(db, orgId, read.booking);
-      await hooks.record(body, saved.repeated ? 'repeated' : 'booked', saved.id, []);
-      return saved.repeated ? json({ id: saved.id, repeated: true }, 200) : json({ id: saved.id }, 201);
+      return json({ id: applied.bookingId, status: applied.status }, applied.status === 'booked' ? 201 : 200);
     },
 
     async bookingHook(request, orgId) {
@@ -291,15 +253,13 @@ export function createHandlers({
       if (a.method === 'PUT') {
         const parsed = await readBody(request, bookingHookInput);
         if ('error' in parsed) return parsed.error;
-        await hooks.save(parsed.data.tool, parsed.data.mapping);
-        // The newest delivery that could not be read is tried again with the new mapping.
+        const { tool, mapping, signingSecret } = parsed.data;
+        await hooks.save(tool, mapping, signingSecret);
+        // The newest delivery that could not be read is tried again with the new tool and mapping.
         const latest = (await hooks.deliveries(1))[0];
         if (latest?.status === 'incomplete') {
-          const result = readDelivery(latest.body, parsed.data.mapping);
-          if (result.ok) {
-            const saved = await saveBooking(db, orgId, result.booking);
-            await hooks.update(latest.id, saved.repeated ? 'repeated' : 'booked', saved.id, []);
-          } else await hooks.update(latest.id, 'incomplete', null, result.missing);
+          const applied = await apply(db, orgId, interpret(await hooks.get(), latest.body));
+          await hooks.update(latest.id, applied.status, applied.bookingId, applied.missing);
         }
       } else if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       return json(await hookView(hooks));
