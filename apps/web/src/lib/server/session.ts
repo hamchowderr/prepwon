@@ -1,9 +1,9 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { signedInUser, type SignedInUser } from "@prepwon/auth";
 import type { UserOrg } from "@prepwon/db";
 import { services } from "./services";
-import { currentOrg } from "./setup";
+import { ORG_COOKIE, orgsForSignedIn } from "./team";
 
 /** The signed-in user, or a redirect to /sign-in. */
 export async function requireUser(): Promise<SignedInUser> {
@@ -13,11 +13,15 @@ export async function requireUser(): Promise<SignedInUser> {
   return user;
 }
 
-/** The signed-in user and their organisation; sends a user with none to setup. */
-export async function requireOrg(): Promise<{ user: SignedInUser; org: UserOrg }> {
+/**
+ * The signed-in user and the organisation they have open (joining any that
+ * invited their email first); sends a user with none to setup. `orgs` is
+ * every organisation they belong to, for the switcher.
+ */
+export async function requireOrg(): Promise<{ user: SignedInUser; org: UserOrg; orgs: UserOrg[] }> {
   const user = await requireUser();
   const { control } = await services();
-  const org = await currentOrg(control, user.id);
+  const { orgs, org } = await orgsForSignedIn(control, user, (await cookies()).get(ORG_COOKIE)?.value);
   if (!org) redirect("/app/setup");
-  return { user, org };
+  return { user, org, orgs };
 }

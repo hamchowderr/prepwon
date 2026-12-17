@@ -71,7 +71,7 @@ function ComingNext({ tool, does }: { tool: Tool; does: string }) {
   );
 }
 
-function ConnectionRow({ state }: { state: ConnectionState }) {
+function ConnectionRow({ state, owner }: { state: ConnectionState; owner: boolean }) {
   const { tool, does, lost } = INFO[state.provider];
   const signIn = `Sign in with ${tool.name}`;
   if (state.state === "unavailable") {
@@ -102,7 +102,7 @@ function ConnectionRow({ state }: { state: ConnectionState }) {
         actions={
           <form action={connectTool}>
             {provider}
-            <button type="submit" className={primaryAction}>
+            <button type="submit" className={primaryAction} disabled={!owner}>
               {signIn}
             </button>
           </form>
@@ -127,14 +127,14 @@ function ConnectionRow({ state }: { state: ConnectionState }) {
           {!connected && (
             <form action={connectTool}>
               {provider}
-              <button type="submit" className={primaryAction}>
+              <button type="submit" className={primaryAction} disabled={!owner}>
                 Reconnect
               </button>
             </form>
           )}
           <form action={disconnectTool}>
             {provider}
-            <button type="submit" className={secondaryAction}>
+            <button type="submit" className={secondaryAction} disabled={!owner}>
               Disconnect
             </button>
           </form>
@@ -153,6 +153,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const connectedCount = states.filter((s) => s.state === "connected").length;
   const failed = typeof params.error === "string" ? params.error : "";
   const back = typeof params.back === "string" ? params.back : "";
+  const owner = org.role === "owner";
 
   return (
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
@@ -160,7 +161,12 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         title="Connections"
         lede="Connect the tools your team already uses, each with its own sign-in. Every brief, call and outcome lands on the right contact."
       />
-      {(error || payments.error || failed) && (
+      {!owner && (
+        <p role="status" className="m-0 rounded-[10px] bg-pw-panel px-4 py-3 text-sm font-semibold text-pw-ink2">
+          Only an owner of your company can connect or disconnect tools. You can see what is connected.
+        </p>
+      )}
+      {(error || payments.error || (failed && failed !== "owner")) && (
         <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
           {error ?? payments.error ??
             "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
@@ -176,7 +182,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         <PanelHead id="crm-title" title="CRM" aside={`${connectedCount} of ${states.length + 1} connected · one sign-in for the whole company`} />
         <ul className="m-0 list-none p-0">
           {states.map((s) => (
-            <ConnectionRow key={s.provider} state={s} />
+            <ConnectionRow key={s.provider} state={s} owner={owner} />
           ))}
           <ComingNext
             tool={TOOLS.fluentcrm}
@@ -205,7 +211,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           <PanelHead id="pay-title" title="Payments" aside="One sign-in for the whole company" />
           <ul className="m-0 list-none p-0">
             {payments.states.map((s) => (
-              <ConnectionRow key={s.provider} state={s} />
+              <ConnectionRow key={s.provider} state={s} owner={owner} />
             ))}
           </ul>
         </Panel>
