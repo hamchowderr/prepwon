@@ -136,6 +136,15 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     ],
   });
   const hooks = new Map<string, ReturnType<typeof sampleHook>>();
+  // Reps' calendars: the sign-in page is this stub's own, standing in for Google's.
+  const calendars = new Map<string, { id: string; userId: string; platform: string; email: string; status: string }[]>();
+  const calendarEvents = () => {
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    return [
+      { id: "ev1", title: "Intro call · Ridge Roofing", startAt: at(26), endAt: at(26.5), meetingUrl: "https://meet.google.com/abc-defg-hij", guests: [{ email: "dana@ridgeroofing.example", name: "Dana Ortiz" }], decision: { record: true }, bot: "scheduled" },
+      { id: "ev2", title: "Team standup", startAt: at(27), endAt: at(27.5), meetingUrl: "https://zoom.us/j/123", guests: [], decision: { record: false, reason: "internal_only" }, bot: null },
+    ];
+  };
 
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
@@ -156,6 +165,28 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       state = applyExtraction(state, s.extraction, state.transcript.length);
       push();
       return send(200, { step });
+    }
+    if (url.pathname === "/__calendar-signin") {
+      const orgId = url.searchParams.get("org") ?? "";
+      calendars.set(orgId, [{ id: `cal_${Date.now()}`, userId: "rep", platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
+      res.writeHead(302, { location: `${appUrl}/app/calendar?calendar=connected` });
+      return res.end();
+    }
+    const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
+    if (cal) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, seg, sub] = cal as unknown as [string, string, string | undefined, string | undefined];
+      const list = calendars.get(orgId) ?? [];
+      if (!seg && req.method === "GET") return send(200, { platforms: ["google_calendar"], calendars: list });
+      if (seg === "connect" && req.method === "POST") return send(200, { url: `http://${req.headers.host}/__calendar-signin?org=${orgId}` });
+      if (!list.some((c) => c.id === seg)) return send(404, { error: "not_found" });
+      if (sub === "events") return send(200, { events: calendarEvents() });
+      if (req.method === "DELETE") {
+        calendars.set(orgId, list.filter((c) => c.id !== seg));
+        res.writeHead(204);
+        return res.end();
+      }
+      return send(405, { error: "method_not_allowed" });
     }
     const hookPath = url.pathname.match(/^\/orgs\/([^/]+)\/booking-hook$/);
     if (hookPath) {

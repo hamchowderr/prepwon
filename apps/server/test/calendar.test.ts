@@ -174,7 +174,7 @@ describe('calendar sign-in', () => {
     expect((await t.call(t.rep, 'POST', undefined, 'connect', { platform: 'microsoft_outlook' })).status).toBe(400);
 
     const first = await t.connect();
-    expect(first.location).toBe('https://app.prepwon.test/settings/calendar?calendar=connected');
+    expect(first.location).toBe('https://app.prepwon.test/app/calendar?calendar=connected');
     expect(t.fake.log).toEqual(['create cal1 google-client refresh-ok']);
     expect(t.fake.calendars.get('cal1')!.metadata).toEqual({ org: t.org.id, user: t.rep.userId });
 
