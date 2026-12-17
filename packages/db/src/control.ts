@@ -106,6 +106,8 @@ export function openControlDb(options: ControlOptions): ControlDb {
   const client = createClient({ url: options.url, authToken: options.authToken, timeout: BUSY_TIMEOUT_MS });
   const provision = defaultProvisioner(options);
   const orgClients = new Map<string, Client>();
+  // Each org database is brought up to the current schema once per process, on first open.
+  const migrated = new Map<string, Promise<Client>>();
 
   async function getOrg(orgId: string): Promise<Org | null> {
     const { rows } = await client.execute({ sql: `SELECT ${ORG_COLUMNS} FROM orgs WHERE id = ?`, args: [orgId] });
@@ -143,12 +145,25 @@ export function openControlDb(options: ControlOptions): ControlDb {
       return rows.map(toOrg);
     },
 
-    async openOrgDb(orgId) {
-      const cached = orgClients.get(orgId);
-      if (cached) return cached;
-      const org = await getOrg(orgId);
-      if (!org) throw new Error(`No organisation ${orgId}.`);
-      return orgClient(org);
+    /**
+     * The organisation's database, migrated to the current schema the first time
+     * this process opens it, so companies made before a release get its migrations.
+     */
+    openOrgDb(orgId) {
+      let opening = migrated.get(orgId);
+      if (!opening) {
+        opening = (async () => {
+          const org = await getOrg(orgId);
+          if (!org) throw new Error(`No organisation ${orgId}.`);
+          const db = orgClient(org);
+          await migrate(db, ORG_MIGRATIONS);
+          return db;
+        })();
+        migrated.set(orgId, opening);
+        // A failed open is tried again next time.
+        opening.catch(() => migrated.delete(orgId));
+      }
+      return opening;
     },
 
     async addMember(orgId, userId, role) {
@@ -190,6 +205,7 @@ export function openControlDb(options: ControlOptions): ControlDb {
     close() {
       for (const db of orgClients.values()) db.close();
       orgClients.clear();
+      migrated.clear();
       client.close();
     },
   };

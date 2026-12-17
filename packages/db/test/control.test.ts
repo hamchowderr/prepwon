@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { type ControlDb, fileOrgDbProvisioner, openControlDb } from '../src/index.ts';
+import { type ControlDb, fileOrgDbProvisioner, ORG_MIGRATIONS, openControlDb } from '../src/index.ts';
 import { tempDir } from './helpers.ts';
 
 const opened: ControlDb[] = [];
@@ -210,5 +210,28 @@ describe('shared database files', () => {
 
     await expect(db.createOrg({ name: 'Waits' })).resolves.toMatchObject({ name: 'Waits' });
     expect(await exited).toBe(0);
+  });
+});
+
+describe('org database migrations', () => {
+  it('brings a company made before a release up to the current schema when it is next opened', async () => {
+    const { db, dir } = await control();
+    const org = await db.createOrg({ name: 'Early Org' });
+    const orgDb = await db.openOrgDb(org.id);
+    // Make it look like it was created before the last migration shipped.
+    const last = ORG_MIGRATIONS.length - 1;
+    await orgDb.execute('DROP TABLE calendar_skips');
+    await orgDb.execute({ sql: 'DELETE FROM schema_migrations WHERE id = ?', args: [last] });
+    db.close();
+
+    // A fresh process opens it: the missing migration is applied, once.
+    const again = openControlDb({ url: `file:${join(dir, 'control.db')}`, dataDir: join(dir, 'orgs') });
+    opened.push(again);
+    const [a, b] = await Promise.all([again.openOrgDb(org.id), again.openOrgDb(org.id)]);
+    expect(a).toBe(b);
+    await expect(a.execute('SELECT count(*) AS n FROM calendar_skips')).resolves.toBeTruthy();
+    const applied = await a.execute('SELECT count(*) AS n FROM schema_migrations');
+    expect(Number(applied.rows[0]!.n)).toBe(ORG_MIGRATIONS.length);
+    await expect(again.openOrgDb('missing')).rejects.toThrow('No organisation missing.');
   });
 });
