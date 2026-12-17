@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RecallClient, RecallError, createBotBody, isMeetingLink, meetingPlatform, readableTranscript, signRecallWebhook, utteranceFrom, verifyRecallWebhook } from '../src'
+import { RecallClient, RecallError, createBotBody, isMeetingLink, meetingPlatform, readableTranscript, signRecallWebhook, speechFrom, utteranceFrom, verifyRecallWebhook } from '../src'
 import createBotResponse from './fixtures/create-bot.response.json'
 
 const SECRET = 'whsec_' + Buffer.from('test-secret-bytes-0123456789abcdef').toString('base64')
@@ -169,5 +169,16 @@ describe('Recall webhook verification', () => {
     expect(verifyRecallWebhook('', headersFor(ts, signRecallWebhook(SECRET, 'msg_1', ts, payload)), payload)).toBe(false)
     const old = ts - 3600
     expect(verifyRecallWebhook(SECRET, headersFor(old, signRecallWebhook(SECRET, 'msg_1', old, payload)), payload)).toBe(false)
+  })
+})
+
+describe('speechFrom', () => {
+  it('reads speech_on and speech_off, and ignores other events and incomplete ones', () => {
+    const ev = (event: string, data: unknown) => ({ event, data: { bot: { id: 'b1' }, data } })
+    expect(speechFrom(ev('participant_events.speech_on', { participant: { id: 2, name: ' Dana ' }, timestamp: { relative: 12.5 } }))).toEqual({ participantId: 2, name: 'Dana', on: true, at: 12.5 })
+    expect(speechFrom(ev('participant_events.speech_off', { participant: { id: 3, name: null }, timestamp: { relative: 4 } }))).toEqual({ participantId: 3, name: 'Speaker 3', on: false, at: 4 })
+    expect(speechFrom(ev('participant_events.speech_on', { participant: { id: 2 } }))).toBeNull()
+    expect(speechFrom(ev('transcript.data', {}))).toBeNull()
+    expect(speechFrom(null)).toBeNull()
   })
 })
