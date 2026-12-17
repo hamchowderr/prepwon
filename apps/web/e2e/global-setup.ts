@@ -1,0 +1,77 @@
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { cpSync, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const APP = join(import.meta.dirname, "..");
+const STANDALONE = join(APP, ".next/standalone/apps/web");
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => (typeof address === "object" && address ? resolve(address.port) : reject()));
+    });
+  });
+}
+
+async function waitForServer(url: string, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`Server at ${url} did not start within ${timeoutMs} ms`);
+}
+
+export default async function globalSetup() {
+  if (!process.env.E2E_SKIP_BUILD) {
+    const build = spawnSync("npx", ["next", "build"], { cwd: APP, stdio: "inherit" });
+    if (build.status !== 0) throw new Error("next build failed");
+  }
+  if (!existsSync(join(STANDALONE, "server.js"))) throw new Error("No standalone build: run next build first");
+  // The standalone server serves static assets only from beside itself.
+  cpSync(join(APP, ".next/static"), join(STANDALONE, ".next/static"), { recursive: true });
+  cpSync(join(APP, "public"), join(STANDALONE, "public"), { recursive: true });
+
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  // A fresh control database and org folder per run; sign-in codes go to a mailbox file the tests read.
+  const data = mkdtempSync(join(tmpdir(), "prepwon-e2e-"));
+  const mailbox = join(data, "mailbox.jsonl");
+  const log = openSync(join(data, "server.log"), "a");
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PORT: String(port),
+    HOSTNAME: "127.0.0.1",
+    BETTER_AUTH_URL: base,
+    BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+    PREPWON_CONTROL_DB_URL: `file:${join(data, "control.db")}`,
+    PREPWON_DATA_DIR: join(data, "orgs"),
+    PREPWON_TEST_MAILBOX: mailbox,
+  };
+  // The suite checks the screens a server without these shows.
+  for (const name of ["TOSEND_API_KEY", "COMPOSIO_API_KEY"]) delete env[name];
+  const server = spawn(process.execPath, ["server.js"], { cwd: STANDALONE, env, stdio: ["ignore", log, log] });
+  process.env.BASE_URL = base;
+  process.env.PREPWON_TEST_MAILBOX = mailbox;
+  try {
+    await waitForServer(process.env.BASE_URL, 30_000);
+  } catch (error) {
+    server.kill();
+    console.error(`Server log: ${join(data, "server.log")}`);
+    throw error;
+  }
+  return () => {
+    server.kill();
+    if (!process.env.E2E_KEEP_DATA) rmSync(data, { recursive: true, force: true });
+  };
+}
