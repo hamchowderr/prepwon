@@ -39,6 +39,8 @@ export interface Report {
   facts: ReportFact[]
   /** Fields the research found nothing for. */
   notFound: string[]
+  /** A question for the call for each field the research found nothing for, with what was checked. */
+  openQuestions?: { field: string; label: string; question: string; checked: string | null }[]
   /** Likely problems to confirm on the call, the focus lever's first. */
   problems: Problem[]
   /**

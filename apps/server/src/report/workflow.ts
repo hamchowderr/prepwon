@@ -5,29 +5,15 @@ import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
 import { meetingPlatform, type RecallClient, sameMeeting } from '@prepwon/meetings';
-import type { EnrichRowInputType, EnrichRowOutputType } from '@prepwon/research';
 import { z } from 'zod';
 
 import { buildReport, type FindPlaybook, type Report } from './build.ts';
+import type { ReportResearch } from './checklist.ts';
 import { reportFields, reportNote } from './note.ts';
-import { REPORT_FIELDS, REPORT_PLAN } from './plan.ts';
 import { type Problem, problemsPrompt, problemsSchema, verifyProblems } from './problems.ts';
+import { type Research, runReportResearch } from './research.ts';
 
-/**
- * Runs the research for one business. `runId` is fixed per booking run, so a
- * restarted booking step reuses research that already finished.
- */
-export type Research = (mastra: Mastra, input: EnrichRowInputType, runId: string) => Promise<EnrichRowOutputType>;
-
-export const runEnrichRow: Research = async (mastra, input, runId) => {
-  const workflow = mastra.getWorkflow('enrichRow');
-  const earlier = await workflow.getWorkflowRunById(runId, { fields: ['result'] });
-  if (earlier?.status === 'success' && earlier.result) return earlier.result as EnrichRowOutputType;
-  const run = await workflow.createRun({ runId, resourceId: input.sessionId });
-  const result = await run.start({ inputData: input });
-  if (result.status !== 'success') throw new Error(`Research ${result.status}`);
-  return result.result as EnrichRowOutputType;
-};
+export type { Research } from './research.ts';
 
 export interface BookingDeps {
   control: ControlDb;
@@ -40,17 +26,6 @@ export interface BookingDeps {
   crmFor?: (orgId: string) => Promise<Crm | null>;
   research?: Research;
   now?: () => Date;
-}
-
-/**
- * Who to research: the booking email when it is at the website's domain,
- * otherwise an address at the website's domain, because research starts from
- * an email's domain and a personal address (gmail.com) names no business.
- */
-export function researchEmail(email: string, website: string): string {
-  const site = new URL(website).hostname.replace(/^www\./, '').toLowerCase();
-  const domain = email.split('@')[1]?.toLowerCase() ?? '';
-  return domain === site || domain.endsWith(`.${site}`) ? email : `contact@${site}`;
 }
 
 /** The bot joins two minutes early, or now when the call starts sooner. */
@@ -70,7 +45,7 @@ const Booking = z.object({
   startAt: z.string(),
 });
 const Researched = Booking.extend({
-  research: z.custom<EnrichRowOutputType>().nullable(),
+  research: z.custom<ReportResearch>().nullable(),
   notes: z.array(z.string()),
 });
 const WithProblems = Researched.extend({ problems: z.custom<Problem[]>(), problemsFailed: z.boolean() });
@@ -98,7 +73,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  * saves the report, marked incomplete with a note; the bot is scheduled either way.
  */
 export function createBookingWorkflow(deps: BookingDeps) {
-  const research = deps.research ?? runEnrichRow;
+  const research = deps.research ?? runReportResearch;
   const now = deps.now ?? (() => new Date());
 
   const load = createStep({
@@ -137,13 +112,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
     outputSchema: Researched,
     execute: async ({ inputData, mastra, runId }) => {
       try {
-        const output = await research(mastra, {
-          sessionId: `booking-${inputData.bookingId}`,
-          rowIndex: 0,
-          email: researchEmail(inputData.prospect.email, inputData.prospect.website),
-          plan: REPORT_PLAN,
-          fields: REPORT_FIELDS,
-        }, `${runId}-research`);
+        const output = await research(mastra, { website: inputData.prospect.website }, `${runId}-research`);
         return { ...inputData, research: output, notes: [] };
       } catch (error) {
         console.warn(`[BOOKING] research failed for ${inputData.bookingId}: ${errorText(error)}`);

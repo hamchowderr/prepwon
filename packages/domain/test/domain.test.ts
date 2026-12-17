@@ -113,6 +113,14 @@ describe('library', () => {
     for (const s of SERVICE_TEMPLATES) expect(s).not.toHaveProperty('price');
   });
 
+  it('names one to three directory sites for every industry, as bare domains', () => {
+    for (const p of PLAYBOOK_TEMPLATES) {
+      expect(p.directories.length, p.name).toBeGreaterThan(0)
+      expect(p.directories.length, p.name).toBeLessThanOrEqual(3)
+      for (const d of p.directories) expect(d, p.name).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+    }
+  })
+
   it('names every industry in Title Case', () => {
     for (const p of PLAYBOOK_TEMPLATES) {
       for (const word of p.name.split(' ')) expect(word, p.name).toMatch(/^(HVAC|[A-Z][a-z]+)$/);
