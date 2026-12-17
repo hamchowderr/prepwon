@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { openControlDb } from "@prepwon/db";
 import type { Page } from "@playwright/test";
 
 export const base = () => process.env.BASE_URL!;
@@ -28,4 +30,38 @@ export async function signUp(page: Page, email: string, company: string) {
   await page.getByLabel("Company name").fill(company);
   await page.getByRole("button", { name: "Continue to Prepwon" }).click();
   await page.waitForURL(`${base()}/app`);
+}
+
+/** A past booking with a finished report and two priced services, as the server's booking workflow writes them. */
+export async function seedPastCall(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const startsAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    const payload = { prospectName: "Dana Ortiz", prospectEmail: "dana@ridgeroofing.example", website: "https://ridgeroofing.example" };
+    await db.execute({
+      sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, starts_at) VALUES ('bk1', ?, ?, ?, ?, ?)",
+      args: [startsAt, JSON.stringify(payload), payload.prospectEmail, payload.website, startsAt],
+    });
+    const report = {
+      version: 1,
+      prospect: { name: "Dana Ortiz", email: payload.prospectEmail, website: payload.website },
+      company: { name: "Ridge Roofing Co", domain: "ridgeroofing.example", description: null },
+      industry: "Roofing",
+      facts: [],
+      notFound: [],
+      problems: [],
+      focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: "Roofing", source: "Usual figures" },
+      fixes: [],
+      numbersToAsk: [],
+      notes: [],
+    };
+    for (const [id, name, price] of [["sv1", "Missed-Call Text Back", 1500], ["sv2", "Review Requests", 900]] as const)
+      await db.execute({ sql: "INSERT INTO services (id, name, lever, does, price, created_at, updated_at) VALUES (?, ?, 'conv', 'Does it.', ?, ?, ?)", args: [id, name, price, startsAt, startsAt] });
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify(report), startsAt, startsAt] });
+  } finally {
+    control.close();
+  }
 }

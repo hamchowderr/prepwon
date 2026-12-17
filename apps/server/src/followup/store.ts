@@ -1,0 +1,171 @@
+import type { Client } from '@libsql/client';
+import type { CallState, FollowUpPage, Report } from '@prepwon/domain';
+import { LocalFilesystem } from '@mastra/core/workspace';
+import { S3Filesystem } from '@mastra/s3';
+
+import type { FollowUpInput } from './draft.ts';
+
+/** Where page files are kept: the org's workspace (R2 in production, a folder otherwise). */
+export interface PageFiles {
+  readFile(path: string, options?: { encoding?: BufferEncoding }): Promise<string | Buffer>;
+  writeFile(path: string, content: string, options?: { recursive?: boolean }): Promise<void>;
+}
+
+/**
+ * The workspace filesystem for follow-up pages: Cloudflare R2 when
+ * `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`
+ * are set, else `<dataDir>/workspace` on disk.
+ */
+export function pageFilesFromEnv(env: NodeJS.ProcessEnv, dataDir: string): PageFiles {
+  const { R2_BUCKET, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env;
+  if (R2_BUCKET && R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY) {
+    return new S3Filesystem({
+      bucket: R2_BUCKET,
+      region: 'auto',
+      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      accessKeyId: R2_ACCESS_KEY_ID,
+      secretAccessKey: R2_SECRET_ACCESS_KEY,
+      prefix: 'prepwon/',
+    });
+  }
+  return new LocalFilesystem({ basePath: `${dataDir}/workspace` });
+}
+
+export type FollowUpStatus = 'draft' | 'published';
+
+export interface FollowUp {
+  bookingId: string;
+  status: FollowUpStatus;
+  page: FollowUpPage;
+  publishedAt: string | null;
+  acceptedAt: string | null;
+  acceptedName: string | null;
+  opens: number;
+  lastOpenedAt: string | null;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : null);
+const parse = <T>(v: unknown): T | null => {
+  if (typeof v !== 'string') return null;
+  try {
+    return JSON.parse(v) as T;
+  } catch {
+    return null;
+  }
+};
+
+const pagePath = (orgId: string, bookingId: string) => `follow-ups/${orgId}/${bookingId}.json`;
+
+/** One org's follow-up pages: words in the workspace files, state and opens in the org's database. */
+export function followUpStore(db: Client, files: PageFiles, orgId: string, now: () => Date = () => new Date()) {
+  async function read(bookingId: string): Promise<FollowUp | null> {
+    const row = (await db.execute({ sql: 'SELECT * FROM follow_ups WHERE booking_id = ?', args: [bookingId] })).rows[0];
+    if (!row) return null;
+    let page: FollowUpPage | null = null;
+    try {
+      page = parse<FollowUpPage>(String(await files.readFile(pagePath(orgId, bookingId), { encoding: 'utf-8' })));
+    } catch {
+      page = null;
+    }
+    if (!page) return null;
+    const opens = (
+      await db.execute({ sql: "SELECT COUNT(*) AS n, MAX(at) AS last FROM follow_up_events WHERE booking_id = ? AND kind = 'open'", args: [bookingId] })
+    ).rows[0]!;
+    return {
+      bookingId,
+      status: row.status as FollowUpStatus,
+      page,
+      publishedAt: str(row.published_at),
+      acceptedAt: str(row.accepted_at),
+      acceptedName: str(row.accepted_name),
+      opens: Number(opens.n ?? 0),
+      lastOpenedAt: str(opens.last),
+    };
+  }
+
+  return {
+    read,
+
+    /** What the draft is written from, or null when the booking is not in this org. */
+    async input(bookingId: string): Promise<FollowUpInput | null> {
+      const b = (
+        await db.execute({
+          sql: `SELECT b.payload, b.prospect_email, r.content AS report, c.id AS call_id
+                FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id WHERE b.id = ?`,
+          args: [bookingId],
+        })
+      ).rows[0];
+      if (!b) return null;
+      const report = parse<Report>(b.report);
+      const payload = parse<{ prospectName?: string }>(b.payload) ?? {};
+      const live = b.call_id ? (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [String(b.call_id)] })).rows[0] : undefined;
+      const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
+      const approved = parse<{ summary?: string }>(profile?.approved);
+      const services = (await db.execute('SELECT id, name, does, price FROM services ORDER BY name')).rows.map((s) => ({
+        id: String(s.id),
+        name: String(s.name),
+        does: String(s.does),
+        price: typeof s.price === 'number' ? s.price : null,
+      }));
+      const prospectName = payload.prospectName ?? str(b.prospect_email) ?? 'there';
+      return {
+        company: { name: '', summary: approved?.summary ?? null },
+        prospect: { name: prospectName, company: report?.company.name || prospectName },
+        report,
+        call: parse<CallState>(live?.state),
+        services,
+      };
+    },
+
+    /** Saves the page's words; a new page starts as a draft, an edited one keeps its state. */
+    async save(bookingId: string, page: FollowUpPage): Promise<void> {
+      await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(page), { recursive: true });
+      const at = now().toISOString();
+      await db.execute({
+        sql: `INSERT INTO follow_ups (booking_id, status, created_at, updated_at) VALUES (?, 'draft', ?, ?)
+              ON CONFLICT (booking_id) DO UPDATE SET updated_at = excluded.updated_at`,
+        args: [bookingId, at, at],
+      });
+    },
+
+    async publish(bookingId: string): Promise<boolean> {
+      const at = now().toISOString();
+      const r = await db.execute({
+        sql: "UPDATE follow_ups SET status = 'published', published_at = COALESCE(published_at, ?), updated_at = ? WHERE booking_id = ?",
+        args: [at, at, bookingId],
+      });
+      return r.rowsAffected > 0;
+    },
+
+    /** Records an open of a published page. */
+    async opened(bookingId: string): Promise<void> {
+      await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'open', ?)", args: [bookingId, now().toISOString()] });
+    },
+
+    /**
+     * The prospect accepts: recorded once, and the deal becomes Won unless the
+     * rep already recorded an outcome of Won or Lost.
+     */
+    async accept(bookingId: string, name: string): Promise<void> {
+      const at = now().toISOString();
+      const r = await db.execute({
+        sql: 'UPDATE follow_ups SET accepted_at = ?, accepted_name = ?, updated_at = ? WHERE booking_id = ? AND accepted_at IS NULL',
+        args: [at, name, at, bookingId],
+      });
+      if (r.rowsAffected === 0) return;
+      await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'accept', ?)", args: [bookingId, at] });
+      const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
+      const total = (await read(bookingId))?.page.total ?? null;
+      await db.execute({
+        sql: `INSERT INTO deals (booking_id, stage, reason, value, playbook, lever, updated_by, created_at, updated_at)
+              VALUES (?, 'won', ?, ?, ?, ?, 'prospect', ?, ?)
+              ON CONFLICT (booking_id) DO UPDATE SET stage = 'won', reason = excluded.reason, value = COALESCE(deals.value, excluded.value),
+                updated_by = excluded.updated_by, updated_at = excluded.updated_at
+              WHERE deals.stage = 'open'`,
+        args: [bookingId, `Accepted the follow-up page (${name})`, total, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
+      });
+    },
+  };
+}
+
+export type FollowUpStore = ReturnType<typeof followUpStore>;

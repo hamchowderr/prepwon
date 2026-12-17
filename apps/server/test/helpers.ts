@@ -42,3 +42,17 @@ export async function testServer(extra: ServerExtras = {}) {
 }
 
 export const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Signs a user in with an email code and returns their session cookie and id; `name` sets their display name. */
+export async function signIn(server: Awaited<ReturnType<typeof testServer>>, email: string, name?: string) {
+  const req = (path: string, body: unknown) =>
+    new Request(`${PUBLIC_URL}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: PUBLIC_URL }, body: JSON.stringify(body) });
+  await server.handlers.auth(req('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }));
+  await tick();
+  const code = server.sent.filter((s) => s.email === email).at(-1)!.code;
+  const res = await server.handlers.auth(req('/api/auth/sign-in/email-otp', { email, otp: code }));
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+  const session = (await (await server.handlers.auth(new Request(`${PUBLIC_URL}/api/auth/get-session`, { headers: { cookie } }))).json()) as { user: { id: string } };
+  if (name) await server.control.client.execute({ sql: 'UPDATE auth_user SET name = ? WHERE id = ?', args: [name, session.user.id] });
+  return { cookie, userId: session.user.id };
+}
