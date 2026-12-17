@@ -8,24 +8,21 @@ describe("readConfig", () => {
     const config = readConfig({ NODE_ENV: "development" });
     expect(config).toMatchObject({
       controlDbUrl: "file:./data/control.db",
-      dataDir: "./data/orgs",
       baseURL: "http://localhost:3000",
       production: false,
     });
     expect(config.authSecret.length).toBeGreaterThanOrEqual(32);
   });
 
-  it("reads the database, folder and public URL from the environment", () => {
+  it("reads the database and public URL from the environment", () => {
     const config = readConfig({
       NODE_ENV: "production",
       BETTER_AUTH_SECRET: SECRET,
       PUBLIC_URL: "https://app.example.com/",
       PREPWON_CONTROL_DB_URL: "file:/data/control.db",
-      PREPWON_DATA_DIR: "/data/orgs",
     });
     expect(config).toMatchObject({
       controlDbUrl: "file:/data/control.db",
-      dataDir: "/data/orgs",
       baseURL: "https://app.example.com",
       authSecret: SECRET,
       production: true,

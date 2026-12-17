@@ -31,8 +31,8 @@ export interface ControlOptions {
   /** Folder for organisation databases when they are local files. */
   dataDir?: string;
   /**
-   * Creates an organisation's database. Defaults to a file under `dataDir`.
-   * On Turso this is where the Platform API call goes; it is not built yet.
+   * Creates an organisation's database. Defaults to a file under `dataDir`;
+   * `tursoOrgDbProvisioner` makes a Turso database per organisation.
    */
   provisionOrgDb?: ProvisionOrgDb;
   /** Token for organisation databases that need one (a Turso group token). */

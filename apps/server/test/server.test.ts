@@ -171,6 +171,7 @@ describe('configFromEnv', () => {
     expect(configFromEnv({ BETTER_AUTH_SECRET: 's' })).toEqual({
       controlUrl: 'file:./data/control.db',
       dataDir: './data/orgs',
+      orgDb: { dataDir: './data/orgs' },
       authSecret: 's',
       publicUrl: 'http://localhost:4111',
       mastraUrl: 'file:./data/mastra.db',
@@ -185,6 +186,20 @@ describe('configFromEnv', () => {
       }),
     ).toMatchObject({ controlUrl: 'libsql://control.example.com', dataDir: '/data/orgs', publicUrl: 'https://app.example.com', mastraUrl: 'libsql://mastra.example.com' });
     expect(() => configFromEnv({})).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  it('reads the control token and makes organisation databases on Turso when asked', () => {
+    const config = configFromEnv({
+      BETTER_AUTH_SECRET: 's',
+      PREPWON_CONTROL_DB_TOKEN: 'control-token',
+      PREPWON_ORG_DB: 'turso',
+      TURSO_ORG: 'acme',
+      TURSO_API_TOKEN: 'api-token',
+      TURSO_GROUP_TOKEN: 'group-token',
+    });
+    expect(config.controlToken).toBe('control-token');
+    expect(config.orgDb).toMatchObject({ orgAuthToken: 'group-token', provisionOrgDb: expect.any(Function) });
+    expect(() => configFromEnv({ BETTER_AUTH_SECRET: 's', PREPWON_ORG_DB: 'turso' })).toThrow(/TURSO_ORG, TURSO_API_TOKEN, TURSO_GROUP_TOKEN/);
   });
 });
 

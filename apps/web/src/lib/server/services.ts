@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { type Auth, type AuthOptions, createAuth, migrateAuth } from "@prepwon/auth";
-import { authDatabase, type ControlDb, openControlDb } from "@prepwon/db";
+import { authDatabase, type ControlDb, openControlDb, orgDbOptionsFromEnv } from "@prepwon/db";
 import { readConfig, type ServerConfig } from "./config";
 import { mailerFromEnv, type SendCode } from "./mailer";
 
@@ -27,7 +27,7 @@ export async function startServices(env: Env = process.env, sendCode?: SendCode)
   const config = readConfig(env);
   const send = sendCode ?? mailerFromEnv(env, config.baseURL);
   await ensureFileDir(config.controlDbUrl);
-  const control = openControlDb({ url: config.controlDbUrl, authToken: config.controlDbToken, dataDir: config.dataDir });
+  const control = openControlDb({ url: config.controlDbUrl, authToken: config.controlDbToken, ...orgDbOptionsFromEnv(env) });
   try {
     await control.migrate();
     const options: AuthOptions = {

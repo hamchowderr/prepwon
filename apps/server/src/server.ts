@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { type AuthOptions, createAuth, migrateAuth, type SendCode } from '@prepwon/auth';
-import { authDatabase, type ControlDb, openControlDb } from '@prepwon/db';
+import { authDatabase, type ControlDb, type ControlOptions, openControlDb, orgDbOptionsFromEnv } from '@prepwon/db';
 
 import { RecallClient, type RecallRegion } from '@prepwon/meetings';
 
@@ -14,8 +14,12 @@ import type { LiveCalls } from './live/service.ts';
 export interface ServerConfig {
   /** The control database: organisations, membership and sign-in. */
   controlUrl: string;
-  /** Folder for organisation databases. */
+  /** Token for a Turso control database. */
+  controlToken?: string;
+  /** Folder for organisation databases when they are files. */
   dataDir: string;
+  /** Where organisation databases are made: files under `dataDir` unless this says Turso. */
+  orgDb?: Pick<ControlOptions, 'dataDir' | 'provisionOrgDb' | 'orgAuthToken'>;
   /** Better Auth's secret, at least 32 characters. */
   authSecret: string;
   /** The server's public URL. */
@@ -29,7 +33,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfi
   if (!authSecret) throw new Error('BETTER_AUTH_SECRET is not set.');
   return {
     controlUrl: env.PREPWON_CONTROL_DB_URL || 'file:./data/control.db',
+    controlToken: env.PREPWON_CONTROL_DB_TOKEN || undefined,
     dataDir: env.PREPWON_DATA_DIR || './data/orgs',
+    orgDb: orgDbOptionsFromEnv(env),
     authSecret,
     publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT ?? 4111}`).replace(/\/$/, ''),
     mastraUrl: env.PREPWON_MASTRA_DB_URL || 'file:./data/mastra.db',
@@ -69,7 +75,7 @@ export async function openServer(
 ): Promise<Server> {
   await ensureFileFolder(config.controlUrl);
   if (config.mastraUrl) await ensureFileFolder(config.mastraUrl);
-  const control = openControlDb({ url: config.controlUrl, dataDir: config.dataDir });
+  const control = openControlDb({ url: config.controlUrl, authToken: config.controlToken, ...(config.orgDb ?? { dataDir: config.dataDir }) });
   try {
     await control.migrate();
     const options: AuthOptions = {
