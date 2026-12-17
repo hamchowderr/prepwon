@@ -1,0 +1,22 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Owner: Dana Owner of Ridge Roofing Co",
+        "systemMessage": "You write a sales rep's notes after a call"
+      },
+      "response": {
+        "content": "{\"summary\": \"Dana runs Ridge Roofing with two crews. Calls go to voicemail while the crews are on roofs, and nobody calls back. Sam showed how a missed-call text back would answer every caller.\", \"goal\": \"Book more roofing jobs without hiring another office person.\", \"problems\": [\"Half the calls go to voicemail during jobs.\", \"Nobody calls back the next day.\"], \"agreed\": [\"Sam sends a plan with prices.\"], \"nextSteps\": [{\"step\": \"Send the follow-up page with prices\", \"owner\": \"rep\", \"when\": \"today\"}, {\"step\": \"Review the plan with her partner\", \"owner\": \"prospect\", \"when\": \"Friday\"}], \"openQuestions\": [\"How many calls a week come in after hours?\"]}"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Owner: unknown",
+        "systemMessage": "You write a sales rep's notes after a call"
+      },
+      "response": {
+        "content": "{\"summary\": \"Sam and Dana talked about missed calls.\", \"goal\": null, \"problems\": [\"Calls go to voicemail.\"], \"agreed\": [], \"nextSteps\": [{\"step\": \"Book a second call\", \"owner\": \"rep\", \"when\": null}], \"openQuestions\": []}"
+      }
+    }
+  ]
+}

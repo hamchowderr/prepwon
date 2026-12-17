@@ -1,0 +1,9 @@
+{
+  "event": "transcript.failed",
+  "data": {
+    "data": { "code": "failed", "sub_code": "provider_connection_failed", "updated_at": "2026-12-17T16:03:00.000Z" },
+    "transcript": { "id": "tr-async", "metadata": {} },
+    "recording": { "id": "rec-1", "metadata": {} },
+    "bot": { "id": "bot-1", "metadata": { "org": "ORG_ID", "call": "call-1", "booking": "bk1" } }
+  }
+}

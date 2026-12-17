@@ -220,7 +220,8 @@ describe('org database migrations', () => {
     const orgDb = await db.openOrgDb(org.id);
     // Make it look like it was created before the last migration shipped.
     const last = ORG_MIGRATIONS.length - 1;
-    await orgDb.execute('DROP TABLE calendar_skips');
+    const [, kind, name] = /^CREATE (TABLE|INDEX) (\w+)/.exec(ORG_MIGRATIONS[last]!.trim())!;
+    await orgDb.execute(`DROP ${kind} ${name}`);
     await orgDb.execute({ sql: 'DELETE FROM schema_migrations WHERE id = ?', args: [last] });
     db.close();
 
@@ -229,7 +230,8 @@ describe('org database migrations', () => {
     opened.push(again);
     const [a, b] = await Promise.all([again.openOrgDb(org.id), again.openOrgDb(org.id)]);
     expect(a).toBe(b);
-    await expect(a.execute('SELECT count(*) AS n FROM calendar_skips')).resolves.toBeTruthy();
+    const back = await a.execute({ sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [name!] });
+    expect(Number(back.rows[0]!.n)).toBe(1);
     const applied = await a.execute('SELECT count(*) AS n FROM schema_migrations');
     expect(Number(applied.rows[0]!.n)).toBe(ORG_MIGRATIONS.length);
     await expect(again.openOrgDb('missing')).rejects.toThrow('No organisation missing.');

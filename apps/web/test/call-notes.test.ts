@@ -1,0 +1,53 @@
+import { join } from "node:path";
+import { type ControlDb, openControlDb } from "@prepwon/db";
+import { afterEach, describe, expect, it } from "vitest";
+import { callNotesFor, noticesFor } from "@/lib/server/call-notes";
+import { tempDir } from "./helpers";
+
+const opened: ControlDb[] = [];
+afterEach(() => {
+  for (const db of opened.splice(0)) db.close();
+});
+
+async function orgDb() {
+  const dir = tempDir();
+  const control = openControlDb({ url: `file:${join(dir, "control.db")}`, dataDir: join(dir, "orgs") });
+  opened.push(control);
+  await control.migrate();
+  const org = await control.createOrg({ name: "Acme Automation" });
+  return control.openOrgDb(org.id);
+}
+
+const NOTES = {
+  summary: "Dana wants every call answered.",
+  goal: "Book more jobs.",
+  problems: ["Calls go to voicemail."],
+  agreed: [],
+  nextSteps: [{ step: "Send the page", owner: "rep", when: null }],
+  openQuestions: [],
+};
+
+describe("call notes", () => {
+  it("has none before the recording is done, then reads what the server wrote", async () => {
+    const db = await orgDb();
+    expect(await callNotesFor(db, "bk1")).toBeNull();
+    await db.execute({
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
+      args: [JSON.stringify(NOTES), "2026-12-17T16:00:00Z", "2026-12-17T16:05:00Z"],
+    });
+    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, notes: NOTES, followUp: "drafted", crm: "written" });
+  });
+});
+
+describe("notices", () => {
+  it("shows a member their own and org-wide notices, newest first, and nobody else's", async () => {
+    const db = await orgDb();
+    const add = (id: string, userId: string | null, at: string) =>
+      db.execute({ sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES (?, ?, 'notes_ready', ?, '/app/calls', ?)", args: [id, userId, `notice ${id}`, at] });
+    await add("n1", null, "2026-12-17T10:00:00Z");
+    await add("n2", "sam", "2026-12-17T11:00:00Z");
+    await add("n3", "olive", "2026-12-17T12:00:00Z");
+    expect((await noticesFor(db, "sam")).map((n) => n.id)).toEqual(["n2", "n1"]);
+    expect((await noticesFor(db, "olive")).map((n) => n.id)).toEqual(["n3", "n1"]);
+  });
+});
