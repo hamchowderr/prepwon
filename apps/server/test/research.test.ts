@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { createMastra } from '../src/app.ts';
 import { type ChecklistAnswer, checklistPrompt, citySearchTool, MAX_SEARCHES, toResearch } from '../src/report/checklist.ts';
 import { MODEL_CHECKLIST, REPORT_CHECKLIST } from '../src/report/plan.ts';
-import { createReportResearchWorkflow, industryOf, runReportResearch } from '../src/report/research.ts';
+import { createReportResearchWorkflow, industryOf, runReportResearch, withRankings } from '../src/report/research.ts';
+import rankedKeywords from '../../../packages/research/test/fixtures/fixed/ranked-keywords.json';
 import { testServer } from './helpers.ts';
 
 const HOME = 'https://www.example-roofing.com/';
@@ -73,6 +74,39 @@ describe('report research', () => {
   it('names the industry from the site text with the shared library', () => {
     expect(industryOf('Example Roofing | Springfield Roofers\nRoof replacement')?.name).toBe('Roofing');
     expect(industryOf('We sell nothing in particular')).toBeNull();
+  });
+});
+
+describe('search rankings', () => {
+  const runs: string[] = [];
+  const ranked: Sources = { ...sources(), run: async (provider, capability) => (runs.push(`${provider} ${capability}`), rankedKeywords) };
+
+  it('runs after the checklist and lists each found service with its best position', async () => {
+    runs.length = 0;
+    const server = await testServer();
+    const mastra = createMastra(server.handlers, { reportResearchWorkflow: createReportResearchWorkflow(ranked) });
+    const r = await runReportResearch(mastra, { website: HOME }, 'run-rankings');
+    expect(runs.at(-1)).toBe('dataforseo domains/ranked-keywords');
+    expect(r.enrichments.search_rankings!.value).toEqual([
+      '1 of 3 services rank on Google for example-roofing.com, from its 3 keywords with the most search visits in the United States',
+      'Roof replacement: no ranking found',
+      'roof repair: position 3 for "roof repair springfield il" (https://www.example-roofing.com/roof-repair/)',
+      'gutter installation: no ranking found',
+    ]);
+    expect(r.enrichments.search_rankings!.source).toBe('https://dataforseo.com/apis/dataforseo-labs-api');
+    expect(r.unknown.some((u) => u.field === 'search_rankings')).toBe(false);
+  });
+
+  it('makes no call when no service was found, and keeps the question', async () => {
+    runs.length = 0;
+    const research = toResearch(answer([]), gathered(), gathered().docs);
+    const r = await withRankings(research, ranked);
+    expect(runs).toEqual([]);
+    expect(r.unknown.find((u) => u.field === 'search_rankings')).toEqual({
+      field: 'search_rankings',
+      reason: 'Which of your services do you most want people to find you for on Google?',
+      checked: 'Search rankings: no services found to check',
+    });
   });
 });
 

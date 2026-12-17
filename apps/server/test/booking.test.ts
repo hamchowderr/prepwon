@@ -195,7 +195,7 @@ describe('booking workflow', () => {
     expect(content.company).toEqual({ name: 'Example Roofing', domain: 'example-roofing.com', description: expect.stringContaining('roofs') });
     expect(content.industry).toBe('residential roofing');
     expect(content.facts.map((f) => f.label)).toEqual(['What They Do', 'Industry', 'Services', 'Location', 'How Customers Buy', 'What Reviews Say']);
-    expect(content.notFound).toEqual(['Customers', 'Booking And Contact Links', 'Mobile Site Speed', 'Rating And Reviews', 'Owner Replies To Reviews', 'Tools They Use', 'Google Ads', 'Hiring']);
+    expect(content.notFound).toEqual(['Customers', 'Booking And Contact Links', 'Mobile Site Speed', 'Search Rankings By Service', 'Rating And Reviews', 'Owner Replies To Reviews', 'Tools They Use', 'Google Ads', 'Hiring']);
     expect(content.openQuestions![0]).toEqual({
       field: 'target_customers',
       label: 'Customers',
