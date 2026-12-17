@@ -1,7 +1,10 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, MAX_BOOKING_BYTES } from '../src/app.ts';
-import { configFromEnv, recallFromEnv } from '../src/server.ts';
+import { configFromEnv, openMastraStore, recallFromEnv } from '../src/server.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -210,5 +213,20 @@ describe('recallFromEnv', () => {
     expect(recallFromEnv({ RECALL_API_KEY: '  ' })).toBeNull();
     expect(recallFromEnv({ RECALL_API_KEY: 'k' })?.host).toBe('https://us-west-2.recall.ai');
     expect(recallFromEnv({ RECALL_API_KEY: 'k', RECALL_REGION: 'us-east-1' })?.host).toBe('https://us-east-1.recall.ai');
+  });
+});
+
+describe('openMastraStore', () => {
+  it('opens a store in a folder that does not exist yet', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'prepwon-mastra-'));
+    try {
+      const file = join(root, 'fresh', 'data', 'mastra.db');
+      const { storage, memoryStore } = await openMastraStore(`file:${file}`);
+      expect(memoryStore).toBeTruthy();
+      await storage.init();
+      expect((await stat(file)).isFile()).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
