@@ -57,7 +57,7 @@ export function recallFromEnv(env: NodeJS.ProcessEnv = process.env): RecallClien
 export async function openServer(
   config: Pick<ServerConfig, 'controlUrl' | 'dataDir' | 'authSecret' | 'publicUrl'> & Partial<ServerConfig>,
   sendCode: SendCode,
-  extra: Pick<ServerDeps, 'onBooking'> = {},
+  extra: Pick<ServerDeps, 'onBooking' | 'draftCompany'> = {},
 ): Promise<Server> {
   await ensureFileFolder(config.controlUrl);
   if (config.mastraUrl) await ensureFileFolder(config.mastraUrl);

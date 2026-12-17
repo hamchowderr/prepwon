@@ -2,6 +2,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { mailerFromEnv } from '@prepwon/auth';
 
 import { createMastra } from '../app.ts';
+import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { libraryFinder } from '../library.ts';
 import { createBookingWorkflow, runBooking } from '../report/workflow.ts';
 import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
@@ -12,11 +13,14 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
  * - ALL  /api/auth/*              Better Auth: email code sign-in and sessions
  * - POST /orgs/:orgId/bookings    a scheduling tool's booking webhook (per-organisation secret);
  *                                 starts the booking workflow (research, report, meeting bot)
+ * - /orgs/:orgId/library, playbooks, services   the org's playbooks and prices (members read, owners change)
+ * - /orgs/:orgId/company[/draft|/approve]       what the org sells, drafted from its website, used once approved
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
   onBooking: (orgId, bookingId) => runBooking(mastra, control, orgId, bookingId),
+  draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
 });
 
 export const mastra = createMastra(handlers, {

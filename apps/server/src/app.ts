@@ -9,6 +9,8 @@ import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from '@prepwon/domain';
 import { z } from 'zod';
 
+import { companyAgent, type CompanyDraft } from './company/profile.ts';
+import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
 import { problemsAgent } from './report/problems.ts';
@@ -22,6 +24,8 @@ export interface ServerDeps {
    * workflow. The webhook answers 201 whatever this does.
    */
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
+  /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
+  draftCompany?: (website: string) => Promise<CompanyDraft>;
 }
 
 export interface Handlers {
@@ -30,7 +34,14 @@ export interface Handlers {
   bookings(request: Request, orgId: string): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
+  /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
+  company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
 }
+
+export type CompanyAction = 'draft' | 'approve';
+
+/** Which website to draft from: the org's own unless another is given. */
+export const draftInput = z.strictObject({ website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }).optional() });
 
 export type LibraryKind = 'templates' | 'playbooks' | 'services';
 
@@ -78,7 +89,22 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ da
   return { error: json({ error: 'invalid', message: issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid body' }, 400) };
 }
 
-export function createHandlers({ control, auth, onBooking }: ServerDeps): Handlers {
+export function createHandlers({ control, auth, onBooking, draftCompany }: ServerDeps): Handlers {
+  /**
+   * The signed-in user's role in the org, or the answer to send instead:
+   * 401 signed out, 404 not a member (another org's data is not found), 403 a
+   * write by someone who is not an owner.
+   */
+  async function access(request: Request, orgId: string): Promise<{ userId: string; method: string } | { error: Response }> {
+    const user = await signedInUser(auth, request.headers);
+    if (!user) return { error: json({ error: 'unauthorized' }, 401) };
+    const role = (await control.orgsForUser(user.id)).find((o) => o.id === orgId)?.role;
+    if (!role) return { error: json({ error: 'not_found' }, 404) };
+    const method = request.method.toUpperCase();
+    if (method !== 'GET' && role !== 'owner') return { error: json({ error: 'forbidden', message: 'Only an owner can change this' }, 403) };
+    return { userId: user.id, method };
+  }
+
   return {
     auth: (request) => auth.handler(request),
 
@@ -132,13 +158,10 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
     },
 
     async library(request, orgId, kind, itemId) {
-      const user = await signedInUser(auth, request.headers);
-      if (!user) return json({ error: 'unauthorized' }, 401);
-      // Members read; only owners change what the org sells and at what price. Another org's data answers 404.
-      const role = (await control.orgsForUser(user.id)).find((o) => o.id === orgId)?.role;
-      if (!role) return json({ error: 'not_found' }, 404);
-      const method = request.method.toUpperCase();
-      if (method !== 'GET' && role !== 'owner') return json({ error: 'forbidden', message: 'Only an owner can change this' }, 403);
+      // Members read; only owners change what the org sells and at what price.
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      const { method } = a;
 
       if (kind === 'templates') {
         return method === 'GET' ? json({ playbooks: PLAYBOOK_TEMPLATES, services: SERVICE_TEMPLATES }) : json({ error: 'method_not_allowed' }, 405);
@@ -171,6 +194,35 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
         }
         if (itemId && method === 'DELETE') return (await lib.removeService(itemId)) ? new Response(null, { status: 204 }) : missing();
       }
+      return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async company(request, orgId, action) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      const store = companyStore(await control.openOrgDb(orgId));
+      const none = () => json({ error: 'not_found', message: 'There is no draft yet' }, 404);
+
+      if (!action && a.method === 'GET') return json((await store.get()) ?? { website: null, draft: null, approved: null });
+      if (!action && a.method === 'PUT') {
+        const b = await readBody(request, companyEdit);
+        if ('error' in b) return b.error;
+        return (await store.editDraft(b.data).then((p) => p && json(p))) ?? none();
+      }
+      if (action === 'draft' && a.method === 'POST') {
+        const b = await readBody(request, draftInput);
+        if ('error' in b) return b.error;
+        const website = b.data.website ?? (await control.getOrg(orgId))?.website;
+        if (!website) return json({ error: 'invalid', message: 'website: the organisation has no website, so give one' }, 400);
+        if (!draftCompany) return json({ error: 'unavailable', message: 'Drafting is not set up on this server' }, 503);
+        try {
+          return json(await store.saveDraft(await draftCompany(website)), 201);
+        } catch (error) {
+          console.warn(`[COMPANY] draft failed for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
+          return json({ error: 'draft_failed', message: 'The website could not be read. Check the address and try again.' }, 502);
+        }
+      }
+      if (action === 'approve' && a.method === 'POST') return (await store.approve(a.userId).then((p) => p && json(p))) ?? none();
       return json({ error: 'method_not_allowed' }, 405);
     },
   };
@@ -208,6 +260,18 @@ export function apiRoutes(handlers: Handlers) {
         handler: (c) => handlers.library(c.req.raw, c.req.param('orgId'), kind, c.req.param('itemId')),
       }),
     ]),
+    registerApiRoute('/orgs/:orgId/company', {
+      method: 'ALL',
+      ...open,
+      handler: (c) => handlers.company(c.req.raw, c.req.param('orgId')),
+    }),
+    ...(['draft', 'approve'] as const).map((action) =>
+      registerApiRoute(`/orgs/:orgId/company/${action}`, {
+        method: 'POST',
+        ...open,
+        handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), action),
+      }),
+    ),
   ];
 }
 
@@ -230,7 +294,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, companyProfile: companyAgent },
     workflows: { ...researchWorkflows, ...(options.bookingWorkflow && { booking: options.bookingWorkflow }) },
     classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },
