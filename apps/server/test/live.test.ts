@@ -253,7 +253,7 @@ describe('prospect screen', () => {
     expect((await t.screen('nope')).status).toBe(401);
     expect((await t.screen(screenToken(SECRET, t.org.id, 'cb1'))).status).toBe(401);
     expect((await t.screen(screenToken('another-secret-that-is-32-characters-long', t.org.id, 'call1'))).status).toBe(401);
-    expect((await t.view(t.rep)).body.screenUrl).toBe(`${PUBLIC_URL}/orgs/${t.org.id}/calls/call1/screen?token=${screenToken(SECRET, t.org.id, 'call1')}`);
+    expect((await t.view(t.rep)).body.screenUrl).toBe(`${PUBLIC_URL}/screen/${t.org.id}/call1?token=${screenToken(SECRET, t.org.id, 'call1')}`);
   });
 });
 

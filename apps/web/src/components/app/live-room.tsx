@@ -1,0 +1,284 @@
+"use client";
+
+import { CALL_STEPS, fmt, money } from "@prepwon/domain";
+import { Check, Copy, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
+import { useLiveStream } from "@/hooks/use-live-stream";
+import { LEVER_NAMES } from "@/lib/levers";
+import type { RepView } from "@/lib/live";
+import { cn } from "@/lib/utils";
+
+const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
+
+const FIT: Record<RepView["offers"][number]["fit"], { text: string; tone: "good" | "live" | "plain" }> = {
+  strong: { text: "Fits The Gap", tone: "good" },
+  possible: { text: "Possible", tone: "live" },
+  ask: { text: "Ask First", tone: "plain" },
+};
+
+/**
+ * The rep's screen during a call: the next question first, then the five
+ * numbers as the prospect says them, the fixes they point to, and the transcript.
+ * Updates arrive as the API server hears the call.
+ */
+export function LiveRoom({ callId, initial }: { callId: string; initial: RepView }) {
+  const { value: v, status } = useLiveStream<RepView>(`/api/live/${callId}/stream`, initial);
+  const [showMath, setShowMath] = useState<boolean | null>(null);
+  const [mathError, setMathError] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const shown = showMath ?? v.showMath;
+  const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
+  const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
+  const toHear = v.board.filter((b) => !b.said);
+
+  async function toggleMath() {
+    const next = !shown;
+    setShowMath(next);
+    setMathError(false);
+    const res = await fetch(`/api/live/${callId}/math`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ show: next }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setShowMath(null);
+      setMathError(true);
+    }
+  }
+
+  async function copyLink() {
+    await navigator.clipboard?.writeText(v.screenUrl).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="flex min-h-svh flex-col">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-[#1e2033] px-5 py-3 text-[#f2eee6]">
+        <Link href="/app/calls" className="text-sm text-[#c3c1d3] underline">
+          ← Back To Calls
+        </Link>
+        <span className="flex items-center gap-2 text-sm" data-testid="stream-status">
+          <span className={cn("size-2.5 rounded-full", status === "live" ? "bg-[#e5484d]" : "bg-[#c3c1d3]")} aria-hidden="true" />
+          {status === "live" ? "Live" : "Reconnecting…"}
+        </span>
+        <span className="font-bold">{v.prospect ?? "Live Call"}</span>
+        <ol className="m-0 flex list-none flex-wrap gap-1.5 p-0 lg:ml-auto" aria-label="Call steps">
+          {CALL_STEPS.map((name, i) => (
+            <li
+              key={name}
+              aria-current={i === v.step ? "step" : undefined}
+              className={cn(
+                "flex items-center gap-1 rounded-full px-3 py-1 text-sm whitespace-nowrap",
+                i < v.step && "bg-white/10 text-[#f2eee6]",
+                i === v.step && "bg-[#fdcc5c] font-bold text-[#1e2033]",
+                i > v.step && "bg-white/5 text-[#c3c1d3]",
+              )}
+            >
+              {i < v.step && <Check className="size-3.5" aria-label="done" />}
+              <span>{name}</span>
+            </li>
+          ))}
+        </ol>
+        {v.talkTime && (
+          <span className="text-xs text-[#c3c1d3]" data-testid="talk-time">
+            You {v.talkTime.repPercent}% · {prospectFirst} {100 - v.talkTime.repPercent}%
+          </span>
+        )}
+      </header>
+
+      <main id="main" className="grid flex-1 gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {v.error && (
+            <p role="status" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-2 text-sm text-pw-warn">
+              {v.error}
+            </p>
+          )}
+          <section className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
+            <p className={cn(label, "text-[#fdcc5c]")}>Ask Next</p>
+            {v.askNext ? (
+              <>
+                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">
+                  “{v.askNext.question}”
+                </h1>
+                <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{v.askNext.reason}</p>
+                {v.askNext.alternates.length > 0 && (
+                  <div className="mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2]">
+                    {v.askNext.alternates.map((q) => (
+                      <p key={q} className="m-0 mt-1 first:mt-0">
+                        <b className="text-[#f2b89a]">or</b> “{q}”
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium">Waiting For The Call</h1>
+                <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">
+                  The next question shows here once the meeting bot hears the conversation.
+                </p>
+              </>
+            )}
+          </section>
+
+          {v.gap && (
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5" data-testid="gap">
+              <div className="max-w-[26rem]">
+                <p className={cn(label, "text-pw-good")}>Gap Found · {LEVER_NAMES[v.gap.lever]}</p>
+                <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">{v.gap.evidence}</p>
+              </div>
+              {gapRow?.gain != null && gapRow.gain > 0 && (
+                <p className="m-0 font-serif text-[2rem] font-medium text-pw-good">
+                  {money(gapRow.gain)}
+                  <span className="text-base">/yr</span>
+                </p>
+              )}
+            </section>
+          )}
+
+          {(v.goal || v.moneyQuestion) && (
+            <section className="grid gap-3 sm:grid-cols-2">
+              {v.goal && (
+                <div className="rounded-[14px] border border-pw-line bg-pw-surface p-4 sm:last:col-span-2">
+                  <p className={cn(label, "text-pw-ink2")}>Their Goal</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
+                    {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
+                    {v.goal.why}
+                  </p>
+                </div>
+              )}
+              {v.moneyQuestion && (
+                <div className="rounded-[14px] border border-pw-line bg-pw-surface p-4 sm:first:col-span-2">
+                  <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {toHear.length > 0 && (
+            <section>
+              <p className={cn(label, "mb-2 text-pw-ink2")}>Still To Hear · {toHear.length} Left</p>
+              <div className="flex flex-wrap gap-2 text-sm">
+                {toHear.map((b) => (
+                  <span key={b.lever} className="rounded-[8px] border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
+                    {LEVER_NAMES[b.lever]}
+                    {b.value != null ? ` · Est ${fmt(b.lever, b.value)}` : ""}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section aria-label="Transcript" className="mt-auto rounded-[14px] border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
+            {v.transcript.length === 0 ? (
+              <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
+            ) : (
+              v.transcript.map((line, i) => (
+                <p key={`${line.at}-${i}`} className="m-0 py-0.5 break-words text-pw-ink2">
+                  <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
+                </p>
+              ))
+            )}
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <section>
+            <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
+              <h2 className={label}>Their Five Numbers</h2>
+              <span className={label}>Said · Est = Industry Usual</span>
+            </div>
+            <ul className="m-0 list-none overflow-hidden rounded-[14px] border border-pw-line bg-pw-surface p-0" data-testid="board">
+              {v.board.map((b) => (
+                <li
+                  key={b.lever}
+                  data-lever={b.lever}
+                  className={cn(
+                    "grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0",
+                    b.weakest && "bg-pw-hl",
+                  )}
+                >
+                  <span className="font-bold text-pw-ink">{LEVER_NAMES[b.lever]}</span>
+                  <span className="font-serif text-xl text-pw-ink tabular-nums" data-testid="board-value">
+                    {b.value != null ? fmt(b.lever, b.value) : "?"}
+                  </span>
+                  <span className="flex min-w-[5.5rem] items-center justify-end gap-2">
+                    <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : "Est"}</Chip>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
+              <h2 className={label}>Fixes To Weigh</h2>
+              <span className={label}>From Your Playbook</span>
+            </div>
+            {v.offers.length === 0 ? (
+              <p className="m-0 rounded-[14px] border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
+                Fixes show once there are numbers to weigh them on. Add prices to your services to see what each is worth.
+              </p>
+            ) : (
+              <ol className="m-0 flex list-none flex-col gap-2 p-0" data-testid="offers">
+                {v.offers.map((o, i) => (
+                  <li
+                    key={o.offer.id}
+                    className={cn(
+                      "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[14px] border border-pw-line bg-pw-surface px-4 py-3",
+                      i === 0 && o.fit === "strong" && "border-2 border-pw-good shadow-[0_0_0_4px_var(--pw-good-bg)]",
+                    )}
+                  >
+                    <span className="font-serif text-2xl text-pw-ink">{i + 1}</span>
+                    <span className="min-w-0 leading-tight">
+                      <b className="block break-words text-pw-ink">{o.offer.name}</b>
+                      <span className="text-sm text-pw-ink2">
+                        {LEVER_NAMES[o.offer.lever]} · {money(o.offer.price)}
+                        {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
+                      </span>
+                      {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
+                    </span>
+                    <span className="flex flex-col items-end gap-1">
+                      <span className="font-serif text-xl whitespace-nowrap text-pw-good">
+                        {o.value > 0 ? `${money(o.value)}/yr` : "—"}
+                      </span>
+                      <Chip tone={FIT[o.fit].tone}>{FIT[o.fit].text}</Chip>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {v.estimated && v.offers.length > 0 && (
+              <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until all five are said.</p>
+            )}
+          </section>
+        </div>
+      </main>
+
+      <footer className="flex flex-wrap items-center gap-3 border-t border-pw-line bg-pw-surface px-5 py-3">
+        <p className="m-0 text-sm text-pw-ink2" data-testid="prospect-sees">
+          {prospectFirst} sees:{" "}
+          <b className="text-pw-ink">{shown ? "The numbers they said" : "Nothing yet"}</b>
+          {mathError && <span className="text-pw-warn"> · That didn&apos;t save. Try again.</span>}
+        </p>
+        <span className="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
+          <button type="button" onClick={copyLink} className={secondaryAction}>
+            <Copy className="size-4" aria-hidden="true" />
+            <span>{copied ? "Copied" : "Copy Prospect Link"}</span>
+          </button>
+          <a href={v.screenUrl} target="_blank" rel="noreferrer" className={secondaryAction}>
+            <ExternalLink className="size-4" aria-hidden="true" />
+            <span>Preview Their Screen</span>
+          </a>
+          <button type="button" onClick={toggleMath} aria-pressed={shown} className={primaryAction}>
+            {shown ? "Hide The Numbers" : "Show Them The Numbers"}
+          </button>
+        </span>
+      </footer>
+    </div>
+  );
+}

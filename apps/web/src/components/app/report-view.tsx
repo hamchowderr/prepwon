@@ -1,17 +1,9 @@
 import type { Lever, Report } from "@prepwon/domain";
 import Link from "next/link";
-import { Chip, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
+import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
-
-/** Lever names as the app shows them. */
-export const LEVER_NAMES: Record<Lever, string> = {
-  leads: "Leads",
-  conv: "Conversion",
-  tx: "Repeat Purchases",
-  sale: "Average Sale",
-  margin: "Margin",
-};
+import { LEVER_NAMES } from "@/lib/levers";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
@@ -210,6 +202,11 @@ export function ReportView({ call }: { call: BookedCall }) {
                   </p>
                 ))}
               </Panel>
+            )}
+            {call.bot?.status === "scheduled" && (
+              <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
+                Open Live Call
+              </Link>
             )}
             {call.meetingUrl && (
               <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
