@@ -16,6 +16,8 @@ export interface BookedCall {
   prospect: { name: string; email: string; website: string };
   meetingUrl: string | null;
   startsAt: string | null;
+  /** Set when the meeting was cancelled in the booking tool or the rep's calendar. */
+  cancelledAt: string | null;
   report: { status: ReportStatus; content: Report | null } | null;
   bot: { callId: string; status: BotStatus; joinAt: string | null; note: string | null } | null;
 }
@@ -44,12 +46,13 @@ function toCall(r: Row): BookedCall {
     },
     meetingUrl: str(r.meeting_url),
     startsAt: str(r.starts_at),
+    cancelledAt: str(r.cancelled_at),
     report: r.report_status ? { status: r.report_status as ReportStatus, content: parse<Report>(r.report_content) } : null,
     bot: r.call_status ? { callId: String(r.call_id), status: r.call_status as BotStatus, joinAt: str(r.join_at), note: str(r.call_note) } : null,
   };
 }
 
-const SELECT = `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at,
+const SELECT = `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
   r.status AS report_status, r.content AS report_content,
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
   FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;
@@ -57,12 +60,12 @@ const SELECT = `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.
 /** A call counts as coming up until an hour after it starts. */
 export const UPCOMING_GRACE_MS = 60 * 60 * 1000;
 
-/** Coming-up calls soonest first, then past calls newest first. */
+/** Coming-up calls soonest first, then past and cancelled calls newest first. */
 export async function bookedCalls(db: Client, now: Date = new Date(), limit = 100): Promise<{ upcoming: BookedCall[]; past: BookedCall[] }> {
   const cutoff = new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
   const [up, past] = await Promise.all([
-    db.execute({ sql: `${SELECT} WHERE b.starts_at >= ? ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
-    db.execute({ sql: `${SELECT} WHERE b.starts_at IS NULL OR b.starts_at < ? ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NOT NULL OR b.starts_at IS NULL OR b.starts_at < ? ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
   ]);
   return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
 }
@@ -88,7 +91,7 @@ export async function liveNow(db: Client, now: Date = new Date()): Promise<Booke
   const to = new Date(now.getTime() + LIVE_WINDOW.beforeMs).toISOString();
   const r = (
     await db.execute({
-      sql: `${SELECT} WHERE c.id IS NOT NULL AND c.status = 'scheduled' AND b.starts_at >= ? AND b.starts_at <= ? ORDER BY b.starts_at DESC LIMIT 1`,
+      sql: `${SELECT} WHERE c.id IS NOT NULL AND c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ? ORDER BY b.starts_at DESC LIMIT 1`,
       args: [from, to],
     })
   ).rows[0];

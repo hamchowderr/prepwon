@@ -55,6 +55,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     const u = research?.unknown?.find((x) => x.field === f.name);
     return { field: f.name, label: f.displayName, question: u?.reason || f.ask, checked: u?.checked ?? null };
   });
+  if (!prospect.website) openQuestions.unshift({ field: 'website', label: 'Website', question: 'What is the address of your business website?', checked: null });
 
   const focusLever = playbook ? weakestLever(playbook.values, playbook.lifts) : null;
   const focus =

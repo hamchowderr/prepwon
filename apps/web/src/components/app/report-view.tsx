@@ -27,6 +27,7 @@ export function ReportChip({ call }: { call: BookedCall }) {
 /** The meeting bot's state in a chip. */
 export function BotChip({ call }: { call: BookedCall }) {
   const bot = call.bot;
+  if (call.cancelledAt) return <Chip tone="warn">Meeting Cancelled</Chip>;
   if (!bot || bot.status === "pending") return <Chip>Bot Not Scheduled</Chip>;
   if (bot.status === "scheduled")
     return (

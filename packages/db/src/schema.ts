@@ -220,4 +220,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE booking_hook ADD COLUMN signing_secret TEXT',
   // Set when the booking tool reports the booking cancelled.
   'ALTER TABLE bookings ADD COLUMN cancelled_at TEXT',
+  // The booking a calendar event belongs to: matched to a webhook booking, or made from the event.
+  'ALTER TABLE calendar_bots ADD COLUMN booking_id TEXT',
 ];

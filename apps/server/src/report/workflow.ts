@@ -111,6 +111,10 @@ export function createBookingWorkflow(deps: BookingDeps) {
     inputSchema: Booking,
     outputSchema: Researched,
     execute: async ({ inputData, mastra, runId }) => {
+      // A guest who booked with a personal email gave no business website: the report asks for it on the call.
+      if (!inputData.prospect.website) {
+        return { ...inputData, research: null, notes: ['No business website yet: the guest booked with a personal email, so ask for it on the call.'] };
+      }
       try {
         const output = await research(mastra, { website: inputData.prospect.website }, `${runId}-research`);
         return { ...inputData, research: output, notes: [] };
@@ -187,6 +191,14 @@ export function createBookingWorkflow(deps: BookingDeps) {
           sql: 'UPDATE calls SET status = ?, bot_id = ?, join_at = ?, hook_secret = ?, note = ? WHERE id = ?',
           args: [status, fields.botId ?? null, fields.joinAt ?? null, fields.hookSecret ?? null, fields.note ?? null, callId],
         });
+
+      // The booking may have moved or been cancelled while the report was researched: use it as it is now.
+      const current = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at FROM bookings WHERE id = ?', args: [inputData.bookingId] })).rows[0];
+      if (current?.cancelled_at != null) {
+        await record('no_bot', { note: 'The meeting was cancelled.' });
+        return done(callId, 'no_bot');
+      }
+      if (current) Object.assign(inputData, { meetingUrl: String(current.meeting_url), startAt: String(current.starts_at) });
 
       if (!deps.recall) {
         await record('no_bot', { note: 'Meeting bots are not set up on this server.' });

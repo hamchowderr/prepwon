@@ -10,6 +10,7 @@ import { RecallClient } from '@prepwon/meetings';
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
+import { insertBooking } from '../src/bookings/intake.ts';
 import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
 import type { ReportResearch } from '../src/report/checklist.ts';
 import { REPORT_CHECKLIST } from '../src/report/plan.ts';
@@ -304,6 +305,35 @@ describe('booking workflow', () => {
     const { status, content } = await t.report(bookingId);
     expect(status).toBe('incomplete');
     expect(content.notes).toEqual(['The report could not be finished. Try the booking again.']);
+  });
+
+  it('skips research for a booking with no website and asks for it on the call', async () => {
+    const t = await setup();
+    const bookingId = await insertBooking(t.db, { ...booking, website: '' }, 'calendar:ev-personal', () => NOW);
+    await runBooking(t.mastra, t.control, t.org.id, bookingId!);
+    expect(t.researched).toEqual([]);
+    const { content } = await t.report(bookingId!);
+    expect(content.notes).toEqual(['No business website yet: the guest booked with a personal email, so ask for it on the call.']);
+    expect(content.openQuestions![0]).toEqual({ field: 'website', label: 'Website', question: 'What is the address of your business website?', checked: null });
+  });
+
+  it('sends no bot for a booking cancelled before its bot was scheduled', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    const bookingId = await insertBooking(t.db, booking, 'tool:cancelled-early', () => NOW);
+    await t.db.execute({ sql: 'UPDATE bookings SET cancelled_at = ? WHERE id = ?', args: [NOW.toISOString(), bookingId!] });
+    await runBooking(t.mastra, t.control, t.org.id, bookingId!);
+    expect(requests).toHaveLength(0);
+    expect((await t.calls())[0]).toMatchObject({ status: 'no_bot', note: 'The meeting was cancelled.' });
+  });
+
+  it('sends the bot to the time and link the booking has when the bot step runs', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall });
+    const bookingId = await insertBooking(t.db, booking, 'tool:moved-early', () => NOW);
+    await t.db.execute({ sql: 'UPDATE bookings SET starts_at = ?, meeting_url = ? WHERE id = ?', args: ['2026-12-19T17:00:00.000Z', 'https://meet.google.com/xyz-abcd-efg', bookingId!] });
+    await runBooking(t.mastra, t.control, t.org.id, bookingId!);
+    expect(requests[0]!.body).toMatchObject({ meeting_url: 'https://meet.google.com/xyz-abcd-efg', join_at: '2026-12-19T16:58:00.000Z' });
   });
 
   it('has no focus lever without a playbook for the industry', async () => {
