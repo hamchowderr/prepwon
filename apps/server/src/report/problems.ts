@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { LEVERS, type Lever } from '@prepwon/domain';
+import { LEVERS, type Problem } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import type { EnrichmentResult } from '@prepwon/research';
 import { z } from 'zod';
@@ -28,15 +28,7 @@ export const problemsSchema = z.object({
 
 export type ProblemsAnswer = z.infer<typeof problemsSchema>;
 
-export interface Problem {
-  lever: Lever;
-  problem: string;
-  quote: string;
-  source: string;
-  ask: string;
-  /** Where the quote came from: this business, or what is usual in its industry. */
-  basis: 'business' | 'industry';
-}
+export type { Problem };
 
 export const PROBLEMS_INSTRUCTIONS = `You prepare a sales rep for a first call with a business that booked a meeting. You read research about the business and about what usually goes wrong in its industry, and list the likely problems the rep should confirm on the call.
 

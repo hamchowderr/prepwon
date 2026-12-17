@@ -6,7 +6,7 @@ const base = () => process.env.BASE_URL!;
 const APP_PAGES = [
   { path: "/app", heading: /answers four calls in ten/ },
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
-  { path: "/app/brief", heading: /Ridge Flooring/ },
+  { path: "/app/report", heading: /Ridge Flooring/ },
   { path: "/app/calendar", heading: /^Calendar$/ },
   { path: "/app/playbooks", heading: /^Playbooks$/ },
   { path: "/app/connections", heading: /^Connections$/ },

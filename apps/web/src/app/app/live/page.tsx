@@ -6,7 +6,7 @@ import { requireOrg } from "@/lib/server/session";
 import { LEVERS, LIVE_OFFERS, LIVE_TRANSCRIPT, NEXT_CALL } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Live call" };
+export const metadata: Metadata = { title: "Live Call" };
 export const dynamic = "force-dynamic";
 
 const STEPS = [
@@ -169,8 +169,8 @@ export default async function LiveCallPage() {
           {call.contact.split(" ")[0]} sees: <b className="text-pw-ink">Your five levers</b> · numbers she said, no prices yet
         </p>
         <span className="ml-auto flex gap-2">
-          <Link href="/app/brief" className={secondaryAction}>
-            Open brief
+          <Link href="/app/report" className={secondaryAction}>
+            Open Report
           </Link>
           <Link href="/app/calls" className={primaryAction}>
             End call and review →

@@ -1,16 +1,13 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Chip, Panel, PanelHead, primaryAction, SampleNote, secondaryAction } from "@/components/app/parts";
 import { BUSINESS_FACTS, CALL_STEPS, LEVERS, NEXT_CALL, SERVICES, WEBSITE_RUNS } from "@/lib/sample";
 
-export const metadata: Metadata = { title: "Brief" };
-
-/** A lead's full brief (Brief.html): what to lead with, the numbers to walk, the five steps. */
-export default function BriefPage() {
+/** The sample report, shown until the org has a booked call: what to lead with, the numbers to walk, the five steps. */
+export function SampleReport() {
   const call = NEXT_CALL;
   return (
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
-      <SampleNote>Sample brief. Each booked call gets one like it, written from the prospect&apos;s website and your playbooks.</SampleNote>
+      <SampleNote>Sample report. Each booked call gets one like it, written from the prospect&apos;s website and your playbooks.</SampleNote>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           <span className="flex size-14 flex-none items-center justify-center rounded-[12px] border border-pw-line bg-pw-panel font-serif text-2xl text-pw-ink2">
