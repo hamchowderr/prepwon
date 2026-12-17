@@ -18,6 +18,7 @@ import {
 } from '@prepwon/meetings';
 
 import { isPersonalEmail } from '@prepwon/domain';
+import { siteHost } from '../site.ts';
 
 import { insertBooking } from '../bookings/intake.ts';
 import type { CalendarAuth } from './oauth.ts';
@@ -90,16 +91,6 @@ const toCalendar = (r: Record<string, unknown>): Calendar => ({
  * (https://docs.recall.ai/docs/scheduling-guide): a future meeting with a link
  * and a guest from outside the org, that the rep has not declined.
  */
-/** The host of a saved website, which may be a bare host ("acme.com"): "www." dropped, undefined when it is not a URL. */
-export function siteHost(site: string): string | undefined {
-  const value = site.trim();
-  try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`).hostname.replace(/^www\./, '') || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function calendarService(deps: CalendarDeps) {
   const now = deps.now ?? (() => new Date());
   const syncing = new Map<string, Promise<unknown>>();

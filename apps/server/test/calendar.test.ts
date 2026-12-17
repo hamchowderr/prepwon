@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
-import { type CalendarRecall, calendarService, siteHost } from '../src/calendar/service.ts';
+import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -218,13 +218,6 @@ describe('calendar sync', () => {
       ['ev3', { record: false, reason: 'internal_only' }],
     ]);
     expect(await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1', last_updated_ts: '2026-12-16T11:00:00Z' } })).toBe(202);
-  });
-
-  it('reads the host of a saved website', () => {
-    expect(siteHost('acme.com')).toBe('acme.com');
-    expect(siteHost(' https://www.Acme.com/about ')).toBe('acme.com');
-    expect(siteHost('http://shop.acme.com')).toBe('shop.acme.com');
-    expect(siteHost('not a url')).toBeUndefined();
   });
 
   it('lists upcoming events and gives a booked external call a bot through the signed webhook', async () => {

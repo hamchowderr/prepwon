@@ -147,6 +147,17 @@ describe('company routes', () => {
     expect((await t.store.get())?.draft?.summary).toContain('home service businesses');
   });
 
+  it('drafts from a website saved or given without https', async () => {
+    const seen: string[] = [];
+    const bare = await setup(async (w) => {
+      seen.push(w);
+      return draftProfile(companyAgent, recordedSite(), SITE);
+    }, 'www.example-automation.test');
+    expect((await bare.call(bare.owner, 'POST', 'draft', {})).status).toBe(201);
+    expect((await bare.call(bare.owner, 'POST', 'draft', { website: 'Example-Automation.test/about' })).status).toBe(201);
+    expect(seen).toEqual(['https://www.example-automation.test/', 'https://example-automation.test/about']);
+  });
+
   it('answers 400 with no website, 502 when the site cannot be read, 503 when drafting is off', async () => {
     const noSite = await setup(undefined, null);
     expect((await noSite.call(noSite.owner, 'POST', 'draft', {})).status).toBe(400);

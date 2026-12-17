@@ -38,6 +38,7 @@ import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
 import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
+import { siteUrl } from './site.ts';
 
 export interface ServerDeps {
   control: ControlDb;
@@ -96,7 +97,12 @@ export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_c
 export type CompanyAction = 'draft' | 'approve';
 
 /** Which website to draft from: the org's own unless another is given. */
-export const draftInput = z.strictObject({ website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }).optional() });
+export const draftInput = z.strictObject({
+  website: z
+    .string()
+    .transform((value, ctx) => siteUrl(value) ?? (ctx.addIssue({ code: 'custom', message: 'Give a website like acme.com' }), z.NEVER))
+    .optional(),
+});
 
 export type LibraryKind = 'templates' | 'playbooks' | 'services';
 
@@ -320,7 +326,7 @@ export function createHandlers({
       if (action === 'draft' && a.method === 'POST') {
         const b = await readBody(request, draftInput);
         if ('error' in b) return b.error;
-        const website = b.data.website ?? (await control.getOrg(orgId))?.website;
+        const website = b.data.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
         if (!website) return json({ error: 'invalid', message: 'website: the organisation has no website, so give one' }, 400);
         if (!draftCompany) return json({ error: 'unavailable', message: 'Drafting is not set up on this server' }, 503);
         try {
