@@ -1,0 +1,28 @@
+import type { Report } from './build.ts';
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const list = (items: string[]) => (items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>` : '');
+
+/** The report as a CRM note: what to confirm on the call, and the questions to ask. */
+export function reportNote(report: Report, startAt: string): { title: string; html: string } {
+  const parts = [`<p>Pre-call report for the call on ${esc(new Date(startAt).toUTCString())}. A starting point to confirm on the call, not a finding.</p>`];
+  if (report.company.description) parts.push(`<p>${esc(report.company.description)}</p>`);
+  if (report.focus) parts.push(`<p><strong>Where to start:</strong> ${esc(report.focus.name)} (from the ${esc(report.focus.playbook)} playbook)</p>`);
+  if (report.problems.length) {
+    parts.push('<p><strong>Likely problems to confirm</strong></p>');
+    parts.push(list(report.problems.map((p) => `${esc(p.problem)} Ask: ${esc(p.ask)}`)));
+  }
+  parts.push('<p><strong>Numbers to ask for</strong></p>');
+  parts.push(list(report.numbersToAsk.map((n) => esc(n.question))));
+  if (report.notFound.length) parts.push(`<p>Not found before the call: ${esc(report.notFound.join(', '))}.</p>`);
+  return { title: 'Prepwon Report', html: parts.join('') };
+}
+
+/** Prepwon's own CRM fields for the report: short values a rep can filter or show in a list. */
+export function reportFields(report: Report, status: 'ready' | 'incomplete'): Record<string, string> {
+  return {
+    prepwon_report_status: status === 'ready' ? 'Ready' : 'Incomplete',
+    prepwon_focus: report.focus?.name ?? '',
+    prepwon_likely_problems: report.problems.map((p) => p.problem).join('\n'),
+  };
+}

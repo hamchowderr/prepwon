@@ -1,0 +1,311 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+
+import type { Client } from '@libsql/client';
+import type { ControlDb } from '@prepwon/db';
+import {
+  type CalendarPlatform,
+  createBotBody,
+  type Decision,
+  decide,
+  deduplicationKey,
+  eventFacts,
+  externalGuests,
+  type RecallCalendar,
+  type RecallCalendarEvent,
+  type RecallClient,
+  type RecordRule,
+  sameMeeting,
+} from '@prepwon/meetings';
+
+import type { CalendarAuth } from './oauth.ts';
+
+export type CalendarRecall = Pick<
+  RecallClient,
+  'createCalendar' | 'updateCalendarToken' | 'getCalendar' | 'deleteCalendar' | 'listCalendarEvents' | 'scheduleCalendarEventBot' | 'deleteCalendarEventBot'
+>;
+
+export interface CalendarDeps {
+  control: ControlDb;
+  recall: CalendarRecall;
+  auth: CalendarAuth;
+  publicUrl: string;
+  now?: () => Date;
+}
+
+/** A sign-in started more than this long ago is refused. */
+export const CONNECT_TTL_MS = 10 * 60_000;
+
+export interface Calendar {
+  id: string;
+  userId: string;
+  platform: CalendarPlatform;
+  email: string | null;
+  status: string;
+}
+
+export interface UpcomingEvent {
+  id: string;
+  title: string;
+  startAt: string;
+  endAt: string;
+  meetingUrl: string | null;
+  guests: { email: string; name: string | null }[];
+  /** Whether the rule gives it a bot, and why not. */
+  decision: Decision;
+  bot: 'scheduled' | 'failed' | null;
+}
+
+export interface SyncResult {
+  scheduled: number;
+  removed: number;
+  booked: number;
+  skipped: Record<string, number>;
+}
+
+const sha256 = (t: string) => createHash('sha256').update(t).digest('hex');
+const toCalendar = (r: Record<string, unknown>): Calendar => ({
+  id: String(r.id),
+  userId: String(r.user_id),
+  platform: r.platform as CalendarPlatform,
+  email: r.email == null ? null : String(r.email),
+  status: String(r.status),
+});
+
+/**
+ * Reps connect their own Google or Outlook calendar; Recall Calendar V2 syncs it
+ * and Prepwon decides which events get a meeting bot
+ * (https://docs.recall.ai/docs/scheduling-guide): a future meeting with a link
+ * and a guest from outside the org, that the rep has not declined.
+ */
+export function calendarService(deps: CalendarDeps) {
+  const now = deps.now ?? (() => new Date());
+  const syncing = new Map<string, Promise<unknown>>();
+
+  /** The rule for a calendar: guests from the rep's own domain or the org's website count as internal. */
+  async function ruleFor(orgId: string, owner: string | null): Promise<RecordRule> {
+    const site = (await deps.control.getOrg(orgId))?.website;
+    const domains = [owner?.split('@')[1], site ? new URL(site).hostname.replace(/^www\./, '') : undefined];
+    return { kind: 'external', tag: '[notetaker]', internalDomains: [...new Set(domains.filter((d): d is string => !!d).map((d) => d.toLowerCase()))] };
+  }
+
+  /** A booking whose call already has a bot for this meeting. */
+  async function bookedBot(db: Client, meetingUrl: string, startAt: string): Promise<boolean> {
+    const at = Date.parse(startAt);
+    const { rows } = await db.execute({
+      sql: `SELECT b.meeting_url, b.starts_at FROM bookings b JOIN calls c ON c.booking_id = b.id
+            WHERE c.status IN ('pending', 'scheduled') AND b.starts_at BETWEEN ? AND ?`,
+      args: [new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
+    });
+    return rows.some((r) => sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at }));
+  }
+
+  async function runSync(orgId: string, calendarId: string, updatedSince?: string): Promise<SyncResult> {
+    const result: SyncResult = { scheduled: 0, removed: 0, booked: 0, skipped: {} };
+    const db = await deps.control.openOrgDb(orgId);
+    const calendar = await deps.recall.getCalendar(calendarId);
+    await db.execute({ sql: 'UPDATE calendars SET status = ?, email = ?, updated_at = ? WHERE id = ?', args: [calendar.status, calendar.platform_email, now().toISOString(), calendarId] });
+    const owner = calendar.platform_email?.toLowerCase() ?? null;
+    const rule = await ruleFor(orgId, owner);
+    const org = await deps.control.getOrg(orgId);
+    const events = [...(await deps.recall.listCalendarEvents(calendarId, { updatedSince }))].sort((a, b) => a.start_time.localeCompare(b.start_time));
+
+    for (const ev of events) {
+      const d = decide(ev, owner, rule, now().getTime());
+      const mine = (await db.execute({ sql: 'SELECT * FROM calendar_bots WHERE event_id = ?', args: [ev.id] })).rows[0];
+      const set = (id: string, fields: Record<string, unknown>) => {
+        const keys = Object.keys(fields);
+        return db.execute({
+          sql: `UPDATE calendar_bots SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`,
+          args: [...keys.map((k) => fields[k] as string | null), now().toISOString(), id],
+        });
+      };
+
+      if (!d.record) {
+        result.skipped[d.reason] = (result.skipped[d.reason] ?? 0) + 1;
+        if (mine?.status === 'scheduled') {
+          // Recall unschedules the bots of deleted events itself.
+          if (!ev.is_deleted) await deps.recall.deleteCalendarEventBot(ev.id);
+          await set(String(mine.id), { status: 'removed', note: null });
+          result.removed++;
+        }
+        continue;
+      }
+      const meetingUrl = ev.meeting_url!;
+      if (mine?.status === 'scheduled' && mine.meeting_url === meetingUrl && mine.starts_at === ev.start_time) continue;
+      if (!mine && (await bookedBot(db, meetingUrl, ev.start_time))) {
+        result.booked++;
+        continue;
+      }
+
+      const id = mine ? String(mine.id) : randomUUID();
+      if (!mine) {
+        const at = now().toISOString();
+        await db.execute({
+          sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, meeting_url, starts_at, created_at, updated_at)
+                VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
+          args: [id, ev.id, calendarId, meetingUrl, ev.start_time, at, at],
+        });
+      }
+      const secret = randomBytes(24).toString('base64url');
+      const guest = externalGuests(eventFacts(ev, owner), rule.internalDomains)[0];
+      // Recall fills meeting_url and join_at from the event.
+      const { meeting_url: _url, join_at: _at, ...botConfig } = createBotBody({
+        meetingUrl,
+        botName: `${org?.name ?? 'Prepwon'} Notetaker`,
+        joinAt: new Date(ev.start_time),
+        transcriptWebhookUrl: `${deps.publicUrl}/orgs/${orgId}/calls/${id}/transcript?token=${secret}`,
+        metadata: { org: orgId, calendar_bot: id, ...(guest && { guest: guest.email }) },
+      });
+      try {
+        const key = deduplicationKey(ev);
+        const updated = await deps.recall.scheduleCalendarEventBot(ev.id, key, botConfig);
+        const bot = [...updated.bots].reverse().find((b) => b.deduplication_key === key) ?? updated.bots.at(-1);
+        await set(id, { status: 'scheduled', bot_id: bot?.bot_id ?? null, meeting_url: meetingUrl, starts_at: ev.start_time, hook_secret: sha256(secret), note: null });
+        result.scheduled++;
+      } catch (error) {
+        console.warn(`[CALENDAR] bot not scheduled for event ${ev.id}: ${error instanceof Error ? error.message : String(error)}`);
+        await set(id, { status: 'failed', note: 'The meeting bot could not be scheduled.' });
+      }
+    }
+    return result;
+  }
+
+  return {
+    platforms: deps.auth.platforms,
+
+    /** Starts a rep's sign-in: stores the state's hash and verifier, and returns where to send them. */
+    async connect(orgId: string, userId: string, platform: CalendarPlatform): Promise<URL> {
+      const secret = randomBytes(32).toString('base64url');
+      const state = `${orgId}.${secret}`;
+      const verifier = randomBytes(32).toString('base64url');
+      const db = await deps.control.openOrgDb(orgId);
+      await db.execute({ sql: 'DELETE FROM calendar_connects WHERE created_at < ?', args: [new Date(now().getTime() - CONNECT_TTL_MS).toISOString()] });
+      await db.execute({
+        sql: 'INSERT INTO calendar_connects (state_hash, user_id, platform, verifier, created_at) VALUES (?, ?, ?, ?, ?)',
+        args: [sha256(state), userId, platform, verifier, now().toISOString()],
+      });
+      return deps.auth.authUrl(platform, state, verifier);
+    },
+
+    /**
+     * The provider's answer. The state is used once and only within ten minutes.
+     * A calendar the rep already connected gets the new token instead of a second calendar.
+     */
+    async callback(state: string, code: string): Promise<{ orgId: string; calendar: Calendar } | null> {
+      const orgId = state.split('.')[0] ?? '';
+      if (!orgId || !(await deps.control.getOrg(orgId))) return null;
+      const db = await deps.control.openOrgDb(orgId);
+      const { rows } = await db.execute({ sql: 'DELETE FROM calendar_connects WHERE state_hash = ? RETURNING *', args: [sha256(state)] });
+      const pending = rows[0];
+      if (!pending || now().getTime() - Date.parse(String(pending.created_at)) > CONNECT_TTL_MS) return null;
+      const userId = String(pending.user_id);
+      const platform = pending.platform as CalendarPlatform;
+
+      const refreshToken = await deps.auth.refreshToken(platform, code, String(pending.verifier));
+      const client = deps.auth.client(platform);
+      let calendar: RecallCalendar = await deps.recall.createCalendar({
+        platform,
+        oauthClientId: client.id,
+        oauthClientSecret: client.secret,
+        oauthRefreshToken: refreshToken,
+        metadata: { org: orgId, user: userId },
+      });
+      // Recall does not deduplicate calendars: keep the rep's existing one for the same mailbox.
+      const existing = calendar.platform_email
+        ? (await db.execute({ sql: 'SELECT * FROM calendars WHERE user_id = ? AND platform = ? AND lower(email) = lower(?)', args: [userId, platform, calendar.platform_email] })).rows[0]
+        : undefined;
+      if (existing) {
+        await deps.recall.deleteCalendar(calendar.id);
+        calendar = await deps.recall.updateCalendarToken(String(existing.id), refreshToken);
+      }
+      const at = now().toISOString();
+      await db.execute({
+        sql: `INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT (id) DO UPDATE SET email = excluded.email, status = excluded.status, updated_at = excluded.updated_at`,
+        args: [calendar.id, userId, platform, calendar.platform_email, calendar.status, at, at],
+      });
+      return { orgId, calendar: { id: calendar.id, userId, platform, email: calendar.platform_email, status: calendar.status } };
+    },
+
+    /** A rep's calendars; every calendar in the org for `null`. */
+    async list(orgId: string, userId: string | null): Promise<Calendar[]> {
+      const db = await deps.control.openOrgDb(orgId);
+      const { rows } = await db.execute(
+        userId ? { sql: 'SELECT * FROM calendars WHERE user_id = ? ORDER BY created_at', args: [userId] } : 'SELECT * FROM calendars ORDER BY created_at',
+      );
+      return rows.map(toCalendar);
+    },
+
+    async get(orgId: string, calendarId: string): Promise<Calendar | null> {
+      const db = await deps.control.openOrgDb(orgId);
+      const r = (await db.execute({ sql: 'SELECT * FROM calendars WHERE id = ?', args: [calendarId] })).rows[0];
+      return r ? toCalendar(r) : null;
+    },
+
+    /** Disconnects the calendar in Recall, which unschedules its events' bots, and forgets it. */
+    async remove(orgId: string, calendarId: string): Promise<void> {
+      await deps.recall.deleteCalendar(calendarId);
+      const db = await deps.control.openOrgDb(orgId);
+      await db.execute({ sql: 'DELETE FROM calendars WHERE id = ?', args: [calendarId] });
+      await db.execute({ sql: "UPDATE calendar_bots SET status = 'removed', updated_at = ? WHERE calendar_id = ? AND status = 'scheduled'", args: [now().toISOString(), calendarId] });
+    },
+
+    /** The calendar's upcoming events, with whether each gets a bot. */
+    async upcoming(orgId: string, calendar: Calendar): Promise<UpcomingEvent[]> {
+      const db = await deps.control.openOrgDb(orgId);
+      const owner = calendar.email?.toLowerCase() ?? null;
+      const rule = await ruleFor(orgId, owner);
+      const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
+      const { rows } = await db.execute({ sql: "SELECT event_id, status FROM calendar_bots WHERE calendar_id = ? AND status IN ('scheduled', 'failed')", args: [calendar.id] });
+      const bots = new Map(rows.map((r) => [String(r.event_id), r.status as 'scheduled' | 'failed']));
+      return events
+        .filter((ev) => !ev.is_deleted)
+        .sort((a, b) => a.start_time.localeCompare(b.start_time))
+        .map((ev) => {
+          const facts = eventFacts(ev, owner);
+          return {
+            id: ev.id,
+            title: facts.title,
+            startAt: ev.start_time,
+            endAt: ev.end_time,
+            meetingUrl: ev.meeting_url,
+            guests: facts.guests,
+            decision: decide(ev, owner, rule, now().getTime()),
+            bot: bots.get(ev.id) ?? null,
+          };
+        });
+    },
+
+    /**
+     * calendar.sync_events: schedules, moves or removes bots for the changed
+     * events. One sync per calendar at a time; one that arrives meanwhile runs after it.
+     */
+    sync(orgId: string, calendarId: string, updatedSince?: string): Promise<SyncResult> {
+      const prev = syncing.get(calendarId) ?? Promise.resolve();
+      const next = prev.catch(() => {}).then(() => runSync(orgId, calendarId, updatedSince));
+      syncing.set(calendarId, next);
+      return next.finally(() => {
+        if (syncing.get(calendarId) === next) syncing.delete(calendarId);
+      });
+    },
+
+    /** calendar.update: re-reads the calendar's status (connected or disconnected). */
+    async updated(orgId: string, calendarId: string): Promise<RecallCalendar> {
+      const calendar = await deps.recall.getCalendar(calendarId);
+      const db = await deps.control.openOrgDb(orgId);
+      await db.execute({ sql: 'UPDATE calendars SET status = ?, email = ?, updated_at = ? WHERE id = ?', args: [calendar.status, calendar.platform_email, now().toISOString(), calendarId] });
+      return calendar;
+    },
+
+    /** The org a Recall calendar belongs to, if Prepwon connected it. */
+    async orgOf(calendarId: string): Promise<string | null> {
+      const calendar = await deps.recall.getCalendar(calendarId);
+      const orgId = calendar.metadata?.org;
+      if (!orgId || !(await deps.control.getOrg(orgId))) return null;
+      const db = await deps.control.openOrgDb(orgId);
+      return (await db.execute({ sql: 'SELECT 1 FROM calendars WHERE id = ?', args: [calendarId] })).rows[0] ? orgId : null;
+    },
+  };
+}
+
+export type CalendarService = ReturnType<typeof calendarService>;

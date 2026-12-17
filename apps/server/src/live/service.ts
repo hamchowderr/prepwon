@@ -1,0 +1,222 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+import type { ControlDb } from '@prepwon/db';
+import { applyExtraction, applySpeech, type CallState, liftGain, newCall, type Offer, type SpeechEvent, type Values } from '@prepwon/domain';
+import { isRep } from '@prepwon/domain';
+import type { Utterance } from '@prepwon/meetings';
+
+import type { FindPlaybook, Report } from '../report/build.ts';
+import type { Extractor } from './extract.ts';
+
+/** A call a bot listens to: a booking's bot (`calls`) or a calendar event's bot (`calendar_bots`). */
+export interface LiveCallRef {
+  source: 'booking' | 'calendar';
+  /** SHA-256 (hex) of the secret in the bot's transcript webhook URL. */
+  hookSecret: string | null;
+  /** The rep whose calendar the event is on; null for a booking. */
+  userId: string | null;
+  bookingId: string | null;
+}
+
+/** What the rep's view needs besides the call: the org's priced services and the playbook's usual numbers. */
+export interface LiveContext {
+  offers: Offer[];
+  estimates: Values | null;
+}
+
+export interface LiveDeps {
+  control: ControlDb;
+  extract: Extractor;
+  /** The org's playbook and services; without it the view has no offers or estimates. */
+  findPlaybook?: FindPlaybook;
+  /** Quiet time after a line before the model reads the new lines. Default 1200 ms. */
+  debounceMs?: number;
+  now?: () => Date;
+}
+
+type Listener = (state: CallState) => void;
+
+type Entry = { chain: Promise<unknown>; timer: ReturnType<typeof setTimeout> | null; running: Promise<void> | null; listeners: Set<Listener> };
+
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+
+export const EXTRACTION_FAILED = 'The numbers missed an update. They catch up on the next line.';
+
+/**
+ * Live calls, kept in each org's `live_calls` table. Changes to one call run one
+ * at a time in arrival order; the model reads new lines after a quiet moment, one
+ * pass at a time, and lines that arrive meanwhile wait for the next pass.
+ */
+export function liveCalls(deps: LiveDeps) {
+  const entries = new Map<string, Entry>();
+  const now = deps.now ?? (() => new Date());
+  const entry = (orgId: string, callId: string) => {
+    const key = `${orgId}/${callId}`;
+    let e = entries.get(key);
+    if (!e) entries.set(key, (e = { chain: Promise.resolve(), timer: null, running: null, listeners: new Set() }));
+    return e;
+  };
+
+  async function find(orgId: string, callId: string): Promise<LiveCallRef | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const call = (await db.execute({ sql: 'SELECT booking_id, hook_secret FROM calls WHERE id = ?', args: [callId] })).rows[0];
+    if (call) return { source: 'booking', hookSecret: (call.hook_secret as string | null) ?? null, userId: null, bookingId: call.booking_id as string };
+    const bot = (
+      await db.execute({
+        sql: 'SELECT b.hook_secret, c.user_id FROM calendar_bots b LEFT JOIN calendars c ON c.id = b.calendar_id WHERE b.id = ?',
+        args: [callId],
+      })
+    ).rows[0];
+    if (!bot) return null;
+    return { source: 'calendar', hookSecret: (bot.hook_secret as string | null) ?? null, userId: (bot.user_id as string | null) ?? null, bookingId: null };
+  }
+
+  /** A new call's state: the rep's name from their account, the prospect's from the booking. */
+  async function fresh(orgId: string, ref: LiveCallRef): Promise<CallState> {
+    let repName: string | null = null;
+    let prospect: string | null = null;
+    if (ref.userId) {
+      const u = (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [ref.userId] })).rows[0];
+      repName = (u?.name as string | undefined) || null;
+    }
+    if (ref.bookingId) {
+      const db = await deps.control.openOrgDb(orgId);
+      const b = (await db.execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [ref.bookingId] })).rows[0];
+      prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
+    }
+    return newCall({ repName, prospect });
+  }
+
+  async function read(orgId: string, callId: string): Promise<CallState | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [callId] })).rows[0];
+    return r ? (JSON.parse(r.state as string) as CallState) : null;
+  }
+
+  /** Applies one change to a call, after every earlier change to it, then tells its listeners. */
+  function update(orgId: string, callId: string, ref: LiveCallRef, change: (s: CallState) => CallState): Promise<CallState> {
+    const e = entry(orgId, callId);
+    const run = e.chain.then(async () => {
+      const before = (await read(orgId, callId)) ?? (await fresh(orgId, ref));
+      const after = change(before);
+      const at = now().toISOString();
+      const db = await deps.control.openOrgDb(orgId);
+      await db.execute({
+        sql: `INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT (id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at`,
+        args: [callId, ref.source, JSON.stringify(after), at, at],
+      });
+      for (const l of e.listeners) l(after);
+      return after;
+    });
+    e.chain = run.catch(() => {});
+    return run;
+  }
+
+  /** One model pass over the lines not read yet; runs again if more arrived meanwhile. */
+  async function extract(orgId: string, callId: string, ref: LiveCallRef): Promise<void> {
+    const e = entry(orgId, callId);
+    if (e.running) {
+      await e.running;
+      return extract(orgId, callId, ref);
+    }
+    const s = await read(orgId, callId);
+    if (!s || s.transcript.length <= s.extractedTo) return;
+    const to = s.transcript.length;
+    e.running = (async () => {
+      try {
+        const x = await deps.extract(s, to);
+        await update(orgId, callId, ref, (cur) => applyExtraction(cur, x, to));
+      } catch (error) {
+        console.warn(`[LIVE] extraction failed for ${callId}: ${error instanceof Error ? error.message : String(error)}`);
+        await update(orgId, callId, ref, (cur) => ({ ...cur, error: EXTRACTION_FAILED }));
+      }
+    })().finally(() => {
+      e.running = null;
+    });
+    await e.running;
+  }
+
+  function schedule(orgId: string, callId: string, ref: LiveCallRef) {
+    const e = entry(orgId, callId);
+    if (e.timer) clearTimeout(e.timer);
+    e.timer = setTimeout(() => {
+      e.timer = null;
+      void extract(orgId, callId, ref).catch(() => {});
+    }, deps.debounceMs ?? 1200);
+  }
+
+  return {
+    find,
+
+    /** Whether `token` is the call's transcript webhook secret. */
+    checkHook(ref: LiveCallRef, token: string): boolean {
+      if (!ref.hookSecret || !token) return false;
+      const a = Buffer.from(sha256(token));
+      const b = Buffer.from(ref.hookSecret);
+      return a.length === b.length && timingSafeEqual(new Uint8Array(a), new Uint8Array(b));
+    },
+
+    /** The call's state; a call whose bot has heard nothing yet starts empty. */
+    async state(orgId: string, callId: string, ref: LiveCallRef): Promise<CallState> {
+      await entry(orgId, callId).chain;
+      return (await read(orgId, callId)) ?? (await fresh(orgId, ref));
+    },
+
+    /** A finalized line: shown at once, read by the model after a quiet moment. */
+    async line(orgId: string, callId: string, ref: LiveCallRef, u: Utterance): Promise<CallState> {
+      const s = await update(orgId, callId, ref, (cur) => ({
+        ...cur,
+        transcript: [...cur.transcript, { speaker: u.speaker, text: u.text, at: u.at, rep: isRep({ name: u.speaker, isHost: u.isHost }, cur.repName) }],
+      }));
+      schedule(orgId, callId, ref);
+      return s;
+    },
+
+    /** A speech event: talk time only. */
+    speech(orgId: string, callId: string, ref: LiveCallRef, ev: SpeechEvent): Promise<CallState> {
+      return update(orgId, callId, ref, (cur) => ({ ...cur, talk: applySpeech(cur.talk, ev), talkAt: Math.max(cur.talkAt, ev.at) }));
+    },
+
+    showMath(orgId: string, callId: string, ref: LiveCallRef, show: boolean): Promise<CallState> {
+      return update(orgId, callId, ref, (cur) => ({ ...cur, showMath: show }));
+    },
+
+    /** Runs the pending model pass now instead of after the quiet moment, and waits for it. */
+    async flush(orgId: string, callId: string, ref: LiveCallRef): Promise<void> {
+      const e = entry(orgId, callId);
+      if (e.timer) {
+        clearTimeout(e.timer);
+        e.timer = null;
+      }
+      await e.chain;
+      await extract(orgId, callId, ref);
+    },
+
+    /** Calls `listener` with each new state until the returned function is called. */
+    subscribe(orgId: string, callId: string, listener: Listener): () => void {
+      const e = entry(orgId, callId);
+      e.listeners.add(listener);
+      return () => e.listeners.delete(listener);
+    },
+
+    /** The org's priced services as offers, and the playbook's numbers for a booking's researched industry. */
+    async context(orgId: string, ref: LiveCallRef): Promise<LiveContext> {
+      if (!deps.findPlaybook) return { offers: [], estimates: null };
+      let industry: string | null = null;
+      if (ref.bookingId) {
+        const db = await deps.control.openOrgDb(orgId);
+        const r = (await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [ref.bookingId] })).rows[0];
+        industry = r?.content ? ((JSON.parse(r.content as string) as Report).industry ?? null) : null;
+      }
+      const { playbook, services } = await deps.findPlaybook(orgId, industry);
+      const offers: Offer[] = services.flatMap((sv) =>
+        sv.price === null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, price: sv.price, value: (v: Values) => liftGain(v, sv.lever, playbook?.lifts?.[sv.lever] ?? 0.1) }],
+      );
+      // Industry numbers only for a booking: a calendar event has no research behind it.
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null };
+    },
+  };
+}
+
+export type LiveCalls = ReturnType<typeof liveCalls>;

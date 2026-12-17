@@ -80,4 +80,68 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // Names one booking across repeated webhook deliveries. Null on older rows and
+  // on rows older code writes, so the partial unique index never sees them.
+  'ALTER TABLE bookings ADD COLUMN booking_key TEXT',
+  'CREATE UNIQUE INDEX bookings_key ON bookings (booking_key) WHERE booking_key IS NOT NULL',
+  // What the org sells, drafted from its own website. Used only once someone approves it.
+  `CREATE TABLE company_profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    website TEXT NOT NULL,
+    draft TEXT CHECK (draft IS NULL OR json_valid(draft)),
+    approved TEXT CHECK (approved IS NULL OR json_valid(approved)),
+    drafted_at TEXT,
+    approved_at TEXT,
+    approved_by TEXT
+  )`,
+  // A rep's calendar sign-in in progress: the hashed OAuth state and its PKCE verifier, used once.
+  `CREATE TABLE calendar_connects (
+    state_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK (platform IN ('google_calendar', 'microsoft_outlook')),
+    verifier TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  // Reps' connected calendars, by their Recall Calendar V2 id.
+  `CREATE TABLE calendars (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK (platform IN ('google_calendar', 'microsoft_outlook')),
+    email TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // The bot each synced calendar event has, if any.
+  `CREATE TABLE calendar_bots (
+    id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL UNIQUE,
+    calendar_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'scheduled', 'failed', 'removed')),
+    bot_id TEXT,
+    meeting_url TEXT,
+    starts_at TEXT,
+    hook_secret TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // The report's push to the org's CRM, one per booking, claimed before the CRM is called.
+  `CREATE TABLE crm_syncs (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'failed')),
+    contact_id TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // A call's live state while its bot listens: the transcript, what the prospect said, the next question.
+  // `id` is the call's id in `calls` (a booking's bot) or `calendar_bots` (a calendar event's bot).
+  `CREATE TABLE live_calls (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('booking', 'calendar')),
+    state TEXT NOT NULL CHECK (json_valid(state)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

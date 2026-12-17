@@ -1,0 +1,287 @@
+/** Reps' calendars: sign-in, Recall Calendar V2, the sync that schedules bots, and the routes. */
+import type { ControlDb } from '@prepwon/db';
+import { type RecallCalendar, type RecallCalendarEvent, signRecallWebhook } from '@prepwon/meetings';
+import { describe, expect, it } from 'vitest';
+
+import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
+import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
+import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
+import { PUBLIC_URL, testServer, tick } from './helpers.ts';
+
+const NOW = new Date('2026-12-16T12:00:00Z');
+const WHSEC = `whsec_${Buffer.from('recall-test-secret-0123456789abcd').toString('base64')}`;
+const REP = 'rep@acme-automation.test';
+
+/** A Google Calendar event as Recall syncs it: an intro call with a roofer, two days out. */
+function gEvent(over: Partial<RecallCalendarEvent> = {}, guests = ['owner@roofing.test']): RecallCalendarEvent {
+  return {
+    id: 'ev1',
+    calendar_id: 'cal1',
+    start_time: '2026-12-18T15:00:00Z',
+    end_time: '2026-12-18T15:30:00Z',
+    meeting_url: 'https://meet.google.com/abc-defg-hij',
+    meeting_platform: 'google_meet',
+    is_deleted: false,
+    bots: [],
+    raw: { summary: 'Intro call', status: 'confirmed', attendees: [{ email: REP, self: true, responseStatus: 'accepted' }, ...guests.map((email) => ({ email }))] },
+    ...over,
+  };
+}
+
+/** A Recall Calendar V2 API in memory, recording what Prepwon asks of it. */
+function fakeRecall() {
+  const calendars = new Map<string, RecallCalendar>();
+  let events: RecallCalendarEvent[] = [];
+  const log: string[] = [];
+  const configs: Record<string, unknown>[] = [];
+  let n = 0;
+  const recall: CalendarRecall = {
+    async createCalendar(input) {
+      const c: RecallCalendar = { id: `cal${++n}`, platform: input.platform, platform_email: REP, status: 'connected', metadata: input.metadata };
+      calendars.set(c.id, c);
+      log.push(`create ${c.id} ${input.oauthClientId} ${input.oauthRefreshToken}`);
+      return c;
+    },
+    async updateCalendarToken(id, token) {
+      log.push(`token ${id} ${token}`);
+      return calendars.get(id)!;
+    },
+    async getCalendar(id) {
+      const c = calendars.get(id);
+      if (!c) throw new Error('404');
+      return c;
+    },
+    async deleteCalendar(id) {
+      log.push(`delete ${id}`);
+      calendars.delete(id);
+      return {};
+    },
+    async listCalendarEvents() {
+      return events;
+    },
+    async scheduleCalendarEventBot(eventId, key, config) {
+      log.push(`bot ${eventId} ${key}`);
+      configs.push(config);
+      const ev = events.find((e) => e.id === eventId)!;
+      return { ...ev, bots: [{ bot_id: `bot-${eventId}`, start_time: ev.start_time, deduplication_key: key, meeting_url: ev.meeting_url! }] };
+    },
+    async deleteCalendarEventBot(eventId) {
+      log.push(`unbot ${eventId}`);
+      return { ...events.find((e) => e.id === eventId)!, bots: [] };
+    },
+  };
+  return { recall, calendars, log, configs, setEvents: (e: RecallCalendarEvent[]) => (events = e) };
+}
+
+async function signIn(server: Awaited<ReturnType<typeof testServer>>, email: string) {
+  const req = (path: string, body: unknown) =>
+    new Request(`${PUBLIC_URL}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: PUBLIC_URL }, body: JSON.stringify(body) });
+  await server.handlers.auth(req('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }));
+  await tick();
+  const code = server.sent.filter((s) => s.email === email).at(-1)!.code;
+  const res = await server.handlers.auth(req('/api/auth/sign-in/email-otp', { email, otp: code }));
+  const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+  const session = (await (await server.handlers.auth(new Request(`${PUBLIC_URL}/api/auth/get-session`, { headers: { cookie } }))).json()) as { user: { id: string } };
+  return { cookie, userId: session.user.id };
+}
+
+async function setup(options: { calendars?: boolean } = {}) {
+  const fake = fakeRecall();
+  const codes: string[] = [];
+  const auth = {
+    platforms: ['google_calendar' as const],
+    authUrl: (_p: string, state: string) => new URL(`https://accounts.google.test/auth?state=${encodeURIComponent(state)}`),
+    refreshToken: async (_p: string, code: string) => {
+      codes.push(code);
+      if (code === 'bad') throw new Error('invalid_grant');
+      return `refresh-${code}`;
+    },
+    client: () => ({ id: 'google-client', secret: 'google-secret' }),
+  };
+  let clock = NOW;
+  const server = await testServer({
+    calendars: options.calendars === false ? undefined : (control: ControlDb) => calendarService({ control, recall: fake.recall, auth, publicUrl: PUBLIC_URL, now: () => clock }),
+    recallWebhookSecret: WHSEC,
+    appUrl: 'https://app.prepwon.test',
+  });
+  const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
+  const owner = await signIn(server, 'owner@acme-automation.test');
+  const rep = await signIn(server, REP);
+  const stranger = await signIn(server, 'other@else.test');
+  await server.control.addMember(org.id, owner.userId, 'owner');
+  await server.control.addMember(org.id, rep.userId, 'member');
+
+  const call = async (who: { cookie: string } | null, method: string, calendarId?: string, action?: 'connect' | 'events', body?: unknown) => {
+    const res = await server.handlers.calendars(
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/calendars`, {
+        method,
+        headers: { 'content-type': 'application/json', ...(who && { cookie: who.cookie }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+      org.id,
+      calendarId,
+      action,
+    );
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  };
+  /** Starts the rep's sign-in and answers it with `code`, as Google would. */
+  const connect = async (who = rep, code = 'ok') => {
+    const { body } = await call(who, 'POST', undefined, 'connect', { platform: 'google_calendar' });
+    const state = new URL(body.url).searchParams.get('state')!;
+    const res = await server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(state)}&code=${code}`));
+    return { state, location: res.headers.get('location'), status: res.status };
+  };
+  const webhook = async (event: unknown, secret = WHSEC) => {
+    const payload = JSON.stringify(event);
+    const id = `msg_${Math.random()}`;
+    const ts = Math.floor(Date.now() / 1000);
+    const res = await server.handlers.recallWebhook(
+      new Request(`${PUBLIC_URL}/recall/calendar`, {
+        method: 'POST',
+        headers: { 'webhook-id': id, 'webhook-timestamp': String(ts), 'webhook-signature': signRecallWebhook(secret, id, ts, payload) },
+        body: payload,
+      }),
+    );
+    for (let i = 0; i < 20; i++) await tick();
+    return res.status;
+  };
+  const db = await server.control.openOrgDb(org.id);
+  const bots = async () => (await db.execute('SELECT event_id, status, bot_id, starts_at, hook_secret FROM calendar_bots ORDER BY created_at')).rows;
+  return { server, org, owner, rep, stranger, call, connect, webhook, fake, codes, db, bots, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
+}
+
+describe('calendar sign-in', () => {
+  it('asks Google for offline, read-only access with PKCE on our callback', () => {
+    const url = calendarAuth({ google: { id: 'gid', secret: 'gs' } }, 'https://api.prepwon.test').authUrl('google_calendar', 'o1.state', 'v'.repeat(43));
+    expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: 'gid',
+      redirect_uri: 'https://api.prepwon.test/calendar/oauth/callback',
+      state: 'o1.state',
+      scope: GOOGLE_SCOPES.join(' '),
+      code_challenge_method: 'S256',
+      access_type: 'offline',
+      prompt: 'consent',
+    });
+    expect(calendarAuth({}, 'https://x.test').platforms).toEqual([]);
+  });
+
+  it("connects the rep's calendar in Recall once, and lists it only to them and owners", async () => {
+    const t = await setup();
+    expect((await t.call(null, 'GET')).status).toBe(401);
+    expect((await t.call(t.stranger, 'GET')).status).toBe(404);
+    expect((await t.call(t.rep, 'POST', undefined, 'connect', { platform: 'microsoft_outlook' })).status).toBe(400);
+
+    const first = await t.connect();
+    expect(first.location).toBe('https://app.prepwon.test/settings/calendar?calendar=connected');
+    expect(t.fake.log).toEqual(['create cal1 google-client refresh-ok']);
+    expect(t.fake.calendars.get('cal1')!.metadata).toEqual({ org: t.org.id, user: t.rep.userId });
+
+    // The state works once.
+    const replay = await t.server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(first.state)}&code=ok`));
+    expect(replay.headers.get('location')).toContain('calendar=failed');
+
+    // Signing in again keeps one calendar and gives it the new token.
+    await t.connect(t.rep, 'again');
+    expect(t.fake.log.slice(1)).toEqual(['create cal2 google-client refresh-again', 'delete cal2', 'token cal1 refresh-again']);
+
+    const mine = await t.call(t.rep, 'GET');
+    expect(mine.body).toEqual({ platforms: ['google_calendar'], calendars: [{ id: 'cal1', userId: t.rep.userId, platform: 'google_calendar', email: REP, status: 'connected' }] });
+    expect((await t.call(t.owner, 'GET')).body.calendars).toHaveLength(1);
+  });
+
+  it('refuses an old state or a failed code exchange', async () => {
+    const t = await setup();
+    const { body } = await t.call(t.rep, 'POST', undefined, 'connect', { platform: 'google_calendar' });
+    const state = new URL(body.url).searchParams.get('state')!;
+    t.advance(11 * 60_000);
+    const late = await t.server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(state)}&code=ok`));
+    expect(late.headers.get('location')).toContain('calendar=failed');
+    expect((await t.connect(t.rep, 'bad')).location).toContain('calendar=failed');
+    expect(t.fake.log).toEqual([]);
+    expect((await (await setup({ calendars: false })).call(null, 'GET')).status).toBe(401);
+  });
+});
+
+describe('calendar sync', () => {
+  it('lists upcoming events and gives a booked external call a bot through the signed webhook', async () => {
+    const t = await setup();
+    await t.connect();
+    const internal = gEvent({ id: 'ev2', start_time: '2026-12-19T15:00:00Z', end_time: '2026-12-19T16:00:00Z', meeting_url: 'https://meet.google.com/xyz-team-sync' }, ['sam@acme-automation.test']);
+    t.fake.setEvents([gEvent(), internal]);
+
+    const events = await t.call(t.rep, 'GET', 'cal1', 'events');
+    expect(events.body.events.map((e: { id: string; decision: unknown; bot: unknown }) => [e.id, e.decision, e.bot])).toEqual([
+      ['ev1', { record: true }, null],
+      ['ev2', { record: false, reason: 'internal_only' }, null],
+    ]);
+    expect((await t.call(t.owner, 'GET', 'cal1', 'events')).status).toBe(200);
+
+    expect(await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1', last_updated_ts: '2026-12-16T11:00:00Z' } }, `whsec_${Buffer.from('wrong-secret-0123456789abcdefgh').toString('base64')}`)).toBe(401);
+    expect(await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1', last_updated_ts: '2026-12-16T11:00:00Z' } })).toBe(202);
+
+    expect(t.fake.log.at(-1)).toBe('bot ev1 2026-12-18T15:00:00Z-https://meet.google.com/abc-defg-hij');
+    const rows = await t.bots();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ event_id: 'ev1', status: 'scheduled', bot_id: 'bot-ev1' });
+    expect(String(rows[0]!.hook_secret)).toMatch(/^[0-9a-f]{64}$/);
+    const config = t.fake.configs[0]!;
+    expect(config.bot_name).toBe('Acme Automation Notetaker');
+    expect(config).not.toHaveProperty('meeting_url');
+    expect(config).not.toHaveProperty('join_at');
+    expect((await t.call(t.rep, 'GET', 'cal1', 'events')).body.events[0].bot).toBe('scheduled');
+
+    // The same sync again books nothing new; a declined meeting loses its bot.
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    expect(t.fake.log.filter((l) => l.startsWith('bot '))).toHaveLength(1);
+    t.fake.setEvents([gEvent({ raw: { summary: 'Intro call', attendees: [{ email: REP, self: true, responseStatus: 'declined' }, { email: 'owner@roofing.test' }] } })]);
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    expect(t.fake.log.at(-1)).toBe('unbot ev1');
+    expect((await t.bots())[0]).toMatchObject({ status: 'removed' });
+  });
+
+  it('moves a rescheduled bot and leaves a booked meeting to its booking bot', async () => {
+    const t = await setup();
+    await t.connect();
+    const svc = calendarService({ control: t.server.control, recall: t.fake.recall, auth: { platforms: [], authUrl: () => new URL('https://x'), refreshToken: async () => '', client: () => ({ id: '', secret: '' }) }, publicUrl: PUBLIC_URL, now: () => NOW });
+
+    t.fake.setEvents([gEvent()]);
+    expect((await svc.sync(t.org.id, 'cal1')).scheduled).toBe(1);
+    t.fake.setEvents([gEvent({ start_time: '2026-12-18T16:00:00Z', end_time: '2026-12-18T16:30:00Z' })]);
+    expect((await svc.sync(t.org.id, 'cal1')).scheduled).toBe(1);
+    expect((await t.bots())[0]).toMatchObject({ status: 'scheduled', starts_at: '2026-12-18T16:00:00Z' });
+
+    // A meeting that came through the booking webhook already has its bot.
+    const secret = await t.server.control.setBookingsSecret(t.org.id);
+    const res = await t.server.handlers.bookings(
+      new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
+        body: JSON.stringify({ prospectEmail: 'ana@plumbing.test', prospectName: 'Ana', website: 'https://plumbing.test', meetingUrl: 'https://meet.google.com/ppp-qqqq-rrr', startAt: '2026-12-20T15:00:00Z' }),
+      }),
+      t.org.id,
+    );
+    const { id: bookingId } = (await res.json()) as { id: string };
+    await t.db.execute({ sql: "INSERT INTO calls (id, booking_id, status, bot_id, created_at) VALUES ('c1', ?, 'scheduled', 'booking-bot', 'x')", args: [bookingId] });
+    t.fake.setEvents([gEvent({ id: 'ev3', start_time: '2026-12-20T15:00:00Z', end_time: '2026-12-20T15:30:00Z', meeting_url: 'https://meet.google.com/ppp-qqqq-rrr' }, ['ana@plumbing.test'])]);
+    expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ scheduled: 0, booked: 1 });
+  });
+
+  it('records a disconnect, ignores calendars it did not connect, and removes a calendar', async () => {
+    const t = await setup();
+    await t.connect();
+    t.fake.calendars.set('cal1', { ...t.fake.calendars.get('cal1')!, status: 'disconnected' });
+    await t.webhook({ event: 'calendar.update', data: { calendar_id: 'cal1' } });
+    expect((await t.call(t.rep, 'GET')).body.calendars[0].status).toBe('disconnected');
+
+    t.fake.calendars.set('other', { id: 'other', platform: 'google_calendar', platform_email: 'x@y.test', status: 'connected', metadata: {} });
+    expect(await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'other' } })).toBe(202);
+    expect(t.fake.log.filter((l) => l.startsWith('bot '))).toEqual([]);
+
+    expect((await t.call(t.stranger, 'DELETE', 'cal1')).status).toBe(404);
+    expect((await t.call(t.rep, 'DELETE', 'cal1')).status).toBe(204);
+    expect(t.fake.log.at(-1)).toBe('delete cal1');
+    expect((await t.call(t.rep, 'GET')).body.calendars).toEqual([]);
+  });
+});

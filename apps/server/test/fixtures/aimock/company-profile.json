@@ -1,0 +1,13 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Website: https://www.example-automation.test/",
+        "systemMessage": "You read a company's own website"
+      },
+      "response": {
+        "content": "{\"summary\": \"Example Automation Co builds automations and AI systems for home service businesses.\", \"audience\": \"Owners of home service businesses such as roofers and plumbers.\", \"services\": [{\"name\": \"Speed to Lead\", \"does\": \"Replies to every new web enquiry within minutes.\", \"lever\": \"conv\", \"quote\": \"replies to every new web enquiry\", \"source\": \"https://www.example-automation.test/\"}, {\"name\": \"Missed-Call Text Back\", \"does\": \"Texts a caller whose call was missed, with a booking link.\", \"lever\": \"leads\", \"quote\": \"the caller gets a text with your booking link\", \"source\": \"https://www.example-automation.test/services\"}, {\"name\": \"Review Requests\", \"does\": \"Asks each customer for a review after the job.\", \"lever\": \"leads\", \"quote\": \"After each job, customers get a short text\", \"source\": \"https://www.example-automation.test/services\"}, {\"name\": \"Voice Agent\", \"does\": \"Answers every call.\", \"lever\": \"leads\", \"quote\": \"answers every call around the clock\", \"source\": \"https://www.example-automation.test/\"}, {\"name\": \"speed to lead\", \"does\": \"Same service again.\", \"lever\": \"conv\", \"quote\": \"replies to every new web enquiry\", \"source\": \"https://www.example-automation.test/\"}]}"
+      }
+    }
+  ]
+}

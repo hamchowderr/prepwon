@@ -1,5 +1,7 @@
 import { type Auth, signedInUser } from '@prepwon/auth';
 import type { ControlDb } from '@prepwon/db';
+import { createHash } from 'node:crypto';
+
 import { Mastra } from '@mastra/core';
 import { registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
@@ -7,8 +9,17 @@ import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from '@prepwon/domain';
 import { z } from 'zod';
 
+import { verifyRecallWebhook } from '@prepwon/meetings';
+
+import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
+import type { CalendarService } from './calendar/service.ts';
+import { liveCallAgent } from './live/extract.ts';
+import { companyAgent, type CompanyDraft } from './company/profile.ts';
+import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
+import { createLiveHandlers, type LiveAction, type LiveHandlers } from './live/handlers.ts';
+import type { LiveCalls } from './live/service.ts';
 import { problemsAgent } from './report/problems.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
 
@@ -20,15 +31,44 @@ export interface ServerDeps {
    * workflow. The webhook answers 201 whatever this does.
    */
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
+  /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
+  draftCompany?: (website: string) => Promise<CompanyDraft>;
+  /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
+  calendars?: CalendarService;
+  /** Recall's webhook signing secret (`whsec_...`), for calendar.* events. */
+  recallWebhookSecret?: string;
+  /** Where a rep lands after the calendar sign-in. */
+  appUrl?: string;
+  /** Live calls: the bots' transcripts, the rep's view and the prospect's screen. Without it, those routes answer 503. */
+  live?: LiveCalls;
+  /** Signs the prospect screen's links. */
+  screenSecret?: string;
+  /** The server's public URL, for the prospect screen's link. */
+  publicUrl?: string;
 }
 
-export interface Handlers {
+export interface Handlers extends LiveHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
+  /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
+  company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
+  /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
+  calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events'): Promise<Response>;
+  /** The provider's answer to a calendar sign-in. */
+  calendarCallback(request: Request): Promise<Response>;
+  /** Recall's calendar.sync_events and calendar.update webhooks. */
+  recallWebhook(request: Request): Promise<Response>;
 }
+
+export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
+
+export type CompanyAction = 'draft' | 'approve';
+
+/** Which website to draft from: the org's own unless another is given. */
+export const draftInput = z.strictObject({ website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }).optional() });
 
 export type LibraryKind = 'templates' | 'playbooks' | 'services';
 
@@ -43,7 +83,20 @@ export const bookingInput = z.looseObject({
   website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }),
   meetingUrl: z.url(),
   startAt: z.iso.datetime({ offset: true }),
+  /** The scheduling tool's own id for the booking, when it sends one. */
+  bookingId: z.string().trim().min(1).max(200).optional(),
 });
+
+/**
+ * One key per booking, so a delivery the scheduling tool repeats is not a
+ * second booking: its own booking id when it sends one, otherwise who booked,
+ * which meeting and when.
+ */
+export function bookingKey(booking: BookingInput): string {
+  if (booking.bookingId) return `id:${booking.bookingId}`;
+  const parts = [booking.prospectEmail.toLowerCase(), booking.meetingUrl, new Date(booking.startAt).toISOString()];
+  return `sha256:${createHash('sha256').update(parts.join('\n')).digest('hex')}`;
+}
 
 export type BookingInput = z.infer<typeof bookingInput>;
 
@@ -63,8 +116,34 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ da
   return { error: json({ error: 'invalid', message: issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid body' }, 400) };
 }
 
-export function createHandlers({ control, auth, onBooking }: ServerDeps): Handlers {
+export function createHandlers({ control, auth, onBooking, draftCompany, calendars, recallWebhookSecret, appUrl, live, screenSecret, publicUrl }: ServerDeps): Handlers {
+  /**
+   * The signed-in user's role in the org, or the answer to send instead:
+   * 401 signed out, 404 not a member (another org's data is not found), 403 a
+   * write by someone who is not an owner.
+   */
+  async function access(
+    request: Request,
+    orgId: string,
+    options: { memberWrites?: boolean } = {},
+  ): Promise<{ userId: string; method: string; role: string } | { error: Response }> {
+    const user = await signedInUser(auth, request.headers);
+    if (!user) return { error: json({ error: 'unauthorized' }, 401) };
+    const role = (await control.orgsForUser(user.id)).find((o) => o.id === orgId)?.role;
+    if (!role) return { error: json({ error: 'not_found' }, 404) };
+    const method = request.method.toUpperCase();
+    if (method !== 'GET' && role !== 'owner' && !options.memberWrites) return { error: json({ error: 'forbidden', message: 'Only an owner can change this' }, 403) };
+    return { userId: user.id, method, role };
+  }
+
   return {
+    // Reps switch the prospect screen's numbers on their own calls, so members may write there.
+    ...createLiveHandlers({
+      live,
+      access: (request, orgId) => access(request, orgId, { memberWrites: true }),
+      screenSecret: screenSecret ?? '',
+      publicUrl: publicUrl ?? '',
+    }),
     auth: (request) => auth.handler(request),
 
     async bookings(request, orgId) {
@@ -87,21 +166,29 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
       }
 
       const booking = parsed.data;
-      const id = crypto.randomUUID();
+      const key = bookingKey(booking);
       const db = await control.openOrgDb(orgId);
-      await db.execute({
-        sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      // A repeated delivery finds the key taken and gets the first booking's id; nothing starts again.
+      const inserted = await db.execute({
+        sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT (booking_key) WHERE booking_key IS NOT NULL DO NOTHING RETURNING id`,
         args: [
-          id,
+          crypto.randomUUID(),
           new Date().toISOString(),
           JSON.stringify(booking),
           booking.prospectEmail.toLowerCase(),
           booking.website,
           booking.meetingUrl,
           new Date(booking.startAt).toISOString(),
+          key,
         ],
       });
+      if (!inserted.rows[0]) {
+        const { rows } = await db.execute({ sql: 'SELECT id FROM bookings WHERE booking_key = ?', args: [key] });
+        return json({ id: String(rows[0]!.id), repeated: true }, 200);
+      }
+      const id = String(inserted.rows[0].id);
       onBooking?.(orgId, id).catch((error: unknown) => {
         console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
       });
@@ -109,13 +196,10 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
     },
 
     async library(request, orgId, kind, itemId) {
-      const user = await signedInUser(auth, request.headers);
-      if (!user) return json({ error: 'unauthorized' }, 401);
-      // Members read; only owners change what the org sells and at what price. Another org's data answers 404.
-      const role = (await control.orgsForUser(user.id)).find((o) => o.id === orgId)?.role;
-      if (!role) return json({ error: 'not_found' }, 404);
-      const method = request.method.toUpperCase();
-      if (method !== 'GET' && role !== 'owner') return json({ error: 'forbidden', message: 'Only an owner can change this' }, 403);
+      // Members read; only owners change what the org sells and at what price.
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      const { method } = a;
 
       if (kind === 'templates') {
         return method === 'GET' ? json({ playbooks: PLAYBOOK_TEMPLATES, services: SERVICE_TEMPLATES }) : json({ error: 'method_not_allowed' }, 405);
@@ -149,6 +233,104 @@ export function createHandlers({ control, auth, onBooking }: ServerDeps): Handle
         if (itemId && method === 'DELETE') return (await lib.removeService(itemId)) ? new Response(null, { status: 204 }) : missing();
       }
       return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async company(request, orgId, action) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      const store = companyStore(await control.openOrgDb(orgId));
+      const none = () => json({ error: 'not_found', message: 'There is no draft yet' }, 404);
+
+      if (!action && a.method === 'GET') return json((await store.get()) ?? { website: null, draft: null, approved: null });
+      if (!action && a.method === 'PUT') {
+        const b = await readBody(request, companyEdit);
+        if ('error' in b) return b.error;
+        return (await store.editDraft(b.data).then((p) => p && json(p))) ?? none();
+      }
+      if (action === 'draft' && a.method === 'POST') {
+        const b = await readBody(request, draftInput);
+        if ('error' in b) return b.error;
+        const website = b.data.website ?? (await control.getOrg(orgId))?.website;
+        if (!website) return json({ error: 'invalid', message: 'website: the organisation has no website, so give one' }, 400);
+        if (!draftCompany) return json({ error: 'unavailable', message: 'Drafting is not set up on this server' }, 503);
+        try {
+          return json(await store.saveDraft(await draftCompany(website)), 201);
+        } catch (error) {
+          console.warn(`[COMPANY] draft failed for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
+          return json({ error: 'draft_failed', message: 'The website could not be read. Check the address and try again.' }, 502);
+        }
+      }
+      if (action === 'approve' && a.method === 'POST') return (await store.approve(a.userId).then((p) => p && json(p))) ?? none();
+      return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async calendars(request, orgId, calendarId, action) {
+      // Each rep connects and removes their own calendar; an owner sees and removes any in the org.
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (!calendars) return json({ error: 'unavailable', message: 'Calendars are not set up on this server' }, 503);
+      const owner = a.role === 'owner';
+
+      if (!calendarId && !action && a.method === 'GET') {
+        return json({ platforms: calendars.platforms, calendars: await calendars.list(orgId, owner ? null : a.userId) });
+      }
+      if (action === 'connect' && a.method === 'POST') {
+        const b = await readBody(request, calendarConnectInput);
+        if ('error' in b) return b.error;
+        if (!calendars.platforms.includes(b.data.platform)) return json({ error: 'invalid', message: 'platform: this calendar is not available' }, 400);
+        return json({ url: (await calendars.connect(orgId, a.userId, b.data.platform)).toString() });
+      }
+      if (!calendarId) return json({ error: 'method_not_allowed' }, 405);
+      const calendar = await calendars.get(orgId, calendarId);
+      if (!calendar || (!owner && calendar.userId !== a.userId)) return json({ error: 'not_found' }, 404);
+      if (action === 'events' && a.method === 'GET') return json({ events: await calendars.upcoming(orgId, calendar) });
+      if (!action && a.method === 'DELETE') {
+        await calendars.remove(orgId, calendar.id);
+        return new Response(null, { status: 204 });
+      }
+      return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async calendarCallback(request) {
+      const q = new URL(request.url).searchParams;
+      const back = (result: 'connected' | 'failed') => {
+        const to = new URL('/settings/calendar', appUrl ?? new URL(request.url).origin);
+        to.searchParams.set('calendar', result);
+        return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+      };
+      const state = q.get('state');
+      const code = q.get('code');
+      if (!calendars || !state || !code) return back('failed');
+      try {
+        return back((await calendars.callback(state, code)) ? 'connected' : 'failed');
+      } catch (error) {
+        console.warn(`[CALENDAR] sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
+        return back('failed');
+      }
+    },
+
+    async recallWebhook(request) {
+      const payload = await request.text();
+      const headers = Object.fromEntries(request.headers);
+      if (!recallWebhookSecret || !verifyRecallWebhook(recallWebhookSecret, headers, payload)) return json({ error: 'unauthorized' }, 401);
+      let event: { event?: string; data?: { calendar_id?: string; last_updated_ts?: string } };
+      try {
+        event = JSON.parse(payload);
+      } catch {
+        return json({ error: 'invalid' }, 400);
+      }
+      const calendarId = event.data?.calendar_id;
+      if (!calendars || !calendarId || (event.event !== 'calendar.sync_events' && event.event !== 'calendar.update')) return json({ ok: true });
+      // Answer at once; the sync reads Recall and may schedule many bots.
+      void (async () => {
+        const orgId = await calendars.orgOf(calendarId);
+        if (!orgId) return;
+        if (event.event === 'calendar.update') await calendars.updated(orgId, calendarId);
+        else await calendars.sync(orgId, calendarId, event.data?.last_updated_ts);
+      })().catch((error: unknown) => {
+        console.error(`[CALENDAR] ${event.event} failed for ${calendarId}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      return json({ ok: true }, 202);
     },
   };
 }
@@ -185,6 +367,63 @@ export function apiRoutes(handlers: Handlers) {
         handler: (c) => handlers.library(c.req.raw, c.req.param('orgId'), kind, c.req.param('itemId')),
       }),
     ]),
+    registerApiRoute('/orgs/:orgId/company', {
+      method: 'ALL',
+      ...open,
+      handler: (c) => handlers.company(c.req.raw, c.req.param('orgId')),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars', {
+      method: 'GET',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId')),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars/connect', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), undefined, 'connect'),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars/:calendarId', {
+      method: 'DELETE',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId')),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars/:calendarId/events', {
+      method: 'GET',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId'), 'events'),
+    }),
+    registerApiRoute(CALENDAR_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.calendarCallback(c.req.raw) }),
+    registerApiRoute('/recall/calendar', { method: 'POST', ...open, handler: (c) => handlers.recallWebhook(c.req.raw) }),
+    ...(['draft', 'approve'] as const).map((action) =>
+      registerApiRoute(`/orgs/:orgId/company/${action}`, {
+        method: 'POST',
+        ...open,
+        handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), action),
+      }),
+    ),
+    registerApiRoute('/orgs/:orgId/calls/:callId/transcript', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.transcript(c.req.raw, c.req.param('orgId'), c.req.param('callId')),
+    }),
+    ...([
+      ['live', 'GET', 'view'],
+      ['live/stream', 'GET', 'stream'],
+      ['math', 'POST', 'math'],
+    ] as const).map(([path, method, action]: readonly [string, 'GET' | 'POST', LiveAction]) =>
+      registerApiRoute(`/orgs/:orgId/calls/:callId/${path}`, {
+        method,
+        ...open,
+        handler: (c) => handlers.call(c.req.raw, c.req.param('orgId'), c.req.param('callId'), action),
+      }),
+    ),
+    ...([false, true] as const).map((stream) =>
+      registerApiRoute(`/orgs/:orgId/calls/:callId/screen${stream ? '/stream' : ''}`, {
+        method: 'GET',
+        ...open,
+        handler: (c) => handlers.screen(c.req.raw, c.req.param('orgId'), c.req.param('callId'), stream),
+      }),
+    ),
   ];
 }
 
@@ -207,7 +446,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, companyProfile: companyAgent, liveCall: liveCallAgent },
     workflows: { ...researchWorkflows, ...(options.bookingWorkflow && { booking: options.bookingWorkflow }) },
     classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },

@@ -18,6 +18,34 @@ describe('apiRoutes', () => {
         seen.push(`library ${orgId} ${kind} ${itemId ?? '-'}`);
         return new Response(null, { status: 200 });
       },
+      company: async (_req, orgId, action) => {
+        seen.push(`company ${orgId} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      calendars: async (_req, orgId, calendarId, action) => {
+        seen.push(`calendars ${orgId} ${calendarId ?? '-'} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      calendarCallback: async () => {
+        seen.push('calendar callback');
+        return new Response(null, { status: 302 });
+      },
+      recallWebhook: async () => {
+        seen.push('recall webhook');
+        return new Response(null, { status: 202 });
+      },
+      transcript: async (_req, orgId, callId) => {
+        seen.push(`transcript ${orgId} ${callId}`);
+        return new Response(null, { status: 200 });
+      },
+      call: async (_req, orgId, callId, action) => {
+        seen.push(`call ${orgId} ${callId} ${action}`);
+        return new Response(null, { status: 200 });
+      },
+      screen: async (_req, orgId, callId, stream) => {
+        seen.push(`screen ${orgId} ${callId} ${stream}`);
+        return new Response(null, { status: 200 });
+      },
     };
     const routes = apiRoutes(handlers);
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
@@ -28,6 +56,21 @@ describe('apiRoutes', () => {
       ['ALL', '/orgs/:orgId/playbooks/:itemId', false],
       ['ALL', '/orgs/:orgId/services', false],
       ['ALL', '/orgs/:orgId/services/:itemId', false],
+      ['ALL', '/orgs/:orgId/company', false],
+      ['GET', '/orgs/:orgId/calendars', false],
+      ['POST', '/orgs/:orgId/calendars/connect', false],
+      ['DELETE', '/orgs/:orgId/calendars/:calendarId', false],
+      ['GET', '/orgs/:orgId/calendars/:calendarId/events', false],
+      ['GET', '/calendar/oauth/callback', false],
+      ['POST', '/recall/calendar', false],
+      ['POST', '/orgs/:orgId/company/draft', false],
+      ['POST', '/orgs/:orgId/company/approve', false],
+      ['POST', '/orgs/:orgId/calls/:callId/transcript', false],
+      ['GET', '/orgs/:orgId/calls/:callId/live', false],
+      ['GET', '/orgs/:orgId/calls/:callId/live/stream', false],
+      ['POST', '/orgs/:orgId/calls/:callId/math', false],
+      ['GET', '/orgs/:orgId/calls/:callId/screen', false],
+      ['GET', '/orgs/:orgId/calls/:callId/screen/stream', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -39,6 +82,27 @@ describe('apiRoutes', () => {
     await handlerOf(routes[0]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[1]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[6]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
-    expect(seen).toEqual(['auth http://localhost/api/auth/get-session', 'bookings o1', 'library o1 services s1']);
+    await handlerOf(routes[7]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[11]!)(context({ orgId: 'o1', calendarId: 'c1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[12]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[13]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[15]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [16, 17, 18, 19, 20, 21]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
+    expect(seen).toEqual([
+      'auth http://localhost/api/auth/get-session',
+      'bookings o1',
+      'library o1 services s1',
+      'company o1 -',
+      'calendars o1 c1 events',
+      'calendar callback',
+      'recall webhook',
+      'company o1 approve',
+      'transcript o1 k1',
+      'call o1 k1 view',
+      'call o1 k1 stream',
+      'call o1 k1 math',
+      'screen o1 k1 false',
+      'screen o1 k1 true',
+    ]);
   });
 });
