@@ -144,4 +144,19 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // How each booked call ended, as the rep recorded it. `playbook` and `lever` are copied
+  // from the report's focus when the outcome is saved, so win rates per playbook stay put.
+  `CREATE TABLE deals (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    stage TEXT NOT NULL CHECK (stage IN ('open', 'won', 'lost')),
+    reason TEXT,
+    next_step TEXT,
+    next_at TEXT,
+    value REAL CHECK (value IS NULL OR value >= 0),
+    playbook TEXT,
+    lever TEXT,
+    updated_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
