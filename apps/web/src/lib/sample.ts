@@ -42,7 +42,7 @@ export const TODAY: SampleCall[] = [
     email: "sam@harbordental.example",
     platform: "Google Meet",
     bookedVia: "GoHighLevel",
-    status: "Brief ready",
+    status: "Report Ready",
   },
   {
     id: "summit",
@@ -54,7 +54,7 @@ export const TODAY: SampleCall[] = [
     email: "lee@summithvac.example",
     platform: "Microsoft Teams",
     bookedVia: "Calendly",
-    status: "Brief ready",
+    status: "Report Ready",
   },
 ];
 
@@ -295,10 +295,10 @@ export const AGENDA: { day: string; items: AgendaItem[] }[] = [
   {
     day: "Today",
     items: [
-      { time: "10:30 – 11:00", title: "Intro call · Ridge Flooring", detail: "Zoom · GoHighLevel booking · Brief ready", bot: true },
+      { time: "10:30 – 11:00", title: "Intro call · Ridge Flooring", detail: "Zoom · GoHighLevel booking · Report Ready", bot: true },
       { time: "12:00 – 12:30", title: "Team standup", detail: "Google Meet · internal only · Skipped: internal", bot: false },
-      { time: "1:00 – 1:45", title: "Intro call · Harbor Dental Group", detail: "Google Meet · GoHighLevel booking · Brief ready", bot: true },
-      { time: "3:30 – 4:00", title: "Discovery · Summit HVAC", detail: "Microsoft Teams · Calendly booking · Brief ready", bot: true },
+      { time: "1:00 – 1:45", title: "Intro call · Harbor Dental Group", detail: "Google Meet · GoHighLevel booking · Report Ready", bot: true },
+      { time: "3:30 – 4:00", title: "Discovery · Summit HVAC", detail: "Microsoft Teams · Calendly booking · Report Ready", bot: true },
     ],
   },
   {
@@ -337,7 +337,7 @@ export const LIBRARY: Playbook[] = [
     category: "Missed calls and leads",
     matches: true,
     inside: [
-      "Signals the brief checks: voicemail-only contact page, “we'll call you back”",
+      "Signals the report checks: voicemail-only contact page, “we'll call you back”",
       "3 questions for the call",
       "Value: missed calls × close rate × average job",
     ],
@@ -350,7 +350,7 @@ export const LIBRARY: Playbook[] = [
     category: "Missed calls and leads",
     matches: true,
     inside: [
-      "Signals the brief checks: after-hours calls, phone on site, reviews saying “hard to reach”",
+      "Signals the report checks: after-hours calls, phone on site, reviews saying “hard to reach”",
       "4 questions for the call",
       "Value: missed calls × close rate × average job",
       "3 answers to “we already have a receptionist”",
@@ -363,7 +363,7 @@ export const LIBRARY: Playbook[] = [
     fixes: "leads",
     category: "Reviews and reputation",
     matches: true,
-    inside: ["Signals the brief checks: review count and rating", "3 questions for the call", "Value: extra leads from rating"],
+    inside: ["Signals the report checks: review count and rating", "3 questions for the call", "Value: extra leads from rating"],
   },
   {
     id: "speed",
@@ -372,7 +372,7 @@ export const LIBRARY: Playbook[] = [
     fixes: "close rate",
     category: "Missed calls and leads",
     matches: false,
-    inside: ["Signals the brief checks: forms with no instant reply", "3 questions for the call"],
+    inside: ["Signals the report checks: forms with no instant reply", "3 questions for the call"],
   },
   {
     id: "no-show",
@@ -381,7 +381,7 @@ export const LIBRARY: Playbook[] = [
     fixes: "jobs per customer",
     category: "Booking and no-shows",
     matches: false,
-    inside: ["Signals the brief checks: online booking", "2 questions for the call"],
+    inside: ["Signals the report checks: online booking", "2 questions for the call"],
   },
   {
     id: "reactivation",
@@ -390,7 +390,7 @@ export const LIBRARY: Playbook[] = [
     fixes: "jobs per customer",
     category: "Follow-up and reactivation",
     matches: false,
-    inside: ["Signals the brief checks: CRM size", "3 questions for the call"],
+    inside: ["Signals the report checks: CRM size", "3 questions for the call"],
   },
 ];
 

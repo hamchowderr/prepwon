@@ -31,7 +31,7 @@ export function PlaybooksView() {
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
       <PageTitle
         title="Playbooks"
-        lede="What you sell, what it costs, and what to ask. Every brief and the live co-pilot read from here."
+        lede="What you sell, what it costs, and what to ask. Every report and the live co-pilot read from here."
       />
       <SampleNote>Sample services and prices. Your own come from your website at setup, and you set every price.</SampleNote>
 
@@ -78,7 +78,7 @@ export function PlaybooksView() {
             Library. <span className="text-pw-ink3">Add one, set your price.</span>
           </h2>
           <p className="m-0 text-sm text-pw-ink2">
-            Each playbook tells the brief what to look for and the call what to ask. Prices start empty: you set your own.
+            Each playbook tells the report what to look for and the call what to ask. Prices start empty: you set your own.
           </p>
         </div>
         <div className="grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] 2xl:grid-cols-[13rem_minmax(0,1fr)_22rem]">
@@ -148,7 +148,7 @@ export function PlaybooksView() {
             <p className="m-0 font-mono text-xs text-pw-ink3">Playbook · ready-made</p>
             <h3 className="m-0 font-serif text-[1.75rem] leading-tight font-medium text-pw-ink">{selected.name}</h3>
             <p className="m-0 text-sm text-pw-ink2">
-              Comes with what the brief looks for, the questions to ask, and how the value is worked out.{" "}
+              Comes with what the report looks for, the questions to ask, and how the value is worked out.{" "}
               <span className="text-pw-ink">You only set the price.</span>
             </p>
             <div className="grid grid-cols-2 gap-2 text-sm">
