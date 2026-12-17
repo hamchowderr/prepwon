@@ -182,3 +182,33 @@ describe('bookings secret', () => {
     await expect(db.setBookingsSecret('missing')).rejects.toThrow(/No organisation missing/);
   });
 });
+
+describe('shared database files', () => {
+  it('waits for another process’s write lock instead of failing with SQLITE_BUSY', async () => {
+    const { spawn } = await import('node:child_process');
+    const { dir } = await control();
+    const file = join(dir, 'control.db');
+    const db = openControlDb({ url: `file:${file}`, dataDir: join(dir, 'orgs') });
+    opened.push(db);
+
+    // A second process (like the web app beside the API server) holds the write lock for 400 ms.
+    const holder = spawn(process.execPath, [
+      '-e',
+      `const Database = require('libsql');
+       const db = new Database(process.argv[1]);
+       db.exec('BEGIN IMMEDIATE');
+       console.log('locked');
+       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+       db.exec('COMMIT');`,
+      file,
+    ], { cwd: dir, env: { ...process.env, NODE_PATH: join(import.meta.dirname, '../../../node_modules') } });
+    const exited = new Promise((resolve) => holder.on('exit', resolve));
+    await new Promise<void>((resolve, reject) => {
+      holder.stdout.on('data', (chunk) => String(chunk).includes('locked') && resolve());
+      holder.on('exit', (code) => reject(new Error(`lock holder exited ${code}`)));
+    });
+
+    await expect(db.createOrg({ name: 'Waits' })).resolves.toMatchObject({ name: 'Waits' });
+    expect(await exited).toBe(0);
+  });
+});
