@@ -18,6 +18,7 @@ import {
 } from '@prepwon/meetings';
 
 import { isPersonalEmail } from '@prepwon/domain';
+import { siteHost } from '../site.ts';
 
 import { insertBooking } from '../bookings/intake.ts';
 import type { CalendarAuth } from './oauth.ts';
@@ -97,7 +98,7 @@ export function calendarService(deps: CalendarDeps) {
   /** The rule for a calendar: guests from the rep's own domain or the org's website count as internal. */
   async function ruleFor(orgId: string, owner: string | null): Promise<RecordRule> {
     const site = (await deps.control.getOrg(orgId))?.website;
-    const domains = [owner?.split('@')[1], site ? new URL(site).hostname.replace(/^www\./, '') : undefined];
+    const domains = [owner?.split('@')[1], site ? siteHost(site) : undefined];
     return { kind: 'external', tag: '[notetaker]', internalDomains: [...new Set(domains.filter((d): d is string => !!d).map((d) => d.toLowerCase()))] };
   }
 

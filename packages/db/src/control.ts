@@ -95,8 +95,15 @@ export interface ControlDb {
   close(): void;
 }
 
+/**
+ * How long a local `file:` database waits for another connection's lock before
+ * failing with SQLITE_BUSY. The web app, the API server and test workers open
+ * the same files; libSQL fails at once by default. Remote Turso URLs ignore it.
+ */
+export const BUSY_TIMEOUT_MS = 5000;
+
 export function openControlDb(options: ControlOptions): ControlDb {
-  const client = createClient({ url: options.url, authToken: options.authToken });
+  const client = createClient({ url: options.url, authToken: options.authToken, timeout: BUSY_TIMEOUT_MS });
   const provision = defaultProvisioner(options);
   const orgClients = new Map<string, Client>();
 
@@ -108,7 +115,7 @@ export function openControlDb(options: ControlOptions): ControlDb {
   function orgClient(org: Org): Client {
     let db = orgClients.get(org.id);
     if (!db) {
-      db = createClient({ url: org.dbUrl, authToken: options.orgAuthToken });
+      db = createClient({ url: org.dbUrl, authToken: options.orgAuthToken, timeout: BUSY_TIMEOUT_MS });
       orgClients.set(org.id, db);
     }
     return db;
