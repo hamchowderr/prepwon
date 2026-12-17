@@ -15,6 +15,11 @@ import { libraryFinder } from '../library.ts';
 import { agentExtractor } from '../live/extract.ts';
 import { liveCalls } from '../live/service.ts';
 import { createBookingWorkflow, runBooking } from '../report/workflow.ts';
+import { afterCallEvents } from '../aftercall/events.ts';
+import { createAfterCallWorkflow, runAfterCall } from '../aftercall/workflow.ts';
+import { appNotifier } from '../notices/store.ts';
+import { followUpAgent } from '../followup/draft.ts';
+import { callNotesAgent } from '../aftercall/notes.ts';
 import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
 
 /**
@@ -27,7 +32,9 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
  * - /orgs/:orgId/company[/draft|/approve]       what the org sells, drafted from its website, used once approved
  * - /orgs/:orgId/calendars[/connect|/:id|/:id/events]  each rep's own calendar (Recall Calendar V2)
  * - GET  /calendar/oauth/callback  the calendar sign-in's answer
- * - POST /recall/calendar          Recall's calendar.* webhooks (RECALL_WEBHOOK_SECRET)
+ * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
+ *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
+ * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
  * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)
@@ -66,6 +73,16 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
   // COMPOSIO_API_KEY and COMPOSIO_AUTH_CONFIG_STRIPE: pay links in the org's own Stripe.
   payLinks: payLinksFromEnv(process.env),
+  // A finished recording becomes a transcript, then notes, a follow-up draft and a CRM note.
+  afterCall: recall
+    ? (control) =>
+        afterCallEvents({
+          control,
+          recall,
+          notify: appNotifier(control),
+          start: (orgId, callId) => runAfterCall(mastra, control, appNotifier(control), orgId, callId),
+        })
+    : undefined,
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
@@ -99,4 +116,15 @@ export const mastra = createMastra(handlers, {
     // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
     crmFor: crmFromEnv(process.env) ?? undefined,
   }),
+  afterCallWorkflow: recall
+    ? createAfterCallWorkflow({
+        control,
+        recall,
+        notesWriter: callNotesAgent,
+        notify: appNotifier(control),
+        followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
+        followUpWriter: followUpAgent,
+        crmFor: crmFromEnv(process.env) ?? undefined,
+      })
+    : undefined,
 });
