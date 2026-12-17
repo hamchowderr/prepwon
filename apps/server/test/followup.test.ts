@@ -17,7 +17,7 @@ async function setup(payLinks?: PayLinksFor) {
   const dir = (await import('./helpers.ts')).tempDir();
   const server = await testServer({ followUpFiles: new LocalFilesystem({ basePath: join(dir, 'workspace') }), appUrl: 'https://app.prepwon.test', payLinks });
   const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
-  const rep = await signIn(server, 'sam@acme-automation.test');
+  const rep = await signIn(server, 'sam@acme-automation.test', 'Sam Rivera');
   const stranger = await signIn(server, 'other@else.test');
   await server.control.addMember(org.id, rep.userId, 'member');
 
@@ -34,7 +34,7 @@ async function setup(payLinks?: PayLinksFor) {
       new Request(`${PUBLIC_URL}/orgs/${org.id}/follow-ups/bk1${path}`, { method, headers: { 'content-type': 'application/json', ...(who ? { cookie: who.cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }),
       org.id,
       'bk1',
-      path ? (path.slice(1) as 'draft' | 'publish') : undefined,
+      path ? (path.slice(1) as 'draft' | 'publish' | 'email') : undefined,
     );
   const token = followUpToken(SECRET, org.id, 'bk1');
   const page = (t = token) => server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1?token=${t}`), org.id, 'bk1', false);
@@ -179,6 +179,28 @@ describe('follow-up pages', () => {
     expect(res.followUp.status).toBe('published');
     expect(res.followUp.pay).toBeNull();
     expect(res.payError).toMatch(/paste a link of your own/);
+  });
+
+  it('writes the follow-up email from the live page, with its link and the prospect by name', async () => {
+    const { db, rep_, token, org } = await setup();
+    await rep_('POST', '/draft');
+    const early = await rep_('POST', '/email');
+    expect(early.status).toBe(409);
+    await rep_('POST', '/publish');
+    await db.execute("UPDATE bookings SET prospect_email = 'dana@ridgeroofing.test' WHERE id = 'bk1'");
+    await db.execute("INSERT INTO deals (booking_id, stage, next_step, next_at, updated_by, created_at, updated_at) VALUES ('bk1', 'open', 'Kickoff call', '2026-12-19', 'u1', 'x', 'x')");
+
+    const res = await rep_('POST', '/email');
+    expect(res.status).toBe(201);
+    const { email } = ((await res.json()) as any).followUp;
+    expect(email.subject).toBe('Every call answered, Dana');
+    expect(email.to).toBe('dana@ridgeroofing.test');
+    expect(email.body).toContain('Hi Dana,');
+    expect(email.body).toContain(`https://app.prepwon.test/f/${org.id}/bk1?token=${token}`);
+    expect(email.body).not.toContain('PAGE LINK');
+    expect(email.body).not.toContain('40,000');
+    // Kept for the next visit.
+    expect(((await (await rep_('GET')).json()) as any).followUp.email.body).toBe(email.body);
   });
 
   it('answers 503 without a workspace', async () => {

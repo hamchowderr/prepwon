@@ -6,10 +6,11 @@ import { type FollowUpPage, priceLines, SECTION_HEADINGS, SECTION_KINDS, without
 import { z } from 'zod';
 
 import { draftFollowUp } from './draft.ts';
+import { draftFollowUpEmail } from './email.ts';
 import type { PayLinksFor } from './pay.ts';
 import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles } from './store.ts';
 
-export type FollowUpAction = 'draft' | 'publish';
+export type FollowUpAction = 'draft' | 'publish' | 'email';
 
 export interface FollowUpHandlers {
   /** The rep's side: read (GET), edit (PUT), draft and publish (POST) a booking's follow-up page. */
@@ -25,6 +26,8 @@ export interface FollowUpDeps {
   access: Access;
   files?: PageFiles;
   agent: Pick<Agent, 'generate'>;
+  /** Writes the follow-up email. */
+  emailAgent: Pick<Agent, 'generate'>;
   /** Signs the page links. */
   secret: string;
   /** The web app's address: the page lives there. */
@@ -76,7 +79,7 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-export function createFollowUpHandlers({ control, access, files, agent, secret, appUrl, payLinks }: FollowUpDeps): FollowUpHandlers {
+export function createFollowUpHandlers({ control, access, files, agent, emailAgent, secret, appUrl, payLinks }: FollowUpDeps): FollowUpHandlers {
   const link = (orgId: string, bookingId: string) => `${appUrl}/f/${orgId}/${bookingId}?token=${followUpToken(secret, orgId, bookingId)}`;
 
   /** The org's Stripe link maker; a Composio failure reads as not connected rather than failing the request. */
@@ -179,6 +182,25 @@ export function createFollowUpHandlers({ control, access, files, agent, secret, 
         const payError = after.status === 'published' ? await syncPay(orgId, store, after) : undefined;
         if (payError === undefined) after = (await store.read(bookingId))!;
         return json(await forRep(orgId, after, payError));
+      }
+
+      if (a.method === 'POST' && action === 'email') {
+        // The email carries the page link, so the page must be live first.
+        if (current.status !== 'published') return json({ error: 'not_published', message: 'Make the page live first: the email links to it.' }, 409);
+        const rep = (await control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [a.userId] })).rows[0];
+        const context = await store.emailContext(bookingId);
+        try {
+          const email = await draftFollowUpEmail(
+            emailAgent,
+            { rep: typeof rep?.name === 'string' && rep.name.trim() ? rep.name : 'Your rep', agency: current.page.from, prospect: current.page.to, page: current.page, ...context },
+            link(orgId, bookingId),
+          );
+          await store.saveEmail(bookingId, email);
+        } catch (error) {
+          console.error(`[FOLLOW-UP] email draft failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+          return json({ error: 'draft_failed', message: 'The email could not be written. Try again.' }, 502);
+        }
+        return json(await forRep(orgId, await store.read(bookingId)), 201);
       }
 
       if (a.method === 'POST' && action === 'publish') {

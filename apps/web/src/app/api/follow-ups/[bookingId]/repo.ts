@@ -4,7 +4,7 @@ import { services } from "@/lib/server/services";
 import { currentOrg } from "@/lib/server/setup";
 
 /** Passes the rep's follow-up request to the API server for their own organisation. */
-export async function forwardFollowUp(request: Request, bookingId: string, action?: "draft" | "publish"): Promise<Response> {
+export async function forwardFollowUp(request: Request, bookingId: string, action?: "draft" | "publish" | "email"): Promise<Response> {
   if (!safeId(bookingId)) return Response.json({ error: "not_found" }, { status: 404 });
   const { auth, control } = await services();
   const user = await signedInUser(auth, request.headers);

@@ -3,6 +3,7 @@
 import { type PricedService, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { FollowUpEmail } from "@/components/app/follow-up-email";
 import { LocalTime } from "@/components/app/local-time";
 import type { FollowUp, RepFollowUp } from "@/lib/follow-up";
 import { cn } from "@/lib/utils";
@@ -144,6 +145,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                 </div>
               </div>
             )}
+            {state?.url && <FollowUpEmail followUp={f} busy={busy === "email"} onWrite={() => call("email", `${base}/email`, "POST")} />}
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-headline`} className="text-sm font-bold text-pw-ink">
                 Headline

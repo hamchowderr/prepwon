@@ -12,6 +12,8 @@ export interface FollowUp {
   lastOpenedAt: string | null;
   /** The pay link on the page: made in the org's Stripe, or pasted by the rep. */
   pay: { url: string; source: "stripe" | "rep"; linkId: string | null; amount: number | null } | null;
+  /** The follow-up email draft; the rep sends it from their own mail. */
+  email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
 }
 
 /** Whether the org's Stripe makes pay links: off on this server, not connected, or connected. */
