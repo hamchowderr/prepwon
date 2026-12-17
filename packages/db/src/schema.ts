@@ -94,4 +94,36 @@ export const ORG_MIGRATIONS: readonly string[] = [
     approved_at TEXT,
     approved_by TEXT
   )`,
+  // A rep's calendar sign-in in progress: the hashed OAuth state and its PKCE verifier, used once.
+  `CREATE TABLE calendar_connects (
+    state_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK (platform IN ('google_calendar', 'microsoft_outlook')),
+    verifier TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  // Reps' connected calendars, by their Recall Calendar V2 id.
+  `CREATE TABLE calendars (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK (platform IN ('google_calendar', 'microsoft_outlook')),
+    email TEXT,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // The bot each synced calendar event has, if any.
+  `CREATE TABLE calendar_bots (
+    id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL UNIQUE,
+    calendar_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'scheduled', 'failed', 'removed')),
+    bot_id TEXT,
+    meeting_url TEXT,
+    starts_at TEXT,
+    hook_secret TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

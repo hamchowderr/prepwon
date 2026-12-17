@@ -4,8 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach } from 'vitest';
 
-import type { ServerDeps } from '../src/app.ts';
-import { openServer, type Server } from '../src/server.ts';
+import { openServer, type Server, type ServerExtras } from '../src/server.ts';
 
 export const SECRET = 'test-secret-that-is-at-least-32-characters-long';
 export const PUBLIC_URL = 'http://localhost:4111';
@@ -23,7 +22,7 @@ export function tempDir(): string {
 }
 
 /** A server on temp files, with every sign-in code captured instead of sent. */
-export async function testServer(extra: Pick<ServerDeps, 'onBooking' | 'draftCompany'> = {}) {
+export async function testServer(extra: ServerExtras = {}) {
   const dir = tempDir();
   const sent: { email: string; code: string }[] = [];
   const server = await openServer(

@@ -8,6 +8,7 @@ import { authDatabase, type ControlDb, openControlDb } from '@prepwon/db';
 import { RecallClient, type RecallRegion } from '@prepwon/meetings';
 
 import { createHandlers, type Handlers, type ServerDeps } from './app.ts';
+import type { CalendarService } from './calendar/service.ts';
 
 export interface ServerConfig {
   /** The control database: organisations, membership and sign-in. */
@@ -54,10 +55,13 @@ export function recallFromEnv(env: NodeJS.ProcessEnv = process.env): RecallClien
 }
 
 /** Opens and migrates the control database and Better Auth's tables, then builds the handlers. */
+/** What the server adds to sign-in and bookings; the calendar service is built on the opened control database. */
+export type ServerExtras = Omit<ServerDeps, 'control' | 'auth' | 'calendars'> & { calendars?: (control: ControlDb) => CalendarService };
+
 export async function openServer(
   config: Pick<ServerConfig, 'controlUrl' | 'dataDir' | 'authSecret' | 'publicUrl'> & Partial<ServerConfig>,
   sendCode: SendCode,
-  extra: Pick<ServerDeps, 'onBooking' | 'draftCompany'> = {},
+  extra: ServerExtras = {},
 ): Promise<Server> {
   await ensureFileFolder(config.controlUrl);
   if (config.mastraUrl) await ensureFileFolder(config.mastraUrl);
@@ -71,7 +75,8 @@ export async function openServer(
       sendCode,
     };
     await migrateAuth(options);
-    return { control, handlers: createHandlers({ control, auth: createAuth(options), ...extra }) };
+    const { calendars, ...rest } = extra;
+    return { control, handlers: createHandlers({ control, auth: createAuth(options), ...rest, calendars: calendars?.(control) }) };
   } catch (error) {
     control.close();
     throw error;

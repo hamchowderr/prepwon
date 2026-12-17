@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { ControlDb } from '@prepwon/db';
-import { meetingPlatform, type RecallClient } from '@prepwon/meetings';
+import { meetingPlatform, type RecallClient, sameMeeting } from '@prepwon/meetings';
 import type { EnrichRowInputType, EnrichRowOutputType } from '@prepwon/research';
 import { z } from 'zod';
 
@@ -224,6 +224,17 @@ export function createBookingWorkflow(deps: BookingDeps) {
       if (!meetingPlatform(inputData.meetingUrl)) {
         await record('no_bot', { note: 'The meeting link is not a Zoom, Google Meet or Teams link.' });
         return done(callId, 'no_bot');
+      }
+      // The rep's calendar may have given this meeting a bot already: share it, never send two.
+      const at = Date.parse(inputData.startAt);
+      const { rows: calendarBots } = await db.execute({
+        sql: "SELECT bot_id, meeting_url, starts_at FROM calendar_bots WHERE status = 'scheduled' AND starts_at BETWEEN ? AND ?",
+        args: [new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
+      });
+      const shared = calendarBots.find((r) => sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: inputData.meetingUrl, at }));
+      if (shared) {
+        await record('scheduled', { botId: String(shared.bot_id), joinAt: new Date(at).toISOString(), note: "The rep's calendar already gave this meeting a bot." });
+        return done(callId, 'scheduled');
       }
       const secret = randomBytes(24).toString('base64url');
       const joinAt = botJoinAt(new Date(inputData.startAt), now());

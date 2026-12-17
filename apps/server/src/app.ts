@@ -9,6 +9,10 @@ import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from '@prepwon/domain';
 import { z } from 'zod';
 
+import { verifyRecallWebhook } from '@prepwon/meetings';
+
+import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
+import type { CalendarService } from './calendar/service.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
@@ -26,6 +30,12 @@ export interface ServerDeps {
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
   /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
   draftCompany?: (website: string) => Promise<CompanyDraft>;
+  /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
+  calendars?: CalendarService;
+  /** Recall's webhook signing secret (`whsec_...`), for calendar.* events. */
+  recallWebhookSecret?: string;
+  /** Where a rep lands after the calendar sign-in. */
+  appUrl?: string;
 }
 
 export interface Handlers {
@@ -36,7 +46,15 @@ export interface Handlers {
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
   /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
   company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
+  /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
+  calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events'): Promise<Response>;
+  /** The provider's answer to a calendar sign-in. */
+  calendarCallback(request: Request): Promise<Response>;
+  /** Recall's calendar.sync_events and calendar.update webhooks. */
+  recallWebhook(request: Request): Promise<Response>;
 }
+
+export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve';
 
@@ -89,20 +107,24 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ da
   return { error: json({ error: 'invalid', message: issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid body' }, 400) };
 }
 
-export function createHandlers({ control, auth, onBooking, draftCompany }: ServerDeps): Handlers {
+export function createHandlers({ control, auth, onBooking, draftCompany, calendars, recallWebhookSecret, appUrl }: ServerDeps): Handlers {
   /**
    * The signed-in user's role in the org, or the answer to send instead:
    * 401 signed out, 404 not a member (another org's data is not found), 403 a
    * write by someone who is not an owner.
    */
-  async function access(request: Request, orgId: string): Promise<{ userId: string; method: string } | { error: Response }> {
+  async function access(
+    request: Request,
+    orgId: string,
+    options: { memberWrites?: boolean } = {},
+  ): Promise<{ userId: string; method: string; role: string } | { error: Response }> {
     const user = await signedInUser(auth, request.headers);
     if (!user) return { error: json({ error: 'unauthorized' }, 401) };
     const role = (await control.orgsForUser(user.id)).find((o) => o.id === orgId)?.role;
     if (!role) return { error: json({ error: 'not_found' }, 404) };
     const method = request.method.toUpperCase();
-    if (method !== 'GET' && role !== 'owner') return { error: json({ error: 'forbidden', message: 'Only an owner can change this' }, 403) };
-    return { userId: user.id, method };
+    if (method !== 'GET' && role !== 'owner' && !options.memberWrites) return { error: json({ error: 'forbidden', message: 'Only an owner can change this' }, 403) };
+    return { userId: user.id, method, role };
   }
 
   return {
@@ -225,6 +247,75 @@ export function createHandlers({ control, auth, onBooking, draftCompany }: Serve
       if (action === 'approve' && a.method === 'POST') return (await store.approve(a.userId).then((p) => p && json(p))) ?? none();
       return json({ error: 'method_not_allowed' }, 405);
     },
+
+    async calendars(request, orgId, calendarId, action) {
+      // Each rep connects and removes their own calendar; an owner sees and removes any in the org.
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (!calendars) return json({ error: 'unavailable', message: 'Calendars are not set up on this server' }, 503);
+      const owner = a.role === 'owner';
+
+      if (!calendarId && !action && a.method === 'GET') {
+        return json({ platforms: calendars.platforms, calendars: await calendars.list(orgId, owner ? null : a.userId) });
+      }
+      if (action === 'connect' && a.method === 'POST') {
+        const b = await readBody(request, calendarConnectInput);
+        if ('error' in b) return b.error;
+        if (!calendars.platforms.includes(b.data.platform)) return json({ error: 'invalid', message: 'platform: this calendar is not available' }, 400);
+        return json({ url: (await calendars.connect(orgId, a.userId, b.data.platform)).toString() });
+      }
+      if (!calendarId) return json({ error: 'method_not_allowed' }, 405);
+      const calendar = await calendars.get(orgId, calendarId);
+      if (!calendar || (!owner && calendar.userId !== a.userId)) return json({ error: 'not_found' }, 404);
+      if (action === 'events' && a.method === 'GET') return json({ events: await calendars.upcoming(orgId, calendar) });
+      if (!action && a.method === 'DELETE') {
+        await calendars.remove(orgId, calendar.id);
+        return new Response(null, { status: 204 });
+      }
+      return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async calendarCallback(request) {
+      const q = new URL(request.url).searchParams;
+      const back = (result: 'connected' | 'failed') => {
+        const to = new URL('/settings/calendar', appUrl ?? new URL(request.url).origin);
+        to.searchParams.set('calendar', result);
+        return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+      };
+      const state = q.get('state');
+      const code = q.get('code');
+      if (!calendars || !state || !code) return back('failed');
+      try {
+        return back((await calendars.callback(state, code)) ? 'connected' : 'failed');
+      } catch (error) {
+        console.warn(`[CALENDAR] sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
+        return back('failed');
+      }
+    },
+
+    async recallWebhook(request) {
+      const payload = await request.text();
+      const headers = Object.fromEntries(request.headers);
+      if (!recallWebhookSecret || !verifyRecallWebhook(recallWebhookSecret, headers, payload)) return json({ error: 'unauthorized' }, 401);
+      let event: { event?: string; data?: { calendar_id?: string; last_updated_ts?: string } };
+      try {
+        event = JSON.parse(payload);
+      } catch {
+        return json({ error: 'invalid' }, 400);
+      }
+      const calendarId = event.data?.calendar_id;
+      if (!calendars || !calendarId || (event.event !== 'calendar.sync_events' && event.event !== 'calendar.update')) return json({ ok: true });
+      // Answer at once; the sync reads Recall and may schedule many bots.
+      void (async () => {
+        const orgId = await calendars.orgOf(calendarId);
+        if (!orgId) return;
+        if (event.event === 'calendar.update') await calendars.updated(orgId, calendarId);
+        else await calendars.sync(orgId, calendarId, event.data?.last_updated_ts);
+      })().catch((error: unknown) => {
+        console.error(`[CALENDAR] ${event.event} failed for ${calendarId}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      return json({ ok: true }, 202);
+    },
   };
 }
 
@@ -265,6 +356,28 @@ export function apiRoutes(handlers: Handlers) {
       ...open,
       handler: (c) => handlers.company(c.req.raw, c.req.param('orgId')),
     }),
+    registerApiRoute('/orgs/:orgId/calendars', {
+      method: 'GET',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId')),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars/connect', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), undefined, 'connect'),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars/:calendarId', {
+      method: 'DELETE',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId')),
+    }),
+    registerApiRoute('/orgs/:orgId/calendars/:calendarId/events', {
+      method: 'GET',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId'), 'events'),
+    }),
+    registerApiRoute(CALENDAR_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.calendarCallback(c.req.raw) }),
+    registerApiRoute('/recall/calendar', { method: 'POST', ...open, handler: (c) => handlers.recallWebhook(c.req.raw) }),
     ...(['draft', 'approve'] as const).map((action) =>
       registerApiRoute(`/orgs/:orgId/company/${action}`, {
         method: 'POST',
