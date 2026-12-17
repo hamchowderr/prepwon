@@ -1,12 +1,28 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
-import { applyExtraction, type CallState, type Extraction, liftGain, newCall, type Offer, prospectView, repView, type Values } from "@prepwon/domain";
+import {
+  applyExtraction,
+  type CallState,
+  type Extraction,
+  type FollowUpPage,
+  liftGain,
+  newCall,
+  type Offer,
+  priceLines,
+  prospectView,
+  repView,
+  SECTION_HEADINGS,
+  type SectionKind,
+  type Values,
+} from "@prepwon/domain";
 
 /**
  * A stand-in for the API server's live call routes, built on the same domain
  * functions the server uses. It replays a recorded call one step at a time
  * (POST /__step) and checks what the web app forwards: the rep's session
- * cookie on rep routes, the link's token on the prospect's.
+ * cookie on rep routes, the link's token on the prospect's. Follow-up pages
+ * are kept in memory; the real server's writing and pricing are tested there.
  */
+export const FOLLOW_UP_TOKEN = "follow-up-token-for-tests";
 export const SCREEN_TOKEN = "screen-token-for-tests";
 export const CALL_ID = "call1";
 
@@ -47,6 +63,25 @@ const REPLAY: Step[] = [
   },
 ];
 
+const STUB_SERVICES = [
+  { id: "sv1", name: "Missed-Call Text Back", price: 1500 },
+  { id: "sv2", name: "Review Requests", price: 900 },
+];
+
+type StubFollowUp = { status: "draft" | "published"; page: FollowUpPage; opens: number; lastOpenedAt: string | null; acceptedAt: string | null; acceptedName: string | null };
+
+function draftPage(): FollowUpPage {
+  return {
+    version: 1,
+    headline: "Every call answered, even on a roof",
+    intro: "Thanks for your time today, Dana.",
+    sections: (["goal", "gap", "plan", "next"] as SectionKind[]).map((kind) => ({ kind, heading: SECTION_HEADINGS[kind], body: `About ${kind}.` })),
+    ...priceLines(["sv1"], STUB_SERVICES),
+    from: "Deals Agency",
+    to: { name: "Dana Ortiz", company: "Ridge Roofing Co" },
+  };
+}
+
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz" });
   let step = 0;
@@ -55,6 +90,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
+  };
+
+  const followUps = new Map<string, StubFollowUp>();
+  const forRep = (bookingId: string) => {
+    const f = followUps.get(bookingId);
+    return { followUp: f ? { bookingId, publishedAt: null, ...f } : null, url: f?.status === "published" ? `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null };
   };
 
   const server: Server = createServer(async (req, res) => {
@@ -76,6 +117,43 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       state = applyExtraction(state, s.extraction, state.transcript.length);
       push();
       return send(200, { step });
+    }
+    const fu = url.pathname.match(/^\/orgs\/[^/]+\/follow-ups\/([^/]+)(?:\/(draft|publish))?$/);
+    if (fu) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, bookingId, action] = fu as unknown as [string, string, string | undefined];
+      const f = followUps.get(bookingId);
+      if (req.method === "GET") return send(200, forRep(bookingId));
+      if (action === "draft") {
+        followUps.set(bookingId, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null });
+        return send(201, forRep(bookingId));
+      }
+      if (!f) return send(404, { error: "not_found" });
+      if (action === "publish") f.status = "published";
+      else {
+        const edit = JSON.parse(body) as { headline: string; intro: string; sections: { kind: SectionKind; body: string }[]; serviceIds: string[] };
+        f.page = {
+          ...f.page,
+          headline: edit.headline,
+          intro: edit.intro,
+          sections: edit.sections.map((x) => ({ ...x, heading: SECTION_HEADINGS[x.kind] })),
+          ...priceLines(edit.serviceIds, STUB_SERVICES),
+        };
+      }
+      return send(200, forRep(bookingId));
+    }
+    const pub = url.pathname.match(/^\/follow-up\/[^/]+\/([^/]+)(\/accept)?$/);
+    if (pub) {
+      const f = followUps.get(pub[1]!);
+      if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f || f.status !== "published") return send(404, { error: "not_found" });
+      if (pub[2]) {
+        f.acceptedAt ??= new Date().toISOString();
+        f.acceptedName ??= (JSON.parse(body) as { name: string }).name;
+      } else {
+        f.opens += 1;
+        f.lastOpenedAt = new Date().toISOString();
+      }
+      return send(200, { page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

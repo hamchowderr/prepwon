@@ -1,0 +1,172 @@
+"use client";
+
+import { type PricedService, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { useId, useState } from "react";
+import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { LocalTime } from "@/components/app/local-time";
+import type { FollowUp, RepFollowUp } from "@/lib/follow-up";
+import { cn } from "@/lib/utils";
+
+const field =
+  "w-full rounded-[8px] border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
+
+const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
+
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[] };
+
+function toDraft(f: FollowUp): Draft {
+  const sections = Object.fromEntries(SECTION_KINDS.map((k) => [k, f.page.sections.find((s) => s.kind === k)?.body ?? ""])) as Record<SectionKind, string>;
+  return { headline: f.page.headline, intro: f.page.intro, sections, serviceIds: f.page.lines.map((l) => l.serviceId) };
+}
+
+/** The rep writes, edits and sends the prospect's follow-up page, and sees when it is opened and accepted. */
+export function FollowUpPanel({ bookingId, initial, services }: { bookingId: string; initial: RepFollowUp | null; services: PricedService[] }) {
+  const id = useId();
+  const [state, setState] = useState<RepFollowUp | null>(initial);
+  const [draft, setDraft] = useState<Draft | null>(initial?.followUp ? toDraft(initial.followUp) : null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const base = `/api/follow-ups/${bookingId}`;
+
+  async function call(label: string, path: string, method: string, body?: unknown): Promise<RepFollowUp | null> {
+    setBusy(label);
+    setError(null);
+    try {
+      const res = await fetch(path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+      const data = (await res.json().catch(() => ({}))) as RepFollowUp & { message?: string };
+      if (!res.ok) throw new Error(data.message ?? "That did not work. Try again.");
+      setState(data);
+      if (data.followUp) setDraft(toDraft(data.followUp));
+      return data;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That did not work. Try again.");
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const edit = () =>
+    draft && {
+      headline: draft.headline,
+      intro: draft.intro,
+      sections: SECTION_KINDS.map((kind) => ({ kind, body: draft.sections[kind] })).filter((s) => s.body.trim()),
+      serviceIds: draft.serviceIds,
+    };
+  const save = () => call("save", base, "PUT", edit());
+  const publish = async () => (await save()) && call("publish", `${base}/publish`, "POST");
+
+  const f = state?.followUp ?? null;
+  const status = !f ? null : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.status === "published" ? <Chip tone="accent">Sent</Chip> : <Chip>Draft</Chip>;
+
+  return (
+    <Panel>
+      <PanelHead title="Follow-Up Page" aside={status} />
+      <div className="flex flex-col gap-4 px-5 pb-5">
+        {!f || !draft ? (
+          <>
+            <p className="m-0 text-sm text-pw-ink2">
+              One page for the prospect after the call: their goal, the gap, what you will build and your prices. Prepwon writes it from the report, the call and
+              your services. You edit it before it goes out.
+            </p>
+            <button type="button" onClick={() => call("draft", `${base}/draft`, "POST")} disabled={busy !== null} className={cn(primaryAction, "min-h-11 self-start")}>
+              {busy === "draft" ? "Writing…" : "Write The Follow-Up Page"}
+            </button>
+          </>
+        ) : (
+          <>
+            {state?.url && (
+              <div className="flex flex-col gap-2 rounded-[10px] border border-pw-line p-3">
+                <p className="m-0 text-sm text-pw-ink2">
+                  {f.acceptedAt ? (
+                    <>
+                      Accepted by {f.acceptedName} on <LocalTime iso={f.acceptedAt} />.
+                    </>
+                  ) : f.opens > 0 && f.lastOpenedAt ? (
+                    <>
+                      Opened {f.opens} {f.opens === 1 ? "time" : "times"}, last <LocalTime iso={f.lastOpenedAt} />.
+                    </>
+                  ) : (
+                    "Not opened yet."
+                  )}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    className={secondaryAction}
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(state.url!);
+                      setCopied(true);
+                    }}
+                  >
+                    {copied ? "Link Copied" : "Copy Link"}
+                  </button>
+                  <a href={state.url} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
+                    Open The Page
+                  </a>
+                </div>
+              </div>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${id}-headline`} className="text-sm font-bold text-pw-ink">
+                Headline
+              </label>
+              <input id={`${id}-headline`} value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} className={cn(field, "min-h-11")} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${id}-intro`} className="text-sm font-bold text-pw-ink">
+                Opening
+              </label>
+              <textarea id={`${id}-intro`} rows={2} value={draft.intro} onChange={(e) => setDraft({ ...draft, intro: e.target.value })} className={field} />
+            </div>
+            {SECTION_KINDS.map((kind) => (
+              <div key={kind} className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-${kind}`} className="text-sm font-bold text-pw-ink">
+                  {SECTION_HEADINGS[kind]}
+                </label>
+                <textarea
+                  id={`${id}-${kind}`}
+                  rows={3}
+                  value={draft.sections[kind]}
+                  onChange={(e) => setDraft({ ...draft, sections: { ...draft.sections, [kind]: e.target.value } })}
+                  className={field}
+                />
+              </div>
+            ))}
+            <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+              <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Services And Prices</legend>
+              {services.length === 0 && <p className="m-0 text-sm text-pw-ink2">Add your services and prices on the Playbooks screen to list them here.</p>}
+              {services.map((s) => (
+                <label key={s.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-pw-line py-1 first-of-type:border-t-0">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={draft.serviceIds.includes(s.id)}
+                      onChange={(e) =>
+                        setDraft({ ...draft, serviceIds: e.target.checked ? [...draft.serviceIds, s.id] : draft.serviceIds.filter((x) => x !== s.id) })
+                      }
+                      className="size-4 flex-none accent-[var(--pw-accent)]"
+                    />
+                    <span className="truncate text-sm text-pw-ink">{s.name}</span>
+                  </span>
+                  <span className="flex-none text-sm text-pw-ink2 tabular-nums">{s.price === null ? "No Price Set" : money(s.price)}</span>
+                </label>
+              ))}
+            </fieldset>
+            {error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={save} disabled={busy !== null} className={secondaryAction}>
+                {busy === "save" ? "Saving…" : "Save Changes"}
+              </button>
+              <button type="button" onClick={publish} disabled={busy !== null} className={primaryAction}>
+                {busy === "publish" ? "Sending…" : f.status === "published" ? "Update The Page" : "Make The Link Live"}
+              </button>
+            </div>
+          </>
+        )}
+        {(!f || !draft) && error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}
+      </div>
+    </Panel>
+  );
+}
