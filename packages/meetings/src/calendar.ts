@@ -17,7 +17,7 @@ import { isMeetingLink } from './platform'
 export type RecordRule = { kind: 'external' | 'tagged' | 'off'; tag: string; internalDomains: string[] }
 
 export type Decision = { record: true } | { record: false; reason: SkipReason }
-export type SkipReason = 'deleted' | 'cancelled' | 'past' | 'no_link' | 'declined' | 'internal_only' | 'not_tagged' | 'rule_off'
+export type SkipReason = 'skipped' | 'deleted' | 'cancelled' | 'past' | 'no_link' | 'declined' | 'internal_only' | 'not_tagged' | 'rule_off'
 
 export type Guest = { email: string; name: string | null }
 
@@ -28,15 +28,19 @@ export type EventFacts = {
   /** The calendar owner's answer: accepted, declined, tentative, needsAction, or null when unknown. */
   ownerResponse: string | null
   guests: Guest[]
+  /** The recurring series this event belongs to (Google recurringEventId, Graph seriesMasterId), or null. */
+  seriesId: string | null
 }
 
 type GoogleRaw = {
   summary?: string
+  recurringEventId?: string
   status?: string
   attendees?: { email?: string; displayName?: string; self?: boolean; responseStatus?: string; resource?: boolean }[]
 }
 type GraphRaw = {
   subject?: string
+  seriesMasterId?: string
   isCancelled?: boolean
   responseStatus?: { response?: string }
   attendees?: { emailAddress?: { address?: string; name?: string }; type?: string }[]
@@ -57,6 +61,7 @@ export function eventFacts(event: Pick<RecallCalendarEvent, 'raw'>, ownerEmail: 
         .filter((a) => a.type !== 'resource')
         .map((a) => ({ email: (a.emailAddress?.address ?? '').toLowerCase(), name: a.emailAddress?.name?.trim() || null }))
         .filter((g) => g.email && g.email !== owner),
+      seriesId: raw.seriesMasterId ?? null,
     }
   }
   const raw = (event.raw ?? {}) as GoogleRaw
@@ -69,6 +74,7 @@ export function eventFacts(event: Pick<RecallCalendarEvent, 'raw'>, ownerEmail: 
     guests: attendees
       .filter((a) => !a.resource && !a.self && a.email && a.email.toLowerCase() !== owner)
       .map((a) => ({ email: a.email!.toLowerCase(), name: a.displayName?.trim() || null })),
+    seriesId: raw.recurringEventId ?? null,
   }
 }
 

@@ -22,8 +22,8 @@ describe('apiRoutes', () => {
         seen.push(`company ${orgId} ${action ?? '-'}`);
         return new Response(null, { status: 200 });
       },
-      calendars: async (_req, orgId, calendarId, action) => {
-        seen.push(`calendars ${orgId} ${calendarId ?? '-'} ${action ?? '-'}`);
+      calendars: async (_req, orgId, calendarId, action, eventId) => {
+        seen.push(`calendars ${orgId} ${calendarId ?? '-'} ${action ?? '-'}${eventId ? ` ${eventId}` : ''}`);
         return new Response(null, { status: 200 });
       },
       calendarCallback: async () => {
@@ -73,6 +73,8 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/calendars/connect', false],
       ['DELETE', '/orgs/:orgId/calendars/:calendarId', false],
       ['GET', '/orgs/:orgId/calendars/:calendarId/events', false],
+      ['POST', '/orgs/:orgId/calendars/:calendarId/events/:eventId/skip', false],
+      ['DELETE', '/orgs/:orgId/calendars/:calendarId/events/:eventId/skip', false],
       ['GET', '/calendar/oauth/callback', false],
       ['POST', '/recall/calendar', false],
       ['POST', '/orgs/:orgId/company/draft', false],
@@ -103,18 +105,21 @@ describe('apiRoutes', () => {
     await handlerOf(routes[6]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
     await handlerOf(routes[7]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[11]!)(context({ orgId: 'o1', calendarId: 'c1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[12]!)(context() as never, (async () => {}) as never);
-    await handlerOf(routes[13]!)(context() as never, (async () => {}) as never);
-    await handlerOf(routes[15]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [16, 17, 18, 19, 20, 21]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
-    for (const i of [22, 23, 24, 25, 26, 27]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[28]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [12, 13]) await handlerOf(routes[i]!)(context({ orgId: 'o1', calendarId: 'c1', eventId: 'e1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[14]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[15]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[17]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [18, 19, 20, 21, 22, 23]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
+    for (const i of [24, 25, 26, 27, 28, 29]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[30]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
       'bookings o1',
       'library o1 services s1',
       'company o1 -',
       'calendars o1 c1 events',
+      'calendars o1 c1 skip e1',
+      'calendars o1 c1 skip e1',
       'calendar callback',
       'recall webhook',
       'company o1 approve',

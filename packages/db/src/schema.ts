@@ -222,4 +222,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE bookings ADD COLUMN cancelled_at TEXT',
   // The booking a calendar event belongs to: matched to a webhook booking, or made from the event.
   'ALTER TABLE calendar_bots ADD COLUMN booking_id TEXT',
+  // Meetings a rep told Prepwon to leave alone: key is event:<Recall event id> or series:<provider series id>.
+  `CREATE TABLE calendar_skips (
+    calendar_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (calendar_id, key)
+  )`,
 ];

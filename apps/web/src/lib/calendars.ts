@@ -20,7 +20,7 @@ export interface CalendarsView {
   calendars: ConnectedCalendar[];
 }
 
-export type SkipReason = "deleted" | "cancelled" | "past" | "no_link" | "declined" | "internal_only" | "not_tagged" | "rule_off";
+export type SkipReason = "skipped" | "deleted" | "cancelled" | "past" | "no_link" | "declined" | "internal_only" | "not_tagged" | "rule_off";
 
 export interface CalendarEvent {
   id: string;
@@ -31,10 +31,24 @@ export interface CalendarEvent {
   guests: { email: string; name: string | null }[];
   decision: { record: true } | { record: false; reason: SkipReason };
   bot: "scheduled" | "failed" | null;
+  /** The recurring series it belongs to, or null for a one-off meeting. */
+  seriesId: string | null;
+  /** Whether the rep skipped this meeting, or its whole series. */
+  skipped: SkipScope | null;
+  /** The connected calendar it is on (added by the web app, which lists several). */
+  calendarId?: string;
+}
+
+/** What a rep skips: one meeting, or every meeting in its series. */
+export type SkipScope = "event" | "series";
+
+export function isSkipScope(value: string): value is SkipScope {
+  return value === "event" || value === "series";
 }
 
 /** Why a meeting gets no bot, in the rep's words. */
 export const SKIP_LABEL: Record<SkipReason, string> = {
+  skipped: "Skipped",
   deleted: "Deleted",
   cancelled: "Cancelled",
   past: "Already over",

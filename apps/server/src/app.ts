@@ -85,13 +85,14 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
   /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
   company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
-  calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events'): Promise<Response>;
+  calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip', eventId?: string): Promise<Response>;
   /** The provider's answer to a calendar sign-in. */
   calendarCallback(request: Request): Promise<Response>;
   /** Recall's calendar.sync_events and calendar.update webhooks. */
   recallWebhook(request: Request): Promise<Response>;
 }
 
+export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve';
@@ -340,7 +341,7 @@ export function createHandlers({
       return json({ error: 'method_not_allowed' }, 405);
     },
 
-    async calendars(request, orgId, calendarId, action) {
+    async calendars(request, orgId, calendarId, action, eventId) {
       // Each rep connects and removes their own calendar; an owner sees and removes any in the org.
       const a = await access(request, orgId, { memberWrites: true });
       if ('error' in a) return a.error;
@@ -360,6 +361,12 @@ export function createHandlers({
       const calendar = await calendars.get(orgId, calendarId);
       if (!calendar || (!owner && calendar.userId !== a.userId)) return json({ error: 'not_found' }, 404);
       if (action === 'events' && a.method === 'GET') return json({ events: await calendars.upcoming(orgId, calendar) });
+      if (action === 'skip' && eventId && (a.method === 'POST' || a.method === 'DELETE')) {
+        const b = await readBody(request, calendarSkipInput);
+        if ('error' in b) return b.error;
+        const done = a.method === 'POST' ? await calendars.skip(orgId, calendar, eventId, b.data.scope) : await calendars.unskip(orgId, calendar, eventId, b.data.scope);
+        return done ? json({ ok: true }) : json({ error: 'not_found', message: 'No upcoming meeting (or series) with that id on this calendar' }, 404);
+      }
       if (!action && a.method === 'DELETE') {
         await calendars.remove(orgId, calendar.id);
         return new Response(null, { status: 204 });
@@ -468,6 +475,13 @@ export function apiRoutes(handlers: Handlers) {
       ...open,
       handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId'), 'events'),
     }),
+    ...(['POST', 'DELETE'] as const).map((method) =>
+      registerApiRoute('/orgs/:orgId/calendars/:calendarId/events/:eventId/skip', {
+        method,
+        ...open,
+        handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId'), 'skip', c.req.param('eventId')),
+      }),
+    ),
     registerApiRoute(CALENDAR_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.calendarCallback(c.req.raw) }),
     registerApiRoute('/recall/calendar', { method: 'POST', ...open, handler: (c) => handlers.recallWebhook(c.req.raw) }),
     ...(['draft', 'approve'] as const).map((action) =>
