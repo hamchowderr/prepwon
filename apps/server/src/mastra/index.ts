@@ -8,6 +8,8 @@ import { bookingChanges } from '../bookings/changes.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
+import { applyIntake } from '../bookings/intake.ts';
+import { schedulingFromEnv, startSchedulingSync } from '../bookings/scheduling.ts';
 import { pageFilesFromEnv } from '../followup/store.ts';
 import { libraryFinder } from '../library.ts';
 import { agentExtractor } from '../live/extract.ts';
@@ -103,6 +105,24 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
     })),
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
+
+// COMPOSIO_API_KEY and COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS (tool version COMPOSIO_TOOLKIT_VERSION_ZOHO_BOOKINGS):
+// companies that connect Zoho Bookings get their appointments read every 10 minutes.
+const schedulingFor = schedulingFromEnv(process.env);
+if (schedulingFor) {
+  startSchedulingSync(
+    {
+      control,
+      accountsFor: schedulingFor,
+      apply: (db, orgId, intake) =>
+        applyIntake(db, intake, {
+          created: (id) => void onBooking(orgId, id).catch(logged(`workflow failed for ${id}`)),
+          changed: (id, change) => void onBookingChange(orgId, id, change).catch(logged(`${change} handling failed for ${id}`)),
+        }),
+    },
+    10 * 60_000,
+  );
+}
 
 export const mastra = createMastra(handlers, {
   port: Number(process.env.PORT ?? 4111),

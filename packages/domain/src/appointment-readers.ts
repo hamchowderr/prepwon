@@ -1,0 +1,75 @@
+/**
+ * Readers for booking tools that Prepwon reads through the company's
+ * connected account instead of a webhook. Each turns one appointment, as the
+ * tool's list returns it, into the same delivery the webhook readers make, so
+ * the booking intake treats both alike. Browser-safe: no Node imports.
+ */
+import { type BookingEvent, finish, type ToolDelivery, websiteFromAnswers, zonedToUtc } from './booking-readers.ts'
+
+/** Tools read on a timer through a connected account. */
+export type PolledTool = 'zoho'
+
+type Obj = Record<string, unknown>
+const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null)
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null)
+
+/** A Zoom, Meet, Teams or Webex meeting link. */
+const MEETING_LINK = /^https:\/\/\S*(zoom\.us|meet\.google\.com|teams\.(microsoft|live)\.com|webex\.com)\//i
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/** Zoho's `20-Dec-2026 10:00:00` as a local wall time (`2026-12-20T10:00:00`); null when it is not that. */
+export function zohoWallTime(value: string): string | null {
+  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim())
+  const month = m ? MONTHS.indexOf(m[2]!.toLowerCase()) : -1
+  if (!m || month < 0) return null
+  const pad = (n: number | string) => String(n).padStart(2, '0')
+  return `${m[3]}-${pad(month + 1)}-${pad(m[1]!)}T${m[4]}:${m[5]}:${m[6] ?? '00'}`
+}
+
+/** Zoho's statuses: booked ones are kept, cancelled ones cancel, finished ones are left alone. */
+const ZOHO_EVENT: Record<string, BookingEvent> = {
+  upcoming: 'created',
+  pending: 'created',
+  ongoing: 'created',
+  pending_payment: 'created',
+  cancel: 'cancelled',
+  cancelled: 'cancelled',
+}
+
+/** The custom form answers Zoho returns with `need_customer_more_info`, as label and value pairs. */
+function zohoAnswers(more: unknown): { label: string; value: unknown }[] {
+  if (Array.isArray(more)) {
+    return more.map((a) => obj(a)).filter((a): a is Obj => !!a).map((a) => ({ label: text(a.label) ?? text(a.name) ?? text(a.key) ?? '', value: a.value }))
+  }
+  return Object.entries(obj(more) ?? {}).map(([label, value]) => ({ label, value }))
+}
+
+/**
+ * One Zoho Bookings appointment. A move keeps Zoho's booking id, so the intake
+ * sees a known id with a new start and moves the stored booking.
+ */
+export function readZohoAppointment(appointment: unknown): ToolDelivery | null {
+  const a = obj(appointment)
+  if (!a || !text(a.booking_id)) return null
+  const status = (text(a.status) ?? '').toLowerCase().replace(/\s+/g, '_')
+  const event = ZOHO_EVENT[status] ?? 'ignored'
+  const answers = zohoAnswers(a.customer_more_info)
+  const iso = text(a.iso_start_time)
+  const wall = text(a.start_time) ? zohoWallTime(text(a.start_time)!) : null
+  const zone = text(a.time_zone)
+  const startAt = iso && /(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : wall && zone ? zonedToUtc(wall, zone) : null
+  const isMeeting = (v: unknown) => !!text(v) && MEETING_LINK.test(text(v)!)
+  const link = answers.map((x) => text(x.value)).find(isMeeting)
+  return finish('zoho', event, {
+    email: a.customer_email,
+    name: a.customer_name,
+    // A video link answer is the meeting, never the prospect's website.
+    website: websiteFromAnswers(answers.filter((x) => !isMeeting(x.value))),
+    meetingUrl: link ?? null,
+    startAt,
+    id: a.booking_id,
+  })
+}
+
+export const APPOINTMENT_READERS: Record<PolledTool, (appointment: unknown) => ToolDelivery | null> = { zoho: readZohoAppointment }
