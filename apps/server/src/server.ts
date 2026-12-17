@@ -10,6 +10,7 @@ import { RecallClient, type RecallRegion } from '@prepwon/meetings';
 import { createHandlers, type Handlers, type ServerDeps } from './app.ts';
 import type { AfterCallEvents } from './aftercall/events.ts';
 import type { NoticeChannels } from './notices/channels.ts';
+import type { UsageMeter } from './usage/caps.ts';
 import type { CalendarService } from './calendar/service.ts';
 import type { LiveCalls } from './live/service.ts';
 
@@ -65,11 +66,12 @@ export function recallFromEnv(env: NodeJS.ProcessEnv = process.env): RecallClien
 
 /** Opens and migrates the control database and Better Auth's tables, then builds the handlers. */
 /** What the server adds to sign-in and bookings; the calendar service is built on the opened control database. */
-export type ServerExtras = Omit<ServerDeps, 'control' | 'auth' | 'calendars' | 'live' | 'afterCall' | 'noticeChannels' | 'screenSecret' | 'publicUrl'> & {
+export type ServerExtras = Omit<ServerDeps, 'control' | 'auth' | 'calendars' | 'live' | 'afterCall' | 'noticeChannels' | 'usage' | 'screenSecret' | 'publicUrl'> & {
   calendars?: (control: ControlDb) => CalendarService;
   live?: (control: ControlDb) => LiveCalls;
   afterCall?: (control: ControlDb) => AfterCallEvents;
   noticeChannels?: (control: ControlDb) => NoticeChannels;
+  usage?: (control: ControlDb) => UsageMeter;
 };
 
 export async function openServer(
@@ -89,7 +91,9 @@ export async function openServer(
       sendCode,
     };
     await migrateAuth(options);
-    const { calendars, live, afterCall, noticeChannels, ...rest } = extra;
+    const { calendars, live, afterCall, noticeChannels, usage, ...rest } = extra;
+    // Made first: the other services read it.
+    const meter = usage?.(control);
     return {
       control,
       handlers: createHandlers({
@@ -100,6 +104,7 @@ export async function openServer(
         live: live?.(control),
         afterCall: afterCall?.(control),
         noticeChannels: noticeChannels?.(control),
+        usage: meter,
         screenSecret: config.authSecret,
         publicUrl: config.publicUrl,
       }),

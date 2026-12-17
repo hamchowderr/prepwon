@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { PageTitle, Panel, PanelHead } from "@/components/app/parts";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
+import { loadUsage } from "@/lib/server/usage";
 import { AppearanceSettings, SignOutButton } from "./settings-view";
 import { TeamPanel } from "./team-panel";
+import { UsagePanel } from "./usage-panel";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -12,7 +15,8 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const { user, org } = await requireOrg();
   const { control } = await services();
-  const { members, invites } = await teamView(control, org.id);
+  const cookie = (await headers()).get("cookie");
+  const [{ members, invites }, usage] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie)]);
   const rows = [
     { label: "Email", value: user.email },
     { label: "Company", value: org.name },
@@ -21,8 +25,9 @@ export default async function SettingsPage() {
   ];
   return (
     <div className="flex max-w-[60rem] flex-col gap-5 px-5 py-6 sm:px-8">
-      <PageTitle title="Settings" lede="How the app looks on this device, your account and your team." />
+      <PageTitle title="Settings" lede="How the app looks on this device, your account, your team and this month's use." />
       <AppearanceSettings />
+      {usage && <UsagePanel usage={usage} />}
       <Panel>
         <PanelHead title="Account" />
         <dl className="m-0 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 px-5 pb-4 text-sm">

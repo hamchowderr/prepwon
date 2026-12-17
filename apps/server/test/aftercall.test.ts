@@ -18,6 +18,7 @@ import { createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow
 import { createMastra } from '../src/app.ts';
 import { followUpAgent } from '../src/followup/draft.ts';
 import { appNotifier } from '../src/notices/store.ts';
+import { type UsageMeter, usageMeter } from '../src/usage/caps.ts';
 import recordingDone from './fixtures/recall/recording-done.json';
 import transcriptDone from './fixtures/recall/transcript-done.json';
 import transcriptFailed from './fixtures/recall/transcript-failed.json';
@@ -69,13 +70,16 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
   const pending: Promise<unknown>[] = [];
   const failures: string[] = [];
   let mastra: ReturnType<typeof createMastra>;
+  let usage!: UsageMeter;
   const server = await testServer({
     recallWebhookSecret: WHSEC,
     followUpFiles: files,
     afterCall: (control) => {
+      usage = usageMeter({ control, defaults: { bot_minutes: null, research_runs: null, model_tokens: null } });
       const events = afterCallEvents({
         control,
         recall,
+        usage,
         notify: appNotifier(control),
         start: (orgId, callId) => {
           const p = runAfterCall(mastra, control, appNotifier(control), orgId, callId).catch((e: unknown) => failures.push(String(e)));
@@ -145,7 +149,7 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
   const notesRow = async (id = 'call-1') => (await db.execute({ sql: 'SELECT * FROM call_notes WHERE id = ?', args: [id] })).rows[0];
   const notices = async (who: { cookie: string }) =>
     ((await (await server.handlers.notices(new Request(`${PUBLIC_URL}/orgs/${org.id}/notices`, { headers: { cookie: who.cookie } }), org.id)).json()) as { notices: any[] }).notices;
-  return { server, org, db, rep, owner, webhook, notesRow, notices, requests, log, failures, files };
+  return { server, org, db, rep, owner, webhook, notesRow, notices, requests, log, failures, files, usage: () => usage };
 }
 
 describe('notes after the call', () => {
@@ -205,6 +209,16 @@ describe('notes after the call', () => {
     expect((await t.notices(t.rep)).map((x) => [x.kind, x.text, x.link])).toEqual(told);
     // Joining starts no notes.
     expect(await t.notesRow()).toBeUndefined();
+  });
+
+  it("counts the bot's minutes in the call once, from recording start to its end", async () => {
+    const t = await setup();
+    await t.webhook(botInCall);
+    await t.webhook(botInCall, WHSEC, (b) => (b.data.data.updated_at = '2026-12-17T15:45:00.000Z'));
+    await t.webhook(recordingDone);
+    await t.webhook(recordingDone);
+    // 15:31 to 16:01; a repeated start or end changes nothing.
+    expect((await t.usage().used(t.org.id)).bot_minutes).toBeCloseTo(30, 5);
   });
 
   it('refuses an event without a good signature', async () => {
