@@ -46,6 +46,14 @@ describe('apiRoutes', () => {
         seen.push(`screen ${orgId} ${callId} ${stream}`);
         return new Response(null, { status: 200 });
       },
+      followUp: async (_req, orgId, bookingId, action) => {
+        seen.push(`follow-up ${orgId} ${bookingId} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      followUpPublic: async (_req, orgId, bookingId, accept) => {
+        seen.push(`follow-up page ${orgId} ${bookingId} ${accept}`);
+        return new Response(null, { status: 200 });
+      },
     };
     const routes = apiRoutes(handlers);
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
@@ -71,6 +79,11 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/calls/:callId/math', false],
       ['GET', '/orgs/:orgId/calls/:callId/screen', false],
       ['GET', '/orgs/:orgId/calls/:callId/screen/stream', false],
+      ['ALL', '/orgs/:orgId/follow-ups/:bookingId', false],
+      ['POST', '/orgs/:orgId/follow-ups/:bookingId/draft', false],
+      ['POST', '/orgs/:orgId/follow-ups/:bookingId/publish', false],
+      ['GET', '/follow-up/:orgId/:bookingId', false],
+      ['POST', '/follow-up/:orgId/:bookingId/accept', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -88,6 +101,7 @@ describe('apiRoutes', () => {
     await handlerOf(routes[13]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[15]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [16, 17, 18, 19, 20, 21]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
+    for (const i of [22, 23, 24, 25, 26]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
       'bookings o1',
@@ -103,6 +117,11 @@ describe('apiRoutes', () => {
       'call o1 k1 math',
       'screen o1 k1 false',
       'screen o1 k1 true',
+      'follow-up o1 b1 -',
+      'follow-up o1 b1 draft',
+      'follow-up o1 b1 publish',
+      'follow-up page o1 b1 false',
+      'follow-up page o1 b1 true',
     ]);
   });
 });

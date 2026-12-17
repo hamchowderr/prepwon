@@ -159,4 +159,22 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // The follow-up page for a booking. Its words live in the org's workspace files; this row holds its state.
+  `CREATE TABLE follow_ups (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('draft', 'published')),
+    published_at TEXT,
+    accepted_at TEXT,
+    accepted_name TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // Each time the prospect opens the page or accepts it.
+  `CREATE TABLE follow_up_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id TEXT NOT NULL REFERENCES bookings(id),
+    kind TEXT NOT NULL CHECK (kind IN ('open', 'accept')),
+    at TEXT NOT NULL
+  )`,
+  'CREATE INDEX follow_up_events_booking ON follow_up_events (booking_id, at)',
 ];
