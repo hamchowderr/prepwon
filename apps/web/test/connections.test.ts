@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  type ComposioAccounts,
+  composioFromEnv,
+  connectLink,
+  crmStates,
+  crmUserId,
+  disconnect,
+} from "@/lib/server/connections";
+
+type Account = Awaited<ReturnType<ComposioAccounts["list"]>>["items"][number];
+
+/** Composio's connected-accounts API in memory, every call recorded. */
+function fakeAccounts(items: Account[] = [], fail = false) {
+  const calls: unknown[][] = [];
+  const accounts: ComposioAccounts = {
+    async list(query) {
+      calls.push(["list", query]);
+      if (fail) throw new Error("network down");
+      return {
+        items: items.filter(
+          (a) => query.authConfigIds.includes(a.authConfig.id) && query.userIds.includes(a.id.split("|")[0]!),
+        ),
+      };
+    },
+    async link(userId, authConfigId, options) {
+      calls.push(["link", userId, authConfigId, options]);
+      return { redirectUrl: `https://connect.example/${authConfigId}` };
+    },
+    async delete(id) {
+      calls.push(["delete", id]);
+      return {};
+    },
+  };
+  return { accounts, calls };
+}
+
+const ENV = {
+  COMPOSIO_API_KEY: "operator-key",
+  COMPOSIO_AUTH_CONFIG_HUBSPOT: "ac_hub",
+  COMPOSIO_AUTH_CONFIG_GOHIGHLEVEL: "ac_ghl",
+};
+
+const account = (orgId: string, configId: string, status: string): Account => ({
+  id: `${crmUserId(orgId)}|${configId}|${status}`,
+  status,
+  authConfig: { id: configId },
+  createdAt: "2026-12-01T10:00:00Z",
+});
+
+describe("composioFromEnv", () => {
+  it("has no client and every CRM unavailable without the operator key", async () => {
+    const setup = composioFromEnv({ COMPOSIO_AUTH_CONFIG_HUBSPOT: "ac_hub" });
+    expect(setup.accounts).toBeNull();
+    const { states } = await crmStates(setup, "org1");
+    expect(states.map((s) => s.state)).toEqual(["unavailable", "unavailable", "unavailable"]);
+  });
+
+  it("passes only the key to the client maker and keeps the auth config ids", () => {
+    const keys: string[] = [];
+    const setup = composioFromEnv(ENV, (key) => {
+      keys.push(key);
+      return fakeAccounts().accounts;
+    });
+    expect(keys).toEqual(["operator-key"]);
+    expect(setup.authConfigs).toEqual({ hubspot: "ac_hub", gohighlevel: "ac_ghl" });
+  });
+});
+
+describe("crmStates", () => {
+  it("lists the organisation's CRM accounts and marks providers without an auth config unavailable", async () => {
+    const fake = fakeAccounts([
+      account("org1", "ac_hub", "ACTIVE"),
+      account("org2", "ac_ghl", "ACTIVE"),
+      account("org1", "ac_ghl", "EXPIRED"),
+    ]);
+    const setup = composioFromEnv(ENV, () => fake.accounts);
+    const { states, error } = await crmStates(setup, "org1");
+    expect(error).toBeUndefined();
+    expect(states).toEqual([
+      expect.objectContaining({ provider: "gohighlevel", state: "needs-attention", status: "EXPIRED" }),
+      expect.objectContaining({ provider: "hubspot", state: "connected", since: "2026-12-01T10:00:00Z" }),
+      { provider: "salesforce", state: "unavailable" },
+    ]);
+    expect(fake.calls[0]).toEqual(["list", { userIds: ["org1:crm"], authConfigIds: ["ac_ghl", "ac_hub"] }]);
+  });
+
+  it("treats a sign-in that was started but not finished as not connected", async () => {
+    const fake = fakeAccounts([account("org1", "ac_hub", "INITIATED")]);
+    const { states } = await crmStates(composioFromEnv(ENV, () => fake.accounts), "org1");
+    expect(states[1]).toEqual({ provider: "hubspot", state: "not-connected" });
+  });
+
+  it("says so when Composio cannot be reached, without failing the page", async () => {
+    const fake = fakeAccounts([], true);
+    const { states, error } = await crmStates(composioFromEnv(ENV, () => fake.accounts), "org1");
+    expect(error).toMatch(/Couldn't reach/);
+    expect(states.map((s) => s.state)).toEqual(["not-connected", "not-connected", "unavailable"]);
+  });
+});
+
+describe("connectLink", () => {
+  it("makes a Connect Link for <orgId>:crm with the callback", async () => {
+    const fake = fakeAccounts();
+    const url = await connectLink(composioFromEnv(ENV, () => fake.accounts), "org1", "hubspot", "https://app.example.com/app/connections");
+    expect(url).toBe("https://connect.example/ac_hub");
+    expect(fake.calls).toEqual([["link", "org1:crm", "ac_hub", { callbackUrl: "https://app.example.com/app/connections" }]]);
+  });
+
+  it("refuses a provider this server has not set up", async () => {
+    const fake = fakeAccounts();
+    await expect(connectLink(composioFromEnv(ENV, () => fake.accounts), "org1", "salesforce", "https://x.example")).rejects.toThrow(
+      /not set up on this server/,
+    );
+    expect(fake.calls).toEqual([]);
+  });
+});
+
+describe("disconnect", () => {
+  it("deletes only the organisation's accounts for that CRM", async () => {
+    const fake = fakeAccounts([account("org1", "ac_hub", "ACTIVE"), account("org2", "ac_hub", "ACTIVE")]);
+    await disconnect(composioFromEnv(ENV, () => fake.accounts), "org1", "hubspot");
+    expect(fake.calls.filter((c) => c[0] === "delete")).toEqual([["delete", "org1:crm|ac_hub|ACTIVE"]]);
+  });
+});

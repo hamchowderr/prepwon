@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { isLoopback, readConfig } from "@/lib/server/config";
+
+const SECRET = "x".repeat(40);
+
+describe("readConfig", () => {
+  it("uses local defaults in development", () => {
+    const config = readConfig({ NODE_ENV: "development" });
+    expect(config).toMatchObject({
+      controlDbUrl: "file:./data/control.db",
+      dataDir: "./data/orgs",
+      baseURL: "http://localhost:3000",
+      production: false,
+    });
+    expect(config.authSecret.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it("reads the database, folder and public URL from the environment", () => {
+    const config = readConfig({
+      NODE_ENV: "production",
+      BETTER_AUTH_SECRET: SECRET,
+      PUBLIC_URL: "https://app.example.com/",
+      PREPWON_CONTROL_DB_URL: "file:/data/control.db",
+      PREPWON_DATA_DIR: "/data/orgs",
+    });
+    expect(config).toMatchObject({
+      controlDbUrl: "file:/data/control.db",
+      dataDir: "/data/orgs",
+      baseURL: "https://app.example.com",
+      authSecret: SECRET,
+      production: true,
+    });
+  });
+
+  it("prefers BETTER_AUTH_URL over PUBLIC_URL", () => {
+    const config = readConfig({ BETTER_AUTH_URL: "https://a.example.com", PUBLIC_URL: "https://b.example.com" });
+    expect(config.baseURL).toBe("https://a.example.com");
+  });
+
+  it("refuses production without a secret or a public URL", () => {
+    expect(() => readConfig({ NODE_ENV: "production", PUBLIC_URL: "https://app.example.com" })).toThrow(/BETTER_AUTH_SECRET/);
+    expect(() => readConfig({ NODE_ENV: "production", BETTER_AUTH_SECRET: SECRET })).toThrow(/PUBLIC_URL/);
+  });
+});
+
+describe("isLoopback", () => {
+  it("knows this machine's addresses", () => {
+    expect(isLoopback("http://127.0.0.1:4000")).toBe(true);
+    expect(isLoopback("http://localhost:3000")).toBe(true);
+    expect(isLoopback("http://[::1]:3000")).toBe(true);
+    expect(isLoopback("https://app.example.com")).toBe(false);
+    expect(isLoopback("not a url")).toBe(false);
+  });
+});

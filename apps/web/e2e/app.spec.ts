@@ -1,0 +1,168 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+
+const base = () => process.env.BASE_URL!;
+
+const APP_PAGES = [
+  { path: "/app", heading: /answers four calls in ten/ },
+  { path: "/app/calls", heading: /Bright Smile Ortho/ },
+  { path: "/app/brief", heading: /Ridge Flooring/ },
+  { path: "/app/calendar", heading: /^Calendar$/ },
+  { path: "/app/playbooks", heading: /^Playbooks$/ },
+  { path: "/app/connections", heading: /^Connections$/ },
+  { path: "/app/live", heading: /When a call goes to voicemail/ },
+  { path: "/app/settings", heading: /^Settings$/ },
+];
+
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(`${page.url()}: ${msg.text()}`);
+  });
+  page.on("pageerror", (err) => errors.push(`${page.url()}: ${err.message}`));
+  return errors;
+}
+
+/** A 1440-wide screenshot as tall as the page, so the fixed sidebar spans it. */
+async function shot(page: Page, path: string) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: 1440, height: Math.max(900, height) });
+  await page.screenshot({ path });
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+/**
+ * Better Auth allows 3 code requests a minute per client address, read from
+ * X-Forwarded-For. Each test gets its own address so the tests don't share the limit.
+ */
+async function ownAddress(page: Page) {
+  const n = () => Math.floor(Math.random() * 254) + 1;
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.${n()}.${n()}.${n()}` });
+}
+
+/** The newest code the server wrote to the test mailbox for this address. */
+async function codeFor(email: string): Promise<string> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    let text = "";
+    try {
+      text = readFileSync(process.env.PREPWON_TEST_MAILBOX!, "utf8");
+    } catch {
+      // not written yet
+    }
+    const codes = text
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { email: string; code: string })
+      .filter((m) => m.email === email);
+    if (codes.length > 0) return codes.at(-1)!.code;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`No sign-in code for ${email}`);
+}
+
+async function signIn(page: Page, email: string, website = "sample.example") {
+  await page.goto(`${base()}/sign-in?website=${website}`);
+  await page.getByLabel("Work email").fill(email);
+  await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.getByLabel("Sign-in code").fill(await codeFor(email));
+  await page.waitForURL(/\/app\/setup\?website=/);
+}
+
+test("/app sends a signed-out visitor to /sign-in", async ({ page }) => {
+  for (const path of ["/app", "/app/calls", "/app/setup"]) {
+    await page.goto(base() + path);
+    await expect(page).toHaveURL(`${base()}/sign-in`);
+  }
+});
+
+test("a wrong code says so and keeps the person on the code step", async ({ page }) => {
+  await ownAddress(page);
+  const errors = watchErrors(page);
+  const email = `wrong-${Date.now()}@sample.example`;
+  await page.goto(`${base()}/sign-in?email=${encodeURIComponent(email)}`);
+  // Arriving with ?email= sends the code at once.
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const right = await codeFor(email);
+  await page.getByLabel("Sign-in code").fill(right === "000000" ? "111111" : "000000");
+  await expect(page.getByText("That code isn't right.", { exact: false })).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in/);
+  // Better Auth answers a wrong code with a 400, which the browser logs; nothing else may error.
+  expect(errors.filter((e) => !/status of 400/.test(e))).toEqual([]);
+});
+
+test("sign in, set up the company, open every app page, sign out", async ({ page }) => {
+  test.setTimeout(90_000);
+  await ownAddress(page);
+  const errors = watchErrors(page);
+  const email = `owner-${Date.now()}@sample.example`;
+  const shots = process.env.SHOTS_DIR;
+  if (shots) mkdirSync(shots, { recursive: true });
+  await signIn(page, email);
+  if (shots) await shot(page, `${shots}/setup.png`);
+
+  await expect(page.getByRole("heading", { name: "Your company" })).toBeVisible();
+  await expect(page.getByLabel("Your company's website")).toHaveValue("sample.example");
+  await page.getByLabel("Company name").fill("");
+  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await expect(page.getByText("Enter your company's name.")).toBeVisible();
+  await page.getByLabel("Company name").fill("Sample Company");
+  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await page.waitForURL(`${base()}/app`);
+  await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
+
+  // Setup again goes straight to the app: one organisation per owner.
+  await page.goto(`${base()}/app/setup`);
+  await expect(page).toHaveURL(`${base()}/app`);
+
+  for (const { path, heading } of APP_PAGES) {
+    const response = await page.goto(base() + path);
+    expect(response?.status(), path).toBe(200);
+    await expect(page.locator("h1").first()).toHaveText(heading);
+    await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+    if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
+  }
+
+  // Connections: no operator keys on this server, so CRM sign-in is off and says why.
+  await page.goto(`${base()}/app/connections`);
+  const hubspot = page.getByRole("button", { name: "Sign in with HubSpot" });
+  await expect(hubspot).toBeDisabled();
+  await expect(page.getByText("Not set up on this server yet").first()).toBeVisible();
+
+  // Settings: Paper theme sticks across a reload; reset brings Night back.
+  await page.goto(`${base()}/app/settings`);
+  await page.getByRole("button", { name: "Paper" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "paper");
+  await page.getByRole("button", { name: "LG" }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "paper");
+  await expect(page.locator("html")).toHaveAttribute("data-pw-size", "lg");
+  if (shots) await shot(page, `${shots}/settings-paper.png`);
+  await page.getByRole("button", { name: "Reset to default" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "night");
+
+  // Sign out from the user menu.
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.waitForURL(`${base()}/sign-in`);
+  await page.goto(`${base()}/app`);
+  await expect(page).toHaveURL(`${base()}/sign-in`);
+
+  // Signing in again goes straight to the app: setup happens once.
+  const firstCode = await codeFor(email);
+  await page.getByLabel("Work email").fill(email);
+  await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  let code = firstCode;
+  for (let i = 0; i < 100 && code === firstCode; i++) {
+    await page.waitForTimeout(100);
+    code = await codeFor(email);
+  }
+  await page.getByLabel("Sign-in code").fill(code);
+  await page.waitForURL(`${base()}/app`);
+  await expect(page.locator("h1").first()).toHaveText(APP_PAGES[0]!.heading);
+
+  expect(errors).toEqual([]);
+});
