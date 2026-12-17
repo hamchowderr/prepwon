@@ -42,10 +42,12 @@ describe('gather', () => {
       'firecrawl-maps businesses/search',
       'firecrawl-maps businesses/reviews',
       'firecrawl-maps businesses/rating_trend',
+      // Ads by the site's domain; with none, by the advertiser's name.
+      'adstransparency-google-com ad-transparency/list_ads',
       'predictleads companies/technology-detections',
-      'adstransparency-google-com ad-transparency/search_advertisers',
       'bbb-business-profiles-ratings-complaint businesses/search',
       'indeed-com jobs/search',
+      'adstransparency-google-com ad-transparency/search_advertisers',
       'Example Roofing',
     ]);
   });

@@ -1,0 +1,26 @@
+{
+  "byDomain": {
+    "ads": [
+      { "advertiser_id": "AR09678401900352897025", "advertiser_name": "Example Roofing LLC", "creative_id": "CR13240348863111364609", "days_shown": 737, "domain": "example-roofing.com", "first_shown_at": "2024-12-04T16:05:44Z", "first_shown_unix": 1733328344, "format": "TEXT", "format_code": 1, "impressions_high": null, "impressions_low": null, "last_shown_at": "2026-12-17T22:59:56Z", "last_shown_unix": 1797548396, "preview": { "height": null, "image_html": null, "image_url": null, "kind": "rendered", "preview_url": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?creativeId=1", "width": null }, "regions": null, "spend_high": null, "spend_low": null, "url": "https://adstransparency.google.com/advertiser/AR09678401900352897025/creative/CR13240348863111364609?region=US" },
+      { "advertiser_id": "AR09678401900352897025", "advertiser_name": "Example Roofing LLC", "creative_id": "CR06251567659469504513", "days_shown": 39, "domain": "example-roofing.com", "first_shown_at": "2026-11-10T01:12:09Z", "first_shown_unix": 1794273129, "format": "TEXT", "format_code": 1, "impressions_high": null, "impressions_low": null, "last_shown_at": "2026-12-17T22:59:34Z", "last_shown_unix": 1797548374, "preview": { "height": null, "image_html": null, "image_url": null, "kind": "rendered", "preview_url": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?creativeId=2", "width": null }, "regions": null, "spend_high": null, "spend_low": null, "url": "https://adstransparency.google.com/advertiser/AR09678401900352897025/creative/CR06251567659469504513?region=US" },
+      { "advertiser_id": "AR09678401900352897025", "advertiser_name": "Example Roofing LLC", "creative_id": "CR06019593830112690177", "days_shown": 169, "domain": "example-roofing.com", "first_shown_at": "2026-07-02T15:50:37Z", "first_shown_unix": 1783007437, "format": "TEXT", "format_code": 1, "impressions_high": null, "impressions_low": null, "last_shown_at": "2026-12-17T22:58:22Z", "last_shown_unix": 1797548302, "preview": { "height": 172, "image_html": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/1\">", "image_url": "https://tpc.googlesyndication.com/archive/simgad/1", "kind": "image", "preview_url": null, "width": 364 }, "regions": null, "spend_high": null, "spend_low": null, "url": "https://adstransparency.google.com/advertiser/AR09678401900352897025/creative/CR06019593830112690177?region=US" }
+    ],
+    "advertiser_id": null,
+    "continuation": null,
+    "count": 3,
+    "domain": "example-roofing.com",
+    "observed_at_ms": 1797550577207,
+    "region": "US",
+    "remaining_count": null,
+    "topic": "all",
+    "total_high": null,
+    "total_low": null
+  },
+  "manyByDomain": { "ads": [{ "advertiser_name": "Example Roofing LLC", "first_shown_at": "2024-12-04T16:05:44Z", "last_shown_at": "2026-12-17T22:59:56Z" }], "continuation": "CgoAP7zmdI6v51v7EhCa8tpfZWrD2OX0", "count": 1, "total_low": 6000, "total_high": 7000 },
+  "platform": {
+    "SEARCH": { "ads": [{ "advertiser_name": "Example Roofing LLC" }], "continuation": "CgoAP7zmdI6ZYM4HEhAjljMdImxRuhB3", "count": 1, "total_low": 2, "total_high": 2 },
+    "MAPS": { "ads": [{ "advertiser_name": "Example Roofing LLC" }], "continuation": null, "count": 1, "total_low": null, "total_high": null },
+    "YOUTUBE": { "ads": [], "continuation": null, "count": 0, "total_low": null, "total_high": null }
+  },
+  "advertisers": { "advertisers": [{ "advertiser_id": "AR11112222333344445555", "name": "Example Roofing LLC", "country": "US", "url": "https://adstransparency.google.com/advertiser/AR11112222333344445555?region=US" }, { "advertiser_id": "AR99998888777766665555", "name": "Springfield Gutter Co", "country": "US" }] }
+}
