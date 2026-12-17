@@ -144,7 +144,7 @@ export function createHandlers({ control, auth, onBooking, draftCompany, calenda
       live,
       access: (request, orgId) => access(request, orgId, { memberWrites: true }),
       screenSecret: screenSecret ?? '',
-      publicUrl: publicUrl ?? '',
+      appUrl: appUrl ?? publicUrl ?? '',
     }),
     auth: (request) => auth.handler(request),
 

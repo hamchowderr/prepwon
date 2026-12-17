@@ -1,0 +1,74 @@
+"use client";
+
+import { fmt, LEVERS, money } from "@prepwon/domain";
+import { useLiveStream } from "@/hooks/use-live-stream";
+import { LEVER_NAMES } from "@/lib/levers";
+import type { ProspectView } from "@/lib/live";
+
+const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
+
+const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, goal: null, gap: null };
+
+/**
+ * What the prospect sees on a shared link during the call: only the numbers
+ * they said, their goal and the gap, and only while the rep shows them.
+ * The API server strips everything else before it reaches this page.
+ */
+export function ProspectScreen({ stream, initial }: { stream: string; initial: ProspectView | null }) {
+  const { value: v, status } = useLiveStream<ProspectView>(stream, initial ?? EMPTY);
+  const said = LEVERS.filter((l) => v.said[l]);
+  return (
+    <div className="pw-app flex min-h-svh flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-pw-line px-5 py-4">
+        <span className="font-serif text-xl text-pw-ink">prepwon</span>
+        <span className="text-sm text-pw-ink2" data-testid="stream-status">
+          {status === "live" ? "Live" : "Reconnecting…"}
+        </span>
+      </header>
+      <main id="main" className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 p-5">
+        <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium text-pw-ink">
+          {v.prospect ? `${v.prospect}'s Numbers` : "Your Numbers"}
+        </h1>
+        {!v.showMath ? (
+          <p className="m-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink2" data-testid="waiting">
+            The numbers from your conversation show here when they are shared with you.
+          </p>
+        ) : (
+          <>
+            {v.goal && (v.goal.amount || v.goal.why) && (
+              <section className="rounded-[14px] bg-pw-surface p-5">
+                <p className={`${label} text-pw-ink2`}>Your Goal</p>
+                <p className="m-0 mt-1 text-pw-ink">
+                  {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
+                  {v.goal.why}
+                </p>
+              </section>
+            )}
+            {v.gap && (
+              <section className="rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5" data-testid="gap">
+                <p className={`${label} text-pw-good`}>Where It Slips · {LEVER_NAMES[v.gap.lever]}</p>
+                <p className="m-0 mt-1 text-pw-ink">{v.gap.evidence}</p>
+              </section>
+            )}
+            <section>
+              <p className={`${label} mb-2 text-pw-ink2`}>What You Told Us</p>
+              {said.length === 0 ? (
+                <p className="m-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink2">Nothing yet.</p>
+              ) : (
+                <ul className="m-0 list-none overflow-hidden rounded-[14px] bg-pw-surface p-0" data-testid="said">
+                  {said.map((l) => (
+                    <li key={l} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-pw-line px-5 py-3 first:border-t-0">
+                      <span className="font-bold text-pw-ink">{LEVER_NAMES[l]}</span>
+                      <span className="font-serif text-xl text-pw-ink tabular-nums">{fmt(l, v.said[l]!.value)}</span>
+                      <span className="w-full text-sm break-words text-pw-ink2">“{v.said[l]!.quote}”</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

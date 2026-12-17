@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
   type Offer, type Values,
-} from '../src/index.js'
+} from '../src/index.ts'
 
 const v: Values = { leads: 100, conv: 0.5, tx: 2, sale: 200, margin: 0.25 }
 

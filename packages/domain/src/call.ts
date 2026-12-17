@@ -4,8 +4,8 @@
  * kept, what the rep sees, and what the prospect's screen may show.
  * Browser-safe: no Node imports.
  */
-import { LEVERS, type Lever, type Values } from './levers.js'
-import { leverBoard, type Offer, rankOffers } from './offers.js'
+import { LEVERS, type Lever, type Values } from './levers.ts'
+import { leverBoard, type Offer, rankOffers } from './offers.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
 export const CALL_STEPS = ['Goal', 'Why It Matters', 'Find The Gap', 'Pick The Fix', 'Next Step'] as const

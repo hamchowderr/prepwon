@@ -25,7 +25,8 @@ export interface LiveHandlerDeps {
   access: Access;
   /** Signs the prospect screen's link. */
   screenSecret: string;
-  publicUrl: string;
+  /** The web app's address: the prospect screen's page lives there. */
+  appUrl: string;
 }
 
 export const MAX_REALTIME_BYTES = 64 * 1024;
@@ -86,7 +87,7 @@ function sse(request: Request, live: LiveCalls, orgId: string, callId: string, f
   });
 }
 
-export function createLiveHandlers({ live, access, screenSecret, publicUrl }: LiveHandlerDeps): LiveHandlers {
+export function createLiveHandlers({ live, access, screenSecret, appUrl }: LiveHandlerDeps): LiveHandlers {
   const unavailable = () => json({ error: 'unavailable', message: 'Live calls are not set up on this server' }, 503);
   const notFound = () => json({ error: 'not_found' }, 404);
 
@@ -134,7 +135,7 @@ export function createLiveHandlers({ live, access, screenSecret, publicUrl }: Li
       }
       if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       const ctx: LiveContext = await live.context(orgId, ref);
-      const screenUrl = `${publicUrl}/orgs/${orgId}/calls/${callId}/screen?token=${screenToken(screenSecret, orgId, callId)}`;
+      const screenUrl = `${appUrl}/screen/${orgId}/${callId}?token=${screenToken(screenSecret, orgId, callId)}`;
       const view = (s: CallState) => ({ ...repView(s, ctx.offers, ctx.estimates), source: ref.source, screenUrl });
       const state = await live.state(orgId, callId, ref);
       return action === 'stream' ? sse(request, live, orgId, callId, state, view) : json(view(state));

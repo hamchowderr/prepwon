@@ -1,7 +1,10 @@
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
+import { liveNow } from "@/lib/server/calls";
+import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { LEVERS, LIVE_OFFERS, LIVE_TRANSCRIPT, NEXT_CALL } from "@/lib/sample";
 import { cn } from "@/lib/utils";
@@ -17,9 +20,12 @@ const STEPS = [
   { name: "Offer", state: "next" },
 ] as const;
 
-/** The rep's live co-pilot (LiveCall.html): full screen, no sidebar, the next question first. */
+/** The call on now, when a meeting bot is on one; otherwise a sample call that shows how the screen works. */
 export default async function LiveCallPage() {
-  await requireOrg();
+  const { org } = await requireOrg();
+  const { control } = await services();
+  const now = await liveNow(await control.openOrgDb(org.id));
+  if (now?.bot) redirect(`/app/live/${now.bot.callId}`);
   const call = NEXT_CALL;
   return (
     <div className="flex min-h-svh flex-col">

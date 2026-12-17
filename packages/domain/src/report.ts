@@ -2,7 +2,7 @@
  * The pre-call report, as the booking workflow stores it in `reports.content`.
  * The server writes it; the app reads it. Types only.
  */
-import type { Lever } from './levers.js'
+import type { Lever } from './levers.ts'
 
 /** A likely problem to confirm on the call, tied to a lever and a quote from the research. */
 export interface Problem {

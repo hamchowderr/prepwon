@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startApiStub } from "./api-stub";
 
 const APP = join(import.meta.dirname, "..");
 const STANDALONE = join(APP, ".next/standalone/apps/web");
@@ -48,6 +49,9 @@ export default async function globalSetup() {
   const data = mkdtempSync(join(tmpdir(), "prepwon-e2e-"));
   const mailbox = join(data, "mailbox.jsonl");
   const log = openSync(join(data, "server.log"), "a");
+  // Live calls come from the API server; a stand-in replays a recorded call.
+  const api = await startApiStub(base);
+  process.env.PREPWON_E2E_API = api.url;
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PORT: String(port),
@@ -57,6 +61,7 @@ export default async function globalSetup() {
     PREPWON_CONTROL_DB_URL: `file:${join(data, "control.db")}`,
     PREPWON_DATA_DIR: join(data, "orgs"),
     PREPWON_TEST_MAILBOX: mailbox,
+    PREPWON_API_URL: api.url,
   };
   // The suite checks the screens a server without these shows.
   for (const name of ["TOSEND_API_KEY", "COMPOSIO_API_KEY"]) delete env[name];
@@ -69,11 +74,13 @@ export default async function globalSetup() {
     await waitForServer(process.env.BASE_URL, 30_000);
   } catch (error) {
     server.kill();
+    await api.close();
     console.error(`Server log: ${join(data, "server.log")}`);
     throw error;
   }
-  return () => {
+  return async () => {
     server.kill();
+    await api.close();
     if (!process.env.E2E_KEEP_DATA) rmSync(data, { recursive: true, force: true });
   };
 }

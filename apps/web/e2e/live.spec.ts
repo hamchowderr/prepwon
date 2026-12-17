@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { CALL_ID, SCREEN_TOKEN } from "./api-stub";
+import { base, signUp } from "./helpers";
+
+const step = async () => {
+  const res = await fetch(`${process.env.PREPWON_E2E_API}/__step`, { method: "POST" });
+  expect(res.ok).toBe(true);
+};
+
+const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
+
+test("a recorded call replays through the rep's screen and the prospect sees only what they said", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
+
+  await page.goto(`${base()}/app/live/${CALL_ID}`);
+  await expect(page.getByRole("heading", { name: "Waiting For The Call" })).toBeVisible();
+  await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  await expect(page.locator('[data-lever="leads"]').getByText("Est")).toBeVisible();
+
+  // The prospect's link, opened with no sign-in, shows nothing until the rep shares.
+  const screenUrl = await page.getByRole("link", { name: "Preview Their Screen" }).getAttribute("href");
+  expect(screenUrl).toBe(`${base()}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}`);
+  const prospect = await (await browser.newContext()).newPage();
+  await prospect.goto(screenUrl!);
+  await expect(prospect.getByTestId("waiting")).toBeVisible();
+
+  // Step one: the leads number arrives without a reload.
+  await step();
+  await expect(page.getByTestId("ask-next")).toContainText("what happens to that call?");
+  await expect(page.locator('[data-lever="leads"]').getByText("Said")).toBeVisible();
+  await expect(page.locator('[data-lever="leads"] [data-testid="board-value"]')).toHaveText("600");
+  await expect(page.getByText("Hire a second crew next spring")).toBeVisible();
+  await expect(page.getByLabel("Transcript")).toContainText("About fifty a month");
+
+  // Step two: the gap is found and the fix that fits it ranks first.
+  await step();
+  await expect(page.getByTestId("gap")).toContainText("Gap Found · Conversion");
+  await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
+  await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
+  await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
+  await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
+  await expect(prospect.getByTestId("waiting")).toBeVisible();
+
+  // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
+  await page.getByRole("button", { name: "Show Them The Numbers" }).click();
+  await expect(page.getByRole("button", { name: "Hide The Numbers" })).toHaveAttribute("aria-pressed", "true");
+  await expect(prospect.getByTestId("said")).toContainText("600");
+  await expect(prospect.getByTestId("said")).toContainText("About fifty a month");
+  await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
+  const seen = await prospect.locator("body").innerText();
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes"]) expect(seen).not.toContain(hidden);
+
+  for (const width of [360, 390, 768, 1440]) {
+    for (const p of [page, prospect]) {
+      await p.setViewportSize({ width, height: 900 });
+      expect(await p.evaluate(noSideScroll), `${p.url()} at ${width}px`).toBe(true);
+    }
+    const shots = process.env.SHOTS_DIR;
+    if (shots && (width === 390 || width === 1440)) {
+      await page.screenshot({ path: `${shots}/live-room-${width}.png`, fullPage: true });
+      await prospect.screenshot({ path: `${shots}/prospect-screen-${width}.png`, fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Hide The Numbers" }).click();
+  await expect(prospect.getByTestId("waiting")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a wrong prospect link or an unknown call is a 404", async ({ page }) => {
+  expect((await fetch(`${base()}/screen/org/${CALL_ID}?token=wrong`)).status).toBe(404);
+  expect((await fetch(`${base()}/api/screen/org/${CALL_ID}?token=wrong`)).status).toBe(401);
+  await signUp(page, `live404-${Date.now()}@agency.example`, `Live 404 Agency ${Date.now()}`);
+  const res = await page.goto(`${base()}/app/live/nope`);
+  expect(res?.status()).toBe(404);
+  const api = await page.request.get(`${base()}/api/live/${CALL_ID}/view`);
+  expect(api.status()).toBe(200);
+  expect((await page.request.post(`${base()}/api/live/${CALL_ID}/view`)).status()).toBe(405);
+});
