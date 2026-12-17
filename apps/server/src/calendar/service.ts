@@ -21,6 +21,7 @@ import { isPersonalEmail } from '@prepwon/domain';
 import { siteHost } from '../site.ts';
 
 import { insertBooking } from '../bookings/intake.ts';
+import type { UsageMeter } from '../usage/caps.ts';
 import type { Notify } from '../notices/store.ts';
 import type { CalendarAuth } from './oauth.ts';
 
@@ -41,6 +42,8 @@ export interface CalendarDeps {
   };
   /** Tells a rep their calendar disconnected. */
   notify?: Notify;
+  /** Monthly caps: no new bot past the company's notetaker minutes. */
+  usage?: Pick<UsageMeter, 'check'>;
   now?: () => Date;
 }
 
@@ -281,15 +284,20 @@ export function calendarService(deps: CalendarDeps) {
         transcriptWebhookUrl: `${deps.publicUrl}/orgs/${orgId}/calls/${id}/transcript?token=${secret}`,
         metadata: { org: orgId, calendar_bot: id, ...(guest && { guest: guest.email }) },
       });
-      try {
-        const key = deduplicationKey(ev);
-        const updated = await deps.recall.scheduleCalendarEventBot(ev.id, key, botConfig);
-        const bot = [...updated.bots].reverse().find((b) => b.deduplication_key === key) ?? updated.bots.at(-1);
-        await set(id, { status: 'scheduled', bot_id: bot?.bot_id ?? null, meeting_url: meetingUrl, starts_at: ev.start_time, hook_secret: sha256(secret), note: null });
-        result.scheduled++;
-      } catch (error) {
-        console.warn(`[CALENDAR] bot not scheduled for event ${ev.id}: ${error instanceof Error ? error.message : String(error)}`);
-        await set(id, { status: 'failed', note: 'The meeting bot could not be scheduled.' });
+      // A new bot counts against the company's monthly notetaker minutes; moving one it has does not.
+      const cap = mine?.status === 'scheduled' ? null : await deps.usage?.check(orgId, 'bot_minutes');
+      if (cap) await set(id, { status: 'failed', note: cap.message });
+      else {
+        try {
+          const key = deduplicationKey(ev);
+          const updated = await deps.recall.scheduleCalendarEventBot(ev.id, key, botConfig);
+          const bot = [...updated.bots].reverse().find((b) => b.deduplication_key === key) ?? updated.bots.at(-1);
+          await set(id, { status: 'scheduled', bot_id: bot?.bot_id ?? null, meeting_url: meetingUrl, starts_at: ev.start_time, hook_secret: sha256(secret), note: null });
+          result.scheduled++;
+        } catch (error) {
+          console.warn(`[CALENDAR] bot not scheduled for event ${ev.id}: ${error instanceof Error ? error.message : String(error)}`);
+          await set(id, { status: 'failed', note: 'The meeting bot could not be scheduled.' });
+        }
       }
       // After the bot, so the booking's workflow finds it and shares it instead of sending a second one.
       const linked = mine?.booking_id == null ? null : String(mine.booking_id);

@@ -18,6 +18,7 @@ import {
 import { z } from 'zod';
 
 import { verifyRecallWebhook } from '@prepwon/meetings';
+import { type ModelMeter, withModelMeter } from '@prepwon/models';
 
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
 import { callNotesAgent } from './aftercall/notes.ts';
@@ -45,6 +46,7 @@ import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
 import { siteUrl } from './site.ts';
+import type { UsageMeter } from './usage/caps.ts';
 
 export interface ServerDeps {
   control: ControlDb;
@@ -82,6 +84,8 @@ export interface ServerDeps {
   afterCall?: AfterCallEvents;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
+  /** Monthly caps on the platform's keys; without it nothing is capped. */
+  usage?: UsageMeter;
 }
 
 export interface Handlers extends LiveHandlers, FollowUpHandlers {
@@ -102,6 +106,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
   recallWebhook(request: Request): Promise<Response>;
   /** The signed-in member's newest notices: their own and the org-wide ones. */
   notices(request: Request, orgId: string): Promise<Response>;
+  usage(request: Request, orgId: string): Promise<Response>;
   /** The member's own chat apps for notices: list, connect, disconnect. */
   noticeChannels(request: Request, orgId: string, platform?: string, action?: 'connect'): Promise<Response>;
   /** Slack's answer to installing Prepwon's app. */
@@ -190,6 +195,7 @@ export function createHandlers({
   payLinks,
   afterCall,
   noticeChannels,
+  usage,
 }: ServerDeps): Handlers {
   /**
    * The signed-in user's role in the org, or the answer to send instead:
@@ -421,6 +427,14 @@ export function createHandlers({
       return json({ notices: await noticeStore(control).list(orgId, a.userId) });
     },
 
+    async usage(request, orgId) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      if (!usage) return json({ error: 'unavailable', message: 'Usage is not counted on this server' }, 503);
+      return json(await usage.summary(orgId));
+    },
+
     async noticeChannels(request, orgId, platform, action) {
       // Each rep links and unlinks their own accounts.
       const a = await access(request, orgId, { memberWrites: true });
@@ -527,8 +541,8 @@ const open = { requiresAuth: false } as const;
  * GET /health is Mastra's own: it answers 200 `{ "success": true }` and a
  * custom route on the same path never runs.
  */
-export function apiRoutes(handlers: Handlers) {
-  return [
+export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => ModelMeter) {
+  return meterRoutes(meterFor, [
     registerApiRoute('/api/auth/*', { method: 'ALL', ...open, handler: (c) => handlers.auth(c.req.raw) }),
     registerApiRoute('/orgs/:orgId/bookings', {
       method: 'POST',
@@ -660,11 +674,28 @@ export function apiRoutes(handlers: Handlers) {
       ...open,
       handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId'), c.req.param('platform'), 'connect'),
     }),
+    registerApiRoute('/orgs/:orgId/usage', { method: 'GET', ...open, handler: (c) => handlers.usage(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute(SLACK_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.slackCallback(c.req.raw) }),
     ...(['teams', 'telegram'] as const).map((platform) =>
       registerApiRoute(`/notices/${platform}/webhook`, { method: 'POST', ...open, handler: (c) => handlers.noticeWebhook(c.req.raw, platform) }),
     ),
-  ];
+  ]);
+}
+
+type Route = ReturnType<typeof registerApiRoute>;
+
+/**
+ * A company's routes run their model calls (and the work they start, such as a
+ * live call's extraction) inside that company's token meter.
+ */
+function meterRoutes(meterFor: ((orgId: string) => ModelMeter) | undefined, routes: Route[]): Route[] {
+  if (!meterFor) return routes;
+  return routes.map((r) => {
+    if (!r.path.includes(':orgId') || !('handler' in r) || !r.handler) return r;
+    const handler = r.handler;
+    const metered: typeof handler = (c, next) => withModelMeter(meterFor(c.req.param('orgId') ?? ''), () => handler(c, next));
+    return Object.assign(r, { handler: metered });
+  });
 }
 
 /** Mastra's own routes move to /mastra, because it reserves its prefix and Better Auth keeps its default /api/auth. */
@@ -681,6 +712,8 @@ export interface MastraOptions {
   reportResearchWorkflow?: ReturnType<typeof createReportResearchWorkflow>;
   /** Notes after the call; without it, finished recordings get no notes. */
   afterCallWorkflow?: ReturnType<typeof createAfterCallWorkflow>;
+  /** Meters each company's model calls on its routes (monthly token cap). */
+  meterFor?: (orgId: string) => ModelMeter;
 }
 
 /**
@@ -699,6 +732,6 @@ export function createMastra(handlers: Handlers, options: MastraOptions = {}): M
       ...(options.afterCallWorkflow && { afterCall: options.afterCallWorkflow }),
     },
     classifiers: researchClassifiers,
-    server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },
+    server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers, options.meterFor) },
   });
 }

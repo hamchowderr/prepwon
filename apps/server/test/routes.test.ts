@@ -70,6 +70,10 @@ describe('apiRoutes', () => {
         seen.push(`notice webhook ${platform}`);
         return new Response(null, { status: 200 });
       },
+      usage: async (_req, orgId) => {
+        seen.push(`usage ${orgId}`);
+        return new Response(null, { status: 200 });
+      },
       notices: async (_req, orgId) => {
         seen.push(`notices ${orgId}`);
         return new Response(null, { status: 200 });
@@ -79,7 +83,11 @@ describe('apiRoutes', () => {
         return new Response(null, { status: 200 });
       },
     };
-    const routes = apiRoutes(handlers);
+    const metered: string[] = [];
+    const routes = apiRoutes(handlers, (orgId) => {
+      metered.push(orgId);
+      return { before: async () => {}, after: async () => {} };
+    });
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
       ['ALL', '/api/auth/*', false],
       ['POST', '/orgs/:orgId/bookings', false],
@@ -117,6 +125,7 @@ describe('apiRoutes', () => {
       ['GET', '/orgs/:orgId/notice-channels', false],
       ['DELETE', '/orgs/:orgId/notice-channels/:platform', false],
       ['POST', '/orgs/:orgId/notice-channels/:platform/connect', false],
+      ['GET', '/orgs/:orgId/usage', false],
       ['GET', '/notices/slack/callback', false],
       ['POST', '/notices/teams/webhook', false],
       ['POST', '/notices/telegram/webhook', false],
@@ -144,7 +153,12 @@ describe('apiRoutes', () => {
     await handlerOf(routes[32]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[33]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [34, 35]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
-    for (const i of [36, 37, 38]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[36]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    const orgCalls = metered.length;
+    for (const i of [37, 38, 39]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    // Each company route runs inside that company's model meter; the others run unmetered.
+    expect(metered.length).toBe(orgCalls);
+    expect(new Set(metered)).toEqual(new Set(['o1']));
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
       'bookings o1',
@@ -174,6 +188,7 @@ describe('apiRoutes', () => {
       'notice channels o1 - -',
       'notice channels o1 slack -',
       'notice channels o1 slack connect',
+      'usage o1',
       'slack callback',
       'notice webhook teams',
       'notice webhook telegram',
