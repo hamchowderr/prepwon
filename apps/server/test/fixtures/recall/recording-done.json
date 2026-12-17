@@ -1,0 +1,8 @@
+{
+  "event": "recording.done",
+  "data": {
+    "data": { "code": "done", "sub_code": null, "updated_at": "2026-12-17T16:01:00.000Z" },
+    "recording": { "id": "rec-1", "metadata": {} },
+    "bot": { "id": "bot-1", "metadata": { "org": "ORG_ID", "call": "call-1", "booking": "bk1" } }
+  }
+}

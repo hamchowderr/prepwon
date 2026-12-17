@@ -66,6 +66,35 @@ export async function seedPastCall(company: string) {
   }
 }
 
+/** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. */
+export async function seedCallNotes(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const notes = {
+      summary: "Dana runs Ridge Roofing with two crews. Calls go to voicemail while the crews are on roofs.",
+      goal: "Book more roofing jobs without hiring another office person.",
+      problems: ["Half the calls go to voicemail during jobs."],
+      agreed: ["We send a plan with prices."],
+      nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
+      openQuestions: ["How many calls a week come in after hours?"],
+    };
+    await db.execute({
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
+      args: [JSON.stringify(notes), at, at],
+    });
+    await db.execute({
+      sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES ('n1', NULL, 'notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1', ?)",
+      args: [at],
+    });
+  } finally {
+    control.close();
+  }
+}
+
 /** The last invite email sent to this address, from the test mailbox file. */
 export async function inviteFor(email: string): Promise<{ subject: string; text: string }> {
   const deadline = Date.now() + 10_000;

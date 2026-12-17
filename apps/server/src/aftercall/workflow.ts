@@ -1,0 +1,227 @@
+import type { Agent } from '@mastra/core/agent';
+import type { Mastra } from '@mastra/core';
+import { createStep, createWorkflow } from '@mastra/core/workflows';
+import type { Crm } from '@prepwon/crm';
+import type { ControlDb } from '@prepwon/db';
+import type { Report } from '@prepwon/domain';
+import { readableTranscript, type RecallClient } from '@prepwon/meetings';
+import { z } from 'zod';
+
+import { draftFollowUp } from '../followup/draft.ts';
+import { followUpStore, type PageFiles } from '../followup/store.ts';
+import type { Notify } from '../notices/store.ts';
+import { type CallNotes, callNotesNote, writeCallNotes } from './notes.ts';
+
+export interface AfterCallDeps {
+  control: ControlDb;
+  recall: RecallClient;
+  notesWriter: Pick<Agent, 'generate'>;
+  notify: Notify;
+  /** Follow-up pages; without them no draft is made. */
+  followUpFiles?: PageFiles;
+  followUpWriter?: Pick<Agent, 'generate'>;
+  crmFor?: (orgId: string) => Promise<Crm | null>;
+  now?: () => Date;
+}
+
+export const AfterCallInput = z.object({ orgId: z.string(), callId: z.string() });
+
+const Loaded = AfterCallInput.extend({
+  bookingId: z.string().nullable(),
+  userId: z.string().nullable(),
+  transcript: z.string(),
+});
+const Written = Loaded.extend({ notes: z.custom<CallNotes>() });
+const Drafted = Written.extend({ followUp: z.enum(['drafted', 'kept', 'skipped', 'failed']) });
+const Done = AfterCallInput.extend({
+  followUp: z.enum(['drafted', 'kept', 'skipped', 'failed']),
+  crm: z.enum(['written', 'skipped', 'failed']),
+});
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const parse = <T>(v: unknown): T | null => {
+  if (typeof v !== 'string') return null;
+  try {
+    return JSON.parse(v) as T;
+  } catch {
+    return null;
+  }
+};
+
+/** Where the rep reads the notes: the booking's report, else the calls list. */
+export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report/${bookingId}` : '/app/calls');
+
+/**
+ * After the call: read the transcript Recall made from the recording, write the
+ * rep's notes, draft the follow-up page from them, add the notes to the
+ * connected CRM and tell the rep. Each step retries alone; a follow-up or CRM
+ * failure keeps the notes.
+ */
+export function createAfterCallWorkflow(deps: AfterCallDeps) {
+  const now = deps.now ?? (() => new Date());
+  const set = async (orgId: string, callId: string, fields: Record<string, string | null>) => {
+    const db = await deps.control.openOrgDb(orgId);
+    const keys = Object.keys(fields);
+    await db.execute({
+      sql: `UPDATE call_notes SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`,
+      args: [...keys.map((k) => fields[k] ?? null), now().toISOString(), callId],
+    });
+  };
+
+  const load = createStep({
+    id: 'read-transcript',
+    inputSchema: AfterCallInput,
+    outputSchema: Loaded,
+    retries: 3,
+    execute: async ({ inputData }) => {
+      const { orgId, callId } = inputData;
+      const db = await deps.control.openOrgDb(orgId);
+      const row = (await db.execute({ sql: 'SELECT * FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
+      if (!row?.transcript_id) throw new Error(`No transcript for call ${callId}`);
+      let transcript = typeof row.transcript === 'string' ? row.transcript : '';
+      if (!transcript) {
+        const t = await deps.recall.getTranscript(String(row.transcript_id));
+        const url = t.data?.download_url;
+        if (!url) throw new Error('The transcript has no download link yet');
+        transcript = readableTranscript(await deps.recall.downloadTranscript(url));
+        if (!transcript) throw new Error('The transcript is empty: nobody spoke while the bot recorded.');
+        await set(orgId, callId, { transcript });
+      }
+      return { orgId, callId, bookingId: (row.booking_id as string | null) ?? null, userId: (row.user_id as string | null) ?? null, transcript };
+    },
+  });
+
+  const notes = createStep({
+    id: 'write-notes',
+    inputSchema: Loaded,
+    outputSchema: Written,
+    retries: 2,
+    execute: async ({ inputData }) => {
+      const { orgId, callId, bookingId } = inputData;
+      const db = await deps.control.openOrgDb(orgId);
+      const saved = parse<CallNotes>((await db.execute({ sql: 'SELECT notes FROM call_notes WHERE id = ?', args: [callId] })).rows[0]?.notes);
+      if (saved) return { ...inputData, notes: saved };
+      const b = bookingId
+        ? (await db.execute({ sql: 'SELECT b.payload, r.content FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?', args: [bookingId] })).rows[0]
+        : undefined;
+      const report = parse<Report>(b?.content);
+      const payload = parse<{ prospectName?: string }>(b?.payload) ?? {};
+      const written = await writeCallNotes(deps.notesWriter, {
+        prospect: { name: payload.prospectName ?? null, company: report?.company?.name || null },
+        reportProblems: report?.problems?.map((p) => p.problem) ?? [],
+        transcript: inputData.transcript,
+      });
+      await set(orgId, callId, { notes: JSON.stringify(written) });
+      return { ...inputData, notes: written };
+    },
+  });
+
+  const followUp = createStep({
+    id: 'draft-follow-up',
+    inputSchema: Written,
+    outputSchema: Drafted,
+    execute: async ({ inputData }) => {
+      const { orgId, callId, bookingId } = inputData;
+      const done = async (result: z.infer<typeof Drafted>['followUp']) => {
+        await set(orgId, callId, { follow_up: result });
+        return { ...inputData, followUp: result };
+      };
+      if (!bookingId || !deps.followUpFiles || !deps.followUpWriter) return done('skipped');
+      try {
+        const store = followUpStore(await deps.control.openOrgDb(orgId), deps.followUpFiles, orgId, now);
+        // A page the rep already drafted or edited is theirs: it is never replaced.
+        if (await store.read(bookingId)) return done('kept');
+        const input = await store.input(bookingId);
+        if (!input) return done('skipped');
+        input.company.name = (await deps.control.getOrg(orgId))?.name ?? '';
+        input.notes = inputData.notes;
+        await store.save(bookingId, await draftFollowUp(deps.followUpWriter, input));
+        return done('drafted');
+      } catch (error) {
+        console.warn(`[AFTER-CALL] follow-up draft failed for ${callId}: ${errorText(error)}`);
+        return done('failed');
+      }
+    },
+  });
+
+  const crm = createStep({
+    id: 'push-crm',
+    inputSchema: Drafted,
+    outputSchema: Done,
+    execute: async ({ inputData }) => {
+      const { orgId, callId, bookingId, userId, followUp: followUpResult } = inputData;
+      const done = async (result: z.infer<typeof Done>['crm']) => {
+        await set(orgId, callId, { crm: result });
+        return { orgId, callId, followUp: followUpResult, crm: result };
+      };
+      const db = await deps.control.openOrgDb(orgId);
+      const prior = (await db.execute({ sql: 'SELECT crm FROM call_notes WHERE id = ?', args: [callId] })).rows[0]?.crm;
+      // A re-run never writes a second note.
+      if (prior === 'written') return { orgId, callId, followUp: followUpResult, crm: 'written' as const };
+      let client: Crm | null = null;
+      try {
+        client = (await deps.crmFor?.(orgId)) ?? null;
+      } catch (error) {
+        console.warn(`[AFTER-CALL] CRM lookup failed for ${callId}: ${errorText(error)}`);
+      }
+      const b = bookingId ? (await db.execute({ sql: 'SELECT prospect_email, payload FROM bookings WHERE id = ?', args: [bookingId] })).rows[0] : undefined;
+      const email = typeof b?.prospect_email === 'string' ? b.prospect_email : null;
+      if (!client || !email) return done('skipped');
+      try {
+        const name = parse<{ prospectName?: string }>(b?.payload)?.prospectName;
+        const rep = userId ? (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [userId] })).rows[0]?.name : null;
+        const contactId = await client.ensureContact(email, name);
+        await client.addNote(contactId, { ...callNotesNote(inputData.notes, typeof rep === 'string' && rep ? rep : null), kind: 'meeting' });
+        return done('written');
+      } catch (error) {
+        console.warn(`[AFTER-CALL] CRM note failed for ${callId}: ${errorText(error)}`);
+        return done('failed');
+      }
+    },
+  });
+
+  const finish = createStep({
+    id: 'notify',
+    inputSchema: Done,
+    outputSchema: Done,
+    execute: async ({ inputData, getStepResult }) => {
+      const { orgId, callId } = inputData;
+      const loaded = getStepResult(load) as z.infer<typeof Loaded>;
+      await set(orgId, callId, { status: 'ready', error: null });
+      const extra = [inputData.followUp === 'drafted' && 'a follow-up page draft', inputData.crm === 'written' && 'a note in your CRM'].filter(Boolean).join(' and ');
+      await deps.notify(orgId, {
+        userId: loaded.userId,
+        kind: 'notes_ready',
+        text: `Notes from your call are ready${extra ? `, with ${extra}` : ''}.`,
+        link: notesLink(loaded.bookingId),
+      });
+      return inputData;
+    },
+  });
+
+  return createWorkflow({ id: 'afterCall', inputSchema: AfterCallInput, outputSchema: Done }).then(load).then(notes).then(followUp).then(crm).then(finish).commit();
+}
+
+/**
+ * Runs the after-call workflow for one call. A run that does not succeed marks
+ * the notes failed and tells the rep; the error is thrown for the caller to log.
+ */
+export async function runAfterCall(mastra: Mastra, control: ControlDb, notify: Notify, orgId: string, callId: string) {
+  const run = await mastra.getWorkflow('afterCall').createRun({ resourceId: orgId });
+  const result = await run.start({ inputData: { orgId, callId } });
+  if (result.status === 'success') return result.result as z.infer<typeof Done>;
+  const message = result.status === 'failed' ? errorText(result.error) : result.status;
+  const db = await control.openOrgDb(orgId);
+  const row = (await db.execute({ sql: 'SELECT booking_id, user_id FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
+  await db.execute({
+    sql: "UPDATE call_notes SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
+    args: ['The notes could not be written from this call.', new Date().toISOString(), callId],
+  });
+  await notify(orgId, {
+    userId: (row?.user_id as string | null) ?? null,
+    kind: 'notes_failed',
+    text: 'Notes from your call could not be written.',
+    link: notesLink((row?.booking_id as string | null) ?? null),
+  });
+  throw new Error(`After-call workflow ${result.status}: ${message}`);
+}
