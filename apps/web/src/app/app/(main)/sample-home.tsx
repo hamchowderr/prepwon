@@ -1,18 +1,15 @@
 import { Sparkles } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Panel, primaryAction, SampleNote } from "@/components/app/parts";
 import { LEVERS, NEXT_CALL, QUESTIONS, SOURCES, TIMELINE } from "@/lib/sample";
 
-export const metadata: Metadata = { title: "Home" };
-
-/** The next call's brief, from the "D" direction (DirD2Night / DirD2Paper). */
-export default function HomePage() {
+/** The sample next call, shown until the org has a booking. */
+export function SampleHome() {
   const call = NEXT_CALL;
   return (
     <div className="grid min-h-[calc(100svh-3rem)] xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="mx-auto flex w-full max-w-[46rem] flex-col gap-7 px-5 pt-6 pb-28 sm:px-8 lg:px-10">
-        <SampleNote>Sample brief. Your next booked call shows here once your calendar is connected.</SampleNote>
+        <SampleNote>Sample report. Your next booked call shows here once a booking arrives.</SampleNote>
         <div className="flex flex-col gap-3">
           <p className="m-0 font-mono text-[0.8125rem] text-pw-ink3">
             {call.time} AM · {call.platform} · {call.contact}, {call.role.toLowerCase()} · from {call.bookedVia}
@@ -104,7 +101,7 @@ export default function HomePage() {
             ))}
           </ul>
           <details open className="text-sm">
-            <summary className="cursor-pointer font-semibold text-pw-ink">Where the brief got this · {SOURCES.length}</summary>
+            <summary className="cursor-pointer font-semibold text-pw-ink">Where the report got this · {SOURCES.length}</summary>
             <ul className="mt-2 flex flex-col gap-2 pl-4 text-pw-ink2">
               {SOURCES.map((s) => (
                 <li key={s.fact}>
@@ -123,7 +120,7 @@ export default function HomePage() {
               </span>
               Ask the agent
             </h2>
-            <span className="text-xs text-pw-ink3">knows this brief</span>
+            <span className="text-xs text-pw-ink3">knows this report</span>
           </div>
           <div className="flex flex-1 flex-col gap-3 p-5 text-sm">
             <p className="m-0 self-end rounded-[12px] bg-pw-hl px-3 py-2 text-pw-ink">Who else works the phones?</p>

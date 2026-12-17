@@ -1,0 +1,94 @@
+import type { ControlDb } from "@prepwon/db";
+import type { Report } from "@prepwon/domain";
+
+type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
+
+/**
+ * The org's booked calls and their reports, read from the org's own database.
+ * The server's booking workflow writes them: a booking, then its report while
+ * research runs, then the meeting bot.
+ */
+export type ReportStatus = "researching" | "ready" | "incomplete";
+export type BotStatus = "pending" | "scheduled" | "no_bot" | "failed";
+
+export interface BookedCall {
+  bookingId: string;
+  prospect: { name: string; email: string; website: string };
+  meetingUrl: string | null;
+  startsAt: string | null;
+  report: { status: ReportStatus; content: Report | null } | null;
+  bot: { status: BotStatus; joinAt: string | null; note: string | null } | null;
+}
+
+type Row = Record<string, unknown>;
+
+const str = (v: unknown) => (typeof v === "string" ? v : null);
+
+function parse<T>(v: unknown): T | null {
+  if (typeof v !== "string") return null;
+  try {
+    return JSON.parse(v) as T;
+  } catch {
+    return null;
+  }
+}
+
+function toCall(r: Row): BookedCall {
+  const payload = parse<{ prospectName?: string; prospectEmail?: string; website?: string }>(r.payload) ?? {};
+  return {
+    bookingId: String(r.id),
+    prospect: {
+      name: payload.prospectName ?? str(r.prospect_email) ?? "Unnamed prospect",
+      email: str(r.prospect_email) ?? payload.prospectEmail ?? "",
+      website: str(r.prospect_website) ?? payload.website ?? "",
+    },
+    meetingUrl: str(r.meeting_url),
+    startsAt: str(r.starts_at),
+    report: r.report_status ? { status: r.report_status as ReportStatus, content: parse<Report>(r.report_content) } : null,
+    bot: r.call_status ? { status: r.call_status as BotStatus, joinAt: str(r.join_at), note: str(r.call_note) } : null,
+  };
+}
+
+const SELECT = `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at,
+  r.status AS report_status, r.content AS report_content,
+  c.status AS call_status, c.join_at, c.note AS call_note
+  FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;
+
+/** A call counts as coming up until an hour after it starts. */
+export const UPCOMING_GRACE_MS = 60 * 60 * 1000;
+
+/** Coming-up calls soonest first, then past calls newest first. */
+export async function bookedCalls(db: Client, now: Date = new Date(), limit = 100): Promise<{ upcoming: BookedCall[]; past: BookedCall[] }> {
+  const cutoff = new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
+  const [up, past] = await Promise.all([
+    db.execute({ sql: `${SELECT} WHERE b.starts_at >= ? ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE b.starts_at IS NULL OR b.starts_at < ? ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
+  ]);
+  return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
+}
+
+/** One booking with its report, or null. */
+export async function bookedCall(db: Client, bookingId: string): Promise<BookedCall | null> {
+  const r = (await db.execute({ sql: `${SELECT} WHERE b.id = ?`, args: [bookingId] })).rows[0];
+  return r ? toCall(r as Row) : null;
+}
+
+/** The call to show first: the next one coming up, else the latest past one, else null (the org has none yet). */
+export async function nextCall(db: Client, now: Date = new Date()): Promise<BookedCall | null> {
+  const { upcoming, past } = await bookedCalls(db, now, 1);
+  return upcoming[0] ?? past[0] ?? null;
+}
+
+/** The meeting platform's name from its link, for display. */
+export function platformName(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname;
+    if (host.endsWith("zoom.us")) return "Zoom";
+    if (host === "meet.google.com") return "Google Meet";
+    if (host.endsWith("teams.microsoft.com") || host.endsWith("teams.live.com")) return "Microsoft Teams";
+    return null;
+  } catch {
+    return null;
+  }
+}

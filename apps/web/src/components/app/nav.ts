@@ -20,11 +20,11 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { title: "Home", href: "/app", icon: House },
   { title: "Calls", href: "/app/calls", icon: Video },
-  { title: "Brief", href: "/app/brief", icon: FileText },
+  { title: "Report", href: "/app/report", icon: FileText },
   { title: "Calendar", href: "/app/calendar", icon: CalendarDays },
   { title: "Playbooks", href: "/app/playbooks", icon: SquareLibrary },
   { title: "Connections", href: "/app/connections", icon: Plug },
-  { title: "Live call", href: "/app/live", icon: Radio },
+  { title: "Live Call", href: "/app/live", icon: Radio },
   { title: "Settings", href: "/app/settings", icon: Settings },
 ];
 
