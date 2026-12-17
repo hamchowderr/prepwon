@@ -172,7 +172,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
       <PageTitle
         title="Connections"
-        lede="Connect the tools your team already uses, each with its own sign-in. Every brief, call and outcome lands on the right contact."
+        lede="Connect the tools your team already uses, each with its own sign-in. Every report, call and outcome lands on the right contact."
       />
       {!owner && (
         <p role="status" className="m-0 rounded-[10px] bg-pw-panel px-4 py-3 text-sm font-semibold text-pw-ink2">
@@ -222,11 +222,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           <CalendarAccounts view={calendars && "view" in calendars ? calendars.view : null} from="connections" />
         </Panel>
         <Panel aria-labelledby="msg-title">
-          <PanelHead id="msg-title" title="Messages" aside="Briefs and summaries where your team talks" />
+          <PanelHead id="msg-title" title="Messages" aside="Reports and summaries where your team talks" />
           <ul className="m-0 list-none p-0">
-            <ComingNext tool={TOOLS.slack} does="Posts each brief and call summary to a channel you pick." />
+            <ComingNext tool={TOOLS.slack} does="Posts each report and call summary to a channel you pick." />
             <ComingNext tool={TOOLS.teams} does="The same, in a Teams channel." />
-            <ComingNext tool={TOOLS.telegram} does="Sends your briefs to you in Telegram." />
+            <ComingNext tool={TOOLS.telegram} does="Sends your reports to you in Telegram." />
           </ul>
         </Panel>
         <Panel aria-labelledby="pay-title">
