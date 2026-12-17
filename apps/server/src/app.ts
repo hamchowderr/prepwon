@@ -14,6 +14,7 @@ import { verifyRecallWebhook } from '@prepwon/meetings';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
+import type { PayLinksFor } from './followup/pay.ts';
 import { followUpAgent } from './followup/draft.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
@@ -52,6 +53,8 @@ export interface ServerDeps {
   followUpFiles?: PageFiles;
   /** Writes follow-up pages. Default: the follow-up agent. */
   followUpWriter?: Pick<import('@mastra/core/agent').Agent, 'generate'>;
+  /** Makes pay links in each org's connected Stripe. Without it, reps paste their own. */
+  payLinks?: PayLinksFor | null;
 }
 
 export interface Handlers extends LiveHandlers, FollowUpHandlers {
@@ -136,6 +139,7 @@ export function createHandlers({
   publicUrl,
   followUpFiles,
   followUpWriter,
+  payLinks,
 }: ServerDeps): Handlers {
   /**
    * The signed-in user's role in the org, or the answer to send instead:
@@ -172,6 +176,7 @@ export function createHandlers({
       agent: followUpWriter ?? followUpAgent,
       secret: screenSecret ?? '',
       appUrl: appUrl ?? publicUrl ?? '',
+      payLinks,
     }),
     auth: (request) => auth.handler(request),
 

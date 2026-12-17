@@ -6,6 +6,7 @@ import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
+import { payLinksFromEnv } from '../followup/pay.ts';
 import { pageFilesFromEnv } from '../followup/store.ts';
 import { libraryFinder } from '../library.ts';
 import { agentExtractor } from '../live/extract.ts';
@@ -43,6 +44,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   appUrl: process.env.PREPWON_APP_URL || config.publicUrl,
   // R2_BUCKET, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY; else a folder beside the org databases.
   followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
+  // COMPOSIO_API_KEY and COMPOSIO_AUTH_CONFIG_STRIPE: pay links in the org's own Stripe.
+  payLinks: payLinksFromEnv(process.env),
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 

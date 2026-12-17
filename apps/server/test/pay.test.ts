@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+
+import { cents, lineItems, payLinksFromComposio, stripePayLinks } from '../src/followup/pay.ts';
+
+const lines = [
+  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5 },
+  { serviceId: 'sv2', name: 'Review Requests', price: null },
+  { serviceId: 'sv3', name: 'Free Audit', price: 0 },
+];
+
+describe('pay links', () => {
+  it('charges each priced service in cents and leaves unpriced ones off', () => {
+    expect(cents(19.99)).toBe(1999);
+    expect(lineItems(lines)).toEqual([{ quantity: 1, price_data: { currency: 'usd', unit_amount: 150050, product_data: { name: 'Missed-Call Text Back' } } }]);
+  });
+
+  it("makes and switches off Stripe links with Composio's Stripe tools", async () => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const maker = stripePayLinks({
+      async execute(slug, args) {
+        calls.push([slug, args]);
+        return { data: { id: 'plink_1', url: 'https://buy.stripe.com/abc' } };
+      },
+    });
+    expect(await maker.create({ lines, bookingId: 'bk1' })).toEqual({ id: 'plink_1', url: 'https://buy.stripe.com/abc' });
+    await maker.deactivate('plink_1');
+    expect(calls).toEqual([
+      ['STRIPE_CREATE_PAYMENT_LINK', { line_items: lineItems(lines), metadata: { prepwon_booking: 'bk1' } }],
+      ['STRIPE_UPDATE_PAYMENT_LINK', { payment_link: 'plink_1', active: false }],
+    ]);
+  });
+
+  it('refuses a page with nothing priced, and an answer without a link', async () => {
+    const maker = stripePayLinks({ execute: async () => ({ id: 'plink_1' }) });
+    await expect(maker.create({ lines: [lines[1]!], bookingId: 'bk1' })).rejects.toThrow(/No priced services/);
+    await expect(maker.create({ lines, bookingId: 'bk1' })).rejects.toThrow(/did not return a pay link/);
+  });
+
+  it("uses the org's active Stripe account under <orgId>:payments, or none", async () => {
+    const queries: unknown[] = [];
+    const executed: unknown[] = [];
+    const payLinks = payLinksFromComposio(
+      {
+        connectedAccounts: {
+          async list(q) {
+            queries.push(q);
+            return { items: q.userIds[0] === 'org1:payments' ? [{ id: 'ca_1', status: 'ACTIVE' }] : [] };
+          },
+        },
+        tools: {
+          async execute(slug, body) {
+            executed.push([slug, body.userId, body.connectedAccountId]);
+            return { data: { id: 'plink_1', url: 'https://buy.stripe.com/abc' }, error: null, successful: true };
+          },
+        },
+      },
+      'ac_stripe',
+    );
+    expect(await payLinks('org2')).toBeNull();
+    const maker = await payLinks('org1');
+    await maker!.create({ lines, bookingId: 'bk1' });
+    expect(queries).toEqual([
+      { userIds: ['org2:payments'], authConfigIds: ['ac_stripe'], statuses: ['ACTIVE'] },
+      { userIds: ['org1:payments'], authConfigIds: ['ac_stripe'], statuses: ['ACTIVE'] },
+    ]);
+    expect(executed).toEqual([['STRIPE_CREATE_PAYMENT_LINK', 'org1:payments', 'ca_1']]);
+  });
+});
