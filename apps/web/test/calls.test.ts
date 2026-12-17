@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
-import { afterEach, describe, expect, it } from "vitest";
-import { bookedCall, bookedCalls, liveNow, nextCall, platformName } from "@/lib/server/calls";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bookedCall, bookedCalls, liveNow, nextCall, platformName, rerunReport } from "@/lib/server/calls";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -103,5 +103,24 @@ describe("booked calls", () => {
     await book("soon", "2026-12-17T12:10:00Z", "Sam Soon");
     await bot("c-soon", "soon");
     expect((await liveNow(db, NOW))?.bot?.callId).toBe("c-soon");
+  });
+});
+
+describe("running a report again", () => {
+  const env = { PREPWON_API_URL: "https://api.example" };
+
+  it("asks the API server with the rep's cookie", async () => {
+    const ok = vi.fn(async () => Response.json({ status: "researching" }, { status: 202 }));
+    expect(await rerunReport("org_1", "bk 1", "c=1", env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith("https://api.example/orgs/org_1/bookings/bk%201/report", expect.objectContaining({ method: "POST", headers: { cookie: "c=1" } }));
+  });
+
+  it("says why when the report is running or the meeting was cancelled", async () => {
+    const running = vi.fn(async () => Response.json({ error: "running" }, { status: 409 }));
+    expect(await rerunReport("org_1", "bk1", null, env, running)).toEqual({ error: "This report is being made right now." });
+    const cancelled = vi.fn(async () => Response.json({ error: "cancelled" }, { status: 409 }));
+    expect(await rerunReport("org_1", "bk1", null, env, cancelled)).toEqual({ error: "This meeting was cancelled." });
+    const broken = vi.fn(async () => new Response("oops", { status: 500 }));
+    expect(await rerunReport("org_1", "bk1", null, env, broken)).toEqual({ error: "The report could not be started again. Try again in a moment." });
   });
 });

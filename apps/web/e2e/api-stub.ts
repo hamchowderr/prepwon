@@ -231,6 +231,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(200, hook);
     }
+    // Run Report Again: the real server marks the report researching and runs the booking again.
+    if (req.method === "POST" && /^\/orgs\/[^/]+\/bookings\/[^/]+\/report$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(202, { status: "researching" });
+    }
     const fu = url.pathname.match(/^\/orgs\/[^/]+\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
     if (fu) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

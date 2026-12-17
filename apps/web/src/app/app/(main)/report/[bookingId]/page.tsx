@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
+import { runReportAgain } from "./actions";
 import { Chip, Panel, PanelHead } from "@/components/app/parts";
 import { ReportView } from "@/components/app/report-view";
 import { bookedCall } from "@/lib/server/calls";
@@ -17,8 +18,15 @@ export const metadata: Metadata = { title: "Report" };
 export const dynamic = "force-dynamic";
 
 /** One booked call's report, from the signed-in user's organisation only. */
-export default async function BookingReportPage({ params }: { params: Promise<{ bookingId: string }> }) {
+export default async function BookingReportPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ bookingId: string }>;
+  searchParams: Promise<{ rerun?: string }>;
+}) {
   const { bookingId } = await params;
+  const { rerun } = await searchParams;
   const { org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -41,9 +49,25 @@ export default async function BookingReportPage({ params }: { params: Promise<{ 
       <OutcomeForm bookingId={bookingId} deal={deal} />
     </Panel>
   );
+  // A report missing sources (a source was busy, or the research failed) can be made again before the call.
+  const actions =
+    call.report?.status !== "researching" && !call.cancelledAt ? (
+      <div className="flex flex-col items-start gap-1 sm:items-end">
+        <form action={runReportAgain}>
+          <input type="hidden" name="bookingId" value={bookingId} />
+          <button
+            type="submit"
+            className="rounded-full border border-pw-line px-3 py-1 text-xs font-semibold whitespace-nowrap text-pw-ink2 hover:border-pw-ink3 hover:text-pw-ink"
+          >
+            Run Report Again
+          </button>
+        </form>
+        {rerun === "failed" && <p className="m-0 text-xs text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
+      </div>
+    ) : null;
   return (
     <div className="px-5 py-6 sm:px-8">
-      <ReportView call={call} aside={outcome} />
+      <ReportView call={call} aside={outcome} actions={actions} />
       {res.status !== 503 && (
         <div className="mt-5 max-w-3xl">
           <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />
