@@ -1,17 +1,9 @@
 import type { Lever, Report } from "@prepwon/domain";
 import Link from "next/link";
-import { Chip, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
+import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
-
-/** Lever names as the app shows them. */
-export const LEVER_NAMES: Record<Lever, string> = {
-  leads: "Leads",
-  conv: "Conversion",
-  tx: "Repeat Purchases",
-  sale: "Average Sale",
-  margin: "Margin",
-};
+import { LEVER_NAMES } from "@/lib/levers";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
@@ -59,8 +51,8 @@ function value(v: Report["facts"][number]["value"]): string {
   return String(v);
 }
 
-/** One booked call's pre-call report, as the booking workflow stored it. */
-export function ReportView({ call }: { call: BookedCall }) {
+/** One booked call's pre-call report, as the booking workflow stored it. `aside` goes at the top of the side column. */
+export function ReportView({ call, aside }: { call: BookedCall; aside?: React.ReactNode }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
@@ -98,13 +90,16 @@ export function ReportView({ call }: { call: BookedCall }) {
       </div>
 
       {!report ? (
-        <Panel className="p-5">
-          <p className="m-0 text-[0.9375rem] text-pw-ink2">
-            {call.report?.status === "researching"
-              ? "Prepwon is researching this business. The report fills in here when it is done."
-              : "This booking has no report yet."}
-          </p>
-        </Panel>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <Panel className="self-start p-5">
+            <p className="m-0 text-[0.9375rem] text-pw-ink2">
+              {call.report?.status === "researching"
+                ? "Prepwon is researching this business. The report fills in here when it is done."
+                : "This booking has no report yet."}
+            </p>
+          </Panel>
+          {aside && <div className="flex min-w-0 flex-col gap-4">{aside}</div>}
+        </div>
       ) : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex min-w-0 flex-col gap-5">
@@ -176,6 +171,7 @@ export function ReportView({ call }: { call: BookedCall }) {
           </div>
 
           <div className="flex min-w-0 flex-col gap-4">
+            {aside}
             <Panel>
               <PanelHead title="The Business" aside={report.industry ?? undefined} />
               {report.company.description && <p className="m-0 px-5 text-sm text-pw-ink2">{report.company.description}</p>}
@@ -210,6 +206,11 @@ export function ReportView({ call }: { call: BookedCall }) {
                   </p>
                 ))}
               </Panel>
+            )}
+            {call.bot?.status === "scheduled" && (
+              <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
+                Open Live Call
+              </Link>
             )}
             {call.meetingUrl && (
               <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>

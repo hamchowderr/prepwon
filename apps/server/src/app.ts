@@ -13,6 +13,10 @@ import { verifyRecallWebhook } from '@prepwon/meetings';
 
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
+import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
+import type { PayLinksFor } from './followup/pay.ts';
+import { followUpAgent } from './followup/draft.ts';
+import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { companyEdit, companyStore } from './company/store.ts';
@@ -20,7 +24,9 @@ import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } 
 
 import { createLiveHandlers, type LiveAction, type LiveHandlers } from './live/handlers.ts';
 import type { LiveCalls } from './live/service.ts';
+import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
+import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
 
 export interface ServerDeps {
@@ -45,9 +51,15 @@ export interface ServerDeps {
   screenSecret?: string;
   /** The server's public URL, for the prospect screen's link. */
   publicUrl?: string;
+  /** Where follow-up pages are kept (the org workspace). Without it, those routes answer 503. */
+  followUpFiles?: PageFiles;
+  /** Writes follow-up pages. Default: the follow-up agent. */
+  followUpWriter?: Pick<import('@mastra/core/agent').Agent, 'generate'>;
+  /** Makes pay links in each org's connected Stripe. Without it, reps paste their own. */
+  payLinks?: PayLinksFor | null;
 }
 
-export interface Handlers extends LiveHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -116,7 +128,21 @@ async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ da
   return { error: json({ error: 'invalid', message: issue ? `${issue.path.join('.') || 'body'}: ${issue.message}` : 'Invalid body' }, 400) };
 }
 
-export function createHandlers({ control, auth, onBooking, draftCompany, calendars, recallWebhookSecret, appUrl, live, screenSecret, publicUrl }: ServerDeps): Handlers {
+export function createHandlers({
+  control,
+  auth,
+  onBooking,
+  draftCompany,
+  calendars,
+  recallWebhookSecret,
+  appUrl,
+  live,
+  screenSecret,
+  publicUrl,
+  followUpFiles,
+  followUpWriter,
+  payLinks,
+}: ServerDeps): Handlers {
   /**
    * The signed-in user's role in the org, or the answer to send instead:
    * 401 signed out, 404 not a member (another org's data is not found), 403 a
@@ -142,7 +168,17 @@ export function createHandlers({ control, auth, onBooking, draftCompany, calenda
       live,
       access: (request, orgId) => access(request, orgId, { memberWrites: true }),
       screenSecret: screenSecret ?? '',
-      publicUrl: publicUrl ?? '',
+      appUrl: appUrl ?? publicUrl ?? '',
+    }),
+    // Reps write and send their own follow-up pages, so members may write there.
+    ...createFollowUpHandlers({
+      control,
+      access: (request, orgId) => access(request, orgId, { memberWrites: true }),
+      files: followUpFiles,
+      agent: followUpWriter ?? followUpAgent,
+      secret: screenSecret ?? '',
+      appUrl: appUrl ?? publicUrl ?? '',
+      payLinks,
     }),
     auth: (request) => auth.handler(request),
 
@@ -424,6 +460,28 @@ export function apiRoutes(handlers: Handlers) {
         handler: (c) => handlers.screen(c.req.raw, c.req.param('orgId'), c.req.param('callId'), stream),
       }),
     ),
+    registerApiRoute('/orgs/:orgId/follow-ups/:bookingId', {
+      method: 'ALL',
+      ...open,
+      handler: (c) => handlers.followUp(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    ...(['draft', 'publish'] as const).map((action: FollowUpAction) =>
+      registerApiRoute(`/orgs/:orgId/follow-ups/:bookingId/${action}`, {
+        method: 'POST',
+        ...open,
+        handler: (c) => handlers.followUp(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), action),
+      }),
+    ),
+    registerApiRoute('/follow-up/:orgId/:bookingId', {
+      method: 'GET',
+      ...open,
+      handler: (c) => handlers.followUpPublic(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), false),
+    }),
+    registerApiRoute('/follow-up/:orgId/:bookingId/accept', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.followUpPublic(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), true),
+    }),
   ];
 }
 
@@ -437,17 +495,24 @@ export interface MastraOptions {
   storage?: MastraCompositeStore;
   /** The booking workflow; without it, bookings are stored and nothing more. */
   bookingWorkflow?: ReturnType<typeof createBookingWorkflow>;
+  /** The report research workflow. Default: the fixed steps on the Firecrawl API. */
+  reportResearchWorkflow?: ReturnType<typeof createReportResearchWorkflow>;
 }
 
 /**
  * The server's Mastra instance: the routes, the research engine's agents,
- * workflow and classifier, and the booking workflow with its problems agent.
+ * workflow and classifier, the report research with its checklist agent, and
+ * the booking workflow with its problems agent.
  */
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, companyProfile: companyAgent, liveCall: liveCallAgent },
-    workflows: { ...researchWorkflows, ...(options.bookingWorkflow && { booking: options.bookingWorkflow }) },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent },
+    workflows: {
+      ...researchWorkflows,
+      reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
+      ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),
+    },
     classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers) },
   });

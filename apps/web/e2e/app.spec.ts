@@ -7,6 +7,7 @@ const APP_PAGES = [
   { path: "/app", heading: /answers four calls in ten/ },
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
   { path: "/app/report", heading: /Ridge Flooring/ },
+  { path: "/app/deals", heading: /^Deals$/ },
   { path: "/app/calendar", heading: /^Calendar$/ },
   { path: "/app/playbooks", heading: /^Playbooks$/ },
   { path: "/app/connections", heading: /^Connections$/ },
@@ -130,6 +131,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   const hubspot = page.getByRole("button", { name: "Sign in with HubSpot" });
   await expect(hubspot).toBeDisabled();
   await expect(page.getByText("Not set up on this server yet").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Stripe" })).toBeDisabled();
 
   // Settings: Paper theme sticks across a reload; reset brings Night back.
   await page.goto(`${base()}/app/settings`);

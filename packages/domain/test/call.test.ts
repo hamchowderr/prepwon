@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.js'
+import { applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
 
 const ask = { question: 'Next?', reason: 'Why', alternates: [] }
 const x = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, step: 0, askNext: ask, ...over })

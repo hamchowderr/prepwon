@@ -1,0 +1,23 @@
+import type { FollowUpPage } from "@prepwon/domain";
+
+/** A booking's follow-up page as the API server returns it to the rep. */
+export interface FollowUp {
+  bookingId: string;
+  status: "draft" | "published";
+  page: FollowUpPage;
+  publishedAt: string | null;
+  acceptedAt: string | null;
+  acceptedName: string | null;
+  opens: number;
+  lastOpenedAt: string | null;
+  /** The pay link on the page: made in the org's Stripe, or pasted by the rep. */
+  pay: { url: string; source: "stripe" | "rep"; linkId: string | null; amount: number | null } | null;
+}
+
+/** Whether the org's Stripe makes pay links: off on this server, not connected, or connected. */
+export type StripeState = "unavailable" | "not-connected" | "connected";
+
+export type RepFollowUp = { followUp: FollowUp | null; url: string | null; stripe: StripeState; payError?: string };
+
+/** What the prospect's page receives. */
+export type PublicFollowUp = { page: FollowUpPage; acceptedAt: string | null; acceptedName: string | null; payUrl: string | null };

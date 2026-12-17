@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   FileText,
+  Handshake,
   House,
   type LucideIcon,
   Plug,
@@ -21,6 +22,7 @@ export const NAV: NavItem[] = [
   { title: "Home", href: "/app", icon: House },
   { title: "Calls", href: "/app/calls", icon: Video },
   { title: "Report", href: "/app/report", icon: FileText },
+  { title: "Deals", href: "/app/deals", icon: Handshake },
   { title: "Calendar", href: "/app/calendar", icon: CalendarDays },
   { title: "Playbooks", href: "/app/playbooks", icon: SquareLibrary },
   { title: "Connections", href: "/app/connections", icon: Plug },

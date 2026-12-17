@@ -2,7 +2,7 @@
  * The pre-call report, as the booking workflow stores it in `reports.content`.
  * The server writes it; the app reads it. Types only.
  */
-import type { Lever } from './levers.js'
+import type { Lever } from './levers.ts'
 
 /** A likely problem to confirm on the call, tied to a lever and a quote from the research. */
 export interface Problem {
@@ -39,6 +39,8 @@ export interface Report {
   facts: ReportFact[]
   /** Fields the research found nothing for. */
   notFound: string[]
+  /** A question for the call for each field the research found nothing for, with what was checked. */
+  openQuestions?: { field: string; label: string; question: string; checked: string | null }[]
   /** Likely problems to confirm on the call, the focus lever's first. */
   problems: Problem[]
   /**

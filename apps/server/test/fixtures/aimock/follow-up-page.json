@@ -1,0 +1,13 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Agency: Acme Automation",
+        "systemMessage": "You write the follow-up page"
+      },
+      "response": {
+        "content": "{\"headline\": \"Every call answered, even when you are on a roof\", \"intro\": \"Thanks for your time today, Dana. Here is what we heard and what we would build.\", \"goal\": \"You want to book more roofing jobs without hiring another office person.\", \"gap\": \"About half the calls go to voicemail while the crew is on a job, and nobody calls them back. That costs about $40,000 a year.\", \"plan\": \"We set up a missed-call text back so every caller gets a text with your booking link in a minute. We add review requests after each job.\", \"next\": \"Reply to accept and we book a 30-minute kickoff this week.\", \"serviceIds\": [\"sv1\", \"sv2\", \"made-up\", \"sv1\"]}"
+      }
+    }
+  ]
+}

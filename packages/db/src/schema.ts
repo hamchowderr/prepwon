@@ -144,4 +144,43 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // How each booked call ended, as the rep recorded it. `playbook` and `lever` are copied
+  // from the report's focus when the outcome is saved, so win rates per playbook stay put.
+  `CREATE TABLE deals (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    stage TEXT NOT NULL CHECK (stage IN ('open', 'won', 'lost')),
+    reason TEXT,
+    next_step TEXT,
+    next_at TEXT,
+    value REAL CHECK (value IS NULL OR value >= 0),
+    playbook TEXT,
+    lever TEXT,
+    updated_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // The follow-up page for a booking. Its words live in the org's workspace files; this row holds its state.
+  `CREATE TABLE follow_ups (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('draft', 'published')),
+    published_at TEXT,
+    accepted_at TEXT,
+    accepted_name TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // Each time the prospect opens the page or accepts it.
+  `CREATE TABLE follow_up_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id TEXT NOT NULL REFERENCES bookings(id),
+    kind TEXT NOT NULL CHECK (kind IN ('open', 'accept')),
+    at TEXT NOT NULL
+  )`,
+  'CREATE INDEX follow_up_events_booking ON follow_up_events (booking_id, at)',
+  // The page's pay link: made in the org's Stripe ('stripe', with its link id and the
+  // total it charges) or pasted by the rep ('rep').
+  'ALTER TABLE follow_ups ADD COLUMN pay_url TEXT',
+  "ALTER TABLE follow_ups ADD COLUMN pay_source TEXT CHECK (pay_source IS NULL OR pay_source IN ('stripe', 'rep'))",
+  'ALTER TABLE follow_ups ADD COLUMN pay_link_id TEXT',
+  'ALTER TABLE follow_ups ADD COLUMN pay_amount REAL',
 ];

@@ -1,4 +1,4 @@
-import { LEVERS, valuesWithEstimates, type Lever, type Values } from './levers.js'
+import { LEVERS, valuesWithEstimates, type Lever, type Values } from './levers.ts'
 
 export type Signals = Record<string, number | undefined>
 

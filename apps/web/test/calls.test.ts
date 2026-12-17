@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { bookedCall, bookedCalls, nextCall, platformName } from "@/lib/server/calls";
+import { bookedCall, bookedCalls, liveNow, nextCall, platformName } from "@/lib/server/calls";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -53,7 +53,7 @@ describe("booked calls", () => {
     expect(upcoming[0]).toMatchObject({
       prospect: { name: "Sam Soon", email: "soon@prospect.example", website: "https://soon.example" },
       report: { status: "ready", content: { company: { name: "Soon Roofing" } } },
-      bot: { status: "scheduled", joinAt: "2026-12-17T11:29:00Z", note: null },
+      bot: { callId: "c1", status: "scheduled", joinAt: "2026-12-17T11:29:00Z", note: null },
     });
     expect(upcoming[1]).toMatchObject({ report: { status: "researching", content: null }, bot: null });
     expect(past[0]!.report).toBeNull();
@@ -71,5 +71,24 @@ describe("booked calls", () => {
     expect(platformName("https://example.com/call")).toBeNull();
     expect(platformName("not a url")).toBeNull();
     expect(platformName(null)).toBeNull();
+  });
+
+  it("finds the call on now: a scheduled bot whose call starts within 15 minutes or began under 2 hours ago", async () => {
+    const { db, book } = await orgDb();
+    const bot = (id: string, booking: string, status = "scheduled") =>
+      db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES (?, ?, ?, 'x')", args: [id, booking, status] });
+    expect(await liveNow(db, NOW)).toBeNull();
+    await book("tomorrow", "2026-12-18T12:00:00Z", "Tia Tomorrow");
+    await bot("c-tomorrow", "tomorrow");
+    await book("morning", "2026-12-17T09:00:00Z", "Mo Morning"); // three hours ago: over
+    await bot("c-morning", "morning");
+    await book("failed", "2026-12-17T11:50:00Z", "Fay Failed");
+    await bot("c-failed", "failed", "failed");
+    expect(await liveNow(db, NOW)).toBeNull();
+    await book("earlier", "2026-12-17T10:30:00Z", "Ed Earlier");
+    await bot("c-earlier", "earlier");
+    await book("soon", "2026-12-17T12:10:00Z", "Sam Soon");
+    await bot("c-soon", "soon");
+    expect((await liveNow(db, NOW))?.bot?.callId).toBe("c-soon");
   });
 });

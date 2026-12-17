@@ -6,6 +6,8 @@ import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
+import { payLinksFromEnv } from '../followup/pay.ts';
+import { pageFilesFromEnv } from '../followup/store.ts';
 import { libraryFinder } from '../library.ts';
 import { agentExtractor } from '../live/extract.ts';
 import { liveCalls } from '../live/service.ts';
@@ -26,6 +28,8 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
  * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)
+ * - /orgs/:orgId/follow-ups/:bookingId[/draft|/publish]   a booking's follow-up page (members read and write)
+ * - GET  /follow-up/:orgId/:bookingId, POST .../accept   the prospect's follow-up page (signed link)
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
@@ -38,6 +42,10 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   calendars: recall && calendarLogin.platforms.length ? (control) => calendarService({ control, recall, auth: calendarLogin, publicUrl: config.publicUrl }) : undefined,
   recallWebhookSecret: process.env.RECALL_WEBHOOK_SECRET,
   appUrl: process.env.PREPWON_APP_URL || config.publicUrl,
+  // R2_BUCKET, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY; else a folder beside the org databases.
+  followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
+  // COMPOSIO_API_KEY and COMPOSIO_AUTH_CONFIG_STRIPE: pay links in the org's own Stripe.
+  payLinks: payLinksFromEnv(process.env),
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
