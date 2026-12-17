@@ -116,6 +116,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const sampleHook = () => ({
     tool: null as string | null,
     mapping: null as Record<string, string> | null,
+    signed: false,
     deliveries: [
       {
         id: 1,
@@ -162,9 +163,10 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const hook = hooks.get(hookPath[1]!) ?? sampleHook();
       hooks.set(hookPath[1]!, hook);
       if (req.method === "PUT") {
-        const saved = JSON.parse(body) as { tool: string; mapping: Record<string, string> };
+        const saved = JSON.parse(body) as { tool: string; mapping: Record<string, string>; signingSecret?: string | null };
         hook.tool = saved.tool;
         hook.mapping = saved.mapping;
+        if (saved.signingSecret !== undefined) hook.signed = saved.signingSecret !== null;
         const d = hook.deliveries[0]!;
         // Like the server: the test booking is booked once every field it lacked is mapped.
         if (d.status === "incomplete" && saved.mapping.website && saved.mapping.startAt) {

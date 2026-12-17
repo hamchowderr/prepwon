@@ -79,9 +79,9 @@ describe('booking webhook', () => {
       startAt: 'booking.start_time',
       bookingId: 'booking.id',
     };
-    const saved = await t.hook(t.owner, 'PUT', { tool: 'fluentbooking', mapping });
+    const saved = await t.hook(t.owner, 'PUT', { tool: 'other', mapping });
     expect(saved.status).toBe(200);
-    expect(saved.body.tool).toBe('fluentbooking');
+    expect(saved.body.tool).toBe('other');
     expect(saved.body.deliveries[0]!.status).toBe('booked');
 
     const { rows } = await t.db.execute('SELECT payload, prospect_website, starts_at FROM bookings');

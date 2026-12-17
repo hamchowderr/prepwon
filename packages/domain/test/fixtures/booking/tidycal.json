@@ -1,0 +1,54 @@
+{
+  "id": "6f1b7c52-0f4e-4d0e-9d5e-0a4a8b1f2c33",
+  "type": "booking.created",
+  "created_at": "2026-10-21T15:04:05+00:00",
+  "data": {
+    "id": 101,
+    "booking_type_id": 7,
+    "starts_at": "2026-10-28T16:00:00.000000Z",
+    "ends_at": "2026-10-28T16:30:00.000000Z",
+    "timezone": "America/Chicago",
+    "location": null,
+    "booking_type": {
+      "id": 7,
+      "title": "Intro call",
+      "url_slug": "intro-call",
+      "url": "https://tidycal.com/ada/intro-call",
+      "duration_minutes": 30,
+      "price": null,
+      "currency_code": "USD",
+      "team": null
+    },
+    "contact_id": 55,
+    "contact": {
+      "id": 55,
+      "name": "Ada Lovelace",
+      "email": "ada@example.com",
+      "phone_number": null,
+      "timezone": "Europe/London",
+      "source": null,
+      "created_at": "2026-10-21T15:04:04.000000Z",
+      "updated_at": "2026-10-21T15:04:04.000000Z"
+    },
+    "payment": null,
+    "add_ons": [],
+    "hosts": [
+      {
+        "id": 3,
+        "name": "Grace Hopper"
+      }
+    ],
+    "questions": [
+      {
+        "id": 1,
+        "booking_id": 101,
+        "question": "Business website",
+        "answer": "ridgeroofing.example"
+      }
+    ],
+    "meeting_url": "https://zoom.us/j/949494949494",
+    "approved_at": null,
+    "cancelled_at": null,
+    "created_at": "2026-10-21T15:04:04.000000Z"
+  }
+}

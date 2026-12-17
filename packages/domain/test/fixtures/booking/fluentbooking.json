@@ -1,0 +1,44 @@
+{
+  "booking": {
+    "id": 100,
+    "hash": "ab12cd34ef56ab12cd34ef56ab12cd34",
+    "calendar_id": 1,
+    "event_id": 10,
+    "group_id": null,
+    "host_user_id": 1,
+    "person_time_zone": "America/Chicago",
+    "start_time": "2026-12-20 16:00:00",
+    "end_time": "2026-12-20 16:30:00",
+    "slot_minutes": 30,
+    "first_name": "Ada",
+    "last_name": "Example",
+    "email": "ada@example.com",
+    "message": "Looking to automate our intake.",
+    "phone": "+15555550123",
+    "country": "US",
+    "location_details": {
+      "type": "google_meet",
+      "online_platform_link": "https://meet.google.com/abc-defg-hij"
+    },
+    "status": "scheduled",
+    "source": "web",
+    "event_type": "single",
+    "utm_source": "",
+    "utm_medium": "",
+    "utm_campaign": "",
+    "utm_term": "",
+    "utm_content": "",
+    "custom_fields": {
+      "company_size": "11-50",
+      "biggest_challenge": "Converting leads to calls",
+      "business_website": "ridgeroofing.example"
+    },
+    "created_at": "2026-12-17 15:04:05",
+    "updated_at": "2026-12-17 15:04:05"
+  },
+  "calendar_event": {
+    "id": 10,
+    "title": "Discovery Call",
+    "duration": 30
+  }
+}

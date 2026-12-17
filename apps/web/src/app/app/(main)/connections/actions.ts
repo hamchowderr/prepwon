@@ -69,6 +69,7 @@ export async function saveBookingHook(_prev: BookingHookState, form: FormData): 
   revalidatePath("/app/connections");
   const newest = saved.view.deliveries[0];
   if (newest?.status === "incomplete") return { ok: true, message: `Saved. The test booking still misses: ${newest.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(", ")}.` };
-  if (newest) return { ok: true, message: "Saved. The test booking is now a booking, and new bookings will be read the same way." };
-  return { ok: true, message: "Saved. Send a test booking from your tool to check it." };
+  if (newest?.status === "booked" || newest?.status === "repeated")
+    return { ok: true, message: "Saved. The test booking is now a booking, and new bookings will be read the same way." };
+  return { ok: true, message: newest ? "Saved." : "Saved. Send a test booking from your tool to check it." };
 }

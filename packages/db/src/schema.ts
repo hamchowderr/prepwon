@@ -216,4 +216,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
     missing TEXT CHECK (missing IS NULL OR json_valid(missing))
   )`,
   'CREATE INDEX booking_deliveries_received ON booking_deliveries (received_at)',
+  // The booking tool's own signing secret, kept to check its signed deliveries; null when it signs nothing.
+  'ALTER TABLE booking_hook ADD COLUMN signing_secret TEXT',
+  // Set when the booking tool reports the booking cancelled.
+  'ALTER TABLE bookings ADD COLUMN cancelled_at TEXT',
 ];

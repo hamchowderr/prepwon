@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hookFromForm, loadHook, saveHook, webhookAddress } from "@/lib/server/booking-hook";
 
 const env = { PREPWON_API_URL: "https://api.example" };
-const view = { tool: "calendly", mapping: { prospectEmail: "payload.email" }, deliveries: [] };
+const view = { tool: "calendly", mapping: { prospectEmail: "payload.email" }, signed: false, deliveries: [] };
 
 function form(entries: Record<string, string>): FormData {
   const f = new FormData();
@@ -23,6 +23,12 @@ describe("the Send A Test form", () => {
       tool: "calendly",
       mapping: { prospectEmail: "payload.email" },
     });
+  });
+
+  it("passes a pasted signing secret on, and leaves it out when blank so the saved one stays", () => {
+    expect(hookFromForm(form({ tool: "calcom", signing_secret: " whsec_abcdefgh " }))).toEqual({ tool: "calcom", mapping: {}, signingSecret: "whsec_abcdefgh" });
+    expect(hookFromForm(form({ tool: "calcom", signing_secret: "" }))).toEqual({ tool: "calcom", mapping: {} });
+    expect(hookFromForm(form({ tool: "calcom", signing_secret: "abc" }))).toHaveProperty("error");
   });
 
   it("refuses a tool that is not on the list", () => {

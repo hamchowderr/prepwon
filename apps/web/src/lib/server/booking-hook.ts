@@ -11,7 +11,7 @@ type Env = Record<string, string | undefined>;
 export interface HookDelivery {
   id: number;
   receivedAt: string;
-  status: "booked" | "repeated" | "incomplete";
+  status: "booked" | "repeated" | "incomplete" | "moved" | "cancelled" | "ignored";
   bookingId: string | null;
   missing: BookingField[];
   fields: DeliveryField[];
@@ -20,6 +20,8 @@ export interface HookDelivery {
 export interface HookView {
   tool: string | null;
   mapping: BookingMapping | null;
+  /** Whether the tool's signing secret is saved, so its deliveries are checked. */
+  signed: boolean;
   deliveries: HookDelivery[];
 }
 
@@ -41,8 +43,18 @@ export async function loadHook(
   return { view: (await res.json()) as HookView };
 }
 
-/** The tool and mapping from the Send A Test form: `tool` and one `map_<field>` per booking field. */
-export function hookFromForm(form: FormData): { tool: string; mapping: BookingMapping } | { error: string } {
+export interface HookChange {
+  tool: string;
+  mapping: BookingMapping;
+  /** Left out keeps the saved secret. */
+  signingSecret?: string;
+}
+
+/**
+ * The tool, mapping and signing secret from the webhook form: `tool`, one
+ * `map_<field>` per booking field, and `signing_secret` (blank keeps the saved one).
+ */
+export function hookFromForm(form: FormData): HookChange | { error: string } {
   const tool = String(form.get("tool") ?? "");
   if (!BOOKING_TOOLS.some((t) => t.id === tool)) return { error: "Pick the booking tool you use." };
   const mapping: BookingMapping = {};
@@ -50,14 +62,16 @@ export function hookFromForm(form: FormData): { tool: string; mapping: BookingMa
     const path = String(form.get(`map_${field}`) ?? "").trim();
     if (path) mapping[field] = path;
   }
-  return { tool, mapping };
+  const secret = String(form.get("signing_secret") ?? "").trim();
+  if (secret && secret.length < 8) return { error: "That signing secret looks too short. Copy the whole secret from your booking tool." };
+  return { tool, mapping, ...(secret && { signingSecret: secret }) };
 }
 
 /** Saves the tool and mapping; the server re-reads the newest delivery with it. */
 export async function saveHook(
   orgId: string,
   cookie: string | null,
-  hook: { tool: string; mapping: BookingMapping },
+  hook: HookChange,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
 ): Promise<{ view: HookView } | { error: string }> {
