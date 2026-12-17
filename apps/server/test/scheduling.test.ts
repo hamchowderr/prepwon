@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ToolRunner } from '@prepwon/crm';
 
 import { applyIntake, insertBooking } from '../src/bookings/intake.ts';
-import { listZohoAppointments, schedulingFromComposio, syncScheduling, zohoTime } from '../src/bookings/scheduling.ts';
+import { listHubspotMeetings, listZohoAppointments, schedulingFromComposio, syncScheduling, zohoTime } from '../src/bookings/scheduling.ts';
 import { testServer } from './helpers.ts';
 
 const NOW = new Date('2026-12-17T22:00:00Z');
@@ -146,5 +146,111 @@ describe('reading Zoho', () => {
     await accounts[0]!.run.execute('ZOHO_BOOKINGS_LIST_APPOINTMENTS', {});
     expect(execute).toHaveBeenCalledWith('ZOHO_BOOKINGS_LIST_APPOINTMENTS', { userId: 'org-1:scheduling', connectedAccountId: 'ca_1', arguments: {} });
     expect(await schedulingFromComposio({ connectedAccounts: { list }, tools: { execute } }, {})('org-1')).toEqual([]);
+  });
+});
+
+/** A HubSpot account: the meetings search answers with these meetings, each linked to contact c-<id>. */
+function hubspot(meetings: () => Record<string, unknown>[]) {
+  const calls: [string, Record<string, unknown>][] = [];
+  const run: ToolRunner = {
+    async execute(slug, args) {
+      calls.push([slug, args]);
+      if (slug === 'HUBSPOT_SEARCH_CRM_OBJECTS_BY_CRITERIA') return { data: { results: meetings(), total: meetings().length } };
+      if (slug === 'HUBSPOT_READ_CRM_OBJECT_BY_ID') return { data: { id: args.objectId, associations: { contacts: { results: [{ id: `c-${args.objectId}`, type: 'meeting_event_to_contact' }] } } } };
+      if (slug === 'HUBSPOT_READ_BATCH_OF_CRM_OBJECTS_BY_ID_OR_PROPERTY_VALUES') {
+        return {
+          data: {
+            results: (args.inputs as { id: string }[]).map(({ id }) => ({
+              id,
+              properties: { email: 'ada@acme-dental.test', firstname: 'Ada', lastname: 'Example', website: 'acme-dental.test' },
+            })),
+          },
+        };
+      }
+      throw new Error(`unexpected ${slug}`);
+    },
+  };
+  return { run, calls };
+}
+
+const hsMeeting = (props: Record<string, unknown> = {}) => ({
+  id: '9001',
+  archived: false,
+  properties: { hs_meeting_start_time: '2026-12-20T18:00:00Z', hs_meeting_outcome: 'SCHEDULED', hs_meeting_external_url: 'https://us02web.zoom.us/j/123', hs_meeting_source: 'MEETINGS_PUBLIC', ...props },
+});
+
+describe('HubSpot Meetings through the HubSpot connection', () => {
+  it('books a HubSpot Meetings booking with its contact, moves it, then cancels it', async () => {
+    let meetings = [hsMeeting()];
+    const t = await setup(() => []);
+    const hs = hubspot(() => meetings);
+    const deps = { ...t.deps, accountsFor: async (orgId: string) => (orgId === t.org.id ? [{ tool: 'hubspot' as const, run: hs.run }] : []) };
+
+    expect(await syncScheduling(deps)).toEqual({ orgs: 1, applied: 1, failed: 0 });
+    await syncScheduling(deps);
+    const [row] = await t.bookings();
+    expect(await t.bookings()).toHaveLength(1);
+    expect(row).toMatchObject({ prospect_email: 'ada@acme-dental.test', prospect_website: 'https://acme-dental.test', starts_at: '2026-12-20T18:00:00.000Z', meeting_url: 'https://us02web.zoom.us/j/123', booking_key: 'id:hubspot:9001' });
+    const id = String(row!.id);
+    expect(t.created).toEqual([id]);
+
+    meetings = [hsMeeting({ hs_meeting_start_time: '2026-12-21T18:00:00Z' })];
+    await syncScheduling(deps);
+    meetings = [hsMeeting({ hs_meeting_start_time: '2026-12-21T18:00:00Z', hs_meeting_outcome: 'CANCELED' })];
+    await syncScheduling(deps);
+    expect((await t.bookings())[0]).toMatchObject({ id, starts_at: '2026-12-21T18:00:00.000Z' });
+    expect((await t.bookings())[0]!.cancelled_at).not.toBeNull();
+    expect(t.changed).toEqual([[id, 'moved'], [id, 'cancelled']]);
+  });
+
+  it('searches only HubSpot Meetings bookings in the window and reads each contact once', async () => {
+    const hs = hubspot(() => [hsMeeting(), hsMeeting({}), { ...hsMeeting(), id: '9002' }]);
+    const rows = (await listHubspotMeetings(hs.run, NOW)) as { meeting: { id: string }; contact: { id: string } }[];
+    expect(rows.map((r) => [r.meeting.id, r.contact.id])).toEqual([['9001', 'c-9001'], ['9001', 'c-9001'], ['9002', 'c-9002']]);
+    const [search] = hs.calls;
+    expect(search![1]).toMatchObject({
+      objectType: 'meetings',
+      filterGroups: [
+        {
+          filters: [
+            { propertyName: 'hs_meeting_start_time', operator: 'BETWEEN', value: String(NOW.getTime() - 24 * 3600_000), highValue: String(NOW.getTime() + 60 * 24 * 3600_000) },
+            { propertyName: 'hs_meeting_source', operator: 'EQ', value: 'MEETINGS_PUBLIC' },
+          ],
+        },
+      ],
+    });
+    const batch = hs.calls.filter(([slug]) => slug === 'HUBSPOT_READ_BATCH_OF_CRM_OBJECTS_BY_ID_OR_PROPERTY_VALUES');
+    expect(batch).toHaveLength(1);
+    expect(batch[0]![1].inputs).toEqual([{ id: 'c-9001' }, { id: 'c-9002' }]);
+  });
+
+  it('follows the search paging', async () => {
+    const pages = [
+      { data: { results: [hsMeeting()], paging: { next: { after: '100' } } } },
+      { data: { results: [{ ...hsMeeting(), id: '9002' }] } },
+    ];
+    const seen: Record<string, unknown>[] = [];
+    const run: ToolRunner = {
+      execute: async (slug, args) => {
+        if (slug === 'HUBSPOT_SEARCH_CRM_OBJECTS_BY_CRITERIA') return (seen.push(args), pages.shift()!);
+        return { data: { results: [] } };
+      },
+    };
+    const rows = (await listHubspotMeetings(run, NOW)) as { meeting: { id: string }; contact: unknown }[];
+    expect(rows.map((r) => [r.meeting.id, r.contact])).toEqual([['9001', null], ['9002', null]]);
+    expect(seen[1]).toMatchObject({ after: '100' });
+  });
+
+  it('uses the HubSpot CRM connection and the Zoho one, each under its own user id', async () => {
+    const list = vi.fn(async (q: { userIds: string[] }) => ({
+      items: q.userIds[0] === 'org-1:crm' ? [{ id: 'ca_hs', status: 'ACTIVE', authConfig: { id: 'ac_hub' } }] : [{ id: 'ca_z', status: 'ACTIVE', authConfig: { id: 'ac_zoho' } }],
+    }));
+    const execute = vi.fn(async () => ({ data: {}, error: null, successful: true }));
+    const accounts = await schedulingFromComposio({ connectedAccounts: { list }, tools: { execute } }, { zoho: 'ac_zoho', hubspot: 'ac_hub' })('org-1');
+    expect(list).toHaveBeenCalledWith({ userIds: ['org-1:scheduling'], authConfigIds: ['ac_zoho'], statuses: ['ACTIVE'] });
+    expect(list).toHaveBeenCalledWith({ userIds: ['org-1:crm'], authConfigIds: ['ac_hub'], statuses: ['ACTIVE'] });
+    expect(accounts.map((a) => a.tool).sort()).toEqual(['hubspot', 'zoho']);
+    await accounts.find((a) => a.tool === 'hubspot')!.run.execute('HUBSPOT_SEARCH_CRM_OBJECTS_BY_CRITERIA', {});
+    expect(execute).toHaveBeenCalledWith('HUBSPOT_SEARCH_CRM_OBJECTS_BY_CRITERIA', { userId: 'org-1:crm', connectedAccountId: 'ca_hs', arguments: {} });
   });
 });
