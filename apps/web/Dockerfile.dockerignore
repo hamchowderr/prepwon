@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/.turbo
+**/test-results
+**/playwright-report
+**/data
+**/*.db
+.git
+.beads
+legacy
