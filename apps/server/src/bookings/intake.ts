@@ -19,7 +19,8 @@ export const bookingInput = z.looseObject({
   prospectEmail: z.email(),
   prospectName: z.string().trim().min(1).max(200),
   website: z.url({ protocol: /^https?$/, hostname: z.regexes.domain }),
-  meetingUrl: z.url(),
+  /** Empty or left out for a phone or in-person call: the report is made, and no bot joins. */
+  meetingUrl: z.url().or(z.literal('')).default(''),
   startAt: z.iso.datetime({ offset: true }),
   /** The scheduling tool's own id for the booking, when it sends one. */
   bookingId: z.string().trim().min(1).max(200).optional(),

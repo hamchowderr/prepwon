@@ -254,6 +254,16 @@ describe('booking workflow', () => {
     expect((await u.calls())[0]).toMatchObject({ status: 'no_bot', note: 'The meeting link is not a Zoom, Google Meet or Teams link.' });
   });
 
+  it('books a phone call with no meeting link: a report, and no bot', async () => {
+    const { recall, requests } = stubRecall();
+    const t = await setup({ recall });
+    const { meetingUrl: _none, ...phone } = booking;
+    const bookingId = await t.post(phone);
+    expect((await t.report(bookingId)).status).toBe('ready');
+    expect((await t.calls())[0]).toMatchObject({ status: 'no_bot', note: 'This call has no meeting link (a phone or in-person call), so no bot joins.' });
+    expect(requests).toHaveLength(0);
+  });
+
   it('marks the call failed when Recall refuses the bot', async () => {
     const t = await setup({ recall: stubRecall(400).recall });
     await t.post();

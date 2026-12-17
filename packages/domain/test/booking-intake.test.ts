@@ -55,6 +55,15 @@ describe('booking intake', () => {
     expect(isPersonalEmail('a@acme.com')).toBe(false)
   })
 
+  it('keeps a booking with no meeting link, and never takes a non-https link as one', () => {
+    const phone = { ...body, event: { start_time: '2026-12-18T17:00:00Z', location: '+1 555 0100' } }
+    const mapping = { ...guessMapping(flattenDelivery(body)), meetingUrl: 'event.location', startAt: 'event.start_time' }
+    const read = readDelivery(phone, mapping)
+    expect(read.ok && read.booking.meetingUrl).toBe('')
+    const plain = readDelivery({ ...phone, event: { ...phone.event, location: 'http://zoom.us/j/1' } }, mapping)
+    expect(plain.ok && plain.booking.meetingUrl).toBe('')
+  })
+
   it('normalises a website and refuses what is not one', () => {
     expect(normalizeSite('http://acme.com/')).toBe('https://acme.com')
     expect(normalizeSite('acme')).toBeNull()

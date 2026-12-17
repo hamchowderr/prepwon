@@ -204,6 +204,10 @@ export function createBookingWorkflow(deps: BookingDeps) {
         await record('no_bot', { note: 'Meeting bots are not set up on this server.' });
         return done(callId, 'no_bot');
       }
+      if (!inputData.meetingUrl) {
+        await record('no_bot', { note: 'This call has no meeting link (a phone or in-person call), so no bot joins.' });
+        return done(callId, 'no_bot');
+      }
       if (!meetingPlatform(inputData.meetingUrl)) {
         await record('no_bot', { note: 'The meeting link is not a Zoom, Google Meet or Teams link.' });
         return done(callId, 'no_bot');
