@@ -16,6 +16,8 @@ import { createBookingWorkflow, runBooking } from '../report/workflow.ts';
 import { afterCallEvents } from '../aftercall/events.ts';
 import { createAfterCallWorkflow, runAfterCall } from '../aftercall/workflow.ts';
 import { appNotifier } from '../notices/store.ts';
+import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels.ts';
+import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
 import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
@@ -41,6 +43,15 @@ import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
+const storage = new LibSQLStore({ id: 'prepwon-mastra', url: config.mastraUrl, authToken: process.env.PREPWON_MASTRA_DB_TOKEN });
+const memoryStore = await storage.getStore('memory');
+// Slack (SLACK_CLIENT_ID/SECRET, SLACK_SIGNING_SECRET, SLACK_ENCRYPTION_KEY), Teams (TEAMS_APP_ID/PASSWORD,
+// TEAMS_APP_INSTALL_URL, TEAMS_APP_TENANT_ID) and Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET_TOKEN,
+// TELEGRAM_BOT_USERNAME): each one whose variables are all set gets copies of rep notices.
+const appUrl = process.env.PREPWON_APP_URL || config.publicUrl;
+let channels: ReturnType<typeof noticeChannels> | null = null;
+// Read at send time: the channels are made with the control database, after this line.
+const notifierFor = (control: Parameters<typeof appNotifier>[0]) => appNotifier(control, { send: (orgId, notice) => channels?.send(orgId, notice) ?? Promise.resolve() });
 const recall = recallFromEnv(process.env);
 const calendarLogin = calendarAuth(calendarAppsFromEnv(process.env), config.publicUrl);
 const logged = (what: string) => (error: unknown) => console.error(`[BOOKING] ${what}: ${error instanceof Error ? error.message : String(error)}`);
@@ -59,6 +70,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
             recall,
             auth: calendarLogin,
             publicUrl: config.publicUrl,
+            notify: notifierFor(control),
             // Meetings with no webhook booking become bookings with reports.
             bookings: {
               created: (orgId, id) => void onBooking(orgId, id).catch(logged(`workflow failed for ${id}`)),
@@ -66,7 +78,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
             },
           }) : undefined,
   recallWebhookSecret: process.env.RECALL_WEBHOOK_SECRET,
-  appUrl: process.env.PREPWON_APP_URL || config.publicUrl,
+  appUrl,
   // R2_BUCKET, R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY; else a folder beside the org databases.
   followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
   // COMPOSIO_API_KEY and COMPOSIO_AUTH_CONFIG_STRIPE: pay links in the org's own Stripe.
@@ -77,17 +89,25 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
         afterCallEvents({
           control,
           recall,
-          notify: appNotifier(control),
-          start: (orgId, callId) => runAfterCall(mastra, control, appNotifier(control), orgId, callId),
+          notify: notifierFor(control),
+          start: (orgId, callId) => runAfterCall(mastra, control, notifierFor(control), orgId, callId),
         })
     : undefined,
+  noticeChannels: (control) =>
+    (channels = noticeChannels({
+      control,
+      config: noticeChannelsConfigFromEnv(process.env),
+      state: new MastraStateAdapter(memoryStore!),
+      publicUrl: config.publicUrl,
+      appUrl,
+    })),
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
 export const mastra = createMastra(handlers, {
   port: Number(process.env.PORT ?? 4111),
   host: process.env.HOST ?? '0.0.0.0',
-  storage: new LibSQLStore({ id: 'prepwon-mastra', url: config.mastraUrl, authToken: process.env.PREPWON_MASTRA_DB_TOKEN }),
+  storage,
   bookingWorkflow: createBookingWorkflow({
     control,
     recall,
@@ -101,7 +121,7 @@ export const mastra = createMastra(handlers, {
         control,
         recall,
         notesWriter: callNotesAgent,
-        notify: appNotifier(control),
+        notify: notifierFor(control),
         followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
         followUpWriter: followUpAgent,
         crmFor: crmFromEnv(process.env) ?? undefined,

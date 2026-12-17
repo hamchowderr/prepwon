@@ -21,6 +21,7 @@ import { isPersonalEmail } from '@prepwon/domain';
 import { siteHost } from '../site.ts';
 
 import { insertBooking } from '../bookings/intake.ts';
+import type { Notify } from '../notices/store.ts';
 import type { CalendarAuth } from './oauth.ts';
 
 export type CalendarRecall = Pick<
@@ -38,6 +39,8 @@ export interface CalendarDeps {
     created: (orgId: string, bookingId: string) => void;
     changed: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => void;
   };
+  /** Tells a rep their calendar disconnected. */
+  notify?: Notify;
   now?: () => Date;
 }
 
@@ -450,7 +453,16 @@ export function calendarService(deps: CalendarDeps) {
     async updated(orgId: string, calendarId: string): Promise<RecallCalendar> {
       const calendar = await deps.recall.getCalendar(calendarId);
       const db = await deps.control.openOrgDb(orgId);
+      const before = (await db.execute({ sql: 'SELECT status, user_id FROM calendars WHERE id = ?', args: [calendarId] })).rows[0];
       await db.execute({ sql: 'UPDATE calendars SET status = ?, email = ?, updated_at = ? WHERE id = ?', args: [calendar.status, calendar.platform_email, now().toISOString(), calendarId] });
+      if (before && before.status !== 'disconnected' && calendar.status === 'disconnected') {
+        await deps.notify?.(orgId, {
+          userId: String(before.user_id),
+          kind: 'calendar_disconnected',
+          text: `Your calendar${calendar.platform_email ? ` (${calendar.platform_email})` : ''} disconnected, so new meetings get no notetaker. Connect it again.`,
+          link: '/app/calendar',
+        });
+      }
       return calendar;
     },
 

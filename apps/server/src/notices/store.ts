@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { ControlDb } from '@prepwon/db';
 
 /** What a notice is about. */
-export type NoticeKind = 'notes_ready' | 'notes_failed';
+export type NoticeKind = 'notes_ready' | 'notes_failed' | 'bot_joined' | 'calendar_disconnected';
 
 export interface NewNotice {
   /** The rep it is for; null tells every member of the org. */
@@ -54,8 +54,19 @@ export function noticeStore(control: ControlDb, now: () => Date = () => new Date
   };
 }
 
-/** Keeps each notice in the app. */
-export function appNotifier(control: ControlDb, now?: () => Date): Notify {
+/** Copies notices to other channels; a failed copy must never throw. */
+export interface NoticeCopies {
+  send(orgId: string, notice: NewNotice): Promise<unknown>;
+}
+
+/** Keeps each notice in the app, then copies it to the rep's linked chat apps. */
+export function appNotifier(control: ControlDb, copies?: NoticeCopies | null, now?: () => Date): Notify {
   const store = noticeStore(control, now);
-  return (orgId, notice) => store.add(orgId, notice);
+  return async (orgId, notice) => {
+    const saved = await store.add(orgId, notice);
+    await copies?.send(orgId, notice).catch((error: unknown) => {
+      console.warn(`[NOTICES] copies failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return saved;
+  };
 }
