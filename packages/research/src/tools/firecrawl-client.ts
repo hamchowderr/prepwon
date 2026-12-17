@@ -32,6 +32,17 @@ const BASE_DELAY_MS = 1_000;
  */
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
+/** Attempts for a call Firecrawl refused for rate limiting: each waits out the reset Firecrawl names. */
+const RATE_LIMIT_ATTEMPTS = 5;
+
+/** Longest wait for a rate limit to reset; Firecrawl's window is one minute. */
+const MAX_RESET_WAIT_MS = 65_000;
+
+/** Calls per minute when `FIRECRAWL_RATE_PER_MIN` is unset: under the plan's 30, so retries have room. */
+const DEFAULT_RATE_PER_MIN = 25;
+
+const WINDOW_MS = 60_000;
+
 /** Transport failures that surface as a message rather than a status. */
 const RETRYABLE_MESSAGES = ['network error', 'server is unreachable'];
 
@@ -203,6 +214,75 @@ export function isSslError(error: unknown): boolean {
   );
 }
 
+/**
+ * Paces every Firecrawl call in this process.
+ *
+ * Firecrawl limits requests per minute per team, and every organisation's
+ * reports run on the one operator key, so the limit belongs to the process,
+ * not to a report. A sliding window holds the start time of each call in the
+ * last minute; a call that would go over waits until the oldest one leaves the
+ * window. A 429 that names its reset time pauses every caller until then.
+ */
+class FirecrawlPace {
+  private starts: number[] = [];
+  private pausedUntil = 0;
+
+  /** Calls allowed per minute; 0 or less turns pacing off. Read on every call. */
+  private limit(): number {
+    const raw = Number(process.env.FIRECRAWL_RATE_PER_MIN?.trim() || DEFAULT_RATE_PER_MIN);
+    return Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_RATE_PER_MIN;
+  }
+
+  /** Resolves when one more call may start, and counts it. */
+  async acquire(signal?: AbortSignal): Promise<void> {
+    for (;;) {
+      signal?.throwIfAborted();
+      const now = Date.now();
+      if (this.pausedUntil > now) {
+        await delay(this.pausedUntil - now, signal);
+        continue;
+      }
+      const limit = this.limit();
+      if (limit <= 0) return;
+      this.starts = this.starts.filter((t) => t > now - WINDOW_MS);
+      if (this.starts.length < limit) {
+        this.starts.push(now);
+        return;
+      }
+      await delay(this.starts[0]! + WINDOW_MS - now, signal);
+    }
+  }
+
+  /** Holds every caller back until `until` (ms since the epoch). */
+  pause(until: number): void {
+    this.pausedUntil = Math.max(this.pausedUntil, until);
+  }
+
+  reset(): void {
+    this.starts = [];
+    this.pausedUntil = 0;
+  }
+}
+
+const pace = new FirecrawlPace();
+
+/** Forgets every call and pause; for tests. */
+export function resetFirecrawlPace(): void {
+  pace.reset();
+}
+
+/**
+ * How long Firecrawl asked a rate-limited caller to wait, in ms, or null.
+ *
+ * Its 429 message reads "... please retry after 23s, resets at ...". One
+ * second is added so the retry lands after the reset, not on it.
+ */
+export function rateLimitResetMs(error: unknown): number | null {
+  const match = /retry after (\d+(?:\.\d+)?)\s*s/i.exec(errorMessage(error));
+  if (!match) return null;
+  return Math.min(Math.ceil(Number(match[1]) * 1000) + 1_000, MAX_RESET_WAIT_MS);
+}
+
 export interface RetryOptions {
   /** Cancels the wait between attempts and the wait for the current attempt. */
   signal?: AbortSignal;
@@ -219,6 +299,10 @@ export interface RetryOptions {
 /**
  * Run `operation`, retrying transient failures with exponential backoff.
  *
+ * Every attempt first waits its turn under the per-minute pace
+ * ({@link FirecrawlPace}). A 429 that names its reset time is retried after
+ * that time, up to five attempts, instead of on the short backoff.
+ *
  * Unlike `FirecrawlService.search`, a run that exhausts its attempts throws
  * rather than returning an empty list. A tool that silently answers "nothing
  * found" after three gateway errors teaches the model that the web has no
@@ -231,16 +315,22 @@ export async function withFirecrawlRetry<T>(
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     signal?.throwIfAborted();
+    await pace.acquire(signal);
 
     try {
       return await raceAbort(operation(attempt), signal);
     } catch (error) {
       if (signal?.aborted) throw error;
-      if (!retryIf(error) || attempt >= MAX_ATTEMPTS - 1) throw error;
+      const limited = isRateLimited(error);
+      const attempts = limited ? RATE_LIMIT_ATTEMPTS : MAX_ATTEMPTS;
+      if (!retryIf(error) || attempt >= attempts - 1) throw error;
 
-      const wait = BASE_DELAY_MS * 2 ** attempt;
+      const reset = limited ? rateLimitResetMs(error) : null;
+      const wait = reset ?? BASE_DELAY_MS * 2 ** attempt;
+      // Every other caller would be refused too, so all of them wait for the reset.
+      if (reset !== null) pace.pause(Date.now() + reset);
       console.warn(
-        `Firecrawl ${label} failed (attempt ${attempt + 1}/${MAX_ATTEMPTS}), retrying in ${wait}ms:`,
+        `Firecrawl ${label} failed (attempt ${attempt + 1}/${attempts}), retrying in ${wait}ms:`,
         errorStatus(error) ?? errorMessage(error)
       );
       await delay(wait, signal);
