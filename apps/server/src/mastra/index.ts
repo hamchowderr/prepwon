@@ -2,6 +2,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { mailerFromEnv } from '@prepwon/auth';
 
 import { createMastra } from '../app.ts';
+import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
@@ -43,5 +44,7 @@ export const mastra = createMastra(handlers, {
     recall,
     publicUrl: config.publicUrl,
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
+    // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
+    crmFor: crmFromEnv(process.env) ?? undefined,
   }),
 });
