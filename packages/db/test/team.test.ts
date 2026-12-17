@@ -19,7 +19,8 @@ async function setup() {
   await control.client.execute('CREATE TABLE auth_user (id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL)');
   const user = async (id: string, email: string, name: string) =>
     control.client.execute({ sql: 'INSERT INTO auth_user (id, email, name) VALUES (?, ?, ?)', args: [id, email, name] });
-  let clock = new Date('2026-12-17T10:00:00Z');
+  // After the owner joins (addMember stamps the real time), so members list in joining order whatever the hour.
+  let clock = new Date(Date.now() + 60_000);
   const team = teamStore(control.client, () => clock);
   const org = await control.createOrg({ name: 'Acme Automation' });
   await user('u-owner', 'owner@acme.test', 'Olivia Owner');
@@ -60,8 +61,8 @@ describe('team', () => {
 
   it('lets an invite lapse after two weeks', async () => {
     const { team, org, setClock } = await setup();
-    await team.invite(org.id, 'sam@acme.test', 'member', 'u-owner');
-    setClock(new Date('2026-12-31T10:00:01Z'));
+    const sent = await team.invite(org.id, 'sam@acme.test', 'member', 'u-owner');
+    setClock(new Date(Date.parse(sent.createdAt) + 14 * 24 * 3600_000 + 1000));
     expect(await team.invites(org.id)).toEqual([]);
     expect(await team.acceptInvites('u-sam', 'sam@acme.test')).toEqual([]);
   });
