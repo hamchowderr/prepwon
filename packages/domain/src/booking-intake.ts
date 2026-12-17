@@ -166,7 +166,8 @@ export function normalizeSite(value: string): string | null {
 
 /**
  * Reads a delivery with a mapping. The website falls back to the domain of a
- * work email. Says which fields are missing when it cannot make a booking.
+ * work email; a missing meeting link is left empty (a phone or in-person call).
+ * Says which fields are missing when it cannot make a booking.
  */
 export function readDelivery(body: unknown, mapping: BookingMapping): IntakeResult {
   const get = (f: BookingField) => {
@@ -183,8 +184,8 @@ export function readDelivery(body: unknown, mapping: BookingMapping): IntakeResu
   if (!site && email && EMAIL.test(email) && !isPersonalEmail(email)) site = `https://${email.split('@')[1]}`
   if (!site) missing.push('website')
   const meeting = get('meetingUrl')
-  const meetingUrl = meeting && /^https:\/\//i.test(meeting) ? meeting : null
-  if (!meetingUrl) missing.push('meetingUrl')
+  // Phone and in-person calls have no link: the booking is kept, and gets a report but no bot.
+  const meetingUrl = meeting && /^https:\/\//i.test(meeting) ? meeting : ''
   const start = get('startAt')
   const startAt = start && hasZone(start) ? new Date(start.replace(' ', 'T')).toISOString() : null
   if (!startAt) missing.push('startAt')
@@ -192,6 +193,6 @@ export function readDelivery(body: unknown, mapping: BookingMapping): IntakeResu
   const bookingId = get('bookingId') ?? undefined
   return {
     ok: true,
-    booking: { prospectEmail: email!, prospectName: name!.slice(0, 200), website: site!, meetingUrl: meetingUrl!, startAt: startAt!, ...(bookingId && { bookingId: bookingId.slice(0, 200) }) },
+    booking: { prospectEmail: email!, prospectName: name!.slice(0, 200), website: site!, meetingUrl, startAt: startAt!, ...(bookingId && { bookingId: bookingId.slice(0, 200) }) },
   }
 }
