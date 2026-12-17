@@ -90,6 +90,16 @@ const toCalendar = (r: Record<string, unknown>): Calendar => ({
  * (https://docs.recall.ai/docs/scheduling-guide): a future meeting with a link
  * and a guest from outside the org, that the rep has not declined.
  */
+/** The host of a saved website, which may be a bare host ("acme.com"): "www." dropped, undefined when it is not a URL. */
+export function siteHost(site: string): string | undefined {
+  const value = site.trim();
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`).hostname.replace(/^www\./, '') || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function calendarService(deps: CalendarDeps) {
   const now = deps.now ?? (() => new Date());
   const syncing = new Map<string, Promise<unknown>>();
@@ -97,7 +107,7 @@ export function calendarService(deps: CalendarDeps) {
   /** The rule for a calendar: guests from the rep's own domain or the org's website count as internal. */
   async function ruleFor(orgId: string, owner: string | null): Promise<RecordRule> {
     const site = (await deps.control.getOrg(orgId))?.website;
-    const domains = [owner?.split('@')[1], site ? new URL(site).hostname.replace(/^www\./, '') : undefined];
+    const domains = [owner?.split('@')[1], site ? siteHost(site) : undefined];
     return { kind: 'external', tag: '[notetaker]', internalDomains: [...new Set(domains.filter((d): d is string => !!d).map((d) => d.toLowerCase()))] };
   }
 

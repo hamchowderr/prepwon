@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
-import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
+import { type CalendarRecall, calendarService, siteHost } from '../src/calendar/service.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -85,7 +85,7 @@ async function signIn(server: Awaited<ReturnType<typeof testServer>>, email: str
   return { cookie, userId: session.user.id };
 }
 
-async function setup(options: { calendars?: boolean } = {}) {
+async function setup(options: { calendars?: boolean; website?: string } = {}) {
   const fake = fakeRecall();
   const codes: string[] = [];
   const auth = {
@@ -104,7 +104,7 @@ async function setup(options: { calendars?: boolean } = {}) {
     recallWebhookSecret: WHSEC,
     appUrl: 'https://app.prepwon.test',
   });
-  const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
+  const org = await server.control.createOrg({ name: 'Acme Automation', website: options.website ?? 'https://www.acme-automation.test' });
   const owner = await signIn(server, 'owner@acme-automation.test');
   const rep = await signIn(server, REP);
   const stranger = await signIn(server, 'other@else.test');
@@ -205,6 +205,28 @@ describe('calendar sign-in', () => {
 });
 
 describe('calendar sync', () => {
+  it('reads a company website saved without https and counts its domain as internal', async () => {
+    const t = await setup({ website: 'acme.test' });
+    await t.connect();
+    const team = gEvent({ id: 'ev3', start_time: '2026-12-19T15:00:00Z', end_time: '2026-12-19T16:00:00Z', meeting_url: 'https://meet.google.com/kim-team-sync' }, ['kim@acme.test']);
+    t.fake.setEvents([gEvent(), team]);
+
+    const events = await t.call(t.rep, 'GET', 'cal1', 'events');
+    expect(events.status).toBe(200);
+    expect(events.body.events.map((e: { id: string; decision: unknown }) => [e.id, e.decision])).toEqual([
+      ['ev1', { record: true }],
+      ['ev3', { record: false, reason: 'internal_only' }],
+    ]);
+    expect(await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1', last_updated_ts: '2026-12-16T11:00:00Z' } })).toBe(202);
+  });
+
+  it('reads the host of a saved website', () => {
+    expect(siteHost('acme.com')).toBe('acme.com');
+    expect(siteHost(' https://www.Acme.com/about ')).toBe('acme.com');
+    expect(siteHost('http://shop.acme.com')).toBe('shop.acme.com');
+    expect(siteHost('not a url')).toBeUndefined();
+  });
+
   it('lists upcoming events and gives a booked external call a bot through the signed webhook', async () => {
     const t = await setup();
     await t.connect();
