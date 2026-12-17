@@ -1,4 +1,3 @@
-import { LibSQLStore } from '@mastra/libsql';
 import { mailerFromEnv } from '@prepwon/auth';
 
 import { createMastra } from '../app.ts';
@@ -22,7 +21,7 @@ import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels
 import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
-import { configFromEnv, openServer, recallFromEnv } from '../server.ts';
+import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
 import { type UsageMeter, usageLimitsFromEnv, usageMeter } from '../usage/caps.ts';
 import { withModelMeter } from '@prepwon/models';
 
@@ -48,8 +47,7 @@ import { withModelMeter } from '@prepwon/models';
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
-const storage = new LibSQLStore({ id: 'prepwon-mastra', url: config.mastraUrl, authToken: process.env.PREPWON_MASTRA_DB_TOKEN });
-const memoryStore = await storage.getStore('memory');
+const { storage, memoryStore } = await openMastraStore(config.mastraUrl, process.env.PREPWON_MASTRA_DB_TOKEN);
 // Slack (SLACK_CLIENT_ID/SECRET, SLACK_SIGNING_SECRET, SLACK_ENCRYPTION_KEY), Teams (TEAMS_APP_ID/PASSWORD,
 // TEAMS_APP_INSTALL_URL, TEAMS_APP_TENANT_ID) and Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET_TOKEN,
 // TELEGRAM_BOT_USERNAME): each one whose variables are all set gets copies of rep notices.
@@ -116,8 +114,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
-// COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS and/or _HUBSPOT (tool versions COMPOSIO_TOOLKIT_VERSION_*):
-// companies that connect Zoho Bookings or HubSpot get their appointments and HubSpot Meetings bookings read every 10 minutes.
+// COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS, _ACUITY_SCHEDULING and/or _HUBSPOT (tool versions COMPOSIO_TOOLKIT_VERSION_*):
+// companies that connect Zoho Bookings, Acuity or HubSpot get their appointments and HubSpot Meetings bookings read every 10 minutes.
 const schedulingFor = schedulingFromEnv(process.env);
 if (schedulingFor) {
   startSchedulingSync(

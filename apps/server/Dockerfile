@@ -14,7 +14,8 @@ ENV NODE_ENV=production \
     PORT=4111 \
     HOST=0.0.0.0 \
     PREPWON_CONTROL_DB_URL=file:/data/control.db \
-    PREPWON_DATA_DIR=/data/orgs
+    PREPWON_DATA_DIR=/data/orgs \
+    PREPWON_MASTRA_DB_URL=file:/data/mastra.db
 # The build output carries its own node_modules, installed for this platform.
 COPY --from=build /repo/apps/server/.mastra/output ./
 VOLUME /data

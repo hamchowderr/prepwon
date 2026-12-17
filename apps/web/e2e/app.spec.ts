@@ -134,6 +134,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await expect(page.getByRole("button", { name: "Sign in with Stripe" })).toBeDisabled();
   await expect(page.getByRole("heading", { name: "Booking Tools" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
 
   // Settings: Paper theme sticks across a reload; reset brings Night back.
   await page.goto(`${base()}/app/settings`);

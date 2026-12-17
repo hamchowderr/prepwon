@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LibSQLStore } from '@mastra/libsql';
 
 import { type AuthOptions, createAuth, migrateAuth, type SendCode } from '@prepwon/auth';
 import { authDatabase, type ControlDb, type ControlOptions, openControlDb, orgDbOptionsFromEnv } from '@prepwon/db';
@@ -50,6 +51,16 @@ async function ensureFileFolder(url: string): Promise<void> {
   if (!url.startsWith('file:')) return;
   const path = url.startsWith('file://') ? fileURLToPath(url) : url.slice('file:'.length);
   await mkdir(dirname(path), { recursive: true });
+}
+
+/**
+ * Mastra's own store (memory, workflow runs, chat state). Its folder is made first: libSQL cannot
+ * open a file in a folder that does not exist yet, and this runs before openServer.
+ */
+export async function openMastraStore(url: string, authToken?: string) {
+  await ensureFileFolder(url);
+  const storage = new LibSQLStore({ id: 'prepwon-mastra', url, authToken });
+  return { storage, memoryStore: await storage.getStore('memory') };
 }
 
 export interface Server {

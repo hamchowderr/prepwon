@@ -33,6 +33,11 @@ const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
     does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.",
     lost: "Reconnect so new follow-up pages get a pay link.",
   },
+  acuity_scheduling: {
+    tool: TOOLS.acuity,
+    does: "Reads new, moved and cancelled appointments every 10 minutes, with the intake form answers. Changes nothing in Acuity.",
+    lost: "Reconnect so new appointments keep getting reports.",
+  },
   zoho_bookings: {
     tool: TOOLS.zohoBookings,
     does: "Reads new, moved and cancelled appointments every 10 minutes, with the booking form answers. Changes nothing in Zoho.",
