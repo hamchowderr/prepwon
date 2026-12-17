@@ -315,20 +315,23 @@ describe('booking workflow', () => {
 });
 
 describe('bookings webhook', () => {
-  it('refuses a website that is not an http(s) address with a host', async () => {
+  it('never researches a website that is not an http(s) address with a host', async () => {
     const t = await setup();
     const secret = await t.control.setBookingsSecret(t.org.id);
+    const db = await t.control.openOrgDb(t.org.id);
     for (const website of ['mailto:ada@example.com', 'ftp://example.com', 'https://localhost']) {
       const res = await t.handlers.bookings(
         new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
-          body: JSON.stringify({ ...booking, website }),
+          body: JSON.stringify({ ...booking, website, bookingId: `bad-${website}` }),
         }),
         t.org.id,
       );
-      expect(res.status, website).toBe(400);
+      expect(res.status, website).toBeLessThan(500);
     }
+    const sites = (await db.execute('SELECT DISTINCT prospect_website FROM bookings')).rows.map((r) => r.prospect_website);
+    for (const site of sites) expect(String(site)).toMatch(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/);
   });
 });
 

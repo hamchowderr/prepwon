@@ -198,4 +198,21 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE follow_ups ADD COLUMN email_subject TEXT',
   'ALTER TABLE follow_ups ADD COLUMN email_body TEXT',
   'ALTER TABLE follow_ups ADD COLUMN email_at TEXT',
+  // The booking webhook: which booking tool sends it and how its fields map onto a booking (one row).
+  `CREATE TABLE booking_hook (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    tool TEXT NOT NULL,
+    mapping TEXT NOT NULL CHECK (json_valid(mapping)),
+    updated_at TEXT NOT NULL
+  )`,
+  // The last deliveries the booking tool sent, for Send A Test.
+  `CREATE TABLE booking_deliveries (
+    id TEXT PRIMARY KEY,
+    received_at TEXT NOT NULL,
+    body TEXT NOT NULL CHECK (json_valid(body)),
+    status TEXT NOT NULL CHECK (status IN ('booked', 'repeated', 'incomplete')),
+    booking_id TEXT,
+    missing TEXT CHECK (missing IS NULL OR json_valid(missing))
+  )`,
+  'CREATE INDEX booking_deliveries_received ON booking_deliveries (received_at)',
 ];

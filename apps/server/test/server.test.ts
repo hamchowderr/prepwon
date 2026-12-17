@@ -144,17 +144,18 @@ describe('POST /orgs/:orgId/bookings', () => {
     expect(res.status).toBe(404);
   });
 
-  it('answers 400 for a body that is not JSON or misses a field', async () => {
+  it('answers 400 for a body that is not JSON and 422 naming what a booking misses', async () => {
     const { handlers, control, org, secret } = await withOrg();
     const send = (body: unknown) => handlers.bookings(post(`/orgs/${org.id}/bookings`, body, { [BOOKINGS_SECRET_HEADER]: secret }), org.id);
 
     expect((await send('not json')).status).toBe(400);
     const { meetingUrl: _, ...noMeeting } = booking;
     const missing = await send(noMeeting);
-    expect(missing.status).toBe(400);
-    expect(((await missing.json()) as { message: string }).message).toMatch(/^meetingUrl/);
-    expect((await send({ ...booking, prospectEmail: 'not an email' })).status).toBe(400);
-    expect((await send({ ...booking, startAt: '2026-12-17 09:00' })).status).toBe(400);
+    expect(missing.status).toBe(422);
+    expect(((await missing.json()) as { message: string }).message).toBe('Missing: Meeting Link');
+    expect((await send({ ...booking, prospectEmail: 'not an email' })).status).toBe(422);
+    // A time with no zone could be any zone, so it is not a start time.
+    expect((await send({ ...booking, startAt: '2026-12-17 09:00' })).status).toBe(422);
     expect((await (await control.openOrgDb(org.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(0);
   });
 

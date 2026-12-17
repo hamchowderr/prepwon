@@ -1,12 +1,24 @@
 import { type Auth, signedInUser } from '@prepwon/auth';
-import type { ControlDb } from '@prepwon/db';
+import { type BookingHookStore, bookingHookStore, type ControlDb } from '@prepwon/db';
 import { createHash } from 'node:crypto';
+
+import type { Client } from '@libsql/client';
 
 import { Mastra } from '@mastra/core';
 import { registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
 import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon/research';
-import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from '@prepwon/domain';
+import {
+  BOOKING_FIELD_LABELS,
+  BOOKING_FIELDS,
+  flattenDelivery,
+  guessMapping,
+  type IntakeBooking,
+  type IntakeResult,
+  PLAYBOOK_TEMPLATES,
+  readDelivery,
+  SERVICE_TEMPLATES,
+} from '@prepwon/domain';
 import { z } from 'zod';
 
 import { verifyRecallWebhook } from '@prepwon/meetings';
@@ -66,6 +78,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
+  /** The booking webhook's tool, field mapping and last deliveries (Send A Test). Owners change it. */
+  bookingHook(request: Request, orgId: string): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
   /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
@@ -107,13 +121,40 @@ export const bookingInput = z.looseObject({
  * second booking: its own booking id when it sends one, otherwise who booked,
  * which meeting and when.
  */
-export function bookingKey(booking: BookingInput): string {
+export function bookingKey(booking: IntakeBooking): string {
   if (booking.bookingId) return `id:${booking.bookingId}`;
   const parts = [booking.prospectEmail.toLowerCase(), booking.meetingUrl, new Date(booking.startAt).toISOString()];
   return `sha256:${createHash('sha256').update(parts.join('\n')).digest('hex')}`;
 }
 
 export type BookingInput = z.infer<typeof bookingInput>;
+
+/** A booking in Prepwon's own format, or the tool's delivery read with the org's mapping (or a guess). */
+async function readBooking(hooks: BookingHookStore, body: unknown): Promise<IntakeResult> {
+  const own = bookingInput.safeParse(body);
+  if (own.success) return { ok: true, booking: own.data };
+  const hook = await hooks.get();
+  return readDelivery(body, hook?.mapping ?? guessMapping(flattenDelivery(body)));
+}
+
+/** What Send A Test shows: the tool, its mapping and the last deliveries with their fields. */
+async function hookView(hooks: BookingHookStore) {
+  const hook = await hooks.get();
+  const deliveries = await hooks.deliveries();
+  return {
+    tool: hook?.tool ?? null,
+    mapping: hook?.mapping ?? null,
+    deliveries: deliveries.map((d) => {
+      const fields = flattenDelivery(d.body);
+      return { id: d.id, receivedAt: d.receivedAt, status: d.status, bookingId: d.bookingId, missing: d.missing, fields, guess: guessMapping(fields) };
+    }),
+  };
+}
+
+export const bookingHookInput = z.strictObject({
+  tool: z.string().trim().min(1).max(60),
+  mapping: z.partialRecord(z.enum(BOOKING_FIELDS), z.string().trim().min(1).max(300)),
+});
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -166,6 +207,35 @@ export function createHandlers({
     return { userId: user.id, method, role };
   }
 
+  /** Saves a booking once (a repeated delivery finds the first one) and starts its workflow. */
+  async function saveBooking(db: Client, orgId: string, booking: IntakeBooking): Promise<{ id: string; repeated: boolean }> {
+    const key = bookingKey(booking);
+    const inserted = await db.execute({
+      sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (booking_key) WHERE booking_key IS NOT NULL DO NOTHING RETURNING id`,
+      args: [
+        crypto.randomUUID(),
+        new Date().toISOString(),
+        JSON.stringify(booking),
+        booking.prospectEmail.toLowerCase(),
+        booking.website,
+        booking.meetingUrl,
+        new Date(booking.startAt).toISOString(),
+        key,
+      ],
+    });
+    if (!inserted.rows[0]) {
+      const { rows } = await db.execute({ sql: 'SELECT id FROM bookings WHERE booking_key = ?', args: [key] });
+      return { id: String(rows[0]!.id), repeated: true };
+    }
+    const id = String(inserted.rows[0].id);
+    onBooking?.(orgId, id).catch((error: unknown) => {
+      console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    return { id, repeated: false };
+  }
+
   return {
     // Reps switch the prospect screen's numbers on their own calls, so members may write there.
     ...createLiveHandlers({
@@ -189,7 +259,8 @@ export function createHandlers({
 
     async bookings(request, orgId) {
       if (!(await control.getOrg(orgId))) return json({ error: 'not_found', message: 'No such organisation' }, 404);
-      const given = request.headers.get(BOOKINGS_SECRET_HEADER) ?? '';
+      // Tools that cannot set a header put the secret in the address instead.
+      const given = request.headers.get(BOOKINGS_SECRET_HEADER) ?? new URL(request.url).searchParams.get('key') ?? '';
       if (!(await control.checkBookingsSecret(orgId, given))) return json({ error: 'unauthorized' }, 401);
 
       const text = await request.text();
@@ -200,40 +271,38 @@ export function createHandlers({
       } catch {
         return json({ error: 'invalid', message: 'The body is not JSON' }, 400);
       }
-      const parsed = bookingInput.safeParse(body);
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        return json({ error: 'invalid', message: issue ? `${issue.path.join('.')}: ${issue.message}` : 'Invalid booking' }, 400);
-      }
-
-      const booking = parsed.data;
-      const key = bookingKey(booking);
       const db = await control.openOrgDb(orgId);
-      // A repeated delivery finds the key taken and gets the first booking's id; nothing starts again.
-      const inserted = await db.execute({
-        sql: `INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-              ON CONFLICT (booking_key) WHERE booking_key IS NOT NULL DO NOTHING RETURNING id`,
-        args: [
-          crypto.randomUUID(),
-          new Date().toISOString(),
-          JSON.stringify(booking),
-          booking.prospectEmail.toLowerCase(),
-          booking.website,
-          booking.meetingUrl,
-          new Date(booking.startAt).toISOString(),
-          key,
-        ],
-      });
-      if (!inserted.rows[0]) {
-        const { rows } = await db.execute({ sql: 'SELECT id FROM bookings WHERE booking_key = ?', args: [key] });
-        return json({ id: String(rows[0]!.id), repeated: true }, 200);
+      const hooks = bookingHookStore(db);
+      const read = await readBooking(hooks, body);
+      if (!read.ok) {
+        await hooks.record(body, 'incomplete', null, read.missing);
+        return json({ error: 'incomplete', missing: read.missing, message: `Missing: ${read.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(', ')}` }, 422);
       }
-      const id = String(inserted.rows[0].id);
-      onBooking?.(orgId, id).catch((error: unknown) => {
-        console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
-      });
-      return json({ id }, 201);
+      const saved = await saveBooking(db, orgId, read.booking);
+      await hooks.record(body, saved.repeated ? 'repeated' : 'booked', saved.id, []);
+      return saved.repeated ? json({ id: saved.id, repeated: true }, 200) : json({ id: saved.id }, 201);
+    },
+
+    async bookingHook(request, orgId) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      const db = await control.openOrgDb(orgId);
+      const hooks = bookingHookStore(db);
+      if (a.method === 'PUT') {
+        const parsed = await readBody(request, bookingHookInput);
+        if ('error' in parsed) return parsed.error;
+        await hooks.save(parsed.data.tool, parsed.data.mapping);
+        // The newest delivery that could not be read is tried again with the new mapping.
+        const latest = (await hooks.deliveries(1))[0];
+        if (latest?.status === 'incomplete') {
+          const result = readDelivery(latest.body, parsed.data.mapping);
+          if (result.ok) {
+            const saved = await saveBooking(db, orgId, result.booking);
+            await hooks.update(latest.id, saved.repeated ? 'repeated' : 'booked', saved.id, []);
+          } else await hooks.update(latest.id, 'incomplete', null, result.missing);
+        }
+      } else if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      return json(await hookView(hooks));
     },
 
     async library(request, orgId, kind, itemId) {
@@ -486,6 +555,11 @@ export function apiRoutes(handlers: Handlers) {
       method: 'POST',
       ...open,
       handler: (c) => handlers.followUpPublic(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), true),
+    }),
+    registerApiRoute('/orgs/:orgId/booking-hook', {
+      method: 'ALL',
+      ...open,
+      handler: (c) => handlers.bookingHook(c.req.raw, c.req.param('orgId')),
     }),
   ];
 }
