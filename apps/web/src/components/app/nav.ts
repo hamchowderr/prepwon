@@ -25,7 +25,7 @@ export const NAV: NavItem[] = [
   { title: "Calendar", href: "/app/calendar", icon: CalendarDays },
   { title: "Playbooks", href: "/app/playbooks", icon: SquareLibrary },
   { title: "Connections", href: "/app/connections", icon: Plug },
-  { title: "Live Call", href: "/app/live", icon: Radio },
+  { title: "Live Calls", href: "/app/live", icon: Radio },
 ];
 
 /** Pages reached from the account menu, not the sidebar nav. */

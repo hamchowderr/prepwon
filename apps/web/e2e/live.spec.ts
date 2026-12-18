@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { CALL_ID, SCREEN_TOKEN } from "./api-stub";
-import { base, signUp } from "./helpers";
+import { base, seedLiveCalls, signUp } from "./helpers";
 
 const step = async () => {
   const res = await fetch(`${process.env.PREPWON_E2E_API}/__step`, { method: "POST" });
@@ -79,4 +79,38 @@ test("a wrong prospect link or an unknown call is a 404", async ({ page }) => {
   const api = await page.request.get(`${base()}/api/live/${CALL_ID}/view`);
   expect(api.status()).toBe(200);
   expect((await page.request.post(`${base()}/api/live/${CALL_ID}/view`)).status()).toBe(405);
+});
+
+test("two calls live at once both show, and each opens its own room", async ({ page }) => {
+  const company = `Team Live Agency ${Date.now()}`;
+  await signUp(page, `team-live-${Date.now()}@agency.example`, company);
+  await page.goto(`${base()}/app/live`);
+  await expect(page.getByText("No Calls Live Right Now")).toBeVisible();
+  await expect(page.getByRole("link", { name: "See How A Live Call Looks" })).toHaveAttribute("href", "/app/live/sample");
+
+  await seedLiveCalls(company, CALL_ID);
+  await page.reload();
+  const rows = page.getByRole("list", { name: "Live calls" }).getByRole("link");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Dana Ortiz");
+  await expect(rows.nth(0)).toContainText("Live · 12 Min");
+  await expect(rows.nth(0)).toHaveAttribute("href", `/app/live/${CALL_ID}`);
+  await expect(rows.nth(1)).toContainText("Meeting On Zoom");
+  await expect(rows.nth(1)).toContainText("sam@agency.example");
+  await expect(rows.nth(1)).toContainText(/Starts In [78] Min/);
+  await expect(rows.nth(1)).toHaveAttribute("href", "/app/live/kb-live");
+  await expect(page.getByText("Sample", { exact: false })).toHaveCount(0);
+
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `live list at ${width}px`).toBe(true);
+    const shots = process.env.SHOTS_DIR;
+    if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/live-calls-${width}.png`, fullPage: true });
+  }
+
+  await rows.nth(0).click();
+  await expect(page).toHaveURL(`${base()}/app/live/${CALL_ID}`);
+  await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  await page.getByRole("link", { name: "← Back To Live Calls" }).click();
+  await expect(page.locator("h1").first()).toHaveText("Live Calls");
 });

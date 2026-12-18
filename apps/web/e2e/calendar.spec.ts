@@ -88,7 +88,7 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/calendar-1440.png` });
 
   // Calendars are managed on Connections; disconnecting the last one brings back the connect card.
-  await page.goto(`${base()}/app/connections`);
+  await page.goto(`${base()}/app/connections?section=calendar`);
   await page.getByRole("list", { name: "Your Calendars" }).getByRole("button", { name: "Disconnect" }).click();
   await page.goto(`${base()}/app/calendar`);
   await expect(page.getByRole("heading", { name: "Connect Your Calendar" })).toBeVisible();
