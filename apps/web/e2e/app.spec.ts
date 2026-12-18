@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 const base = () => process.env.BASE_URL!;
 
 const APP_PAGES = [
-  { path: "/app", heading: /answers four calls in ten/ },
+  { path: "/app", heading: /^Get Your First Report$/ },
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
   { path: "/app/report", heading: /Ridge Flooring/ },
   { path: "/app/deals", heading: /^Deals$/ },
@@ -132,7 +132,8 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     const response = await page.goto(base() + path);
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText(heading);
-    await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+    // Home shows first steps before any booking; the other pages show their samples.
+    if (path !== "/app") await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
   }
 
