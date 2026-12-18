@@ -121,7 +121,7 @@ async function setup(options: { calendars?: boolean; website?: string; botMinute
   await server.control.addMember(org.id, owner.userId, 'owner');
   await server.control.addMember(org.id, rep.userId, 'member');
 
-  const call = async (who: { cookie: string } | null, method: string, calendarId?: string, action?: 'connect' | 'events' | 'skip', body?: unknown, eventId?: string) => {
+  const call = async (who: { cookie: string } | null, method: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', body?: unknown, eventId?: string) => {
     const res = await server.handlers.calendars(
       new Request(`${PUBLIC_URL}/orgs/${org.id}/calendars`, {
         method,
@@ -317,8 +317,9 @@ describe('calendar sync', () => {
     t.fake.setEvents([gEvent(), weekly('w1', 23)]);
     await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
     expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'scheduled']]);
+    // A recurring meeting gets a bot but no booking: it is not a sales call.
     const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at FROM bookings ORDER BY starts_at')).rows;
-    expect((await bookings()).map((b) => b.cancelled_at)).toEqual([null, null]);
+    expect((await bookings()).map((b) => b.prospect_email)).toEqual(['owner@roofing.test']);
 
     // A stranger can't, an unknown event is 404, and a one-off meeting has no series to skip.
     expect((await t.call(t.stranger, 'POST', 'cal1', 'skip', { scope: 'event' }, 'w1')).status).toBe(404);
@@ -329,7 +330,7 @@ describe('calendar sync', () => {
     expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'series' }, 'w1')).status).toBe(200);
     expect(t.fake.log.at(-1)).toBe('unbot w1');
     expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'removed']]);
-    expect((await bookings()).map((b) => [b.prospect_email, b.cancelled_at === null])).toEqual([['owner@roofing.test', true], ['coach@coaching.test', false]]);
+    expect((await bookings()).map((b) => [b.prospect_email, b.cancelled_at === null])).toEqual([['owner@roofing.test', true]]);
 
     // The next meeting of the series syncs in skipped, and shows so.
     t.fake.setEvents([gEvent(), weekly('w1', 23), weekly('w2', 30)]);
@@ -345,10 +346,43 @@ describe('calendar sync', () => {
     // One meeting on its own, then undo both.
     expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
     expect(t.fake.log.at(-1)).toBe('unbot ev1');
+    expect((await bookings()).map((b) => b.cancelled_at === null)).toEqual([false]);
     expect((await t.call(t.rep, 'DELETE', 'cal1', 'skip', { scope: 'series' }, 'w2')).status).toBe(200);
     expect(t.fake.log.filter((l) => l.startsWith('bot w')).slice(-2)).toEqual(['bot w1 2026-12-23T21:00:00Z-https://zoom.us/j/1234523', 'bot w2 2026-12-30T21:00:00Z-https://zoom.us/j/1234530']);
     expect((await t.call(t.rep, 'DELETE', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
     expect((await t.bots()).every((b) => b.status === 'scheduled')).toBe(true);
+  });
+
+  it('gives a group meeting a bot but no report, and lets the rep mark it either way', async () => {
+    const t = await setup();
+    await t.connect();
+    const panel = ['jmoore@repupgrade.test', 'a@one.test', 'b@two.test', 'c@three.test', 'd@four.test', 'e@five.test', 'f@six.test'];
+    const group = gEvent({ id: 'g1', start_time: '2026-12-21T17:15:00Z', end_time: '2026-12-21T17:45:00Z', meeting_url: 'https://zoom.us/j/777' }, panel);
+    const twoCompanies = gEvent({ id: 'g2', start_time: '2026-12-22T17:00:00Z', end_time: '2026-12-22T17:30:00Z', meeting_url: 'https://zoom.us/j/778' }, ['a@acme.test', 'b@other.test']);
+    t.fake.setEvents([gEvent(), group, twoCompanies]);
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at FROM bookings ORDER BY starts_at')).rows.map((b) => [b.prospect_email, b.cancelled_at === null]);
+    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['g1', 'scheduled'], ['g2', 'scheduled']]);
+    expect(await bookings()).toEqual([['owner@roofing.test', true]]);
+    const listed = async () => (await t.call(t.rep, 'GET', 'cal1', 'events')).body.events.map((e: { id: string; salesCall: boolean; salesMark: boolean | null }) => [e.id, e.salesCall, e.salesMark]);
+    expect(await listed()).toEqual([['ev1', true, null], ['g1', false, null], ['g2', false, null]]);
+
+    // Bad input and strangers are refused.
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: 'yes' }, 'g1')).status).toBe(400);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: true }, 'nope')).status).toBe(404);
+    expect((await t.call(t.stranger, 'POST', 'cal1', 'sales', { sales: true }, 'g1')).status).toBe(404);
+
+    // Marked a sales call: a booking for its first outside guest. Marked not: the guessed one goes, its bot stays.
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: true }, 'g2')).status).toBe(200);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false }, 'ev1')).status).toBe(200);
+    expect(await bookings()).toEqual([['owner@roofing.test', false], ['a@acme.test', true]]);
+    expect((await t.bots()).every((b) => b.status === 'scheduled')).toBe(true);
+    expect(await listed()).toEqual([['ev1', false, false], ['g1', false, null], ['g2', true, true]]);
+
+    // Back to the guess: ev1's booking returns, g2's goes.
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: null }, 'ev1')).status).toBe(200);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: null }, 'g2')).status).toBe(200);
+    expect(await bookings()).toEqual([['owner@roofing.test', true], ['a@acme.test', false]]);
   });
 
   it('makes a booking with a report from a hand-sent invite, and follows its moves and cancel', async () => {

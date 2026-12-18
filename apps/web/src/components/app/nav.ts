@@ -6,7 +6,6 @@ import {
   type LucideIcon,
   Plug,
   Radio,
-  Settings,
   SquareLibrary,
   Video,
 } from "lucide-react";
@@ -26,9 +25,16 @@ export const NAV: NavItem[] = [
   { title: "Calendar", href: "/app/calendar", icon: CalendarDays },
   { title: "Playbooks", href: "/app/playbooks", icon: SquareLibrary },
   { title: "Connections", href: "/app/connections", icon: Plug },
-  { title: "Live Call", href: "/app/live", icon: Radio },
-  { title: "Settings", href: "/app/settings", icon: Settings },
+  { title: "Live Calls", href: "/app/live", icon: Radio },
 ];
+
+/** Pages reached from the account menu, not the sidebar nav. */
+const ACCOUNT_PAGES: { title: string; href: string }[] = [{ title: "Settings", href: "/app/settings" }];
+
+/** The header's title for a path: its nav item, else its account page. */
+export function pageTitle(pathname: string): string | undefined {
+  return activeNav(pathname)?.title ?? ACCOUNT_PAGES.find((p) => pathname === p.href || pathname.startsWith(`${p.href}/`))?.title;
+}
 
 /** The nav item a path belongs to: exact for /app, by prefix for the rest. */
 export function activeNav(pathname: string): NavItem | undefined {

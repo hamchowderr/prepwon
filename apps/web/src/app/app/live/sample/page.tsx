@@ -1,15 +1,12 @@
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
-import { liveNow } from "@/lib/server/calls";
-import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { LEVERS, LIVE_OFFERS, LIVE_TRANSCRIPT, NEXT_CALL } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Live Call" };
+export const metadata: Metadata = { title: "Sample Live Call" };
 export const dynamic = "force-dynamic";
 
 const STEPS = [
@@ -20,18 +17,15 @@ const STEPS = [
   { name: "Offer", state: "next" },
 ] as const;
 
-/** The call on now, when a meeting bot is on one; otherwise a sample call that shows how the screen works. */
-export default async function LiveCallPage() {
-  const { org } = await requireOrg();
-  const { control } = await services();
-  const now = await liveNow(await control.openOrgDb(org.id));
-  if (now?.bot) redirect(`/app/live/${now.bot.callId}`);
+/** A sample call that shows how the live screen works, before a company's first live call. */
+export default async function SampleLiveCallPage() {
+  await requireOrg();
   const call = NEXT_CALL;
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-[#1e2033] px-5 py-3 text-[#f2eee6]">
-        <Link href="/app" className="text-sm text-[#c3c1d3] underline">
-          ← Back to the app
+        <Link href="/app/live" className="text-sm text-[#c3c1d3] underline">
+          ← Back To Live Calls
         </Link>
         <span className="flex items-center gap-2 font-mono text-base">
           <span className="size-2.5 rounded-full bg-[#e5484d]" aria-hidden="true" />

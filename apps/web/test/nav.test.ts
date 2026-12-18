@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeNav, initials, NAV } from "@/components/app/nav";
+import { activeNav, initials, NAV, pageTitle } from "@/components/app/nav";
 
 describe("activeNav", () => {
   it("matches /app exactly and the other pages by prefix", () => {
@@ -8,6 +8,14 @@ describe("activeNav", () => {
     expect(activeNav("/app/calls/abc")?.title).toBe("Calls");
     expect(activeNav("/app/callsx")).toBeUndefined();
     expect(activeNav("/app/setup")).toBeUndefined();
+  });
+
+  it("keeps Settings out of the nav but still titles its page", () => {
+    expect(NAV.some((n) => n.href === "/app/settings")).toBe(false);
+    expect(activeNav("/app/settings")).toBeUndefined();
+    expect(pageTitle("/app/settings")).toBe("Settings");
+    expect(pageTitle("/app/calls/abc")).toBe("Calls");
+    expect(pageTitle("/app/setup")).toBeUndefined();
   });
 
   it("lists every app page once", () => {

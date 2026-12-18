@@ -10,6 +10,7 @@ import {
   deduplicationKey,
   eventFacts,
   externalGuests,
+  looksLikeSalesCall,
   type RecallCalendar,
   type RecallCalendarEvent,
   type RecallClient,
@@ -75,6 +76,10 @@ export interface UpcomingEvent {
   seriesId: string | null;
   /** Whether the rep skipped this meeting, or its whole series. */
   skipped: SkipScope | null;
+  /** Whether it gets a report: the rep's mark, else the guess from its guests. */
+  salesCall: boolean;
+  /** The rep's own mark, or null when Prepwon guessed. */
+  salesMark: boolean | null;
 }
 
 /** What a rep skips: one meeting, or every meeting in its recurring series. */
@@ -130,6 +135,19 @@ export function calendarService(deps: CalendarDeps) {
   function decision(ev: RecallCalendarEvent, owner: string | null, rule: RecordRule, skips: Set<string>): Decision {
     const d = decide(ev, owner, rule, now().getTime());
     return d.record && skipOf(skips, ev, eventFacts(ev, owner).seriesId) ? { record: false, reason: 'skipped' } : d;
+  }
+
+  async function marksOf(db: Client, calendarId: string): Promise<Map<string, boolean>> {
+    const { rows } = await db.execute({ sql: 'SELECT event_id, sales FROM calendar_marks WHERE calendar_id = ?', args: [calendarId] });
+    return new Map(rows.map((r) => [String(r.event_id), Number(r.sales) === 1]));
+  }
+
+  /** Whether a meeting gets a report: the rep's mark, else whether it looks like a sales call. */
+  function salesCallOf(ev: RecallCalendarEvent, owner: string | null, rule: RecordRule, marks: Map<string, boolean>): boolean {
+    const mark = marks.get(ev.id);
+    if (mark !== undefined) return mark;
+    const facts = eventFacts(ev, owner);
+    return looksLikeSalesCall(facts, externalGuests(facts, rule.internalDomains), isPersonalEmail);
   }
 
   /** A booking whose call already has a bot for this meeting. */
@@ -229,6 +247,7 @@ export function calendarService(deps: CalendarDeps) {
     const org = await deps.control.getOrg(orgId);
     const events = [...(await deps.recall.listCalendarEvents(calendarId, { updatedSince }))].sort((a, b) => a.start_time.localeCompare(b.start_time));
     const skips = await skipsOf(db, calendarId);
+    const marks = await marksOf(db, calendarId);
 
     for (const ev of events) {
       const d = decision(ev, owner, rule, skips);
@@ -240,6 +259,11 @@ export function calendarService(deps: CalendarDeps) {
           args: [...keys.map((k) => fields[k] as string | null), now().toISOString(), id],
         });
       };
+
+      const sales = d.record && salesCallOf(ev, owner, rule, marks);
+      /** A booking made only from this event, which goes when the meeting is no sales call. */
+      const madeHere = async (bookingId: string) =>
+        !!(await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ? AND booking_key = ?', args: [bookingId, `calendar:${ev.id}`] })).rows[0];
 
       if (!d.record) {
         result.skipped[d.reason] = (result.skipped[d.reason] ?? 0) + 1;
@@ -258,7 +282,22 @@ export function calendarService(deps: CalendarDeps) {
         continue;
       }
       const meetingUrl = ev.meeting_url!;
-      if (mine?.status === 'scheduled' && mine.meeting_url === meetingUrl && mine.starts_at === ev.start_time) continue;
+      if (mine?.status === 'scheduled' && mine.meeting_url === meetingUrl && mine.starts_at === ev.start_time) {
+        // The bot stands; the booking still follows whether this is a sales call.
+        const linked = mine.booking_id == null ? null : String(mine.booking_id);
+        if (linked && !sales && (await madeHere(linked))) await cancelBooking(db, orgId, linked);
+        // Only a booking made from this event comes back; one the booking tool cancelled stays cancelled.
+        else if (linked && sales && (await madeHere(linked))) await moveBooking(db, orgId, linked, meetingUrl, ev.start_time);
+        else if (!linked && sales) {
+          const guests = externalGuests(eventFacts(ev, owner), rule.internalDomains);
+          if (guests[0]) {
+            const booking = await bookingFor(db, orgId, ev, guests, guests[0], meetingUrl);
+            if (booking) await set(String(mine.id), { booking_id: booking.id });
+            if (booking?.created) result.created++;
+          }
+        }
+        continue;
+      }
       if (!mine && (await bookedBot(db, meetingUrl, ev.start_time))) {
         result.booked++;
         continue;
@@ -301,8 +340,9 @@ export function calendarService(deps: CalendarDeps) {
       }
       // After the bot, so the booking's workflow finds it and shares it instead of sending a second one.
       const linked = mine?.booking_id == null ? null : String(mine.booking_id);
-      if (linked) await moveBooking(db, orgId, linked, meetingUrl, ev.start_time);
-      else if (guest) {
+      if (linked && !sales && (await madeHere(linked))) await cancelBooking(db, orgId, linked);
+      else if (linked) await moveBooking(db, orgId, linked, meetingUrl, ev.start_time);
+      else if (guest && sales) {
         const booking = await bookingFor(db, orgId, ev, guests, guest, meetingUrl);
         if (booking) await set(id, { booking_id: booking.id });
         if (booking?.created) result.created++;
@@ -400,11 +440,13 @@ export function calendarService(deps: CalendarDeps) {
       const { rows } = await db.execute({ sql: "SELECT event_id, status FROM calendar_bots WHERE calendar_id = ? AND status IN ('scheduled', 'failed')", args: [calendar.id] });
       const bots = new Map(rows.map((r) => [String(r.event_id), r.status as 'scheduled' | 'failed']));
       const skips = await skipsOf(db, calendar.id);
+      const marks = await marksOf(db, calendar.id);
       return events
         .filter((ev) => !ev.is_deleted)
         .sort((a, b) => a.start_time.localeCompare(b.start_time))
         .map((ev) => {
           const facts = eventFacts(ev, owner);
+          const d = decision(ev, owner, rule, skips);
           return {
             id: ev.id,
             title: facts.title,
@@ -412,10 +454,12 @@ export function calendarService(deps: CalendarDeps) {
             endAt: ev.end_time,
             meetingUrl: ev.meeting_url,
             guests: facts.guests,
-            decision: decision(ev, owner, rule, skips),
+            decision: d,
             bot: bots.get(ev.id) ?? null,
             seriesId: facts.seriesId,
             skipped: skipOf(skips, ev, facts.seriesId),
+            salesCall: d.record && salesCallOf(ev, owner, rule, marks),
+            salesMark: marks.get(ev.id) ?? null,
           };
         });
     },
@@ -430,6 +474,26 @@ export function calendarService(deps: CalendarDeps) {
       if (!key) return false;
       const db = await deps.control.openOrgDb(orgId);
       await db.execute({ sql: 'INSERT OR IGNORE INTO calendar_skips (calendar_id, key, created_at) VALUES (?, ?, ?)', args: [calendar.id, key, now().toISOString()] });
+      await this.sync(orgId, calendar.id);
+      return true;
+    },
+
+    /**
+     * Marks an upcoming meeting as a sales call (it gets a booking and a report)
+     * or not (a booking made from it is cancelled); null goes back to the guess.
+     * Then syncs the whole calendar, so earlier guesses are settled too.
+     */
+    async markSales(orgId: string, calendar: Calendar, eventId: string, sales: boolean | null): Promise<boolean> {
+      const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
+      if (!events.some((e) => e.id === eventId && !e.is_deleted)) return false;
+      const db = await deps.control.openOrgDb(orgId);
+      if (sales === null) await db.execute({ sql: 'DELETE FROM calendar_marks WHERE calendar_id = ? AND event_id = ?', args: [calendar.id, eventId] });
+      else
+        await db.execute({
+          sql: `INSERT INTO calendar_marks (calendar_id, event_id, sales, created_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT (calendar_id, event_id) DO UPDATE SET sales = excluded.sales`,
+          args: [calendar.id, eventId, sales ? 1 : 0, now().toISOString()],
+        });
       await this.sync(orgId, calendar.id);
       return true;
     },

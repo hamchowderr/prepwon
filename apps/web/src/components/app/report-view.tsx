@@ -1,9 +1,10 @@
-import type { Lever, Report } from "@prepwon/domain";
+import type { Report } from "@prepwon/domain";
 import Link from "next/link";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
 import { LEVER_NAMES } from "@/lib/levers";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
@@ -52,11 +53,14 @@ function value(v: Report["facts"][number]["value"]): string {
   return String(v);
 }
 
+const tabTrigger =
+  "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
+
 /**
- * One booked call's pre-call report, as the booking workflow stored it. `aside` goes at the top of the side column;
- * `actions` sits under the status chips.
+ * One booked call's pre-call report, as the booking workflow stored it, in tabs so each part fits the screen.
+ * `actions` sits under the status chips; `afterCall` (outcome, notes, follow-up) gets its own tab.
  */
-export function ReportView({ call, aside, actions }: { call: BookedCall; aside?: React.ReactNode; actions?: React.ReactNode }) {
+export function ReportView({ call, actions, afterCall }: { call: BookedCall; actions?: React.ReactNode; afterCall?: React.ReactNode }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
@@ -90,128 +94,7 @@ export function ReportView({ call, aside, actions }: { call: BookedCall; aside?:
             <BotChip call={call} />
             <ReportChip call={call} />
           </div>
-          {actions}
-        </div>
-      </div>
-
-      {!report ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <Panel className="self-start p-5">
-            <p className="m-0 text-[0.9375rem] text-pw-ink2">
-              {call.report?.status === "researching"
-                ? "Prepwon is researching this business. The report fills in here when it is done."
-                : "This booking has no report yet."}
-            </p>
-          </Panel>
-          {aside && <div className="flex min-w-0 flex-col gap-4">{aside}</div>}
-        </div>
-      ) : (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="flex min-w-0 flex-col gap-5">
-            {report.focus && (
-              <section aria-labelledby="focus-title" className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]">
-                <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
-                  Where To Start
-                </h2>
-                <p className="m-0 mt-2 font-serif text-[2rem] leading-tight font-medium">{report.focus.name}</p>
-                <p className="m-0 mt-2 text-sm text-[#e9e2f2]">
-                  With the usual numbers in your {report.focus.playbook} playbook, a 10% lift here adds about {money(report.focus.gain)} a year.
-                  It is an estimate: confirm their numbers on the call.
-                </p>
-              </section>
-            )}
-
-            <Panel>
-              <PanelHead title="Likely Problems To Confirm" aside={`${report.problems.length} from the research`} />
-              {report.problems.length === 0 ? (
-                <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">The research did not point to a problem. Ask the numbers below and listen for one.</p>
-              ) : (
-                <ol className="m-0 list-none px-5 pb-2">
-                  {report.problems.map((p, i) => (
-                    <li key={`${p.lever}-${i}`} className="flex flex-col gap-1.5 border-t border-pw-line py-4 first:border-t-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Chip tone="accent">{LEVER_NAMES[p.lever]}</Chip>
-                        <Chip>{p.basis === "business" ? "This Business" : "Their Industry"}</Chip>
-                      </div>
-                      <p className="m-0 text-[0.9375rem] text-pw-ink">{p.problem}</p>
-                      <p className="m-0 font-serif text-xl leading-snug text-pw-ink">“{p.ask}”</p>
-                      <p className="m-0 text-xs break-words text-pw-ink3">
-                        “{p.quote}” ·{" "}
-                        <a href={p.source} target="_blank" rel="noreferrer noopener" className="underline">
-                          {hostOf(p.source)}
-                        </a>
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </Panel>
-
-            <Panel>
-              <PanelHead title="Numbers To Ask For" aside="The profit formula runs on what they say" />
-              <ul className="m-0 list-none px-5 pb-2">
-                {report.numbersToAsk.map((n) => (
-                  <li key={n.lever} className="flex flex-col gap-0.5 border-t border-pw-line py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
-                    <span className="w-40 flex-none text-sm font-bold text-pw-ink">{n.name}</span>
-                    <span className="text-[0.9375rem] text-pw-ink2">{n.question}</span>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-
-            {report.fixes.length > 0 && (
-              <Panel>
-                <PanelHead title="Fixes To Weigh" aside={<Link href="/app/playbooks" className="font-bold underline">Your Services</Link>} />
-                <p className="m-0 px-5 text-sm text-pw-ink2">Once the call confirms the problem, these are the services of yours that work on it.</p>
-                <ul className="m-0 list-none px-5 pb-2">
-                  {report.fixes.map((f) => (
-                    <li key={f.id} className="flex items-center justify-between gap-3 border-t border-pw-line py-2.5 first:border-t-0">
-                      <span className="text-sm font-semibold text-pw-ink">{f.name}</span>
-                      <span className="text-sm text-pw-ink2 tabular-nums">{f.price === null ? "No Price Set" : money(f.price)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
-            )}
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-4">
-            {aside}
-            <Panel>
-              <PanelHead title="The Business" aside={report.industry ?? undefined} />
-              {report.company.description && <p className="m-0 px-5 text-sm text-pw-ink2">{report.company.description}</p>}
-              <dl className="m-0 flex flex-col px-5 pb-3">
-                {report.facts.map((f) => (
-                  <div key={f.field} className="flex flex-col gap-0.5 border-t border-pw-line py-2.5 first:border-t-0">
-                    <dt className="text-xs font-bold text-pw-ink3">{f.label}</dt>
-                    <dd className="m-0 text-sm break-words text-pw-ink">
-                      {value(f.value)}
-                      {f.source && (
-                        <>
-                          {" "}
-                          <a href={f.source} target="_blank" rel="noreferrer noopener" className="text-xs text-pw-ink3 underline">
-                            {hostOf(f.source)}
-                          </a>
-                        </>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </Panel>
-            {(report.notFound.length > 0 || report.notes.length > 0) && (
-              <Panel className="p-5">
-                <h2 className="m-0 text-base font-extrabold text-pw-ink">Not Found</h2>
-                {report.notFound.length > 0 && (
-                  <p className="m-0 mt-2 text-sm text-pw-ink2">The research found nothing for: {report.notFound.join(", ")}. Ask on the call.</p>
-                )}
-                {report.notes.map((n) => (
-                  <p key={n} className="m-0 mt-2 text-sm text-pw-ink2">
-                    {n}
-                  </p>
-                ))}
-              </Panel>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
             {call.bot?.status === "scheduled" && (
               <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
                 Open Live Call
@@ -223,8 +106,180 @@ export function ReportView({ call, aside, actions }: { call: BookedCall; aside?:
               </a>
             )}
           </div>
+          {actions}
         </div>
-      )}
+      </div>
+
+      <Tabs defaultValue={afterCall && (isOver(call) || !report) ? "after" : "problems"} className="gap-4">
+        <TabsList aria-label="Report" className="h-auto max-w-full flex-wrap justify-start gap-1 rounded-full bg-pw-panel p-1">
+          <TabsTrigger value="problems" className={tabTrigger}>
+            Problems To Confirm
+          </TabsTrigger>
+          <TabsTrigger value="numbers" className={tabTrigger}>
+            Numbers To Ask
+          </TabsTrigger>
+          <TabsTrigger value="business" className={tabTrigger}>
+            The Business
+          </TabsTrigger>
+          {afterCall && (
+            <TabsTrigger value="after" className={tabTrigger}>
+              After The Call
+            </TabsTrigger>
+          )}
+        </TabsList>
+
+        <TabsContent value="problems" className="flex max-w-4xl flex-col gap-5">
+          {!report ? (
+            <NoReport call={call} />
+          ) : (
+            <>
+              {report.focus && (
+                <section aria-labelledby="focus-title" className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]">
+                  <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
+                    Where To Start
+                  </h2>
+                  <p className="m-0 mt-2 font-serif text-[2rem] leading-tight font-medium">{report.focus.name}</p>
+                  <p className="m-0 mt-2 text-sm text-[#e9e2f2]">
+                    With the usual numbers in your {report.focus.playbook} playbook, a 10% lift here adds about {money(report.focus.gain)} a
+                    year. It is an estimate: confirm their numbers on the call.
+                  </p>
+                </section>
+              )}
+              <Panel>
+                <PanelHead title="Likely Problems To Confirm" aside={`${report.problems.length} from the research`} />
+                {report.problems.length === 0 ? (
+                  <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">The research did not point to a problem. Ask the numbers and listen for one.</p>
+                ) : (
+                  <ol className="m-0 list-none px-5 pb-2">
+                    {report.problems.map((p, i) => (
+                      <li key={`${p.lever}-${i}`} className="flex flex-col gap-1.5 border-t border-pw-line py-4 first:border-t-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Chip tone="accent">{LEVER_NAMES[p.lever]}</Chip>
+                          <Chip>{p.basis === "business" ? "This Business" : "Their Industry"}</Chip>
+                        </div>
+                        <p className="m-0 text-[0.9375rem] text-pw-ink">{p.problem}</p>
+                        <p className="m-0 font-serif text-xl leading-snug text-pw-ink">“{p.ask}”</p>
+                        <p className="m-0 text-xs break-words text-pw-ink3">
+                          “{p.quote}” ·{" "}
+                          <a href={p.source} target="_blank" rel="noreferrer noopener" className="underline">
+                            {hostOf(p.source)}
+                          </a>
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </Panel>
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="numbers" className="grid max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          {!report ? (
+            <NoReport call={call} />
+          ) : (
+            <>
+              <Panel className="self-start">
+                <PanelHead title="Numbers To Ask For" aside="The profit formula runs on what they say" />
+                <ul className="m-0 list-none px-5 pb-2">
+                  {report.numbersToAsk.map((n) => (
+                    <li key={n.lever} className="flex flex-col gap-0.5 border-t border-pw-line py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
+                      <span className="w-40 flex-none text-sm font-bold text-pw-ink">{n.name}</span>
+                      <span className="text-[0.9375rem] text-pw-ink2">{n.question}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+              <Panel className="self-start">
+                <PanelHead title="Fixes To Weigh" aside={<Link href="/app/playbooks" className="font-bold underline">Your Services</Link>} />
+                {report.fixes.length === 0 ? (
+                  <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">None of your services works on these problems yet.</p>
+                ) : (
+                  <>
+                    <p className="m-0 px-5 text-sm text-pw-ink2">Once the call confirms the problem, these of your services work on it.</p>
+                    <ul className="m-0 list-none px-5 pb-2">
+                      {report.fixes.map((f) => (
+                        <li key={f.id} className="flex items-center justify-between gap-3 border-t border-pw-line py-2.5 first:border-t-0">
+                          <span className="text-sm font-semibold text-pw-ink">{f.name}</span>
+                          <span className="text-sm text-pw-ink2 tabular-nums">{f.price === null ? "No Price Set" : money(f.price)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </Panel>
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="business" className="grid max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          {!report ? (
+            <NoReport call={call} />
+          ) : (
+            <>
+              <Panel className="self-start">
+                <PanelHead title="The Business" aside={report.industry ?? undefined} />
+                {report.company.description && <p className="m-0 px-5 text-sm text-pw-ink2">{report.company.description}</p>}
+                <dl className="m-0 grid px-5 pb-3 sm:grid-cols-2 sm:gap-x-6">
+                  {report.facts.map((f) => (
+                    <div key={f.field} className="flex flex-col gap-0.5 border-t border-pw-line py-2.5">
+                      <dt className="text-xs font-bold text-pw-ink3">{f.label}</dt>
+                      <dd className="m-0 text-sm break-words text-pw-ink">
+                        {value(f.value)}
+                        {f.source && (
+                          <>
+                            {" "}
+                            <a href={f.source} target="_blank" rel="noreferrer noopener" className="text-xs text-pw-ink3 underline">
+                              {hostOf(f.source)}
+                            </a>
+                          </>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </Panel>
+              <Panel className="self-start p-5">
+                <h2 className="m-0 text-base font-extrabold text-pw-ink">Not Found</h2>
+                {report.notFound.length === 0 && report.notes.length === 0 && (
+                  <p className="m-0 mt-2 text-sm text-pw-ink2">The research found something for every part.</p>
+                )}
+                {report.notFound.length > 0 && (
+                  <p className="m-0 mt-2 text-sm text-pw-ink2">The research found nothing for: {report.notFound.join(", ")}. Ask on the call.</p>
+                )}
+                {report.notes.map((n) => (
+                  <p key={n} className="m-0 mt-2 text-sm text-pw-ink2">
+                    {n}
+                  </p>
+                ))}
+              </Panel>
+            </>
+          )}
+        </TabsContent>
+
+        {afterCall && (
+          <TabsContent value="after" className="flex max-w-4xl flex-col gap-5">
+            {afterCall}
+          </TabsContent>
+        )}
+      </Tabs>
     </div>
+  );
+}
+
+/** A call that started more than an hour ago opens on After The Call. */
+function isOver(call: BookedCall): boolean {
+  return !!call.startsAt && Date.parse(call.startsAt) < Date.now() - 60 * 60 * 1000;
+}
+
+function NoReport({ call }: { call: BookedCall }) {
+  return (
+    <Panel className="self-start p-5">
+      <p className="m-0 text-[0.9375rem] text-pw-ink2">
+        {call.report?.status === "researching"
+          ? "Prepwon is researching this business. The report fills in here when it is done."
+          : "This booking has no report yet."}
+      </p>
+    </Panel>
   );
 }

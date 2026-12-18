@@ -315,4 +315,13 @@ export const ORG_MIGRATIONS: readonly string[] = [
     started_at TEXT,
     minutes REAL
   )`,
+  // A rep's own answer to "is this meeting a sales call?", over the guess from its guests.
+  // sales 1: research the guest and write a report; 0: the bot may join, but no report.
+  `CREATE TABLE calendar_marks (
+    calendar_id TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    sales INTEGER NOT NULL CHECK (sales IN (0, 1)),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (calendar_id, event_id)
+  )`,
 ];

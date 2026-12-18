@@ -29,7 +29,7 @@ export function SampleReport() {
             <button type="button" disabled className={secondaryAction}>
               Read the website again
             </button>
-            <Link href="/app/live" className={primaryAction}>
+            <Link href="/app/live/sample" className={primaryAction}>
               Open live co-pilot →
             </Link>
           </div>

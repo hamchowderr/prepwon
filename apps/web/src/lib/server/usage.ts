@@ -4,7 +4,7 @@ type Env = Record<string, string | undefined>;
 
 export type UsageKind = "bot_minutes" | "research_runs" | "model_tokens";
 export type UsageItem = { kind: UsageKind; used: number; limit: number | null };
-/** This month's use of the platform's keys against the company's caps. */
+/** This month's use of the platform's keys against the company's caps. `resetsOn` is the server's display text, e.g. "January 1". */
 export type UsageView = { month: string; resetsOn: string; items: UsageItem[] };
 
 /** Null when this web app has no API server, or the server counts no usage. */
