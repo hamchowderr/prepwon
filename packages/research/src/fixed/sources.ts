@@ -1,7 +1,10 @@
 /**
- * The Firecrawl calls the fixed report research makes, behind one interface so
- * tests replay recorded responses instead of calling Firecrawl.
+ * The outside calls the fixed report research makes (Firecrawl, Google
+ * PageSpeed Insights, and plain requests to the business's own links), behind
+ * one interface so tests replay recorded responses instead.
  */
+import { pagespeedonline } from '@googleapis/pagespeedonline';
+
 import { firecrawlClient, withFirecrawlRetry } from '../tools/firecrawl-client.ts';
 
 /** One page read in full. */
@@ -19,6 +22,26 @@ export interface SearchOptions {
   limit: number;
 }
 
+/** A link opened once: its final status, or why there was none. */
+export interface LinkResult {
+  status: number | null;
+  /** Set when there was no status: `dns` (no such address), `timeout`, or `failed`. */
+  error?: 'dns' | 'timeout' | 'failed';
+}
+
+/** Google PageSpeed Insights' mobile lab test of one page. */
+export interface PhoneSpeed {
+  url: string;
+  /** Performance score, 0 to 100. */
+  score: number | null;
+  /** Largest Contentful Paint, ms. */
+  lcpMs: number | null;
+  /** Total Blocking Time, ms. */
+  tbtMs: number | null;
+  /** Cumulative Layout Shift. */
+  cls: number | null;
+}
+
 export interface Sources {
   /** The site's links, home page first when the site lists it. */
   map(url: string): Promise<string[]>;
@@ -28,6 +51,73 @@ export interface Sources {
   run(provider: string, capability: string, options: Record<string, unknown>): Promise<unknown>;
   /** A web search with each result's page read. */
   search(query: string, options: SearchOptions): Promise<Page[]>;
+  /** Opens a link with HEAD (GET when HEAD is refused), following redirects. Never sends a form. */
+  probe?(url: string): Promise<LinkResult>;
+  /** The page's mobile speed from Google PageSpeed Insights, or null when it could not be tested. */
+  phoneSpeed?(url: string): Promise<PhoneSpeed | null>;
+}
+
+const PROBE_TIMEOUT_MS = 10_000;
+const PAGESPEED_TIMEOUT_MS = 90_000;
+
+/** A browser's user agent: many small-business hosts refuse unknown clients outright. */
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+const errorKind = (error: unknown): LinkResult['error'] => {
+  const e = error as { name?: string; cause?: { code?: string } };
+  if (e.name === 'TimeoutError' || e.name === 'AbortError') return 'timeout';
+  if (['ENOTFOUND', 'EAI_AGAIN'].includes(e.cause?.code ?? '')) return 'dns';
+  return 'failed';
+};
+
+/**
+ * {@link Sources.probe} with the platform's `fetch`: HEAD first, then GET when
+ * the server refuses HEAD (405 or 501). Only these two methods are ever sent.
+ */
+export async function probeLink(url: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<LinkResult> {
+  const open = (method: 'HEAD' | 'GET') =>
+    fetch(url, { method, redirect: 'follow', headers: { 'user-agent': BROWSER_UA, accept: 'text/html,*/*' }, signal: AbortSignal.timeout(timeoutMs) });
+  try {
+    let res = await open('HEAD');
+    if (res.status === 405 || res.status === 501) {
+      res = await open('GET');
+      await res.body?.cancel();
+    }
+    return { status: res.status };
+  } catch (error) {
+    return { status: null, error: errorKind(error) };
+  }
+}
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * {@link Sources.phoneSpeed} on Google's PageSpeed Insights API client, with the
+ * operator's `PAGESPEED_API_KEY`. Google gives keyless calls no daily quota
+ * (429 "Queries per day" limit 0, checked 2026-12-17), so without a key this
+ * returns null and makes no call.
+ */
+export async function pageSpeedMobile(
+  url: string,
+  { key = process.env.PAGESPEED_API_KEY?.trim(), fetchImplementation }: { key?: string; fetchImplementation?: typeof fetch } = {},
+): Promise<PhoneSpeed | null> {
+  if (!key) return null;
+  const res = await pagespeedonline('v5').pagespeedapi.runpagespeed(
+    { url, strategy: 'MOBILE', category: ['PERFORMANCE'], key },
+    { timeout: PAGESPEED_TIMEOUT_MS, retry: false, ...(fetchImplementation && { fetchImplementation }) },
+  );
+  const lh = res.data.lighthouseResult;
+  if (!lh) return null;
+  const audit = (id: string) => num(lh.audits?.[id]?.numericValue);
+  const score = num(lh.categories?.performance?.score);
+  const cls = audit('cumulative-layout-shift');
+  return {
+    url: lh.finalUrl ?? url,
+    score: score == null ? null : Math.round(score * 100),
+    lcpMs: audit('largest-contentful-paint'),
+    tbtMs: audit('total-blocking-time'),
+    cls: cls == null ? null : Math.round(cls * 1000) / 1000,
+  };
 }
 
 const SCRAPE_TIMEOUT_MS = 30_000;
@@ -39,9 +129,18 @@ interface WebItem {
   metadata?: { url?: string; sourceURL?: string; title?: string };
 }
 
-/** {@link Sources} on the Firecrawl API, with the engine's retry rules. */
+/** {@link Sources} on the Firecrawl API, with the engine's retry rules, plus link checks and PageSpeed. */
 export function firecrawlSources(): Sources {
   return {
+    probe: (url) => probeLink(url),
+    async phoneSpeed(url) {
+      try {
+        return await pageSpeedMobile(url);
+      } catch (error) {
+        console.warn(`[REPORT] PageSpeed failed for ${url}: ${(error as Error).message}`);
+        return null;
+      }
+    },
     async map(url) {
       const res = await withFirecrawlRetry(() => firecrawlClient().map(url, { limit: 200 }), { label: `map ${url}` });
       return (res.links ?? []).map((l) => l.url);

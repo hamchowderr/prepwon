@@ -2,10 +2,13 @@
  * The fixed research steps a pre-call report runs for every business, always in
  * this order and with no model choosing: read the business's own website, then
  * its Maps listing, reviews and rating trend, then the tools it uses, its ads,
- * its BBB profile and its job posts, then its industry's directories. Each step
+ * its BBB profile and its job posts, then its industry's directories. Beside
+ * them, the site check opens the booking and contact links and measures the
+ * home page's speed on a phone. Each step
  * becomes readable documents with the url they came from, so whatever is later
  * quoted from them can be checked word for word.
  */
+import { checkSite, type Measured } from './site-check.ts';
 import type { Page, Sources } from './sources.ts';
 
 export type DocKind = 'site' | 'listing' | 'reviews' | 'trend' | 'tech' | 'ads' | 'bbb' | 'jobs' | 'directory' | 'search';
@@ -26,6 +29,8 @@ export interface Gathered {
   /** "City, ST" from the Maps listing, or null when no listing was found. */
   location: string | null;
   docs: Doc[];
+  /** Facts measured in code, such as the link and speed checks, that no model fills in. */
+  measured: Measured[];
   /** What was checked and came back empty or failed, in plain words. */
   checked: string[];
   /** Web searches already spent (the directory search). */
@@ -232,6 +237,9 @@ export async function gather(website: string, sources: Sources, options: GatherO
   if (pages.length === 0) checked.push('Website: no page could be read');
   let name = nameFromTitle(pages[0]?.title ?? '', domain);
 
+  // The site check runs beside the other steps: its links, and its speed on a phone.
+  const siteCheck = checkSite(website, pages, sources);
+
   // 2. The Maps listing, its reviews and its monthly rating trend.
   let location: string | null = null;
   const found = await attempt('Maps listing', () => sources.run('firecrawl-maps', 'businesses/search', { query: name === domain ? domain : name, limit: 10 }));
@@ -283,5 +291,9 @@ export async function gather(website: string, sources: Sources, options: GatherO
     if (hits && mine.length === 0) checked.push(`Industry directories (${directories.join(', ')}): no profile found`);
   }
 
-  return { website, domain, name, location, docs, checked, searches };
+  const site = await siteCheck;
+  docs.push(...site.docs);
+  checked.push(...site.checked);
+
+  return { website, domain, name, location, docs, measured: site.measured, checked, searches };
 }

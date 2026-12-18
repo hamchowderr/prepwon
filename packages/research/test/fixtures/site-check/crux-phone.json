@@ -1,0 +1,18 @@
+{
+  "attribution": {
+    "name": "Chrome UX Report",
+    "publisher": "Google",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source_url": "https://developer.chrome.com/docs/crux",
+    "notice": "Chrome UX Report data by Google, licensed under CC BY 4.0."
+  },
+  "target": { "origin": "https://www.example-roofing.com", "url": null, "form_factor": "PHONE", "normalized_url": null },
+  "collection_period": { "first_date": "2026-11-18", "last_date": "2026-12-15" },
+  "core_web_vitals": { "passes": false, "assessed": ["lcp", "inp", "cls"] },
+  "metrics": [
+    { "metric": "largest_contentful_paint", "id": "lcp", "unit": "ms", "p75": 2952, "rating": "needs_improvement", "good_max": 2500, "poor_over": 4000, "distribution": { "good": 0.6619, "needs_improvement": 0.2069, "poor": 0.1312 } },
+    { "metric": "cumulative_layout_shift", "id": "cls", "unit": "score", "p75": 0, "rating": "good", "good_max": 0.1, "poor_over": 0.25, "distribution": { "good": 0.9355, "needs_improvement": 0.0224, "poor": 0.0421 } },
+    { "metric": "interaction_to_next_paint", "id": "inp", "unit": "ms", "p75": 171, "rating": "good", "good_max": 200, "poor_over": 500, "distribution": { "good": 0.7949, "needs_improvement": 0.1414, "poor": 0.0637 } }
+  ]
+}

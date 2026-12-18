@@ -11,6 +11,8 @@ export interface ChecklistItem {
   type: 'string' | 'array';
   /** The question to ask on the call when nothing was found. */
   ask: string;
+  /** Measured in code by the research steps (`Gathered.measured`); the model never fills it. */
+  measured?: boolean;
 }
 
 export const REPORT_CHECKLIST: ChecklistItem[] = [
@@ -56,6 +58,22 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
       'How a new customer gets a price, books or buys, as the website shows it: quote form, phone, online booking, checkout, and any reply time it promises',
     type: 'string',
     ask: 'When someone new gets in touch, what happens next?',
+  },
+  {
+    name: 'site_links',
+    displayName: 'Booking And Contact Links',
+    description: 'Each booking, quote, contact, phone, email or scheduler link on the pages read, opened to see whether it still works',
+    type: 'array',
+    ask: 'When did someone last try booking through your own website?',
+    measured: true,
+  },
+  {
+    name: 'site_speed',
+    displayName: 'Mobile Site Speed',
+    description: "The home page's speed on a phone, from Google PageSpeed Insights and Chrome UX Report field data",
+    type: 'array',
+    ask: 'How does your website feel when you open it on your phone?',
+    measured: true,
   },
   {
     name: 'rating',
@@ -157,6 +175,9 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     ask: 'What makes it hard to grow a business like yours right now?',
   },
 ];
+
+/** The items the checklist model fills in: everything not measured in code. */
+export const MODEL_CHECKLIST = REPORT_CHECKLIST.filter((f) => !f.measured);
 
 /** The label shown for a field name. */
 export const FIELD_LABELS: Record<string, string> = Object.fromEntries(REPORT_CHECKLIST.map((f) => [f.name, f.displayName]));
