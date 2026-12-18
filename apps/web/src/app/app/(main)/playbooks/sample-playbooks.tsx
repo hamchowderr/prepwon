@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 const priceInput =
   "min-h-10 w-24 rounded-[8px] border border-pw-ink3 bg-pw-surface px-2 text-sm text-pw-ink placeholder:text-pw-ink3";
 
-/** Your services and prices, and the playbook library to add from (Playbooks.html, DirLibrary.html). */
-export function PlaybooksView() {
+/** The sample Playbooks screen, shown before the company has a booking, a service or a playbook. */
+export function SamplePlaybooks() {
   const [category, setCategory] = useState("Matches your site");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(LIBRARY[1]!.id);
