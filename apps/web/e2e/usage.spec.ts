@@ -7,7 +7,7 @@ test("Settings shows this month's use and which caps are used up", async ({ page
   const stamp = Date.now();
   await signUp(page, `usage-${stamp}@agency.example`, `Usage Agency ${stamp}`);
 
-  await page.goto(`${base()}/app/settings`);
+  await page.goto(`${base()}/app/settings?tab=usage`);
   const list = page.getByRole("list", { name: "This Month's Use" });
   await expect(page.getByText("Resets January 1")).toBeVisible();
   const minutes = list.getByRole("listitem").filter({ hasText: "Notetaker Minutes" });

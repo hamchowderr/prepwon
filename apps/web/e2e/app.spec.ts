@@ -137,7 +137,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
 
   // Settings: Paper theme sticks across a reload; reset brings Night back.
-  await page.goto(`${base()}/app/settings`);
+  await page.goto(`${base()}/app/settings?tab=appearance`);
   await page.getByRole("button", { name: "Paper" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "paper");
   await page.getByRole("button", { name: "LG" }).click();
