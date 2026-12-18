@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { providerSection } from "@/lib/connection-sections";
 import { BOOKING_FIELD_LABELS } from "@prepwon/domain";
 import { apiBase } from "@/lib/server/api";
 import { hookFromForm, saveHook, webhookAddress } from "@/lib/server/booking-hook";
@@ -39,7 +40,7 @@ export async function disconnectTool(form: FormData): Promise<void> {
     console.error(`[connections] Disconnect ${provider} failed`, error);
     redirect(`/app/connections?error=${provider}`);
   }
-  redirect("/app/connections");
+  redirect(`/app/connections?section=${providerSection(provider)}`);
 }
 
 export type BookingAddressState = { address: string | null; error: string | null };
