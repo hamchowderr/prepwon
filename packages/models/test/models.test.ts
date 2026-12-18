@@ -4,6 +4,7 @@ import {
   DEFAULT_DECISION_MODEL_IDS,
   DEFAULT_MODEL_IDS,
   resolveDecisionModel,
+  providerModel,
   resolveModel,
   type ModelRole,
 } from '../src/index.ts'
@@ -16,7 +17,7 @@ interface ProviderModel {
 }
 
 const inspect = (role: ModelRole, override?: string) =>
-  resolveModel(role, override) as unknown as ProviderModel
+  providerModel(role, override) as unknown as ProviderModel
 
 const KEYS = ['USE_AIMOCK', 'AIMOCK_URL', 'AIMOCK_MODEL'] as const
 const saved: Partial<Record<(typeof KEYS)[number], string | undefined>> = {}
@@ -36,6 +37,12 @@ describe('resolveModel with USE_AIMOCK unset', () => {
     expect(model.provider).toBe('gateway')
     expect(model.modelId).toBe(DEFAULT_MODEL_IDS.chat)
     expect(model.config.baseURL).toMatch(/^https:\/\/ai-gateway\.vercel\.sh\//)
+  })
+
+  it('resolves to the same provider and model, metered', () => {
+    const model = resolveModel('chat', 'openai/gpt-4.1-mini') as unknown as ProviderModel
+    expect(model.provider).toBe('gateway')
+    expect(model.modelId).toBe('openai/gpt-4.1-mini')
   })
 
   it('resolves every role to its own default', () => {

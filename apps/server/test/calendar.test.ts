@@ -7,6 +7,7 @@ import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
 import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
+import { usageMeter } from '../src/usage/caps.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -86,7 +87,7 @@ async function signIn(server: Awaited<ReturnType<typeof testServer>>, email: str
   return { cookie, userId: session.user.id };
 }
 
-async function setup(options: { calendars?: boolean; website?: string } = {}) {
+async function setup(options: { calendars?: boolean; website?: string; botMinutes?: number } = {}) {
   const fake = fakeRecall();
   const codes: string[] = [];
   const auth = {
@@ -101,7 +102,15 @@ async function setup(options: { calendars?: boolean; website?: string } = {}) {
   };
   let clock = NOW;
   const server = await testServer({
-    calendars: options.calendars === false ? undefined : (control: ControlDb) => calendarService({ control, recall: fake.recall, auth, publicUrl: PUBLIC_URL, now: () => clock, notify: appNotifier(control) }),
+    calendars: options.calendars === false ? undefined : (control: ControlDb) => calendarService({
+            control,
+            recall: fake.recall,
+            auth,
+            publicUrl: PUBLIC_URL,
+            now: () => clock,
+            notify: appNotifier(control),
+            usage: options.botMinutes === undefined ? undefined : usageMeter({ control, defaults: { bot_minutes: options.botMinutes, research_runs: null, model_tokens: null }, notify: appNotifier(control), now: () => clock }),
+          }),
     recallWebhookSecret: WHSEC,
     appUrl: 'https://app.prepwon.test',
   });
@@ -149,7 +158,7 @@ async function setup(options: { calendars?: boolean; website?: string } = {}) {
     return res.status;
   };
   const db = await server.control.openOrgDb(org.id);
-  const bots = async () => (await db.execute('SELECT event_id, status, bot_id, starts_at, hook_secret FROM calendar_bots ORDER BY created_at')).rows;
+  const bots = async () => (await db.execute('SELECT event_id, status, bot_id, starts_at, hook_secret, note FROM calendar_bots ORDER BY created_at')).rows;
   return { server, org, owner, rep, stranger, call, connect, webhook, fake, codes, db, bots, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
 }
 
@@ -256,6 +265,15 @@ describe('calendar sync', () => {
     await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
     expect(t.fake.log.at(-1)).toBe('unbot ev1');
     expect((await t.bots())[0]).toMatchObject({ status: 'removed' });
+  });
+
+  it('sends no new bot past the monthly notetaker minutes, and says why on the meeting', async () => {
+    const t = await setup({ botMinutes: 0 });
+    await t.connect();
+    t.fake.setEvents([gEvent()]);
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    expect(t.fake.log.filter((l) => l.startsWith('bot '))).toEqual([]);
+    expect((await t.bots())[0]).toMatchObject({ event_id: 'ev1', status: 'failed', note: expect.stringContaining('notetaker minutes for this month') });
   });
 
   it('moves a rescheduled bot and leaves a booked meeting to its booking bot', async () => {

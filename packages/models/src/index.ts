@@ -3,6 +3,10 @@ import { gateway, type GatewayModelId } from '@ai-sdk/gateway'
 export type { GatewayModelId }
 import { createOpenAI } from '@ai-sdk/openai'
 
+import { metered } from './meter.ts'
+
+export { type ModelMeter, withModelMeter } from './meter.ts'
+
 /**
  * Every model call in Prepwon asks for a role here. A role names the job; this
  * module is the only place that maps a job to a model.
@@ -37,6 +41,7 @@ export function aimockBaseUrl(): string {
 
 /**
  * Resolve a role to an AI SDK language model, which Mastra agents take as is.
+ * Its calls are metered inside `withModelMeter` (a company's monthly token cap).
  *
  * - Default: the Vercel AI Gateway (`AI_GATEWAY_API_KEY`), one key for every provider.
  * - `USE_AIMOCK=true`: an OpenAI-compatible chat model pointed at AIMock, with one
@@ -45,6 +50,11 @@ export function aimockBaseUrl(): string {
  * @param override  A gateway model id (`provider/model`) that wins over the role default.
  */
 export function resolveModel(role: ModelRole, override?: GatewayModelId) {
+  return metered(providerModel(role, override))
+}
+
+/** The provider's own model for a role, before metering. */
+export function providerModel(role: ModelRole, override?: GatewayModelId) {
   if (isAIMockEnabled()) {
     const openai = createOpenAI({ baseURL: `${aimockBaseUrl()}/v1`, apiKey: 'mock' })
     return openai.chat(process.env.AIMOCK_MODEL ?? DEFAULT_AIMOCK_MODEL)
