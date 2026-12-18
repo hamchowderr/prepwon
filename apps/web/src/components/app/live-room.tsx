@@ -92,11 +92,11 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
       <main id="main" className="grid flex-1 gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {v.error && (
-            <p role="status" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-2 text-sm text-pw-warn">
+            <p role="status" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-2 text-sm text-pw-warn">
               {v.error}
             </p>
           )}
-          <section className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
+          <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
             <p className={cn(label, "text-[#fdcc5c]")}>Ask Next</p>
             {v.askNext ? (
               <>
@@ -125,7 +125,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
           </section>
 
           {v.gap && (
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5" data-testid="gap">
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-pw-14 border-2 border-pw-good bg-pw-good-bg p-5" data-testid="gap">
               <div className="max-w-[26rem]">
                 <p className={cn(label, "text-pw-good")}>Gap Found · {LEVER_NAMES[v.gap.lever]}</p>
                 <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">{v.gap.evidence}</p>
@@ -142,7 +142,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
           {(v.goal || v.moneyQuestion) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
-                <div className="rounded-[14px] border border-pw-line bg-pw-surface p-4 sm:last:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:last:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>Their Goal</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
                     {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
@@ -151,7 +151,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 </div>
               )}
               {v.moneyQuestion && (
-                <div className="rounded-[14px] border border-pw-line bg-pw-surface p-4 sm:first:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:first:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
                 </div>
@@ -164,7 +164,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <p className={cn(label, "mb-2 text-pw-ink2")}>Still To Hear · {toHear.length} Left</p>
               <div className="flex flex-wrap gap-2 text-sm">
                 {toHear.map((b) => (
-                  <span key={b.lever} className="rounded-[8px] border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
+                  <span key={b.lever} className="rounded-pw-8 border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
                     {LEVER_NAMES[b.lever]}
                     {b.value != null ? ` · Est ${fmt(b.lever, b.value)}` : ""}
                   </span>
@@ -173,7 +173,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </section>
           )}
 
-          <section aria-label="Transcript" className="mt-auto rounded-[14px] border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
+          <section aria-label="Transcript" className="mt-auto rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
             {v.transcript.length === 0 ? (
               <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
             ) : (
@@ -192,7 +192,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <h2 className={label}>Their Five Numbers</h2>
               <span className={label}>Said · Est = Industry Usual</span>
             </div>
-            <ul className="m-0 list-none overflow-hidden rounded-[14px] border border-pw-line bg-pw-surface p-0" data-testid="board">
+            <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="board">
               {v.board.map((b) => (
                 <li
                   key={b.lever}
@@ -220,7 +220,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <span className={label}>From Your Playbook</span>
             </div>
             {v.offers.length === 0 ? (
-              <p className="m-0 rounded-[14px] border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
+              <p className="m-0 rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
                 Fixes show once there are numbers to weigh them on. Add prices to your services to see what each is worth.
               </p>
             ) : (
@@ -229,7 +229,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                   <li
                     key={o.offer.id}
                     className={cn(
-                      "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[14px] border border-pw-line bg-pw-surface px-4 py-3",
+                      "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-pw-14 border border-pw-line bg-pw-surface px-4 py-3",
                       i === 0 && o.fit === "strong" && "border-2 border-pw-good shadow-[0_0_0_4px_var(--pw-good-bg)]",
                     )}
                   >

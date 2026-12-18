@@ -7,7 +7,7 @@ export function Panel({
   ...props
 }: React.ComponentProps<"section"> & { children: React.ReactNode }) {
   return (
-    <section className={cn("rounded-[14px] border border-pw-line bg-pw-surface", className)} {...props}>
+    <section className={cn("rounded-pw-14 border border-pw-line bg-pw-surface", className)} {...props}>
       {children}
     </section>
   );
@@ -64,7 +64,7 @@ export function SampleNote({ children, className }: { children?: React.ReactNode
   return (
     <p
       className={cn(
-        "m-0 flex flex-wrap items-center gap-2 rounded-[10px] border border-dashed border-pw-line px-3 py-2 text-[0.8125rem] text-pw-ink3",
+        "m-0 flex flex-wrap items-center gap-2 rounded-pw-10 border border-dashed border-pw-line px-3 py-2 text-[0.8125rem] text-pw-ink3",
         className,
       )}
     >
@@ -88,7 +88,7 @@ export function PageTitle({ title, lede, aside }: { title: React.ReactNode; lede
 
 export function Logo({ src, alt, size = 20 }: { src: string; alt: string; size?: number }) {
   return (
-    <span className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-[8px] border border-pw-line bg-[#fffefa]">
+    <span className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-pw-8 border border-pw-line bg-[#fffefa]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={alt} width={size} height={size} style={{ width: size, height: size }} className="object-contain" />
     </span>
@@ -97,6 +97,6 @@ export function Logo({ src, alt, size = 20 }: { src: string; alt: string; size?:
 
 /** Primary (accent) and secondary (outlined) action styles, 40px+ tall. */
 export const primaryAction =
-  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[6px] border-0 bg-pw-accent px-4 text-sm font-bold text-pw-on-accent no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-pw-6 border-0 bg-pw-accent px-4 text-sm font-bold text-pw-on-accent no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 export const secondaryAction =
-  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[6px] border border-pw-ink3 bg-transparent px-4 text-sm font-bold text-pw-ink no-underline transition-colors hover:bg-pw-hl disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-pw-6 border border-pw-ink3 bg-transparent px-4 text-sm font-bold text-pw-ink no-underline transition-colors hover:bg-pw-hl disabled:cursor-not-allowed disabled:opacity-60";

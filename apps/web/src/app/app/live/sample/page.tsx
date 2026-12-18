@@ -57,7 +57,7 @@ export default async function SampleLiveCallPage() {
 
       <main id="main" className="grid flex-1 gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <section className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]">
+          <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
             <p className="m-0 text-xs font-bold tracking-[0.08em] text-[#fdcc5c] uppercase">Ask next</p>
             <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium sm:text-[2.125rem]">
               “When a call goes to voicemail after 5, how many of those people ever call back?”
@@ -74,7 +74,7 @@ export default async function SampleLiveCallPage() {
               </p>
             </div>
           </section>
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5">
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-pw-14 border-2 border-pw-good bg-pw-good-bg p-5">
             <div className="max-w-[26rem]">
               <p className="m-0 text-xs font-bold tracking-[0.08em] text-pw-good uppercase">Leak confirmed · 2 min ago</p>
               <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
@@ -87,13 +87,13 @@ export default async function SampleLiveCallPage() {
             <p className="m-0 mb-2 text-xs font-bold tracking-[0.08em] text-pw-ink2 uppercase">Still to hear · 3 left</p>
             <div className="flex flex-wrap gap-2 text-sm">
               {["Close rate on quotes · using 18% from the report", "Jobs per customer · est 1.1", "Margin · est 38%"].map((t) => (
-                <span key={t} className="rounded-[8px] border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
+                <span key={t} className="rounded-pw-8 border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
                   {t}
                 </span>
               ))}
             </div>
           </section>
-          <section aria-label="Transcript" className="mt-auto rounded-[14px] border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
+          <section aria-label="Transcript" className="mt-auto rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
             {LIVE_TRANSCRIPT.map((line, i) => (
               <p key={i} className="m-0 py-0.5 text-pw-ink2">
                 <b className="text-pw-ink">{line.who}</b> {line.said}
@@ -110,7 +110,7 @@ export default async function SampleLiveCallPage() {
               <h2 className="m-0 text-xs font-bold">Her five levers</h2>
               <span>Said = she said it · Est = from the report</span>
             </div>
-            <ul className="m-0 list-none overflow-hidden rounded-[14px] border border-pw-line bg-pw-surface p-0">
+            <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0">
               {LEVERS.map((l, i) => (
                 <li
                   key={l.name}
@@ -142,7 +142,7 @@ export default async function SampleLiveCallPage() {
                 <li
                   key={o.name}
                   className={cn(
-                    "grid grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-[14px] border border-pw-line bg-pw-surface px-4 py-3",
+                    "grid grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-pw-14 border border-pw-line bg-pw-surface px-4 py-3",
                     i === 0 && "border-2 border-pw-good shadow-[0_0_0_4px_var(--pw-good-bg)]",
                   )}
                 >

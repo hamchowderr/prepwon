@@ -217,31 +217,31 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         lede="Connect the tools your team already uses, each with its own sign-in. Every report, call and outcome lands on the right contact."
       />
       {!owner && (
-        <p role="status" className="m-0 rounded-[10px] bg-pw-panel px-4 py-3 text-sm font-semibold text-pw-ink2">
+        <p role="status" className="m-0 rounded-pw-10 bg-pw-panel px-4 py-3 text-sm font-semibold text-pw-ink2">
           Only an owner of your company can connect or disconnect tools. You can see what is connected.
         </p>
       )}
       {(error || payments.error || scheduling.error || (failed && failed !== "owner")) && (
-        <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+        <p role="alert" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
           {error ?? payments.error ?? scheduling.error ??
             "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
         </p>
       )}
       {params.calendar === "failed" && (
-        <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+        <p role="alert" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
           That didn&apos;t work: the calendar sign-in did not start. Try again in a moment.
         </p>
       )}
       {chatNotice && (
         <p
           role={chatNotice.tone === "good" ? "status" : "alert"}
-          className={`m-0 rounded-[10px] px-4 py-3 text-sm font-semibold ${chatNotice.tone === "good" ? "bg-pw-good-bg text-pw-good" : "bg-pw-warn-bg text-pw-warn"}`}
+          className={`m-0 rounded-pw-10 px-4 py-3 text-sm font-semibold ${chatNotice.tone === "good" ? "bg-pw-good-bg text-pw-good" : "bg-pw-warn-bg text-pw-warn"}`}
         >
           {chatNotice.text}
         </p>
       )}
       {back && !failed && (
-        <p role="status" className="m-0 rounded-[10px] bg-pw-good-bg px-4 py-3 text-sm font-semibold text-pw-good">
+        <p role="status" className="m-0 rounded-pw-10 bg-pw-good-bg px-4 py-3 text-sm font-semibold text-pw-good">
           You&apos;re back from signing in. The list below shows what is connected now.
         </p>
       )}

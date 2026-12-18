@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { createOrganisation, type SetupState } from "./actions";
 
 const field =
-  "min-h-11 rounded-[8px] border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
+  "min-h-11 rounded-pw-8 border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
 
 export function SetupForm({ name, website }: { name: string; website: string }) {
   const id = useId();
@@ -18,7 +18,7 @@ export function SetupForm({ name, website }: { name: string; website: string }) 
     website,
   });
   return (
-    <form action={action} noValidate aria-label="Your company" className="flex flex-col gap-4 rounded-[14px] border border-pw-line bg-pw-surface p-5 sm:p-6">
+    <form action={action} noValidate aria-label="Your company" className="flex flex-col gap-4 rounded-pw-14 border border-pw-line bg-pw-surface p-5 sm:p-6">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-name`} className="text-sm font-bold text-pw-ink">
           Company name

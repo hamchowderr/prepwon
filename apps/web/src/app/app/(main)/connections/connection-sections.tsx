@@ -36,13 +36,13 @@ export function ConnectionSections({ sections, initial }: { sections: Connection
     >
       <TabsList
         aria-label="Connection Sections"
-        className="grid h-auto w-full grid-cols-2 gap-1 rounded-[14px] bg-pw-panel p-1.5 sm:grid-cols-3 lg:sticky lg:top-4 lg:grid-cols-1"
+        className="grid h-auto w-full grid-cols-2 gap-1 rounded-pw-14 bg-pw-panel p-1.5 sm:grid-cols-3 lg:sticky lg:top-4 lg:grid-cols-1"
       >
         {sections.map((s) => (
           <TabsTrigger
             key={s.id}
             value={s.id}
-            className="flex h-auto w-full flex-col items-start gap-0 rounded-[10px] px-3 py-2 text-left whitespace-normal text-pw-ink2 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
+            className="flex h-auto w-full flex-col items-start gap-0 rounded-pw-10 px-3 py-2 text-left whitespace-normal text-pw-ink2 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
           >
             <span className="text-sm font-bold">{s.title}</span>
             <span className={s.attention ? "text-xs font-semibold text-pw-warn" : "text-xs font-normal text-pw-ink3"}>{s.status}</span>

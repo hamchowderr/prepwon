@@ -170,17 +170,62 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   if (shots) await shot(page, `${shots}/connections-1440.png`);
 
-  // Settings: Paper theme sticks across a reload; reset brings Night back.
+  // Settings: theme, corners, scale and font apply at once and stick across a reload; reset brings Night back.
   await page.goto(`${base()}/app/settings?tab=appearance`);
-  await page.getByRole("button", { name: "Paper" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "paper");
-  await page.getByRole("button", { name: "LG" }).click();
+  const html = page.locator("html");
+  const group = (name: string) => page.getByRole("group", { name });
+  await group("Theme").getByRole("button", { name: "Paper" }).click();
+  await expect(html).toHaveAttribute("data-pw-theme", "paper");
+  await expect(html).toHaveAttribute("data-pw-mode", "light");
+  await group("Corners").getByRole("button", { name: "XL" }).click();
+  await expect(html).toHaveAttribute("data-pw-radius", "xl");
+  const corner = () => page.getByRole("button", { name: "Reset to Default" }).evaluate((b) => getComputedStyle(b).borderTopLeftRadius);
+  expect(await corner()).toBe("12px");
+  await group("Scale").getByRole("button", { name: "LG" }).click();
+  await group("Font").getByRole("button", { name: "Inter" }).click();
+  await group("Accent").getByRole("button", { name: "Teal" }).click();
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "paper");
-  await expect(page.locator("html")).toHaveAttribute("data-pw-size", "lg");
+  await expect(html).toHaveAttribute("data-pw-theme", "paper");
+  await expect(html).toHaveAttribute("data-pw-radius", "xl");
+  await expect(html).toHaveAttribute("data-pw-size", "lg");
+  await expect(html).toHaveAttribute("data-pw-font", "inter");
+  await expect(html).toHaveAttribute("data-pw-accent", "teal");
+  expect(await page.locator("body").evaluate((b) => getComputedStyle(b).fontFamily)).toMatch(/Inter/);
   if (shots) await shot(page, `${shots}/settings-paper.png`);
-  await page.getByRole("button", { name: "Reset to default" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-pw-theme", "night");
+  await page.getByRole("button", { name: "Reset to Default" }).click();
+  await expect(html).toHaveAttribute("data-pw-theme", "night");
+  await expect(html).not.toHaveAttribute("data-pw-radius", /.*/);
+
+  // Customize from the user menu: the sidebar style is drawn by the server after a reload.
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Customize" }).click();
+  const sheet = page.getByRole("dialog", { name: "Customize" });
+  await sheet.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Slate" }).click();
+  await sheet.getByRole("group", { name: "Sidebar" }).getByRole("button", { name: "Floating" }).click();
+  await expect(html).toHaveAttribute("data-pw-theme", "slate");
+  await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
+  if (shots) await shot(page, `${shots}/customize-sheet.png`);
+  await page.keyboard.press("Escape");
+  // On a phone the same panel fills the screen and nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Show or hide the sidebar" }).click();
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Customize" }).click();
+  await expect(sheet.getByRole("group", { name: "Corners" })).toBeVisible();
+  await expect(sheet.getByRole("group", { name: "Sidebar" })).toBeHidden();
+  expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  if (shots) {
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${shots}/customize-390.png` });
+  }
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
+  await expect(html).toHaveAttribute("data-pw-theme", "slate");
+  await page.goto(`${base()}/app/settings?tab=appearance`);
+  await page.getByRole("button", { name: "Reset to Default" }).click();
+  await expect(page.locator('[data-slot="sidebar"][data-variant="inset"]')).toHaveCount(1);
 
   // Sign out from the user menu.
   await page.getByRole("button", { name: "Your account" }).click();

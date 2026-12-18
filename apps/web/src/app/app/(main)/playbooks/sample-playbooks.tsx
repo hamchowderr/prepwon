@@ -6,7 +6,7 @@ import { LIBRARY, LIBRARY_CATEGORIES, SERVICES } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 
 const priceInput =
-  "min-h-10 w-24 rounded-[8px] border border-pw-ink3 bg-pw-surface px-2 text-sm text-pw-ink placeholder:text-pw-ink3";
+  "min-h-10 w-24 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-2 text-sm text-pw-ink placeholder:text-pw-ink3";
 
 /** The sample Playbooks screen, shown before the company has a booking, a service or a playbook. */
 export function SamplePlaybooks() {
@@ -90,7 +90,7 @@ export function SamplePlaybooks() {
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
                 className={cn(
-                  "flex min-h-9 cursor-pointer items-center justify-between rounded-[8px] border-0 bg-transparent px-3 text-left text-sm text-pw-ink2 hover:bg-pw-hl",
+                  "flex min-h-9 cursor-pointer items-center justify-between rounded-pw-8 border-0 bg-transparent px-3 text-left text-sm text-pw-ink2 hover:bg-pw-hl",
                   category === c && "bg-pw-hl font-bold text-pw-ink",
                 )}
               >
@@ -108,14 +108,14 @@ export function SamplePlaybooks() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Search ${LIBRARY.length} playbooks`}
-              className="min-h-10 rounded-[8px] border border-pw-ink3 bg-pw-surface px-3 text-sm text-pw-ink placeholder:text-pw-ink3"
+              className="min-h-10 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3 text-sm text-pw-ink placeholder:text-pw-ink3"
             />
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {shown.map((p) => (
                 <li key={p.id}>
                   <div
                     className={cn(
-                      "flex items-center gap-3 rounded-[12px] border border-pw-line bg-pw-surface p-3 pl-4",
+                      "flex items-center gap-3 rounded-pw-12 border border-pw-line bg-pw-surface p-3 pl-4",
                       p.id === selectedId && "border-l-4 border-l-pw-accent",
                     )}
                   >
@@ -161,7 +161,7 @@ export function SamplePlaybooks() {
                 <input placeholder="$" className={cn(priceInput, "w-full")} />
               </label>
             </div>
-            <div className="rounded-[10px] border border-pw-line bg-pw-panel p-3">
+            <div className="rounded-pw-10 border border-pw-line bg-pw-panel p-3">
               <p className="m-0 text-sm font-bold text-pw-ink">What&apos;s inside</p>
               <ul className="m-0 mt-1.5 flex flex-col gap-1 pl-5 text-sm text-pw-ink2">
                 {selected.inside.map((line) => (

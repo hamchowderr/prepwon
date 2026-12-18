@@ -8,7 +8,7 @@ import type { HookDelivery, HookView } from "@/lib/server/booking-hook";
 import { cn } from "@/lib/utils";
 import { type BookingAddressState, type BookingHookState, makeBookingAddress, saveBookingHook } from "./actions";
 
-const select = "min-h-11 w-full min-w-0 rounded-[8px] border border-pw-ink3 bg-pw-surface px-3 text-base text-pw-ink sm:w-80";
+const select = "min-h-11 w-full min-w-0 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3 text-base text-pw-ink sm:w-80";
 const STATUS = {
   booked: { tone: "good", label: "Booked" },
   repeated: { tone: "good", label: "Already Booked" },
@@ -41,7 +41,7 @@ function Address({ owner, ready }: { owner: boolean; ready: boolean }) {
               readOnly
               value={state.address}
               onFocus={(e) => e.currentTarget.select()}
-              className="min-h-11 min-w-0 flex-1 basis-64 rounded-[8px] border border-pw-ink3 bg-pw-surface px-3 font-mono text-sm text-pw-ink"
+              className="min-h-11 min-w-0 flex-1 basis-64 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3 font-mono text-sm text-pw-ink"
             />
             <button
               type="button"
@@ -103,7 +103,7 @@ function Mapping({ owner, view, newest }: { owner: boolean; view: HookView; newe
       </div>
 
       {reader && (
-        <div className="flex flex-col gap-3 rounded-[10px] bg-pw-panel px-4 py-3">
+        <div className="flex flex-col gap-3 rounded-pw-10 bg-pw-panel px-4 py-3">
           <p className="m-0 text-sm font-semibold text-pw-ink">Set Up In {toolName}</p>
           <p className="m-0 text-sm text-pw-ink2">{reader.setup}</p>
           {reader.signature && (
@@ -118,7 +118,7 @@ function Mapping({ owner, view, newest }: { owner: boolean; view: HookView; newe
                 autoComplete="off"
                 disabled={!owner}
                 placeholder={view.signed ? "Saved · Paste To Replace" : `Paste The Secret From ${toolName}`}
-                className="min-h-11 w-full min-w-0 rounded-[8px] border border-pw-ink3 bg-pw-surface px-3 text-base text-pw-ink placeholder:text-pw-ink3 sm:w-80"
+                className="min-h-11 w-full min-w-0 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3 text-base text-pw-ink placeholder:text-pw-ink3 sm:w-80"
               />
             </div>
           )}
@@ -142,7 +142,7 @@ function Mapping({ owner, view, newest }: { owner: boolean; view: HookView; newe
           <p className="m-0 text-sm text-pw-ink2">No booking has arrived yet. Book a test call in your booking tool, then press Check Again.</p>
         )}
         {newest?.status === "incomplete" && (
-          <p role="status" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+          <p role="status" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
             Not booked yet. Missing: {newest.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(", ")}.
           </p>
         )}
@@ -202,7 +202,7 @@ export function BookingWebhook({ owner, ready, view, error }: { owner: boolean; 
         </p>
         <Address owner={owner} ready={ready} />
         {error && (
-          <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+          <p role="alert" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
             {error}
           </p>
         )}

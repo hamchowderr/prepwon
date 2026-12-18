@@ -4,14 +4,17 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import {
   type Appearance,
   appearanceAttributes,
+  COOKIE,
   DEFAULT_APPEARANCE,
+  OLD_STORAGE_KEY,
   parseAppearance,
-  STORAGE_KEY,
+  serializeAppearance,
 } from "@/lib/appearance";
 
 type AppearanceContext = {
   appearance: Appearance;
   update: (change: Partial<Appearance>) => void;
+  replace: (next: Appearance) => void;
   reset: () => void;
 };
 
@@ -25,33 +28,42 @@ function apply(appearance: Appearance) {
   }
 }
 
+function writeCookie(appearance: Appearance) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${COOKIE}=${serializeAppearance(appearance)}; path=/; max-age=31536000; SameSite=Lax${secure}`;
+}
+
 /**
- * Holds the person's appearance, saved in this browser. Leaving /app takes the
- * attributes off <html> so the website keeps its own look.
+ * Holds the person's look, saved in a cookie for this browser. `initial` is
+ * what the server read from that cookie, so the sidebar renders right first
+ * time. Leaving /app takes the attributes off <html> so the website keeps its own look.
  */
-export function AppearanceProvider({ children }: { children: React.ReactNode }) {
-  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
+export function AppearanceProvider({ initial, children }: { initial: Appearance; children: React.ReactNode }) {
+  const [appearance, setAppearance] = useState<Appearance>(initial);
+
+  const save = useCallback((next: Appearance) => {
+    setAppearance(next);
+    apply(next);
+    writeCookie(next);
+  }, []);
 
   useEffect(() => {
-    const stored = parseAppearance(window.localStorage.getItem(STORAGE_KEY));
-    setAppearance(stored);
-    apply(stored);
+    const old = window.localStorage.getItem(OLD_STORAGE_KEY);
+    if (old !== null) {
+      window.localStorage.removeItem(OLD_STORAGE_KEY);
+      if (!document.cookie.split("; ").some((c) => c.startsWith(`${COOKIE}=`))) save(parseAppearance(old));
+    }
     return () => {
       for (const name of Object.keys(appearanceAttributes(DEFAULT_APPEARANCE))) {
         document.documentElement.removeAttribute(name);
       }
     };
-  }, []);
-
-  const save = useCallback((next: Appearance) => {
-    setAppearance(next);
-    apply(next);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  }, []);
+  }, [save]);
 
   const value: AppearanceContext = {
     appearance,
     update: (change) => save({ ...appearance, ...change }),
+    replace: save,
     reset: () => save(DEFAULT_APPEARANCE),
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;

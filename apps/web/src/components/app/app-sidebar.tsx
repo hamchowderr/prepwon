@@ -1,6 +1,8 @@
 "use client";
 
-import { Check, ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { Check, ChevronsUpDown, LogOut, Palette, Settings } from "lucide-react";
+import { useAppearance } from "@/components/app/appearance";
+import { CustomizeSheet } from "@/components/app/customizer";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -54,7 +56,9 @@ export function AppSidebar({
 }) {
   const pathname = usePathname();
   const active = activeNav(pathname);
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const { appearance } = useAppearance();
+  const [customizing, setCustomizing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [switching, startSwitch] = useTransition();
 
@@ -66,7 +70,7 @@ export function AppSidebar({
 
   const orgBadge = (
     <>
-      <span className="flex aspect-square size-8 items-center justify-center rounded-[8px] bg-pw-accent font-serif text-base font-semibold text-pw-on-accent">
+      <span className="flex aspect-square size-8 items-center justify-center rounded-pw-8 bg-pw-accent font-serif text-base font-semibold text-pw-on-accent">
         {org.name.slice(0, 1).toUpperCase()}
       </span>
       <span className="grid flex-1 text-left leading-tight">
@@ -86,7 +90,8 @@ export function AppSidebar({
   }
 
   return (
-    <Sidebar variant="inset" collapsible="icon" aria-label="App">
+    <>
+    <Sidebar variant={appearance.sidebar} collapsible={appearance.collapse} aria-label="App">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -183,6 +188,15 @@ export function AppSidebar({
                     Settings
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setOpenMobile(false);
+                    setCustomizing(true);
+                  }}
+                >
+                  <Palette />
+                  Customize
+                </DropdownMenuItem>
                 <DropdownMenuItem disabled={signingOut} onSelect={() => void signOut()}>
                   <LogOut />
                   Sign out
@@ -194,5 +208,7 @@ export function AppSidebar({
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+    <CustomizeSheet open={customizing} onOpenChange={setCustomizing} />
+    </>
   );
 }

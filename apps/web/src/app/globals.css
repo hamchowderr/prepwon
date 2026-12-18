@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 /* shadcn and calendar dark styles follow the night theme (the default), not the OS setting. */
-@custom-variant dark (&:is(.dark *, :root:not([data-pw-theme="paper"]) *));
+@custom-variant dark (&:is(.dark *, :root:not([data-pw-mode="light"]) *));
 
 /* Prepwon website. Colours from the Otaku Solutions tokens (see DESIGN.md, Website).
    Home is the "Night" design; the other pages are the light "Day" design. */
@@ -560,9 +560,24 @@ input.sr[name=ind]{position:fixed;top:0;left:0}
 /* ---------- App (/app) ----------
    Every app colour is a --pw-* variable so the theme picker can swap them
    (DESIGN.md, "App, D second pass"). Night is the default; Paper is the light
-   theme. The picker writes data-pw-theme / data-pw-accent / data-pw-size on <html>. */
+   theme. The Customize panel writes data-pw-theme, -mode, -accent, -radius, -size, -font and
+   -layout on <html> (src/lib/appearance.ts). */
 
 @theme inline {
+  --radius-pw-2: calc(2px * var(--pw-r, 1));
+  --radius-pw-3: calc(3px * var(--pw-r, 1));
+  --radius-pw-4: calc(4px * var(--pw-r, 1));
+  --radius-pw-5: calc(5px * var(--pw-r, 1));
+  --radius-pw-6: calc(6px * var(--pw-r, 1));
+  --radius-pw-8: calc(8px * var(--pw-r, 1));
+  --radius-pw-9: calc(9px * var(--pw-r, 1));
+  --radius-pw-10: calc(10px * var(--pw-r, 1));
+  --radius-pw-11: calc(11px * var(--pw-r, 1));
+  --radius-pw-12: calc(12px * var(--pw-r, 1));
+  --radius-pw-14: calc(14px * var(--pw-r, 1));
+  --radius-pw-16: calc(16px * var(--pw-r, 1));
+  --radius-pw-18: calc(18px * var(--pw-r, 1));
+  --radius-pw-20: calc(20px * var(--pw-r, 1));
   --color-pw-bg: var(--pw-bg);
   --color-pw-surface: var(--pw-surface);
   --color-pw-panel: var(--pw-panel);
@@ -643,25 +658,146 @@ input.sr[name=ind]{position:fixed;top:0;left:0}
   --pw-warn-bg: #f8ebe4;
 }
 
-:root[data-pw-accent="peach"] {
-  --pw-accent: #f2b89a;
-  --pw-on-accent: #1e2033;
-  --pw-hl: rgba(242, 184, 154, 0.16);
+:root[data-pw-theme="slate"] {
+  --pw-bg: #0f1419;
+  --pw-surface: #151b22;
+  --pw-panel: #1b232c;
+  --pw-line: #2a3541;
+  --pw-ink: #e8edf2;
+  --pw-ink2: #b8c2cc;
+  --pw-ink3: #8b97a3;
+  --pw-accent: #7cc4f2;
+  --pw-on-accent: #0b1218;
+  --pw-hl: rgba(124, 196, 242, 0.14);
+  --pw-bar: #b8c2cc;
+  --pw-good: #86d3a6;
+  --pw-good-bg: rgba(134, 211, 166, 0.12);
+  --pw-warn: #f2c27c;
+  --pw-warn-bg: rgba(242, 194, 124, 0.12);
 }
-:root[data-pw-accent="navy"] {
-  --pw-accent: #3b426d;
-  --pw-on-accent: #fbf6ee;
-  --pw-hl: rgba(108, 118, 180, 0.16);
+
+:root[data-pw-theme="forest"] {
+  --pw-bg: #0f1712;
+  --pw-surface: #142019;
+  --pw-panel: #1a281f;
+  --pw-line: #2a3d30;
+  --pw-ink: #ecf2ea;
+  --pw-ink2: #bfccbf;
+  --pw-ink3: #8fa092;
+  --pw-accent: #9fdcae;
+  --pw-on-accent: #0d1510;
+  --pw-hl: rgba(159, 220, 174, 0.14);
+  --pw-bar: #bfccbf;
+  --pw-good: #9fdcae;
+  --pw-good-bg: rgba(159, 220, 174, 0.12);
+  --pw-warn: #f0c58f;
+  --pw-warn-bg: rgba(240, 197, 143, 0.12);
+}
+
+:root[data-pw-theme="mist"] {
+  --pw-bg: #f5f7fa;
+  --pw-surface: #ffffff;
+  --pw-panel: #eef2f6;
+  --pw-line: #dbe2ea;
+  --pw-ink: #18202b;
+  --pw-ink2: #364253;
+  --pw-ink3: #5a6676;
+  --pw-accent: #2c5c9a;
+  --pw-on-accent: #ffffff;
+  --pw-hl: rgba(44, 92, 154, 0.08);
+  --pw-bar: #2c5c9a;
+  --pw-good: #2f6b45;
+  --pw-good-bg: #eaf5ee;
+  --pw-warn: #7a3b12;
+  --pw-warn-bg: #f9eee4;
+}
+
+:root[data-pw-theme="sand"] {
+  --pw-bg: #f6efe3;
+  --pw-surface: #fffaf2;
+  --pw-panel: #efe5d4;
+  --pw-line: #e0d3bd;
+  --pw-ink: #2a2118;
+  --pw-ink2: #4a3e31;
+  --pw-ink3: #6b5e4e;
+  --pw-accent: #a2471c;
+  --pw-on-accent: #fffaf2;
+  --pw-hl: rgba(162, 71, 28, 0.1);
+  --pw-bar: #a2471c;
+  --pw-good: #2f6b45;
+  --pw-good-bg: #ecf4ec;
+  --pw-warn: #8a2f1c;
+  --pw-warn-bg: #f7e7de;
+}
+
+/* Accent: Tailwind palette, shade 300 on dark themes and 700 on light ones (lib/appearance.ts ACCENTS). */
+:root[data-pw-accent="red"] {
+  --pw-accent-dark: #fca5a5;
+  --pw-accent-light: #b91c1c;
+}
+:root[data-pw-accent="orange"] {
+  --pw-accent-dark: #fdba74;
+  --pw-accent-light: #c2410c;
+}
+:root[data-pw-accent="amber"] {
+  --pw-accent-dark: #fcd34d;
+  --pw-accent-light: #b45309;
 }
 :root[data-pw-accent="green"] {
-  --pw-accent: #2f6b45;
-  --pw-on-accent: #fbf6ee;
-  --pw-hl: rgba(64, 140, 92, 0.16);
+  --pw-accent-dark: #86efac;
+  --pw-accent-light: #15803d;
 }
-:root[data-pw-accent="rust"] {
-  --pw-accent: #b64a1d;
-  --pw-on-accent: #fffefa;
-  --pw-hl: rgba(182, 74, 29, 0.14);
+:root[data-pw-accent="teal"] {
+  --pw-accent-dark: #5eead4;
+  --pw-accent-light: #0f766e;
+}
+:root[data-pw-accent="sky"] {
+  --pw-accent-dark: #7dd3fc;
+  --pw-accent-light: #0369a1;
+}
+:root[data-pw-accent="blue"] {
+  --pw-accent-dark: #93c5fd;
+  --pw-accent-light: #1d4ed8;
+}
+:root[data-pw-accent="indigo"] {
+  --pw-accent-dark: #a5b4fc;
+  --pw-accent-light: #4338ca;
+}
+:root[data-pw-accent="violet"] {
+  --pw-accent-dark: #c4b5fd;
+  --pw-accent-light: #6d28d9;
+}
+:root[data-pw-accent="pink"] {
+  --pw-accent-dark: #f9a8d4;
+  --pw-accent-light: #be185d;
+}
+:root[data-pw-accent="rose"] {
+  --pw-accent-dark: #fda4af;
+  --pw-accent-light: #be123c;
+}
+:root[data-pw-accent] {
+  --pw-accent: var(--pw-accent-dark);
+  --pw-on-accent: #14151f;
+  --pw-hl: color-mix(in oklab, var(--pw-accent) 15%, transparent);
+}
+:root[data-pw-accent][data-pw-mode="light"] {
+  --pw-accent: var(--pw-accent-light);
+  --pw-on-accent: #ffffff;
+  --pw-hl: color-mix(in oklab, var(--pw-accent) 9%, transparent);
+}
+
+/* Corner radius: every app corner is a rounded-pw-N token scaled by --pw-r. */
+:root[data-pw-radius="none"] { --pw-r: 0; }
+:root[data-pw-radius="sm"] { --pw-r: 0.5; }
+:root[data-pw-radius="lg"] { --pw-r: 1.5; }
+:root[data-pw-radius="xl"] { --pw-r: 2; }
+:root[data-pw-radius] {
+  --radius-xs: calc(0.125rem * var(--pw-r));
+  --radius-sm: calc(0.25rem * var(--pw-r));
+  --radius-md: calc(0.375rem * var(--pw-r));
+  --radius-lg: calc(0.5rem * var(--pw-r));
+  --radius-xl: calc(0.75rem * var(--pw-r));
+  --radius-2xl: calc(1rem * var(--pw-r));
 }
 
 :root[data-pw-size="xs"] {
@@ -669,6 +805,24 @@ input.sr[name=ind]{position:fixed;top:0;left:0}
 }
 :root[data-pw-size="lg"] {
   font-size: 112.5%;
+}
+
+/* Font: the variables come from next/font in the root layout. */
+:root[data-pw-font="inter"] { --pw-font: var(--font-inter); }
+:root[data-pw-font="geist"] { --pw-font: var(--font-geist); }
+:root[data-pw-font="dm-sans"] { --pw-font: var(--font-dm-sans); }
+:root[data-pw-font="plex"] { --pw-font: var(--font-plex); }
+:root[data-pw-font="serif"] { --pw-font: var(--font-source-serif); }
+:root[data-pw-font] body,
+:root[data-pw-font] .pw-app {
+  font-family: var(--pw-font), system-ui, sans-serif;
+}
+
+/* Content width: centered keeps each page under the header at 80rem. */
+:root[data-pw-layout="centered"] #main > :not(header) {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
 }
 
 .pw-app,
@@ -746,7 +900,7 @@ input.sr[name=ind]{position:fixed;top:0;left:0}
 @media (prefers-reduced-motion:reduce){.nav-viewport,.nav-content{animation:none!important}}
 
 .dark,
-:root:not([data-pw-theme="paper"]) {
+:root:not([data-pw-mode="light"]) {
   --event-red: #d85140;
   --event-red-border: #d85140;
   --event-red-bg: #6c2920;

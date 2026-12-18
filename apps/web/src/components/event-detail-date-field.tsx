@@ -32,11 +32,11 @@ import type { EventDetailDateFieldProps } from "./week-view-types";
 
 /** A day of the date picker: today, the event's day and hover fill a box */
 const PICKER_DAY_CLASS =
-  "relative isolate flex h-[30.5px] w-full items-center justify-center text-[13px] text-calendar-menu-foreground/80 outline-none before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:h-[25px] before:w-[30px] before:-translate-1/2 before:rounded-[6px] hover:before:bg-calendar-menu-accent";
+  "relative isolate flex h-[30.5px] w-full items-center justify-center text-[13px] text-calendar-menu-foreground/80 outline-none before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:h-[25px] before:w-[30px] before:-translate-1/2 before:rounded-pw-6 hover:before:bg-calendar-menu-accent";
 
 /** The date picker's previous and next month buttons */
 const PICKER_CHEVRON_CLASS =
-  "flex size-[24px] items-center justify-center justify-self-center rounded-[6px] text-calendar-menu-muted-foreground outline-none hover:bg-calendar-menu-accent disabled:opacity-40";
+  "flex size-[24px] items-center justify-center justify-self-center rounded-pw-6 text-calendar-menu-muted-foreground outline-none hover:bg-calendar-menu-accent disabled:opacity-40";
 
 /**
  * Keys that move the marked day from the date field, the picker staying in

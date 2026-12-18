@@ -70,9 +70,9 @@ function ChatRow({ platform, tool, does, send, view }: (typeof ROWS)[number] & {
         )}
       </div>
       {step && (
-        <div className="flex basis-full flex-wrap items-center gap-3 rounded-[10px] bg-pw-panel px-4 py-3" role="status">
+        <div className="flex basis-full flex-wrap items-center gap-3 rounded-pw-10 bg-pw-panel px-4 py-3" role="status">
           <p className="m-0 basis-full text-sm text-pw-ink2">{send}</p>
-          <code className="rounded-[6px] bg-pw-surface px-3 py-1.5 font-mono text-lg font-bold tracking-[0.2em] text-pw-ink">{step.code}</code>
+          <code className="rounded-pw-6 bg-pw-surface px-3 py-1.5 font-mono text-lg font-bold tracking-[0.2em] text-pw-ink">{step.code}</code>
           <a href={step.url} target="_blank" rel="noopener noreferrer" className={secondaryAction}>
             {OPEN[platform]}
           </a>

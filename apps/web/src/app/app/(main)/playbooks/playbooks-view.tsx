@@ -9,7 +9,7 @@ import { PriceField } from "./price-field";
 
 const row = "flex items-center justify-between gap-3 border-t border-pw-line py-3 first:border-t-0";
 const iconButton =
-  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-pw-ink3 hover:bg-pw-hl hover:text-pw-ink";
+  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pw-6 border-0 bg-transparent text-pw-ink3 hover:bg-pw-hl hover:text-pw-ink";
 
 function Remove({ action, field, id, name }: { action: (f: FormData) => Promise<void>; field: string; id: string; name: string }) {
   return (

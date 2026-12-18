@@ -22,7 +22,7 @@ export function PriceField({ id, name, price }: { id: string; name: string; pric
         onBlur={(e) => {
           if (e.currentTarget.value.trim() !== initial) form.current?.requestSubmit();
         }}
-        className="min-h-9 w-24 rounded-[8px] border border-pw-ink3 bg-pw-surface px-2 text-right text-sm text-pw-ink tabular-nums placeholder:text-pw-ink3"
+        className="min-h-9 w-24 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-2 text-right text-sm text-pw-ink tabular-nums placeholder:text-pw-ink3"
       />
     </form>
   );

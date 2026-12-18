@@ -46,7 +46,7 @@ function Rows({ rows }: { rows: ReportRow[] }) {
   return (
     <ItemGroup className="gap-1">
       {rows.map((r) => (
-        <Item key={r.bookingId} asChild size="sm" className="rounded-[10px] px-3 hover:bg-pw-panel">
+        <Item key={r.bookingId} asChild size="sm" className="rounded-pw-10 px-3 hover:bg-pw-panel">
           <Link href={`/app/report/${r.bookingId}`}>
             <ItemContent className="min-w-0">
               <ItemTitle className="truncate text-sm font-bold text-pw-ink">{r.name}</ItemTitle>
@@ -103,13 +103,13 @@ export function ReportList({ upcoming, past }: { upcoming: ReportRow[]; past: Re
         </div>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
-        <section aria-labelledby="reports-up" className="flex min-w-0 flex-col gap-2 rounded-[14px] border border-pw-line bg-pw-surface p-3">
+        <section aria-labelledby="reports-up" className="flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-3">
           <h2 id="reports-up" className="m-0 px-2 pt-1 text-base font-bold text-pw-ink">
             Coming Up <span className="text-sm font-normal text-pw-ink3">· {up.length}</span>
           </h2>
           {up.length ? <Rows rows={up} /> : <p className="m-0 px-2 pb-2 text-sm text-pw-ink2">No reports here.</p>}
         </section>
-        <section aria-labelledby="reports-past" className="flex min-w-0 flex-col gap-2 rounded-[14px] border border-pw-line bg-pw-surface p-3">
+        <section aria-labelledby="reports-past" className="flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-3">
           <h2 id="reports-past" className="m-0 px-2 pt-1 text-base font-bold text-pw-ink">
             Past <span className="text-sm font-normal text-pw-ink3">· {done.length}</span>
           </h2>

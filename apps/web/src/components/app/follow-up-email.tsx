@@ -6,7 +6,7 @@ import type { FollowUp } from "@/lib/follow-up";
 import { cn } from "@/lib/utils";
 
 const field =
-  "w-full rounded-[8px] border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-left text-base text-pw-ink outline-none focus-visible:border-pw-accent";
+  "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-left text-base text-pw-ink outline-none focus-visible:border-pw-accent";
 
 /** A mailto link: opens the draft in the rep's own mail app. Prepwon sends nothing. */
 export function mailtoHref(to: string | null, subject: string, body: string): string {
@@ -30,7 +30,7 @@ export function FollowUpEmail({ followUp, busy, onWrite }: { followUp: FollowUp;
   }
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-[10px] border border-pw-line p-3">
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-pw-10 border border-pw-line p-3">
       <h3 id={`${id}-title`} className="m-0 text-sm font-bold text-pw-ink">
         Follow-Up Email
       </h3>
