@@ -1,9 +1,10 @@
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from '@prepwon/domain';
-import { firecrawlSources, gather, type Gathered, type Sources } from '@prepwon/research';
+import { firecrawlSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
 import { z } from 'zod';
 
+import { REPORT_CHECKLIST } from './plan.ts';
 import { checklistPrompt, checklistSchema, citySearchTool, type ReportResearch, toResearch } from './checklist.ts';
 
 /** The industry a site's text points to, from the shared library. */
@@ -49,11 +50,48 @@ export function createReportResearchWorkflow(sources: Sources = firecrawlSources
     },
   });
 
+  const rankingsStep = createStep({
+    id: 'search-rankings',
+    inputSchema: z.custom<ReportResearch>(),
+    outputSchema: z.custom<ReportResearch>(),
+    execute: async ({ inputData }) => withRankings(inputData, sources),
+  });
+
   return createWorkflow({ id: 'reportResearch', inputSchema: ReportResearchInput, outputSchema: z.custom<ReportResearch>() })
     .then(gatherStep)
     .then(fillStep)
+    .then(rankingsStep)
     .commit();
 }
+
+/**
+ * Adds each found service's Google ranking (`search_rankings`) to the research,
+ * in code. With no services found, no call is made and the item keeps its question.
+ */
+export async function withRankings(research: ReportResearch, sources: Sources): Promise<ReportResearch> {
+  const found = research.enrichments.services?.value;
+  const services = Array.isArray(found) ? found : typeof found === 'string' ? found.split(';') : [];
+  const r = await searchRankings(research.company.domain, services, sources);
+  const unknown = research.unknown.filter((u) => u.field !== 'search_rankings');
+  if (!r.measured) return { ...research, unknown: [...unknown, { field: 'search_rankings', reason: SEARCH_RANKINGS_ASK, checked: r.checked[0] }] };
+  const value = r.measured.value as string[];
+  return {
+    ...research,
+    unknown,
+    enrichments: {
+      ...research.enrichments,
+      search_rankings: {
+        field: 'search_rankings',
+        value,
+        confidence: 1,
+        source: r.measured.url,
+        corroboration: { evidence: [{ value, source_url: r.measured.url, exact_text: r.measured.quote, confidence: 1 }], sources_agree: true },
+      },
+    },
+  };
+}
+
+const SEARCH_RANKINGS_ASK = REPORT_CHECKLIST.find((f) => f.name === 'search_rankings')!.ask;
 
 /**
  * Runs the research for one business. `runId` is fixed per booking run, so a

@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { createMastra } from '../src/app.ts';
 import { type ChecklistAnswer, checklistPrompt, citySearchTool, MAX_SEARCHES, toResearch } from '../src/report/checklist.ts';
 import { MODEL_CHECKLIST, REPORT_CHECKLIST } from '../src/report/plan.ts';
-import { createReportResearchWorkflow, industryOf, runReportResearch } from '../src/report/research.ts';
+import { createReportResearchWorkflow, industryOf, runReportResearch, withRankings } from '../src/report/research.ts';
+import rankedKeywords from '../../../packages/research/test/fixtures/fixed/ranked-keywords.json';
 import { testServer } from './helpers.ts';
 
 const HOME = 'https://www.example-roofing.com/';
@@ -79,6 +80,39 @@ describe('report research', () => {
   });
 });
 
+describe('search rankings', () => {
+  const runs: string[] = [];
+  const ranked: Sources = { ...sources(), run: async (provider, capability) => (runs.push(`${provider} ${capability}`), rankedKeywords) };
+
+  it('runs after the checklist and lists each found service with its best position', async () => {
+    runs.length = 0;
+    const server = await testServer();
+    const mastra = createMastra(server.handlers, { reportResearchWorkflow: createReportResearchWorkflow(ranked) });
+    const r = await runReportResearch(mastra, { website: HOME }, 'run-rankings');
+    expect(runs.at(-1)).toBe('dataforseo domains/ranked-keywords');
+    expect(r.enrichments.search_rankings!.value).toEqual([
+      '1 of 3 services rank on Google for example-roofing.com, from its 3 keywords with the most search visits in the United States',
+      'Roof replacement: no ranking found',
+      'roof repair: position 3 for "roof repair springfield il" (https://www.example-roofing.com/roof-repair/)',
+      'gutter installation: no ranking found',
+    ]);
+    expect(r.enrichments.search_rankings!.source).toBe('https://dataforseo.com/apis/dataforseo-labs-api');
+    expect(r.unknown.some((u) => u.field === 'search_rankings')).toBe(false);
+  });
+
+  it('makes no call when no service was found, and keeps the question', async () => {
+    runs.length = 0;
+    const research = toResearch(answer([]), gathered(), gathered().docs);
+    const r = await withRankings(research, ranked);
+    expect(runs).toEqual([]);
+    expect(r.unknown.find((u) => u.field === 'search_rankings')).toEqual({
+      field: 'search_rankings',
+      reason: 'Which of your services do you most want people to find you for on Google?',
+      checked: 'Search rankings: no services found to check',
+    });
+  });
+});
+
 describe('city search', () => {
   it('searches from the city and stops at three searches per report, the directory search included', async () => {
     const searches: { query: string; options: SearchOptions }[] = [];
@@ -129,6 +163,19 @@ describe('checklist pieces', () => {
     // Items measured in code are never asked of the model.
     expect(prompt).not.toContain('- site_links: ');
     expect(prompt).not.toContain('- site_speed: ');
+  });
+
+  it('shows Google ads detail when there are ads, and none found with the ask when not', () => {
+    const lines = ['3 ads on Google point to example-roofing.com (Google Ads Transparency Center, United States)', 'Shown on: Search (2 ads), Maps (1 ad)'];
+    const url = 'https://adstransparency.google.com/?region=US&domain=example-roofing.com';
+    const found = gathered({ measured: [{ field: 'google_ads', value: lines, url, quote: lines[0]! }] });
+    expect(toResearch(answer([]), found, found.docs).enrichments.google_ads).toMatchObject({ value: lines, source: url });
+    const none = gathered({ checked: ['Google ads: none found'] });
+    expect(toResearch(answer([]), none, none.docs).unknown.find((u) => u.field === 'google_ads')).toEqual({
+      field: 'google_ads',
+      reason: 'Where do your ads send people, and do Local Service Ads bring you good leads?',
+      checked: 'Google ads: none found',
+    });
   });
 
   it('fills measured items from the research steps, never from the model', () => {
