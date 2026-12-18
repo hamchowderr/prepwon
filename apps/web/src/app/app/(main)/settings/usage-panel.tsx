@@ -3,14 +3,11 @@ import { Progress } from "@/components/ui/progress";
 import { USAGE_LABELS, type UsageView, usageLine } from "@/lib/server/usage";
 import { cn } from "@/lib/utils";
 
-const day = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-
 /** What the company used this month of the notetaker, reports and AI, against its monthly caps. */
 export function UsagePanel({ usage }: { usage: UsageView }) {
-  const resets = day.format(new Date(`${usage.resetsOn}T00:00:00Z`));
   return (
     <Panel>
-      <PanelHead title="This Month's Use" aside={`Resets ${resets}`} />
+      <PanelHead title="This Month's Use" aside={`Resets ${usage.resetsOn}`} />
       <ul aria-label="This Month's Use" className="m-0 flex list-none flex-col gap-4 px-5 pb-5">
         {usage.items.map((item) => {
           const line = usageLine(item);
@@ -39,7 +36,7 @@ export function UsagePanel({ usage }: { usage: UsageView }) {
               )}
               {line.full && (
                 <p className="m-0 text-xs text-pw-warn">
-                  Used up. This pauses until {resets}.
+                  Used up. This pauses until {usage.resetsOn}.
                 </p>
               )}
             </li>

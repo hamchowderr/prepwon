@@ -23,8 +23,8 @@ export default async function LiveCallRoomPage({ params }: { params: Promise<{ c
       <main id="main" className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 p-6">
         <h1 className="m-0 font-serif text-3xl text-pw-ink">The Live Call Didn&apos;t Load</h1>
         <p className="m-0 text-pw-ink2">The live call service did not answer. Reload in a moment; the call keeps recording meanwhile.</p>
-        <Link href="/app/calls" className={secondaryAction}>
-          Back To Calls
+        <Link href="/app/live" className={secondaryAction}>
+          Back To Live Calls
         </Link>
       </main>
     );

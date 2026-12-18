@@ -3,15 +3,16 @@ import { expect, type Page, test } from "@playwright/test";
 
 const base = () => process.env.BASE_URL!;
 
-const APP_PAGES = [
-  { path: "/app", heading: /answers four calls in ten/ },
+const APP_PAGES: { path: string; heading: RegExp; real?: boolean }[] = [
+  { path: "/app", heading: /^Get Your First Report$/ },
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
   { path: "/app/report", heading: /Ridge Flooring/ },
   { path: "/app/deals", heading: /^Deals$/ },
   { path: "/app/calendar", heading: /^Calendar$/ },
   { path: "/app/playbooks", heading: /^Playbooks$/ },
   { path: "/app/connections", heading: /^Connections$/ },
-  { path: "/app/live", heading: /When a call goes to voicemail/ },
+  { path: "/app/live", heading: /^Live Calls$/, real: true },
+  { path: "/app/live/sample", heading: /When a call goes to voicemail/ },
   { path: "/app/settings", heading: /^Settings$/ },
 ];
 
@@ -114,27 +115,60 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.waitForURL(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
+  // The sidebar: inset (no border line down its edge), Settings only in the account menu.
+  const sidebar = page.locator("[data-slot=sidebar-container]");
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).borderRightWidth)).toBe("0px");
+  const nav = page.locator("[data-sidebar=content]");
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.waitForURL(`${base()}/app/settings`);
+  await expect(page.locator("header").getByText("Settings", { exact: true })).toBeVisible();
+
   // Setup again goes straight to the app: one organisation per owner.
   await page.goto(`${base()}/app/setup`);
   await expect(page).toHaveURL(`${base()}/app`);
 
-  for (const { path, heading } of APP_PAGES) {
+  for (const { path, heading, real } of APP_PAGES) {
     const response = await page.goto(base() + path);
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText(heading);
-    await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+    // Home shows first steps before any booking; Live Calls lists real calls only (a new company sees the empty state);
+    // the other pages show their samples.
+    if (real) await expect(page.getByText("No Calls Live Right Now")).toBeVisible();
+    else if (path !== "/app") await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
   }
 
-  // Connections: no operator keys on this server, so CRM sign-in is off and says why.
+  // Connections: one section at a time; no operator keys on this server, so sign-ins are off and say why.
   await page.goto(`${base()}/app/connections`);
+  const sections = page.getByRole("tablist", { name: "Connection Sections" });
+  await expect(sections.getByRole("tab")).toHaveText([/^Booking Tools/, /^CRM/, /^Calendar/, /^Notices/, /^Payments/, /^Meetings/]);
+  await expect(sections.getByRole("tab", { name: /^Booking Tools/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Booking Tools That Work" })).toBeVisible();
+  // Every tool shows its logo, an SVG wherever the maker publishes one.
+  for (const img of await page.locator("main img, #main img").all()) {
+    expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);
+  }
+  await sections.getByRole("tab", { name: /^CRM/ }).click();
+  await expect(page).toHaveURL(/section=crm$/);
   const hubspot = page.getByRole("button", { name: "Sign in with HubSpot" });
   await expect(hubspot).toBeDisabled();
   await expect(page.getByText("Not set up on this server yet").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toHaveCount(0);
+  await sections.getByRole("tab", { name: /^Payments/ }).click();
   await expect(page.getByRole("button", { name: "Sign in with Stripe" })).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Booking Tools" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
+  await page.reload();
+  await expect(sections.getByRole("tab", { name: /^Payments/ })).toHaveAttribute("aria-selected", "true");
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `connections at ${width}`).toBeLessThanOrEqual(0);
+    if (shots) await page.screenshot({ path: `${shots}/connections-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (shots) await shot(page, `${shots}/connections-1440.png`);
 
   // Settings: Paper theme sticks across a reload; reset brings Night back.
   await page.goto(`${base()}/app/settings`);

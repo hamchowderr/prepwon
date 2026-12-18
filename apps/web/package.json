@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@composio/core": "^0.35.0",
+    "@floating-ui/react-dom": "^2.1.9",
     "@prepwon/auth": "*",
     "@prepwon/crm": "*",
     "@prepwon/db": "*",
@@ -20,12 +21,15 @@
     "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "date-fns": "^4.4.0",
     "input-otp": "^1.5.0",
     "lucide-react": "^1.93.0",
     "motion": "^15.0.3",
     "next": "^16.5.2",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
+    "react-day-picker": "^9.14.0",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3"
   },

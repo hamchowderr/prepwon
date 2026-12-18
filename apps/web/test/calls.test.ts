@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookedCall, bookedCalls, liveNow, myBookingIds, nextCall, platformName, rerunReport } from "@/lib/server/calls";
+import { bookedCall, bookedCalls, hasBookings, myBookingIds, nextCall, platformName, rerunReport } from "@/lib/server/calls";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -34,6 +34,13 @@ describe("booked calls", () => {
     const { db } = await orgDb();
     expect(await nextCall(db, NOW)).toBeNull();
     expect(await bookedCalls(db, NOW)).toEqual({ upcoming: [], past: [] });
+    expect(await hasBookings(db)).toBe(false);
+  });
+
+  it("knows a company has bookings once one arrives, even a past one", async () => {
+    const { db } = await orgDb();
+    await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, starts_at) VALUES ('old', 'x', '{}', ?)", args: ["2020-01-01T10:00:00.000Z"] });
+    expect(await hasBookings(db)).toBe(true);
   });
 
   it("finds the bookings on a rep's own calendar", async () => {
@@ -84,7 +91,6 @@ describe("booked calls", () => {
     expect(upcoming.map((c) => c.bookingId)).toEqual(["kept"]);
     expect(past.map((c) => [c.bookingId, c.cancelledAt])).toEqual([["called-off", NOW.toISOString()]]);
     expect(upcoming[0]!.cancelledAt).toBeNull();
-    expect(await liveNow(db, NOW)).toBeNull();
   });
 
   it("names the meeting platform from its link", () => {
@@ -94,25 +100,6 @@ describe("booked calls", () => {
     expect(platformName("https://example.com/call")).toBeNull();
     expect(platformName("not a url")).toBeNull();
     expect(platformName(null)).toBeNull();
-  });
-
-  it("finds the call on now: a scheduled bot whose call starts within 15 minutes or began under 2 hours ago", async () => {
-    const { db, book } = await orgDb();
-    const bot = (id: string, booking: string, status = "scheduled") =>
-      db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES (?, ?, ?, 'x')", args: [id, booking, status] });
-    expect(await liveNow(db, NOW)).toBeNull();
-    await book("tomorrow", "2026-12-18T12:00:00Z", "Tia Tomorrow");
-    await bot("c-tomorrow", "tomorrow");
-    await book("morning", "2026-12-17T09:00:00Z", "Mo Morning"); // three hours ago: over
-    await bot("c-morning", "morning");
-    await book("failed", "2026-12-17T11:50:00Z", "Fay Failed");
-    await bot("c-failed", "failed", "failed");
-    expect(await liveNow(db, NOW)).toBeNull();
-    await book("earlier", "2026-12-17T10:30:00Z", "Ed Earlier");
-    await bot("c-earlier", "earlier");
-    await book("soon", "2026-12-17T12:10:00Z", "Sam Soon");
-    await bot("c-soon", "soon");
-    expect((await liveNow(db, NOW))?.bot?.callId).toBe("c-soon");
   });
 });
 
