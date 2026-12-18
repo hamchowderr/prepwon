@@ -5,6 +5,7 @@ import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
 import { meetingPlatform, type RecallClient, sameMeeting } from '@prepwon/meetings';
+import { withModelMeter } from '@prepwon/models';
 import { z } from 'zod';
 
 import { buildReport, type FindPlaybook, type Report } from './build.ts';
@@ -12,6 +13,7 @@ import type { ReportResearch } from './checklist.ts';
 import { reportFields, reportNote } from './note.ts';
 import { type Problem, problemsPrompt, problemsSchema, verifyProblems } from './problems.ts';
 import { type Research, runReportResearch } from './research.ts';
+import { isCapReached, type UsageMeter } from '../usage/caps.ts';
 
 export type { Research } from './research.ts';
 
@@ -25,6 +27,8 @@ export interface BookingDeps {
   /** The org's connected CRM, or null; the report goes there as a note and Prepwon's own fields. */
   crmFor?: (orgId: string) => Promise<Crm | null>;
   research?: Research;
+  /** Monthly caps: research runs, model tokens and new bots. */
+  usage?: UsageMeter;
   now?: () => Date;
 }
 
@@ -75,6 +79,8 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 export function createBookingWorkflow(deps: BookingDeps) {
   const research = deps.research ?? runReportResearch;
   const now = deps.now ?? (() => new Date());
+  /** Model calls made for this company count against its monthly tokens. */
+  const metered = <T>(orgId: string, fn: () => Promise<T>) => (deps.usage ? withModelMeter(deps.usage.model(orgId), fn) : fn());
 
   const load = createStep({
     id: 'load-booking',
@@ -115,11 +121,15 @@ export function createBookingWorkflow(deps: BookingDeps) {
       if (!inputData.prospect.website) {
         return { ...inputData, research: null, notes: ['No business website yet: the guest booked with a personal email, so ask for it on the call.'] };
       }
+      const cap = await deps.usage?.check(inputData.orgId, 'research_runs');
+      if (cap) return { ...inputData, research: null, notes: [cap.message] };
+      await deps.usage?.add(inputData.orgId, 'research_runs', 1);
       try {
-        const output = await research(mastra, { website: inputData.prospect.website }, `${runId}-research`);
+        const output = await metered(inputData.orgId, () => research(mastra, { website: inputData.prospect.website }, `${runId}-research`));
         return { ...inputData, research: output, notes: [] };
       } catch (error) {
         console.warn(`[BOOKING] research failed for ${inputData.bookingId}: ${errorText(error)}`);
+        if (isCapReached(error)) return { ...inputData, research: null, notes: [error.message] };
         return { ...inputData, research: null, notes: ['The research did not finish, so this report has no findings yet.'] };
       }
     },
@@ -133,13 +143,16 @@ export function createBookingWorkflow(deps: BookingDeps) {
       const r = inputData.research;
       if (!r || Object.keys(r.enrichments).length === 0) return { ...inputData, problems: [], problemsFailed: false };
       try {
-        const res = await mastra.getAgent('reportProblems').generate(problemsPrompt(r.company, r.enrichments), {
-          structuredOutput: { schema: problemsSchema },
-        });
+        const res = await metered(inputData.orgId, () =>
+          mastra.getAgent('reportProblems').generate(problemsPrompt(r.company, r.enrichments), {
+            structuredOutput: { schema: problemsSchema },
+          }),
+        );
         return { ...inputData, problems: verifyProblems(problemsSchema.parse(res.object), r.enrichments), problemsFailed: false };
       } catch (error) {
         console.warn(`[BOOKING] problems failed for ${inputData.bookingId}: ${errorText(error)}`);
-        return { ...inputData, problems: [], problemsFailed: true, notes: [...inputData.notes, 'The likely problems could not be listed this time.'] };
+        const why = isCapReached(error) ? error.message : 'The likely problems could not be listed this time.';
+        return { ...inputData, problems: [], problemsFailed: true, notes: [...inputData.notes, why] };
       }
     },
   });
@@ -222,6 +235,11 @@ export function createBookingWorkflow(deps: BookingDeps) {
       if (shared) {
         await record('scheduled', { botId: String(shared.bot_id), joinAt: new Date(at).toISOString(), note: "The rep's calendar already gave this meeting a bot." });
         return done(callId, 'scheduled');
+      }
+      const cap = await deps.usage?.check(inputData.orgId, 'bot_minutes');
+      if (cap) {
+        await record('no_bot', { note: cap.message });
+        return done(callId, 'no_bot');
       }
       const secret = randomBytes(24).toString('base64url');
       const joinAt = botJoinAt(new Date(inputData.startAt), now());

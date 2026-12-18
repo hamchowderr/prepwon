@@ -53,6 +53,25 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     platform TEXT NOT NULL CHECK (platform IN ('slack', 'teams', 'telegram')),
     expires_at TEXT NOT NULL
   )`,
+  // What each company used of the platform's keys in a calendar month (UTC, 'YYYY-MM').
+  // told: the kinds whose cap the company was already told about this month.
+  `CREATE TABLE org_usage (
+    org_id TEXT NOT NULL,
+    month TEXT NOT NULL,
+    bot_minutes REAL NOT NULL DEFAULT 0,
+    research_runs INTEGER NOT NULL DEFAULT 0,
+    model_tokens INTEGER NOT NULL DEFAULT 0,
+    told TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (org_id, month)
+  )`,
+  // A company's own monthly caps. NULL uses the server's default; a negative value means no cap.
+  `CREATE TABLE org_limits (
+    org_id TEXT PRIMARY KEY,
+    bot_minutes INTEGER,
+    research_runs INTEGER,
+    model_tokens INTEGER,
+    updated_at TEXT NOT NULL
+  )`,
 ];
 
 /** Each organisation's own database. */
@@ -288,5 +307,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
     label TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (user_id, platform)
+  )`,
+  // A meeting bot's time in the call, for the monthly notetaker minutes: start from bot.in_call_recording,
+  // minutes once recording.done arrives.
+  `CREATE TABLE bot_sessions (
+    bot_id TEXT PRIMARY KEY,
+    started_at TEXT,
+    minutes REAL
   )`,
 ];

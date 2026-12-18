@@ -17,6 +17,8 @@ import { REPORT_CHECKLIST } from '../src/report/plan.ts';
 import { verifyProblems } from '../src/report/problems.ts';
 import { runReportResearch } from '../src/report/research.ts';
 import { botJoinAt, createBookingWorkflow, type Research, runBooking } from '../src/report/workflow.ts';
+import { appNotifier, noticeStore } from '../src/notices/store.ts';
+import { type UsageLimits, usageMeter } from '../src/usage/caps.ts';
 import researchFixture from './fixtures/research/example-roofing.json';
 import { PUBLIC_URL, signIn, testServer } from './helpers.ts';
 
@@ -50,7 +52,7 @@ function stubRecall(status = 201) {
   return { requests, recall: new RecallClient({ apiKey: 'stub', fetch: fetchStub, sleep: async () => {} }) };
 }
 
-async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: FindPlaybook; crm?: Crm | null } = {}) {
+async function setup(options: { research?: Research; recall?: RecallClient | null; playbook?: Playbook | null; findPlaybook?: FindPlaybook; crm?: Crm | null; limits?: UsageLimits } = {}) {
   const pending: Promise<unknown>[] = [];
   const failures: string[] = [];
   const researched: string[] = [];
@@ -64,9 +66,11 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
       return p;
     },
   });
+  const usage = options.limits ? usageMeter({ control: server.control, defaults: options.limits, notify: appNotifier(server.control), now: () => NOW }) : undefined;
   mastra = createMastra(server.handlers, {
     bookingWorkflow: createBookingWorkflow({
       control: server.control,
+      usage,
       recall: options.recall === undefined ? stubRecall().recall : options.recall,
       publicUrl: PUBLIC_URL,
       findPlaybook:
@@ -107,7 +111,7 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
     return { status: String(rows[0]!.status), content: JSON.parse(String(rows[0]!.content)) as Report };
   };
   const calls = async () => (await db.execute('SELECT booking_id, status, bot_id, join_at, hook_secret, note FROM calls')).rows;
-  return { ...server, org, mastra, post, report, calls, researched, failures, pending, db };
+  return { ...server, org, mastra, post, report, calls, researched, failures, pending, db, usage };
 }
 
 /** A CRM that records what Prepwon writes. */
@@ -242,6 +246,29 @@ describe('booking workflow', () => {
     expect(content.problems).toEqual([]);
     expect(content.notes).toEqual(['The research did not finish, so this report has no findings yet.']);
     expect((await t.calls())[0]).toMatchObject({ status: 'scheduled' });
+  });
+
+  it('pauses research and the bot at the monthly caps, says why on the report and the call, and tells the company once', async () => {
+    const { requests, recall } = stubRecall();
+    const t = await setup({ recall, limits: { bot_minutes: 0, research_runs: 1, model_tokens: null } });
+    const first = await t.post();
+    // Under the research cap: researched and counted. At the bot cap: no bot, and the call says why.
+    expect(t.researched).toHaveLength(1);
+    expect((await t.usage!.used(t.org.id)).research_runs).toBe(1);
+    const botCap = 'Your company used its 0 notetaker minutes for this month, so new meetings get no notetaker until January 1.';
+    expect((await t.calls())[0]).toMatchObject({ booking_id: first, status: 'no_bot', bot_id: null, note: botCap });
+    expect(requests).toHaveLength(0);
+
+    const second = await t.post({ ...booking, prospectEmail: 'second@gmail.com', startAt: '2026-12-21T17:00:00Z' });
+    expect(t.researched).toHaveLength(1);
+    const researchCap = 'Your company used its 1 reports for this month, so new bookings get no research until January 1.';
+    const { status, content } = await t.report(second);
+    expect(status).toBe('incomplete');
+    expect(content.notes).toContain(researchCap);
+    expect(t.failures).toEqual([]);
+
+    const told = (await noticeStore(t.control).list(t.org.id, 'anyone')).filter((n) => n.kind === 'usage_cap').map((n) => n.text);
+    expect(told.sort()).toEqual([botCap, researchCap].sort());
   });
 
   it('records no bot when Recall is not set up or the link is not a meeting', async () => {

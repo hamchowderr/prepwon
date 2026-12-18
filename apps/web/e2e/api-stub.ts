@@ -248,6 +248,20 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
+    // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
+    const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);
+    if (usage && req.method === "GET") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(200, {
+        month: "2026-12",
+        resetsOn: "2027-01-01",
+        items: [
+          { kind: "bot_minutes", used: 300, limit: 600 },
+          { kind: "research_runs", used: 50, limit: 50 },
+          { kind: "model_tokens", used: 1_250_000, limit: null },
+        ],
+      });
+    }
     const hookPath = url.pathname.match(/^\/orgs\/([^/]+)\/booking-hook$/);
     if (hookPath) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

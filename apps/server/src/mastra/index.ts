@@ -22,6 +22,8 @@ import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
+import { type UsageMeter, usageLimitsFromEnv, usageMeter } from '../usage/caps.ts';
+import { withModelMeter } from '@prepwon/models';
 
 /**
  * Prepwon's server. Routes:
@@ -36,6 +38,7 @@ import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../se
  * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
+ * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
  * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)
@@ -59,7 +62,12 @@ const onBooking = (orgId: string, bookingId: string) => runBooking(mastra, contr
 // Moves or removes a booking's own bot when the booking tool or the calendar moves or cancels it.
 const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'cancelled') =>
   bookingChanges({ control, recall, publicUrl: config.publicUrl })(orgId, bookingId, change);
+// Monthly caps per company on the platform's keys: PREPWON_LIMIT_BOT_MINUTES, PREPWON_LIMIT_RESEARCH_RUNS,
+// PREPWON_LIMIT_MODEL_TOKENS (unset: no cap); a company's own caps in the control table org_limits.
+let usage!: UsageMeter;
+const meterFor = (orgId: string) => usage.model(orgId);
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
+  usage: (control) => (usage = usageMeter({ control, defaults: usageLimitsFromEnv(process.env), notify: notifierFor(control) })),
   onBooking,
   onBookingChange,
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
@@ -71,6 +79,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
             auth: calendarLogin,
             publicUrl: config.publicUrl,
             notify: notifierFor(control),
+            usage,
             // Meetings with no webhook booking become bookings with reports.
             bookings: {
               created: (orgId, id) => void onBooking(orgId, id).catch(logged(`workflow failed for ${id}`)),
@@ -90,7 +99,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
           control,
           recall,
           notify: notifierFor(control),
-          start: (orgId, callId) => runAfterCall(mastra, control, notifierFor(control), orgId, callId),
+          usage,
+          start: (orgId, callId) => withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId)),
         })
     : undefined,
   noticeChannels: (control) =>
@@ -123,6 +133,7 @@ if (schedulingFor) {
 }
 
 export const mastra = createMastra(handlers, {
+  meterFor,
   port: Number(process.env.PORT ?? 4111),
   host: process.env.HOST ?? '0.0.0.0',
   storage,
@@ -131,6 +142,7 @@ export const mastra = createMastra(handlers, {
     recall,
     publicUrl: config.publicUrl,
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
+    usage,
     // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
     crmFor: crmFromEnv(process.env) ?? undefined,
   }),
