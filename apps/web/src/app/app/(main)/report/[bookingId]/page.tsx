@@ -68,19 +68,16 @@ export default async function BookingReportPage({
         {rerun === "failed" && <p className="m-0 text-xs text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
       </div>
     ) : null;
+  const afterCall = (
+    <>
+      {outcome}
+      {notes && <CallNotesPanel notes={notes} />}
+      {res.status !== 503 && <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />}
+    </>
+  );
   return (
     <div className="px-5 py-6 sm:px-8">
-      <ReportView call={call} aside={outcome} actions={actions} />
-      {notes && (
-        <div className="mt-5 max-w-3xl">
-          <CallNotesPanel notes={notes} />
-        </div>
-      )}
-      {res.status !== 503 && (
-        <div className="mt-5 max-w-3xl">
-          <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />
-        </div>
-      )}
+      <ReportView call={call} actions={actions} afterCall={afterCall} />
     </div>
   );
 }

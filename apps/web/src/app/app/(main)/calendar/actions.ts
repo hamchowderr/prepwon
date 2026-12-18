@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isPlatform, isSkipScope } from "@/lib/calendars";
-import { removeCalendar, setSkip, startConnect } from "@/lib/server/calendars";
+import { removeCalendar, setSales, setSkip, startConnect } from "@/lib/server/calendars";
 import { requireOrg } from "@/lib/server/session";
 
 /** Pages that show calendars; `from` sends the rep back to the one they used. */
@@ -44,4 +44,16 @@ export async function skipMeeting(form: FormData): Promise<void> {
   const done = await setSkip(org.id, String(form.get("calendar") ?? ""), String(form.get("event") ?? ""), scope, !undo, (await headers()).get("cookie"));
   revalidatePath("/app/calendar");
   redirect(`/app/calendar?calendar=${"error" in done ? "skip-failed" : undo ? "unskipped" : "skipped"}`);
+}
+
+/** Marks a meeting a sales call (it gets a report) or not, or goes back to Prepwon's guess. */
+export async function markSalesCall(form: FormData): Promise<void> {
+  const { org } = await requireOrg();
+  const value = String(form.get("sales") ?? "");
+  const sales = value === "yes" ? true : value === "no" ? false : null;
+  const done = await setSales(org.id, String(form.get("calendar") ?? ""), String(form.get("event") ?? ""), sales, (await headers()).get("cookie"));
+  revalidatePath("/app/calendar");
+  revalidatePath("/app");
+  revalidatePath("/app/calls");
+  redirect(`/app/calendar?calendar=${"error" in done ? "skip-failed" : sales === false ? "not-sales" : "sales"}`);
 }

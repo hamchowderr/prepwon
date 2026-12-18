@@ -99,7 +99,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
   /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
   company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
-  calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip', eventId?: string): Promise<Response>;
+  calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', eventId?: string): Promise<Response>;
   /** The provider's answer to a calendar sign-in. */
   calendarCallback(request: Request): Promise<Response>;
   /** Recall's calendar.sync_events and calendar.update webhooks. */
@@ -118,6 +118,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers {
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
+export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve';
@@ -395,6 +396,13 @@ export function createHandlers({
         const done = a.method === 'POST' ? await calendars.skip(orgId, calendar, eventId, b.data.scope) : await calendars.unskip(orgId, calendar, eventId, b.data.scope);
         return done ? json({ ok: true }) : json({ error: 'not_found', message: 'No upcoming meeting (or series) with that id on this calendar' }, 404);
       }
+      if (action === 'sales' && eventId && a.method === 'POST') {
+        const b = await readBody(request, calendarSalesInput);
+        if ('error' in b) return b.error;
+        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales))
+          ? json({ ok: true })
+          : json({ error: 'not_found', message: 'No upcoming meeting with that id on this calendar' }, 404);
+      }
       if (!action && a.method === 'DELETE') {
         await calendars.remove(orgId, calendar.id);
         return new Response(null, { status: 204 });
@@ -598,6 +606,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
         handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId'), 'skip', c.req.param('eventId')),
       }),
     ),
+    registerApiRoute('/orgs/:orgId/calendars/:calendarId/events/:eventId/sales', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.calendars(c.req.raw, c.req.param('orgId'), c.req.param('calendarId'), 'sales', c.req.param('eventId')),
+    }),
     registerApiRoute(CALENDAR_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.calendarCallback(c.req.raw) }),
     registerApiRoute('/recall/calendar', { method: 'POST', ...open, handler: (c) => handlers.recallWebhook(c.req.raw) }),
     ...(['draft', 'approve'] as const).map((action) =>

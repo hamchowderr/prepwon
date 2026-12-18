@@ -73,6 +73,21 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
   return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
 }
 
+/** The bookings whose meeting is on this rep's own calendar. */
+export async function myBookingIds(db: Client, userId: string): Promise<Set<string>> {
+  const { rows } = await db.execute({
+    sql: `SELECT DISTINCT k.booking_id FROM calendar_bots k JOIN calendars c ON c.id = k.calendar_id
+      WHERE c.user_id = ? AND k.booking_id IS NOT NULL`,
+    args: [userId],
+  });
+  return new Set(rows.map((r) => String(r.booking_id)));
+}
+
+/** Whether the org has any booking at all, cancelled or not: samples show only before the first. */
+export async function hasBookings(db: Client): Promise<boolean> {
+  return (await db.execute("SELECT 1 FROM bookings LIMIT 1")).rows.length > 0;
+}
+
 /** One booking with its report, or null. */
 export async function bookedCall(db: Client, bookingId: string): Promise<BookedCall | null> {
   const r = (await db.execute({ sql: `${SELECT} WHERE b.id = ?`, args: [bookingId] })).rows[0];
@@ -87,19 +102,6 @@ export async function nextCall(db: Client, now: Date = new Date()): Promise<Book
 
 /** How long before its start a call counts as live, and how long after. */
 export const LIVE_WINDOW = { beforeMs: 15 * 60 * 1000, afterMs: 2 * 60 * 60 * 1000 };
-
-/** The call with a meeting bot that is on now (the latest to start inside the window), or null. */
-export async function liveNow(db: Client, now: Date = new Date()): Promise<BookedCall | null> {
-  const from = new Date(now.getTime() - LIVE_WINDOW.afterMs).toISOString();
-  const to = new Date(now.getTime() + LIVE_WINDOW.beforeMs).toISOString();
-  const r = (
-    await db.execute({
-      sql: `${SELECT} WHERE c.id IS NOT NULL AND c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ? ORDER BY b.starts_at DESC LIMIT 1`,
-      args: [from, to],
-    })
-  ).rows[0];
-  return r ? toCall(r as Row) : null;
-}
 
 /** The meeting platform's name from its link, for display. */
 export function platformName(url: string | null): string | null {

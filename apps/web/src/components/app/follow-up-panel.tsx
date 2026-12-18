@@ -46,7 +46,7 @@ function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) 
   return (
     <p className={text}>
       Paste a link where the prospect can pay, such as a Stripe or PayPal link. Or{" "}
-      <a href="/app/connections" className="text-pw-accent underline">
+      <a href="/app/connections?section=payments" className="text-pw-accent underline">
         connect Stripe
       </a>{" "}
       and Prepwon makes one for you.

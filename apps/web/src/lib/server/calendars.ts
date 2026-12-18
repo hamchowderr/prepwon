@@ -86,6 +86,27 @@ export async function setSkip(
   return { ok: true };
 }
 
+/** Marks a meeting a sales call (it gets a report) or not; null goes back to Prepwon's guess. */
+export async function setSales(
+  orgId: string,
+  calendarId: string,
+  eventId: string,
+  sales: boolean | null,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: true } | { error: string }> {
+  const res = await forward(
+    `/orgs/${orgId}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}/sales`,
+    { method: "POST", cookie, body: JSON.stringify({ sales }) },
+    env,
+    fetcher,
+  );
+  if (res.status === 404) return { error: "That meeting is no longer on your calendar." };
+  if (!res.ok) return { error: await message(res, "That meeting could not be changed. Try again in a moment.") };
+  return { ok: true };
+}
+
 async function message(res: Response, fallback: string): Promise<string> {
   if (res.status === 404) return "That calendar is not connected any more.";
   try {

@@ -2,7 +2,8 @@ import { NO_PLAYBOOK, STAGE_NAMES, tallyDeals, winRatesByPlaybook } from "@prepw
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LocalTime } from "@/components/app/local-time";
-import { Chip, PageTitle, Panel, PanelHead, SampleNote } from "@/components/app/parts";
+import { Chip, PageTitle, Panel, PanelHead, SampleNote, secondaryAction } from "@/components/app/parts";
+import { hasBookings } from "@/lib/server/calls";
 import { type Deal, listDeals } from "@/lib/server/deals";
 import { SAMPLE_DEALS } from "@/lib/sample-deals";
 import { services } from "@/lib/server/services";
@@ -25,18 +26,39 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-/** Every call's outcome, the win rate, and the win rate of each playbook; the sample until the org records one. */
+/**
+ * Every call's outcome, the win rate, and the win rate of each playbook. The
+ * sample shows only before the org's first booking; after it, an empty state
+ * until the first outcome is saved.
+ */
 export default async function DealsPage() {
   const { org } = await requireOrg();
   const { control } = await services();
-  const deals = await listDeals(await control.openOrgDb(org.id));
-  const sample = deals.length === 0;
+  const db = await control.openOrgDb(org.id);
+  const [deals, booked] = await Promise.all([listDeals(db), hasBookings(db)]);
+  const sample = deals.length === 0 && !booked;
   return (
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
       <PageTitle title="Deals" lede="How each call ended, and which playbooks close." />
       {sample && <SampleNote>Sample deals show how this screen works. After a call, save how it went on its report and your own deals replace these.</SampleNote>}
-      <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} />
+      {deals.length === 0 && booked ? <NoDeals /> : <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} />}
     </div>
+  );
+}
+
+function NoDeals() {
+  return (
+    <Panel>
+      <div className="flex flex-col items-start gap-3 p-5">
+        <p className="m-0 text-[0.9375rem] font-semibold text-pw-ink">No Deals Yet</p>
+        <p className="m-0 max-w-[40rem] text-sm text-pw-ink2">
+          After a call, open its report and save how it went: won, lost or a next step. Win rates by playbook start from there.
+        </p>
+        <Link href="/app/calls" className={secondaryAction}>
+          Open Your Calls
+        </Link>
+      </div>
+    </Panel>
   );
 }
 
