@@ -29,3 +29,25 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: npm run test:e2e -w @prepwon/web
+  deploy:
+    # Ships main to Coolify once check and e2e pass; a red main deploys nothing.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: true
+    env:
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+      # The API server, then the web app.
+      APPS: xifzhkru7ww62y4cli2jfpon,rg4d9bzzqgsstll4cdqlny6o
+    steps:
+      - name: Deploy web and API on Coolify
+        run: |
+          if [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::warning::COOLIFY_TOKEN is not set, so main was not deployed."
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            "https://coolify.otakusolutions.io/api/v1/deploy?uuid=$APPS"
