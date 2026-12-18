@@ -73,6 +73,11 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
   return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
 }
 
+/** Whether the org has any booking at all, cancelled or not: samples show only before the first. */
+export async function hasBookings(db: Client): Promise<boolean> {
+  return (await db.execute("SELECT 1 FROM bookings LIMIT 1")).rows.length > 0;
+}
+
 /** One booking with its report, or null. */
 export async function bookedCall(db: Client, bookingId: string): Promise<BookedCall | null> {
   const r = (await db.execute({ sql: `${SELECT} WHERE b.id = ?`, args: [bookingId] })).rows[0];

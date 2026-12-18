@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookedCall, bookedCalls, nextCall, platformName, rerunReport } from "@/lib/server/calls";
+import { bookedCall, bookedCalls, hasBookings, nextCall, platformName, rerunReport } from "@/lib/server/calls";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -34,6 +34,13 @@ describe("booked calls", () => {
     const { db } = await orgDb();
     expect(await nextCall(db, NOW)).toBeNull();
     expect(await bookedCalls(db, NOW)).toEqual({ upcoming: [], past: [] });
+    expect(await hasBookings(db)).toBe(false);
+  });
+
+  it("knows a company has bookings once one arrives, even a past one", async () => {
+    const { db } = await orgDb();
+    await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, starts_at) VALUES ('old', 'x', '{}', ?)", args: ["2020-01-01T10:00:00.000Z"] });
+    expect(await hasBookings(db)).toBe(true);
   });
 
   it("lists coming-up calls soonest first and past calls newest first, with their report and bot", async () => {
