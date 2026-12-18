@@ -73,6 +73,16 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
   return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
 }
 
+/** The bookings whose meeting is on this rep's own calendar. */
+export async function myBookingIds(db: Client, userId: string): Promise<Set<string>> {
+  const { rows } = await db.execute({
+    sql: `SELECT DISTINCT k.booking_id FROM calendar_bots k JOIN calendars c ON c.id = k.calendar_id
+      WHERE c.user_id = ? AND k.booking_id IS NOT NULL`,
+    args: [userId],
+  });
+  return new Set(rows.map((r) => String(r.booking_id)));
+}
+
 /** Whether the org has any booking at all, cancelled or not: samples show only before the first. */
 export async function hasBookings(db: Client): Promise<boolean> {
   return (await db.execute("SELECT 1 FROM bookings LIMIT 1")).rows.length > 0;

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createClient } from "@libsql/client";
 import { openControlDb } from "@prepwon/db";
 import type { Page } from "@playwright/test";
 
@@ -108,6 +109,46 @@ export async function inviteFor(email: string): Promise<{ subject: string; text:
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`No invite for ${email}`);
+}
+
+/**
+ * Four calls for the Calls page: one upcoming with a name, one upcoming whose
+ * guest name is the half of their email (on the signed-in owner's calendar),
+ * one past and one cancelled.
+ */
+export async function seedCallsList(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}` });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const owner = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const inHours = (h: number) => new Date(Date.now() + h * 60 * 60 * 1000).toISOString();
+    const bookings = [
+      ["cl1", "Dana Ortiz", "dana@ridgeroofing.example", "https://ridgeroofing.example", inHours(24), null],
+      ["cl2", "john.smith", "john.smith@acmeplumbing.example", "https://acmeplumbing.example", inHours(48), null],
+      ["cl3", "Lee Park", "lee@parkdental.example", "https://parkdental.example", inHours(-72), null],
+      ["cl4", "Sam Reyes", "sam@reyeshvac.example", "https://reyeshvac.example", inHours(30), at],
+    ] as const;
+    for (const [id, name, email, website, startsAt, cancelledAt] of bookings)
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, starts_at, cancelled_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        args: [id, at, JSON.stringify({ prospectName: name, prospectEmail: email, website }), email, website, startsAt, cancelledAt],
+      });
+    await db.execute({
+      sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal-own', ?, 'google_calendar', 'owner@agency.example', 'connected', ?, ?)",
+      args: [owner, at, at],
+    });
+    await db.execute({
+      sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('kb-own', 'ev-own', 'cal-own', 'scheduled', 'cl2', ?, ?)",
+      args: [at, at],
+    });
+  } finally {
+    raw.close();
+    control.close();
+  }
 }
 
 /** Two calls live at once: a booking's bot (id `bookingCallId`) and a bot on a rep's calendar meeting. */
