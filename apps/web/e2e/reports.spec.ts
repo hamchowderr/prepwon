@@ -59,10 +59,22 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const company = `Report Agency ${Date.now()}`;
   await signUp(page, `owner-${Date.now()}@agency.example`, company);
-  await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get Your First Report" })).toBeVisible();
   await seedBooking(company);
 
-  for (const path of ["/app", "/app/report", "/app/report/bk1"]) {
+  // Home: the team's week on one screen, the call in Coming Up opening its report.
+  await page.goto(`${base()}/app`);
+  await expect(page.locator("h1").first()).toHaveText("This Week");
+  const coming = page.getByRole("region", { name: "Coming Up" });
+  await expect(coming.getByRole("link", { name: /Ridge Roofing Co/ })).toContainText("Report Ready");
+  await expect(page.getByRole("link", { name: /Calls This Week/ })).toContainText("1");
+  await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await coming.getByRole("link", { name: /Ridge Roofing Co/ }).click();
+  await page.waitForURL(`${base()}/app/report/bk1`);
+
+  for (const path of ["/app/report", "/app/report/bk1"]) {
     expect((await page.goto(base() + path))?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
     await expect(page.getByRole("heading", { name: "Likely Problems To Confirm" })).toBeVisible();
