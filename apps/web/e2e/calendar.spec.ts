@@ -42,7 +42,7 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(coming.getByText("2 bots scheduled")).toBeVisible();
 
   // Connections shows the same calendar.
-  await page.goto(`${base()}/app/connections`);
+  await page.goto(`${base()}/app/connections?section=calendar`);
   await expect(page.getByRole("list", { name: "Your Calendars" }).getByText("rep@agency.example")).toBeVisible();
 
   // Phones: nothing scrolls sideways.
