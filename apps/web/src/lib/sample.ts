@@ -283,34 +283,6 @@ export const SUMMARY = [
   "Agreed to an AI receptionist trial; wants pricing in writing.",
 ];
 
-export interface AgendaItem {
-  time: string;
-  title: string;
-  detail: string;
-  bot: boolean;
-  note?: string;
-}
-
-export const AGENDA: { day: string; items: AgendaItem[] }[] = [
-  {
-    day: "Today",
-    items: [
-      { time: "10:30 – 11:00", title: "Intro call · Ridge Flooring", detail: "Zoom · GoHighLevel booking · Report Ready", bot: true },
-      { time: "12:00 – 12:30", title: "Team standup", detail: "Google Meet · internal only · Skipped: internal", bot: false },
-      { time: "1:00 – 1:45", title: "Intro call · Harbor Dental Group", detail: "Google Meet · GoHighLevel booking · Report Ready", bot: true },
-      { time: "3:30 – 4:00", title: "Discovery · Summit HVAC", detail: "Microsoft Teams · Calendly booking · Report Ready", bot: true },
-    ],
-  },
-  {
-    day: "Tomorrow",
-    items: [
-      { time: "9:00 – 9:30", title: "Follow-up · Copper Kettle Catering", detail: "Zoom · Google Calendar · Notes from Dec 12", bot: true },
-      { time: "11:00 – 11:30", title: "Call with a new lead", detail: "No meeting link", bot: false, note: "Add a meeting link" },
-      { time: "2:00 – 2:30", title: "Intro call · Pine & Co. Landscaping", detail: "Zoom · GoHighLevel booking · Reading website…", bot: true },
-    ],
-  },
-];
-
 export interface Playbook {
   id: string;
   name: string;
