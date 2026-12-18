@@ -114,6 +114,16 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.waitForURL(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
+  // The sidebar: inset (no border line down its edge), Settings only in the account menu.
+  const sidebar = page.locator("[data-slot=sidebar-container]");
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).borderRightWidth)).toBe("0px");
+  const nav = page.locator("[data-sidebar=content]");
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.waitForURL(`${base()}/app/settings`);
+  await expect(page.locator("header").getByText("Settings", { exact: true })).toBeVisible();
+
   // Setup again goes straight to the app: one organisation per owner.
   await page.goto(`${base()}/app/setup`);
   await expect(page).toHaveURL(`${base()}/app`);
