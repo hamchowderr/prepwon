@@ -62,15 +62,40 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
   await seedBooking(company);
 
-  for (const path of ["/app", "/app/report", "/app/report/bk1"]) {
+  for (const path of ["/app"]) {
     expect((await page.goto(base() + path))?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
-    await expect(page.getByRole("heading", { name: "Likely Problems To Confirm" })).toBeVisible();
-    await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toBeVisible();
     await expect(page.getByText("Report Ready")).toBeVisible();
-    await expect(page.getByText("Missed-Call Text Back")).toBeVisible();
     await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
   }
+
+  // Report lists every report, with search and a status filter.
+  expect((await page.goto(`${base()}/app/report`))?.status()).toBe(200);
+  await expect(page.locator("h1").first()).toHaveText("Reports");
+  await expect(page.locator("#main").getByText("Sample", { exact: true })).toHaveCount(0);
+  const row = page.locator("#main").getByRole("link", { name: /Ridge Roofing Co/ });
+  await expect(row).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search Reports" }).fill("nothing like this");
+  await expect(row).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Search Reports" }).fill("ridge");
+  await expect(row).toBeVisible();
+  await page.getByRole("button", { name: "Being Written" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Ready" }).click();
+  await row.click();
+  await page.waitForURL(`${base()}/app/report/bk1`);
+
+  // A report's parts are tabs: switching one never scrolls the page.
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
+  await expect(page.getByText("Report Ready")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Likely Problems To Confirm" })).toBeVisible();
+  await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toBeVisible();
+  await page.getByRole("tab", { name: "Numbers To Ask" }).click();
+  await expect(page.getByText("Missed-Call Text Back")).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole("tab", { name: "The Business" }).click();
+  await expect(page.getByRole("tab", { name: "The Business" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#main").getByText("Sample", { exact: true })).toHaveCount(0);
   // The sidebar lists the coming-up call.
   await expect(page.locator("[data-sidebar=sidebar]").getByText("Coming Up")).toBeVisible();
 
@@ -88,9 +113,9 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   const shots = process.env.SHOTS_DIR;
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ["/app", "/app/calls"]) {
+    for (const path of ["/app", "/app/calls", "/app/report", "/app/report/bk1"]) {
       await page.goto(base() + path);
-      if (shots) await page.screenshot({ path: `${shots}/real-${path === "/app" ? "home" : "calls"}-${width}.png`, fullPage: true });
+      if (shots) await page.screenshot({ path: `${shots}/real-${path.replace(/\W+/g, "-")}-${width}.png`, fullPage: true });
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(over, `${path} at ${width}`).toBeLessThanOrEqual(0);
     }
