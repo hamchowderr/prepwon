@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookedCall, bookedCalls, liveNow, nextCall, platformName, rerunReport } from "@/lib/server/calls";
+import { bookedCall, bookedCalls, liveNow, myBookingIds, nextCall, platformName, rerunReport } from "@/lib/server/calls";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -34,6 +34,16 @@ describe("booked calls", () => {
     const { db } = await orgDb();
     expect(await nextCall(db, NOW)).toBeNull();
     expect(await bookedCalls(db, NOW)).toEqual({ upcoming: [], past: [] });
+  });
+
+  it("finds the bookings on a rep's own calendar", async () => {
+    const { db } = await orgDb();
+    for (const [id, user] of [["cal-a", "u1"], ["cal-b", "u2"]] as const)
+      await db.execute({ sql: "INSERT INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES (?, ?, 'google_calendar', 'connected', 'x', 'x')", args: [id, user] });
+    for (const [id, cal, booking] of [["k1", "cal-a", "b1"], ["k2", "cal-b", "b2"], ["k3", "cal-a", null]] as const)
+      await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES (?, ?, ?, 'scheduled', ?, 'x', 'x')", args: [id, `ev-${id}`, cal, booking] });
+    expect([...(await myBookingIds(db, "u1"))]).toEqual(["b1"]);
+    expect([...(await myBookingIds(db, "u3"))]).toEqual([]);
   });
 
   it("lists coming-up calls soonest first and past calls newest first, with their report and bot", async () => {
