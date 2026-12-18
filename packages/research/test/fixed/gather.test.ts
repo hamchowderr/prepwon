@@ -75,6 +75,9 @@ describe('gather', () => {
     expect(text('listing')).toContain('Hours: Monday 7 AM–5 PM; Sunday Closed');
     expect(text('reviews')).toContain('took a week and three calls to get a quote.\nNo owner reply');
     expect(text('reviews')).toContain('Owner reply: Thanks for trusting us!');
+    // Customer photos in reviews, for the Profile Upkeep item.
+    expect(text('reviews')).toContain('5 stars, a month ago, with 1 customer photo: Fast repair after the storm.');
+    expect(text('reviews')).toContain('1 of the 3 newest reviews include customer photos');
     expect(text('trend')).toBe('2026-11: 3 reviews, average 3.7, 0 owner replies\n2026-10: 5 reviews, average 4.6, 1 owner replies\nOwner replied to 13% of the last 8 reviews');
     // Another business on the same BBB page is left out.
     expect(text('bbb')).not.toContain('Springfield Gutter');

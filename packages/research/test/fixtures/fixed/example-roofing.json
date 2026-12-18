@@ -29,7 +29,7 @@
       "feature_id": "0x8:0x9",
       "reviews": [
         { "rating": 2, "relative_time": "2 weeks ago", "text": "Great roof but it took a week and three calls to get a quote.", "owner_response": null },
-        { "rating": 5, "relative_time": "a month ago", "text": "Fast repair after the storm.", "owner_response": { "text": "Thanks for trusting us!" } },
+        { "rating": 5, "relative_time": "a month ago", "text": "Fast repair after the storm.", "images": ["https://lh3.googleusercontent.com/example-review-photo"], "owner_response": { "text": "Thanks for trusting us!" } },
         { "rating": 5, "relative_time": "a month ago", "text": null, "owner_response": null }
       ]
     },

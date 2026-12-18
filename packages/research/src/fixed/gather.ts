@@ -117,6 +117,8 @@ interface Review {
   relative_time?: string;
   text?: string | null;
   owner_response?: string | { text?: string } | null;
+  /** Photos the customer added to the review. */
+  images?: string[] | null;
 }
 
 interface Trend {
@@ -161,13 +163,17 @@ export function listingText(l: Listing): string {
 const replyText = (r: Review['owner_response']) => (typeof r === 'string' ? r : r?.text ?? null);
 
 export function reviewsText(reviews: Review[]): string {
-  return reviews
+  const photos = (r: Review) => r.images?.length ?? 0;
+  const lines = reviews
     .filter((r) => r.text)
     .map((r) => {
       const reply = replyText(r.owner_response);
-      return `${r.rating ?? '?'} stars, ${r.relative_time ?? ''}: ${r.text!.replace(/\s+/g, ' ').trim()}\n${reply ? `Owner reply: ${reply.replace(/\s+/g, ' ').trim()}` : 'No owner reply'}`;
-    })
-    .join('\n\n');
+      const pics = photos(r) ? `, with ${photos(r)} customer photo${photos(r) === 1 ? '' : 's'}` : '';
+      return `${r.rating ?? '?'} stars, ${r.relative_time ?? ''}${pics}: ${r.text!.replace(/\s+/g, ' ').trim()}\n${reply ? `Owner reply: ${reply.replace(/\s+/g, ' ').trim()}` : 'No owner reply'}`;
+    });
+  const withPhotos = reviews.filter((r) => photos(r) > 0).length;
+  lines.push(`${withPhotos} of the ${reviews.length} newest reviews include customer photos`);
+  return lines.join('\n\n');
 }
 
 export function trendText(t: Trend): string {

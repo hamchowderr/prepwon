@@ -58,7 +58,10 @@ describe('report research', () => {
     const r = await runReportResearch(mastra, { website: HOME }, 'run-1-research');
 
     expect(r.company).toEqual({ companyName: 'Example Roofing', domain: 'example-roofing.com', website: HOME, description: 'Roof repair and replacement in Springfield.', confidence: 0.8 });
-    expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'rating']);
+    expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'rating', 'reply_speed']);
+    // A new site item found on the right page, and one not found with the model's question.
+    expect(r.enrichments.reply_speed).toMatchObject({ source: 'https://www.example-roofing.com/contact' });
+    expect(r.unknown.find((u) => u.field === 'profile_upkeep')).toEqual({ field: 'profile_upkeep', reason: 'Who keeps your Google profile up to date?', checked: 'The Maps listing' });
     expect(r.enrichments.services!.value).toEqual(['Roof replacement', 'roof repair', 'gutter installation']);
     expect(r.enrichments.rating!.corroboration!.evidence[0]).toMatchObject({ source_url: MAPS, exact_text: 'Rating: 4.3 from 87 reviews' });
     // Every item is found with a quote and url, or not found with a question.

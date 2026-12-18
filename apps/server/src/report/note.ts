@@ -7,6 +7,10 @@ const list = (items: string[]) => (items.length ? `<ul>${items.map((i) => `<li>$
 export function reportNote(report: Report, startAt: string): { title: string; html: string } {
   const parts = [`<p>Pre-call report for the call on ${esc(new Date(startAt).toUTCString())}. A starting point to confirm on the call, not a finding.</p>`];
   if (report.company.description) parts.push(`<p>${esc(report.company.description)}</p>`);
+  if (report.facts.length) {
+    parts.push('<p><strong>What the research found</strong></p>');
+    parts.push(list(report.facts.map((f) => `<strong>${esc(f.label)}:</strong> ${esc(Array.isArray(f.value) ? f.value.join('; ') : String(f.value))}${f.source ? ` (<a href="${esc(f.source)}">source</a>)` : ''}`)));
+  }
   if (report.focus) parts.push(`<p><strong>Where to start:</strong> ${esc(report.focus.name)} (from the ${esc(report.focus.playbook)} playbook)</p>`);
   if (report.problems.length) {
     parts.push('<p><strong>Likely problems to confirm</strong></p>');
