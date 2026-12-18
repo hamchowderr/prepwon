@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RecallClient, type RecallCalendarEvent, type RecordRule, decide, deduplicationKey, eventFacts, sameMeeting } from '../src'
+import { RecallClient, type RecallCalendarEvent, type RecordRule, decide, deduplicationKey, eventFacts, looksLikeSalesCall, sameMeeting } from '../src'
 
 const OWNER = 'rep@agency.example'
 const RULE: RecordRule = { kind: 'external', tag: '[notetaker]', internalDomains: ['agency.example'] }
@@ -116,5 +116,23 @@ describe('Calendar V2 client', () => {
     expect((await client.scheduleCalendarEventBot('ev_1', 'k', { bot_name: 'N' })).bots[0]!.bot_id).toBe('bot_1')
     expect(seen).toHaveLength(2)
     expect(seen[0]!.body).toEqual({ deduplication_key: 'k', bot_config: { bot_name: 'N' } })
+  })
+})
+
+describe('which meetings look like sales calls', () => {
+  const g = (email: string) => ({ email, name: null })
+  const gmail = (email: string) => email.endsWith('@gmail.com')
+  it('takes one to three guests from one company, not in a series', () => {
+    expect(looksLikeSalesCall({ seriesId: null }, [g('katrena@4321founder.com')])).toBe(true)
+    expect(looksLikeSalesCall({ seriesId: null }, [g('a@acme.com'), g('b@acme.com'), g('c@acme.com')])).toBe(true)
+    expect(looksLikeSalesCall({ seriesId: null }, [g('pat@gmail.com')], gmail)).toBe(true)
+  })
+  it('leaves out group events, several companies and recurring meetings', () => {
+    const seven = ['jmoore@repupgrade.com', 'a@one.com', 'b@two.com', 'c@three.com', 'd@four.com', 'e@five.com', 'f@six.com'].map(g)
+    expect(looksLikeSalesCall({ seriesId: null }, seven)).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null }, [g('a@acme.com'), g('b@other.com')])).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null }, [g('a@gmail.com'), g('b@gmail.com')], gmail)).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: 'weekly' }, [g('coach@acme.com')])).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null }, [])).toBe(false)
   })
 })

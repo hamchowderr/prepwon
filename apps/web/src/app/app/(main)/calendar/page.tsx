@@ -17,6 +17,8 @@ const NOTICE: Record<string, { tone: "good" | "warn"; text: string }> = {
   failed: { tone: "warn", text: "That didn't work: the calendar sign-in did not finish. Try again, and allow Prepwon to read your calendar." },
   skipped: { tone: "good", text: "Skipped. No bot joins that meeting." },
   unskipped: { tone: "good", text: "The bot is back on that meeting." },
+  sales: { tone: "good", text: "Saved. Prepwon writes a report for that meeting." },
+  "not-sales": { tone: "good", text: "Saved. That meeting gets no report; its bot still joins." },
   "skip-failed": { tone: "warn", text: "That meeting could not be changed. Try again in a moment." },
 };
 

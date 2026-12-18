@@ -118,3 +118,24 @@ function normalizeLink(url: string): string {
     return url.trim()
   }
 }
+
+/** More outside guests than this and a meeting is a group event, not a sales call. */
+export const SALES_CALL_MAX_GUESTS = 3
+
+/**
+ * Whether a meeting that gets a bot also looks like a sales call worth a report:
+ * one to three outside guests, all from one company, and not part of a recurring
+ * series. Community calls, panels and weekly check-ins have many guests from
+ * several companies, or repeat. Each personal-email guest (`personal`) counts
+ * as a company of their own. A rep's own mark wins over this.
+ */
+export function looksLikeSalesCall(
+  facts: Pick<EventFacts, 'seriesId'>,
+  outsideGuests: Guest[],
+  personal: (email: string) => boolean = () => false,
+): boolean {
+  if (facts.seriesId) return false
+  if (outsideGuests.length === 0 || outsideGuests.length > SALES_CALL_MAX_GUESTS) return false
+  const companies = new Set(outsideGuests.map((g) => (personal(g.email) ? g.email.toLowerCase() : (g.email.split('@')[1] ?? '').toLowerCase())))
+  return companies.size === 1
+}

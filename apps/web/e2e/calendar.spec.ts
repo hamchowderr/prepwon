@@ -26,6 +26,16 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(coming.getByText("No Bot · Only your team")).toBeVisible();
   await expect(coming.getByText("2 bots scheduled")).toBeVisible();
 
+  // Reports: the one-off intro call is a sales call; the weekly coaching is not. The rep can mark either way.
+  await expect(coming.getByText("No Report")).toHaveCount(1);
+  await coming.getByRole("button", { name: "Sales Call: Weekly coaching" }).click();
+  await expect(page).toHaveURL(/calendar=sales$/);
+  await expect(page.getByRole("status")).toContainText("Prepwon writes a report for that meeting.");
+  await expect(coming.getByText("No Report")).toHaveCount(0);
+  await coming.getByRole("button", { name: "Not A Sales Call: Weekly coaching" }).click();
+  await expect(page).toHaveURL(/calendar=not-sales$/);
+  await expect(coming.getByText("No Report")).toHaveCount(1);
+
   // Skip a one-off meeting; only a meeting in a series offers Skip Series.
   await expect(coming.getByRole("button", { name: "Skip Series: Intro call · Ridge Roofing" })).toHaveCount(0);
   await coming.getByRole("button", { name: "Skip: Intro call · Ridge Roofing" }).click();
