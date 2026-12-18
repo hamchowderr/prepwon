@@ -1,3 +1,5 @@
+import { ADS_ASK } from '@prepwon/research';
+
 /**
  * What every pre-call report fills in about the business that booked. Each
  * item comes back found, with the words and page it rests on, or not found,
@@ -104,11 +106,12 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     ask: 'Which tools do you use to book jobs and follow up with customers?',
   },
   {
-    name: 'runs_ads',
-    displayName: 'Runs Ads',
-    description: 'Whether the business runs Google ads, from the ads library',
-    type: 'string',
-    ask: 'Do you pay for ads today, and where do most new customers come from?',
+    name: 'google_ads',
+    displayName: 'Google Ads',
+    description: 'How many Google ads point to the business, where they show (Search, Maps, YouTube) and when they were first and last shown, from the Google Ads Transparency Center',
+    type: 'array',
+    ask: ADS_ASK,
+    measured: true,
   },
   {
     name: 'hiring',

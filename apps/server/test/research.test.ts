@@ -128,6 +128,19 @@ describe('checklist pieces', () => {
     expect(prompt).not.toContain('- site_speed: ');
   });
 
+  it('shows Google ads detail when there are ads, and none found with the ask when not', () => {
+    const lines = ['3 ads on Google point to example-roofing.com (Google Ads Transparency Center, United States)', 'Shown on: Search (2 ads), Maps (1 ad)'];
+    const url = 'https://adstransparency.google.com/?region=US&domain=example-roofing.com';
+    const found = gathered({ measured: [{ field: 'google_ads', value: lines, url, quote: lines[0]! }] });
+    expect(toResearch(answer([]), found, found.docs).enrichments.google_ads).toMatchObject({ value: lines, source: url });
+    const none = gathered({ checked: ['Google ads: none found'] });
+    expect(toResearch(answer([]), none, none.docs).unknown.find((u) => u.field === 'google_ads')).toEqual({
+      field: 'google_ads',
+      reason: 'Where do your ads send people, and do Local Service Ads bring you good leads?',
+      checked: 'Google ads: none found',
+    });
+  });
+
   it('fills measured items from the research steps, never from the model', () => {
     const line = `"Book Now" goes to ${HOME}book and is dead (answered 404)`;
     const g = gathered({

@@ -8,6 +8,7 @@
  * becomes readable documents with the url they came from, so whatever is later
  * quoted from them can be checked word for word.
  */
+import { googleAds } from './google-ads.ts';
 import { checkSite, type Measured } from './site-check.ts';
 import type { Page, Sources } from './sources.ts';
 
@@ -267,12 +268,14 @@ export async function gather(website: string, sources: Sources, options: GatherO
   };
   const named = (r: Record<string, unknown>) => sameName(String(r.name ?? r.bbb_name ?? r.display_name ?? r.legal_name ?? r.employer ?? r.company ?? ''), name);
   const mentions = (r: Record<string, unknown>) => norm(JSON.stringify(r)).includes(norm(name));
-  await Promise.all([
+  const [ads] = await Promise.all([
+    googleAds(domain, name, sources, (advertiser) => sameName(advertiser, name)),
     records('Tools on the website', 'tech', 'predictleads', 'companies/technology-detections', { company_id_or_domain: domain, limit: 100 }, () => true, `https://${domain}`),
-    records('Google ads', 'ads', 'adstransparency-google-com', 'ad-transparency/search_advertisers', { query: name, region: 'US' }, named, `https://adstransparency.google.com/?region=US`),
     records('BBB profile', 'bbb', 'bbb-business-profiles-ratings-complaint', 'businesses/search', { query: name, ...(location && { location }) }, named, 'https://www.bbb.org/'),
     records('Job posts', 'jobs', 'indeed-com', 'jobs/search', { query: name, ...(location && { location }), limit: 20 }, mentions, 'https://www.indeed.com/'),
   ]);
+  docs.push(...ads.docs);
+  checked.push(...ads.checked);
 
   // 4. The industry's directories, searched from the business's city.
   let searches = 0;
@@ -289,5 +292,5 @@ export async function gather(website: string, sources: Sources, options: GatherO
   docs.push(...site.docs);
   checked.push(...site.checked);
 
-  return { website, domain, name, location, docs, measured: site.measured, checked, searches };
+  return { website, domain, name, location, docs, measured: [...site.measured, ...ads.measured], checked, searches };
 }
