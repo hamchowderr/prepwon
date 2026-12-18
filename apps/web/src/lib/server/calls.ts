@@ -88,19 +88,6 @@ export async function nextCall(db: Client, now: Date = new Date()): Promise<Book
 /** How long before its start a call counts as live, and how long after. */
 export const LIVE_WINDOW = { beforeMs: 15 * 60 * 1000, afterMs: 2 * 60 * 60 * 1000 };
 
-/** The call with a meeting bot that is on now (the latest to start inside the window), or null. */
-export async function liveNow(db: Client, now: Date = new Date()): Promise<BookedCall | null> {
-  const from = new Date(now.getTime() - LIVE_WINDOW.afterMs).toISOString();
-  const to = new Date(now.getTime() + LIVE_WINDOW.beforeMs).toISOString();
-  const r = (
-    await db.execute({
-      sql: `${SELECT} WHERE c.id IS NOT NULL AND c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ? ORDER BY b.starts_at DESC LIMIT 1`,
-      args: [from, to],
-    })
-  ).rows[0];
-  return r ? toCall(r as Row) : null;
-}
-
 /** The meeting platform's name from its link, for display. */
 export function platformName(url: string | null): string | null {
   if (!url) return null;

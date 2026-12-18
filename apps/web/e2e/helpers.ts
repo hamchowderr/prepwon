@@ -109,3 +109,32 @@ export async function inviteFor(email: string): Promise<{ subject: string; text:
   }
   throw new Error(`No invite for ${email}`);
 }
+
+/** Two calls live at once: a booking's bot (id `bookingCallId`) and a bot on a rep's calendar meeting. */
+export async function seedLiveCalls(company: string, bookingCallId: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const startedAt = new Date(Date.now() - 12 * 60 * 1000).toISOString();
+    const soon = new Date(Date.now() + 8 * 60 * 1000).toISOString();
+    const payload = { prospectName: "Dana Ortiz", prospectEmail: "dana@ridgeroofing.example", website: "https://ridgeroofing.example" };
+    await db.execute({
+      sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES ('bk-live', ?, ?, ?, ?, 'https://meet.google.com/abc-defg-hij', ?)",
+      args: [at, JSON.stringify(payload), payload.prospectEmail, payload.website, startedAt],
+    });
+    await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, join_at, created_at) VALUES (?, 'bk-live', 'scheduled', ?, ?)", args: [bookingCallId, startedAt, at] });
+    await db.execute({
+      sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal-live', 'someone', 'google_calendar', 'sam@agency.example', 'connected', ?, ?)",
+      args: [at, at],
+    });
+    await db.execute({
+      sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, meeting_url, starts_at, created_at, updated_at) VALUES ('kb-live', 'ev-live', 'cal-live', 'scheduled', 'https://zoom.us/j/123', ?, ?, ?)",
+      args: [soon, at, at],
+    });
+  } finally {
+    control.close();
+  }
+}

@@ -74,7 +74,7 @@ export function SampleHome() {
         <div className="sticky bottom-4 z-[5] mx-auto flex flex-wrap items-center gap-3 rounded-[14px] border border-pw-line bg-pw-surface py-2 pr-2 pl-4 shadow-lg">
           <span className="text-sm text-pw-ink">Bot joins {call.platform} at 10:29</span>
           <span className="font-mono text-xs text-pw-ink3">in 11 min</span>
-          <Link href="/app/live" className={primaryAction}>
+          <Link href="/app/live/sample" className={primaryAction}>
             Open the call room
           </Link>
         </div>

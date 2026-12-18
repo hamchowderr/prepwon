@@ -57,8 +57,8 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-[#1e2033] px-5 py-3 text-[#f2eee6]">
-        <Link href="/app/calls" className="text-sm text-[#c3c1d3] underline">
-          ← Back To Calls
+        <Link href="/app/live" className="text-sm text-[#c3c1d3] underline">
+          ← Back To Live Calls
         </Link>
         <span className="flex items-center gap-2 text-sm" data-testid="stream-status">
           <span className={cn("size-2.5 rounded-full", status === "live" ? "bg-[#e5484d]" : "bg-[#c3c1d3]")} aria-hidden="true" />

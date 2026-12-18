@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 const base = () => process.env.BASE_URL!;
 
-const APP_PAGES = [
+const APP_PAGES: { path: string; heading: RegExp; real?: boolean }[] = [
   { path: "/app", heading: /answers four calls in ten/ },
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
   { path: "/app/report", heading: /Ridge Flooring/ },
@@ -11,7 +11,8 @@ const APP_PAGES = [
   { path: "/app/calendar", heading: /^Calendar$/ },
   { path: "/app/playbooks", heading: /^Playbooks$/ },
   { path: "/app/connections", heading: /^Connections$/ },
-  { path: "/app/live", heading: /When a call goes to voicemail/ },
+  { path: "/app/live", heading: /^Live Calls$/, real: true },
+  { path: "/app/live/sample", heading: /When a call goes to voicemail/ },
   { path: "/app/settings", heading: /^Settings$/ },
 ];
 
@@ -118,11 +119,13 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.goto(`${base()}/app/setup`);
   await expect(page).toHaveURL(`${base()}/app`);
 
-  for (const { path, heading } of APP_PAGES) {
+  for (const { path, heading, real } of APP_PAGES) {
     const response = await page.goto(base() + path);
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText(heading);
-    await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+    // Live Calls lists real calls only; a new company sees the empty state and a link to the sample.
+    if (real) await expect(page.getByText("No Calls Live Right Now")).toBeVisible();
+    else await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
   }
 
