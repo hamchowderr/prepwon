@@ -78,6 +78,14 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     measured: true,
   },
   {
+    name: 'search_rankings',
+    displayName: 'Search Rankings By Service',
+    description: "Each service found, with the domain's best Google position for it and the ranking page, or no ranking found",
+    type: 'array',
+    ask: 'Which of your services do you most want people to find you for on Google?',
+    measured: true,
+  },
+  {
     name: 'rating',
     displayName: 'Rating And Reviews',
     description: 'The Maps rating and number of reviews, and whether the monthly trend is rising or falling',
