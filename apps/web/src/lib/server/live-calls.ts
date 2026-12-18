@@ -1,4 +1,5 @@
 import type { Client } from "@libsql/client";
+import { callName } from "@/lib/call-name";
 import { LIVE_WINDOW, platformName } from "./calls";
 
 /** A call a meeting bot is on now, or joins soon: a booking's bot or a calendar meeting's bot. */
@@ -6,7 +7,7 @@ export interface LiveCall {
   /** The id the live room opens by (`/app/live/<callId>`). */
   callId: string;
   source: "booking" | "calendar";
-  /** The prospect's name, else the meeting app's. */
+  /** The prospect's company or name, as the Calls page names it; for a calendar meeting with no booking, its meeting app. */
   title: string;
   email: string | null;
   platform: string | null;
@@ -25,13 +26,25 @@ export interface Viewer {
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
-function prospectName(payload: unknown): string | null {
-  if (typeof payload !== "string") return null;
+function parsed(v: unknown): Record<string, unknown> {
+  if (typeof v !== "string") return {};
   try {
-    return str((JSON.parse(payload) as { prospectName?: unknown }).prospectName);
+    const out = JSON.parse(v) as unknown;
+    return out && typeof out === "object" ? (out as Record<string, unknown>) : {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+/** A booked call's name: the company its report found, else the guest, their website or their email. */
+function bookedName(r: Row): string {
+  const report = parsed(r.report) as { company?: { name?: unknown } };
+  return callName({
+    company: str(report.company?.name),
+    prospectName: str(parsed(r.payload).prospectName) ?? "",
+    email: str(r.prospect_email) ?? "",
+    website: str(r.prospect_website) ?? "",
+  });
 }
 
 /**
@@ -43,14 +56,16 @@ export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date
   const to = new Date(now.getTime() + LIVE_WINDOW.beforeMs).toISOString();
   const [booked, calendar] = await Promise.all([
     db.execute({
-      sql: `SELECT c.id AS call_id, b.id AS booking_id, b.payload, b.prospect_email, b.meeting_url, b.starts_at
+      sql: `SELECT c.id AS call_id, b.id AS booking_id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at,
+          (SELECT content FROM reports WHERE booking_id = b.id LIMIT 1) AS report
         FROM calls c JOIN bookings b ON b.id = c.booking_id
         WHERE c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ?`,
       args: [from, to],
     }),
     db.execute({
       sql: `SELECT k.id AS call_id, k.booking_id, k.meeting_url, k.starts_at, cal.user_id, cal.email AS rep,
-          b.payload, b.prospect_email, b.cancelled_at
+          b.payload, b.prospect_email, b.prospect_website, b.cancelled_at,
+          (SELECT content FROM reports WHERE booking_id = b.id LIMIT 1) AS report
         FROM calendar_bots k LEFT JOIN calendars cal ON cal.id = k.calendar_id LEFT JOIN bookings b ON b.id = k.booking_id
         WHERE k.status = 'scheduled' AND k.starts_at >= ? AND k.starts_at <= ?`,
       args: [from, to],
@@ -59,7 +74,7 @@ export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date
   const calls: LiveCall[] = booked.rows.map((r: Row) => ({
     callId: String(r.call_id),
     source: "booking",
-    title: prospectName(r.payload) ?? str(r.prospect_email) ?? "Unnamed Prospect",
+    title: bookedName(r),
     email: str(r.prospect_email),
     platform: platformName(str(r.meeting_url)),
     startsAt: String(r.starts_at),
@@ -76,7 +91,7 @@ export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date
     calls.push({
       callId: String(r.call_id),
       source: "calendar",
-      title: prospectName(r.payload) ?? str(r.prospect_email) ?? `Meeting On ${platform ?? "A Meeting Link"}`,
+      title: bookingId ? bookedName(r) : `Meeting On ${platform ?? "A Meeting Link"}`,
       email: str(r.prospect_email),
       platform,
       startsAt: String(r.starts_at),

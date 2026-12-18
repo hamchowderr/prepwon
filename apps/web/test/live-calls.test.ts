@@ -67,6 +67,20 @@ describe("liveCalls", () => {
     expect(calls[0]).toMatchObject({ source: "booking", rep: null, email: "earlier@prospect.example", bookingId: "earlier" });
   });
 
+  it("names a call by the company its report found, as the Calls page does", async () => {
+    const { db, book, bot, calendar, calBot } = await orgDb();
+    await book("rr", "2026-12-17T11:50:00Z", "Dana Ortiz");
+    await bot("c-rr", "rr");
+    await db.execute({
+      sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r-rr', 'rr', 'ready', ?, 'x', 'x')",
+      args: [JSON.stringify({ company: { name: "Ridge Roofing Co" } })],
+    });
+    await book("js", "2026-12-17T11:55:00Z", "js");
+    await calendar("cal-sam", "u-sam", "sam@acme.test");
+    await calBot("k-js", "cal-sam", "2026-12-17T11:55:00Z", "js");
+    expect((await liveCalls(db, OWNER, NOW)).map((c) => c.title)).toEqual(["Ridge Roofing Co", "js@prospect.example"]);
+  });
+
   it("adds calendar meetings, each with its rep; a member sees only their own calendar's", async () => {
     const { db, book, calendar, calBot } = await orgDb();
     await calendar("cal-sam", "u-sam", "sam@acme.test");
