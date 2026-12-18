@@ -59,10 +59,22 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const company = `Report Agency ${Date.now()}`;
   await signUp(page, `owner-${Date.now()}@agency.example`, company);
-  await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get Your First Report" })).toBeVisible();
   await seedBooking(company);
 
-  for (const path of ["/app", "/app/report", "/app/report/bk1"]) {
+  // Home: the team's week on one screen, the call in Coming Up opening its report.
+  await page.goto(`${base()}/app`);
+  await expect(page.locator("h1").first()).toHaveText("This Week");
+  const coming = page.getByRole("region", { name: "Coming Up" });
+  await expect(coming.getByRole("link", { name: /Ridge Roofing Co/ })).toContainText("Report Ready");
+  await expect(page.getByRole("link", { name: /Calls This Week/ })).toContainText("1");
+  await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  await coming.getByRole("link", { name: /Ridge Roofing Co/ }).click();
+  await page.waitForURL(`${base()}/app/report/bk1`);
+
+  for (const path of ["/app/report", "/app/report/bk1"]) {
     expect((await page.goto(base() + path))?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
     await expect(page.getByRole("heading", { name: "Likely Problems To Confirm" })).toBeVisible();
@@ -71,8 +83,8 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
     await expect(page.getByText("Missed-Call Text Back")).toBeVisible();
     await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
   }
-  // The sidebar lists the coming-up call.
-  await expect(page.locator("[data-sidebar=sidebar]").getByText("Coming Up")).toBeVisible();
+  // Upcoming calls live on Home and Calls, not in the sidebar.
+  await expect(page.locator("[data-sidebar=sidebar]").getByText("Coming Up")).toHaveCount(0);
 
   await page.goto(`${base()}/app/calls`);
   await expect(page.locator("h1").first()).toHaveText("Calls");
@@ -104,11 +116,10 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 800 });
 
-  // A cancelled call leaves Coming Up and says so on its report.
+  // A cancelled call says so on its report.
   await cancelBooking(company);
   await page.goto(`${base()}/app/report/bk1`);
   await expect(page.getByText("Meeting Cancelled")).toBeVisible();
   await expect(page.getByRole("button", { name: "Run Report Again" })).toHaveCount(0);
-  await expect(page.locator("[data-sidebar=sidebar]").getByText("No calls booked.")).toBeVisible();
   expect(errors.filter((e) => !/status of 404/.test(e))).toEqual([]);
 });

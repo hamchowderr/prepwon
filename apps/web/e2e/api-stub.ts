@@ -273,7 +273,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(200, {
         month: "2026-12",
-        resetsOn: "2027-01-01",
+        resetsOn: "January 1",
         items: [
           { kind: "bot_minutes", used: 300, limit: 600 },
           { kind: "research_runs", used: 50, limit: 50 },

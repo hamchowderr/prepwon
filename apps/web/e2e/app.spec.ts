@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 const base = () => process.env.BASE_URL!;
 
 const APP_PAGES = [
-  { path: "/app", heading: /answers four calls in ten/ },
+  { path: "/app", heading: /^Get Your First Report$/ },
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
   { path: "/app/report", heading: /Ridge Flooring/ },
   { path: "/app/deals", heading: /^Deals$/ },
@@ -114,6 +114,16 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.waitForURL(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
+  // The sidebar: inset (no border line down its edge), Settings only in the account menu.
+  const sidebar = page.locator("[data-slot=sidebar-container]");
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).borderRightWidth)).toBe("0px");
+  const nav = page.locator("[data-sidebar=content]");
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.waitForURL(`${base()}/app/settings`);
+  await expect(page.locator("header").getByText("Settings", { exact: true })).toBeVisible();
+
   // Setup again goes straight to the app: one organisation per owner.
   await page.goto(`${base()}/app/setup`);
   await expect(page).toHaveURL(`${base()}/app`);
@@ -122,7 +132,8 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     const response = await page.goto(base() + path);
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText(heading);
-    await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
+    // Home shows first steps before any booking; the other pages show their samples.
+    if (path !== "/app") await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
   }
 
