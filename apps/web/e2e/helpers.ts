@@ -179,3 +179,53 @@ export async function seedLiveCalls(company: string, bookingCallId: string) {
     control.close();
   }
 }
+
+/** A booking two hours out with a finished report and its scheduled call (id `callId`), as the server's booking workflow writes them. */
+export async function seedBooking(company: string, callId = "c1") {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const startsAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const payload = { prospectName: "Dana Ortiz", prospectEmail: "dana@ridgeroofing.example", website: "https://ridgeroofing.example", meetingUrl: "https://meet.google.com/abc-defg-hij", startAt: startsAt };
+    await db.execute({
+      sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES ('bk1', ?, ?, ?, ?, ?, ?)",
+      args: [startsAt, JSON.stringify(payload), payload.prospectEmail, payload.website, payload.meetingUrl, startsAt],
+    });
+    const report = {
+      version: 1,
+      prospect: { name: "Dana Ortiz", email: "dana@ridgeroofing.example", website: "https://ridgeroofing.example" },
+      company: { name: "Ridge Roofing Co", domain: "ridgeroofing.example", description: "A family roofing crew serving the county since 2009." },
+      industry: "Roofing",
+      facts: [{ field: "booking_tool", label: "Booking Tool", value: "Contact form only", source: "https://ridgeroofing.example/contact", quote: "Leave a message" }],
+      notFound: ["Team Size"],
+      problems: [
+        { lever: "conv", problem: "Calls during jobs may go to voicemail.", quote: "Leave a message and we will call you back", source: "https://ridgeroofing.example/contact", ask: "When you are on a roof and the phone rings, what happens to that call?", basis: "business" },
+      ],
+      focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: "Roofing", source: "Usual figures" },
+      fixes: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500 }],
+      numbersToAsk: [{ lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?" }],
+      notes: [],
+    };
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify(report), startsAt, startsAt] });
+    await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, join_at, created_at) VALUES (?, 'bk1', 'scheduled', ?, ?)", args: [callId, startsAt, startsAt] });
+  } finally {
+    control.close();
+  }
+}
+
+/** Moves bk1's meeting to start `minutes` from now (negative: already started), as time passing would. */
+export async function moveCall(company: string, minutes: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date(Date.now() + minutes * 60 * 1000).toISOString();
+    await db.execute({ sql: "UPDATE bookings SET starts_at = ? WHERE id = 'bk1'", args: [at] });
+    await db.execute({ sql: "UPDATE calls SET join_at = ? WHERE booking_id = 'bk1'", args: [at] });
+  } finally {
+    control.close();
+  }
+}
