@@ -179,7 +179,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
   );
 
   const actions = (
-    <div className="grid grid-cols-2 gap-2 sm:flex">
+    <div className={cn("grid grid-cols-2 gap-2", !wide && "sm:flex")}>
       <button type="button" onClick={() => replace(randomAppearance(appearance))} className={secondaryAction}>
         <Shuffle className="size-4" aria-hidden="true" />
         Random
@@ -198,7 +198,8 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
           {accents}
           {fonts}
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        {/* Spread over the full height of the Theme column, so it ends level with Font. */}
+        <div className="flex min-w-0 flex-col gap-5 lg:justify-between">
           {sizing}
           {layout}
           {actions}

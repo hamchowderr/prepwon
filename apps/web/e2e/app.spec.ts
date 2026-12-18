@@ -174,6 +174,13 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.goto(`${base()}/app/settings?tab=appearance`);
   const html = page.locator("html");
   const group = (name: string) => page.getByRole("group", { name });
+  // The right column ends level with Font: no empty space under Random and Reset.
+  const bottom = async (l: ReturnType<typeof page.locator>) => {
+    const box = await l.boundingBox();
+    return box ? box.y + box.height : 0;
+  };
+  const fontEnd = await bottom(group("Font").getByRole("button").last());
+  expect(Math.abs((await bottom(page.getByRole("button", { name: "Reset to Default" }))) - fontEnd)).toBeLessThanOrEqual(1);
   await group("Theme").getByRole("button", { name: "Paper" }).click();
   await expect(html).toHaveAttribute("data-pw-theme", "paper");
   await expect(html).toHaveAttribute("data-pw-mode", "light");
