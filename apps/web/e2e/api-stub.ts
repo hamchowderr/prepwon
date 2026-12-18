@@ -142,12 +142,18 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const calendars = new Map<string, { id: string; userId: string; platform: string; email: string; status: string }[]>();
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
+  // The rep's sales-call marks per calendar, by event id.
+  const salesMarks = new Map<string, Map<string, boolean>>();
   const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
     const skipped = skips.get(calendarId) ?? new Set<string>();
     const withSkip = (ev: { id: string; seriesId: string | null; decision: { record: boolean; reason?: string }; bot: string | null }) => {
       const scope = skipped.has(`event:${ev.id}`) ? "event" : ev.seriesId && skipped.has(`series:${ev.seriesId}`) ? "series" : null;
-      return scope ? { ...ev, skipped: scope, decision: { record: false, reason: "skipped" }, bot: null } : { ...ev, skipped: null };
+      const mark = salesMarks.get(calendarId)?.get(ev.id) ?? null;
+      // The server's guess: a one-off meeting with outside guests (the stub's meetings each have one company).
+      const guess = ev.decision.record && !ev.seriesId;
+      const sales = { salesMark: mark, salesCall: ev.decision.record && (mark ?? guess) };
+      return scope ? { ...ev, ...sales, skipped: scope, decision: { record: false, reason: "skipped" }, bot: null, salesCall: false } : { ...ev, ...sales, skipped: null };
     };
     return [
       { id: "ev1", title: "Intro call · Ridge Roofing", startAt: at(26), endAt: at(26.5), meetingUrl: "https://meet.google.com/abc-defg-hij", guests: [{ email: "dana@ridgeroofing.example", name: "Dana Ortiz" }], decision: { record: true }, bot: "scheduled", seriesId: null },
@@ -181,6 +187,19 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       calendars.set(orgId, [{ id: `cal_${Date.now()}`, userId: "rep", platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
       res.writeHead(302, { location: `${appUrl}/app/calendar?calendar=connected` });
       return res.end();
+    }
+    const salesPath = url.pathname.match(/^\/orgs\/([^/]+)\/calendars\/([^/]+)\/events\/([^/]+)\/sales$/);
+    if (salesPath && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, calendarId, eventId] = salesPath as unknown as [string, string, string, string];
+      if (!(calendars.get(orgId) ?? []).some((c) => c.id === calendarId)) return send(404, { error: "not_found" });
+      if (!calendarEvents(calendarId).some((e) => e.id === eventId)) return send(404, { error: "not_found" });
+      const sales = (JSON.parse(body || "{}") as { sales?: boolean | null }).sales ?? null;
+      const marks = salesMarks.get(calendarId) ?? new Map<string, boolean>();
+      if (sales === null) marks.delete(eventId);
+      else marks.set(eventId, sales);
+      salesMarks.set(calendarId, marks);
+      return send(200, { ok: true });
     }
     const skip = url.pathname.match(/^\/orgs\/([^/]+)\/calendars\/([^/]+)\/events\/([^/]+)\/skip$/);
     if (skip) {

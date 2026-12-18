@@ -103,6 +103,7 @@ describe('apiRoutes', () => {
       ['GET', '/orgs/:orgId/calendars/:calendarId/events', false],
       ['POST', '/orgs/:orgId/calendars/:calendarId/events/:eventId/skip', false],
       ['DELETE', '/orgs/:orgId/calendars/:calendarId/events/:eventId/skip', false],
+      ['POST', '/orgs/:orgId/calendars/:calendarId/events/:eventId/sales', false],
       ['GET', '/calendar/oauth/callback', false],
       ['POST', '/recall/calendar', false],
       ['POST', '/orgs/:orgId/company/draft', false],
@@ -142,20 +143,20 @@ describe('apiRoutes', () => {
     await handlerOf(routes[6]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
     await handlerOf(routes[7]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[11]!)(context({ orgId: 'o1', calendarId: 'c1' }) as never, (async () => {}) as never);
-    for (const i of [12, 13]) await handlerOf(routes[i]!)(context({ orgId: 'o1', calendarId: 'c1', eventId: 'e1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[14]!)(context() as never, (async () => {}) as never);
+    for (const i of [12, 13, 14]) await handlerOf(routes[i]!)(context({ orgId: 'o1', calendarId: 'c1', eventId: 'e1' }) as never, (async () => {}) as never);
     await handlerOf(routes[15]!)(context() as never, (async () => {}) as never);
-    await handlerOf(routes[17]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [18, 19, 20, 21, 22, 23]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
-    for (const i of [24, 25, 26, 27, 28, 29]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[30]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[31]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[32]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[16]!)(context() as never, (async () => {}) as never);
+    await handlerOf(routes[18]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [19, 20, 21, 22, 23, 24]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
+    for (const i of [25, 26, 27, 28, 29, 30]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[31]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[32]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[33]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [34, 35]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
-    await handlerOf(routes[36]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[34]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [35, 36]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
+    await handlerOf(routes[37]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [37, 38, 39]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [38, 39, 40]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -167,6 +168,7 @@ describe('apiRoutes', () => {
       'calendars o1 c1 events',
       'calendars o1 c1 skip e1',
       'calendars o1 c1 skip e1',
+      'calendars o1 c1 sales e1',
       'calendar callback',
       'recall webhook',
       'company o1 approve',

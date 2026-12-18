@@ -35,6 +35,10 @@ export interface CalendarEvent {
   seriesId: string | null;
   /** Whether the rep skipped this meeting, or its whole series. */
   skipped: SkipScope | null;
+  /** Whether it gets a report: the rep's mark, else Prepwon's guess (one company, a few guests, not a series). */
+  salesCall: boolean;
+  /** The rep's own mark, or null when Prepwon guessed. */
+  salesMark: boolean | null;
   /** The connected calendar it is on (added by the web app, which lists several). */
   calendarId?: string;
 }
