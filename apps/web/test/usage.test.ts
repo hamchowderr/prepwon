@@ -21,3 +21,16 @@ describe("this month's use", () => {
     expect(usageLine({ kind: "research_runs", used: 7, limit: null })).toEqual({ text: "7 · No Cap", share: null, full: false });
   });
 });
+
+describe("the usage panel", () => {
+  it("shows the reset day the server sends, as the server words it", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { UsagePanel } = await import("@/app/app/(main)/settings/usage-panel");
+    // The server's summary() sends "January 1" (apps/server/test/usage.test.ts); reading it as an ISO date crashed Settings.
+    const html = renderToStaticMarkup(
+      createElement(UsagePanel, { usage: { month: "2026-12", resetsOn: "January 1", items: [{ kind: "research_runs", used: 3, limit: 50 }] } }),
+    );
+    expect(html).toContain("Resets January 1");
+  });
+});

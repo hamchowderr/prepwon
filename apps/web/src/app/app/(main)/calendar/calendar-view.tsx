@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { type CalendarEvent, SKIP_LABEL } from "@/lib/calendars";
 import { AGENDA } from "@/lib/sample";
 import { cn } from "@/lib/utils";
-import { skipMeeting } from "./actions";
+import { markSalesCall, skipMeeting } from "./actions";
 
 const RULES = [
   { id: "booked", title: "Booked sales calls only", body: "Bots join events booked through your booking tool or CRM." },
@@ -127,6 +127,27 @@ function SkipButton({ ev, scope, undo, children }: { ev: CalendarEvent; scope: "
   );
 }
 
+/** Marks a meeting a sales call or not; on a mark Prepwon made itself, the other answer. */
+function SalesButton({ ev }: { ev: CalendarEvent }) {
+  const label = ev.salesCall ? "Not A Sales Call" : "Sales Call";
+  // Going back to Prepwon's guess is the same as the opposite answer, so a mark that matches the guess is cleared.
+  const value = ev.salesCall ? "no" : "yes";
+  return (
+    <form action={markSalesCall}>
+      <input type="hidden" name="calendar" value={ev.calendarId ?? ""} />
+      <input type="hidden" name="event" value={ev.id} />
+      <input type="hidden" name="sales" value={value} />
+      <button
+        type="submit"
+        aria-label={`${label}: ${ev.title}`}
+        className="rounded-full border border-pw-line px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-pw-ink2 hover:border-pw-ink3 hover:text-pw-ink"
+      >
+        {label}
+      </button>
+    </form>
+  );
+}
+
 /** The bot chip, with Skip (and Skip Series) on a meeting that gets a bot, or Undo on a skipped one. */
 function BotControls({ ev }: { ev: CalendarEvent }) {
   const buttons = !ev.calendarId
@@ -136,6 +157,7 @@ function BotControls({ ev }: { ev: CalendarEvent }) {
       : ev.decision.record
         ? (
             <>
+              <SalesButton ev={ev} />
               <SkipButton ev={ev} scope="event">Skip</SkipButton>
               {ev.seriesId && <SkipButton ev={ev} scope="series">Skip Series</SkipButton>}
             </>
@@ -144,6 +166,7 @@ function BotControls({ ev }: { ev: CalendarEvent }) {
   return (
     <span className="flex flex-wrap items-center justify-end gap-2">
       {botChip(ev)}
+      {ev.decision.record && !ev.skipped && <Chip tone={ev.salesCall ? "good" : undefined}>{ev.salesCall ? "Report" : "No Report"}</Chip>}
       {buttons}
     </span>
   );
@@ -171,7 +194,8 @@ function RealCalendar({ accounts, events }: { accounts: React.ReactNode; events:
           <PanelHead id="rule-title" title="Which Calls Get a Bot" />
           <p className="m-0 px-5 pb-5 text-sm text-pw-ink2">
             Meetings with a meeting link and at least one guest from outside your company. Meetings with only your team, and
-            meetings you declined, are skipped. Skip any other meeting, or its whole series, from the list.
+            meetings you declined, are skipped. Skip any other meeting, or its whole series, from the list. A report is written
+            only for sales calls: one to three guests from one company, not a repeating meeting. Mark any meeting either way.
           </p>
         </Panel>
       </div>

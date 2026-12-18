@@ -125,35 +125,6 @@ export const LEVERS: Lever[] = [
   },
 ];
 
-export const QUESTIONS = [
-  {
-    ask: "When a call comes in after five, who picks it up?",
-    why: "Confirms the leak. Listen for: nobody, voicemail, my phone.",
-  },
-  {
-    ask: "Of the people who leave a message, how many do you reach the next day?",
-    why: "Gives the close rate on missed calls. Your estimate is 18%.",
-  },
-  {
-    ask: "What does a typical floor job come to?",
-    why: "Checks the $2,800 average from their price page.",
-  },
-];
-
-export const SOURCES = [
-  { fact: "No phone number above the fold on the contact page", where: "page 7" },
-  { fact: "3 Google ads running since October", where: "ads library" },
-  { fact: "Reviews say “hard to reach” 4 times", where: "Google reviews" },
-  { fact: "Earlier note: wanted prices first", where: "GoHighLevel" },
-];
-
-export const TIMELINE = [
-  { what: "Read 28 pages, reviews and ads", at: "9:12", done: true },
-  { what: "Found the leak", at: "9:14", done: true },
-  { what: "Wrote 3 questions", at: "9:15", done: true },
-  { what: "Bot joins Zoom", at: "10:29", done: false },
-];
-
 export const CALL_STEPS = [
   { step: "Objective", ask: "What would make next year a great year for the business?" },
   { step: "Why it matters", ask: "What changes for you if you hit that number?" },
