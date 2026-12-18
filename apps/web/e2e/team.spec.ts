@@ -2,7 +2,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { base, codeFor, inviteFor, signUp } from "./helpers";
 
 async function invite(page: Page, email: string, role: "Member" | "Owner") {
-  await page.goto(`${base()}/app/settings`);
+  await page.goto(`${base()}/app/settings?tab=team`);
   const form = page.getByRole("form", { name: "Invite A Teammate" });
   await form.getByLabel("Teammate's Email").fill(email);
   await form.getByLabel("Role").selectOption({ label: role });
@@ -47,7 +47,7 @@ test("an invited teammate joins as a member, sees the company, and cannot change
   await expect(switcher).toContainText(companyA);
   await expect(switcher).toContainText("Member");
 
-  await sam.goto(`${base()}/app/settings`);
+  await sam.goto(`${base()}/app/settings?tab=team`);
   await expect(sam.getByText("Only Owners Change The Team")).toBeVisible();
   await expect(sam.getByRole("form", { name: "Invite A Teammate" })).toHaveCount(0);
   await expect(sam.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
@@ -63,11 +63,11 @@ test("an invited teammate joins as a member, sees the company, and cannot change
   await sam.getByRole("menuitem", { name: new RegExp(companyB) }).click();
   await expect(sam.getByRole("button", { name: "Switch company" })).toContainText(companyB);
   await expect(sam.getByRole("button", { name: "Switch company" })).toContainText("Owner");
-  await sam.goto(`${base()}/app/settings`);
+  await sam.goto(`${base()}/app/settings?tab=team`);
   await expect(sam.getByRole("form", { name: "Invite A Teammate" })).toBeVisible();
 
   // The owner of the first company makes the teammate an owner, then removes them.
-  await page.goto(`${base()}/app/settings`);
+  await page.goto(`${base()}/app/settings?tab=team`);
   await expect(page.getByRole("list", { name: "Pending Invites" })).toHaveCount(0);
   await page.getByLabel(`Role for ${teammate}`).selectOption("owner");
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
@@ -76,7 +76,7 @@ test("an invited teammate joins as a member, sees the company, and cannot change
 
   // Phones: the team panel fits.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${base()}/app/settings`);
+  await page.goto(`${base()}/app/settings?tab=team`);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(over).toBeLessThanOrEqual(0);
   // Long emails wrap inside their card instead of running past its edge.

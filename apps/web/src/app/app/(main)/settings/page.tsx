@@ -4,15 +4,17 @@ import { PageTitle, Panel, PanelHead } from "@/components/app/parts";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
+import { openTab } from "@/lib/settings-tabs";
 import { loadUsage } from "@/lib/server/usage";
 import { AppearanceSettings, SignOutButton } from "./settings-view";
 import { TeamPanel } from "./team-panel";
 import { UsagePanel } from "./usage-panel";
+import { SettingsTabs } from "./settings-tabs";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user, org } = await requireOrg();
   const { control } = await services();
   const cookie = (await headers()).get("cookie");
@@ -23,31 +25,35 @@ export default async function SettingsPage() {
     { label: "Website", value: org.website ?? "Not set" },
     { label: "Your role", value: org.role === "owner" ? "Owner" : "Member" },
   ];
+  const account = (
+    <Panel>
+      <PanelHead title="Account" />
+      <dl className="m-0 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 px-5 pb-4 text-sm">
+        {rows.map((r) => (
+          <div key={r.label} className="contents">
+            <dt className="text-pw-ink3">{r.label}</dt>
+            <dd className="m-0 min-w-0 text-pw-ink [overflow-wrap:anywhere]">{r.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="border-t border-pw-line px-5 py-4">
+        <SignOutButton />
+      </div>
+    </Panel>
+  );
+  const team = (
+    <TeamPanel
+      me={user.id}
+      owner={org.role === "owner"}
+      members={members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role }))}
+      invites={invites.map((i) => ({ id: i.id, email: i.email, role: i.role }))}
+    />
+  );
+  const use = usage ? <UsagePanel usage={usage} /> : <p className="m-0 text-sm text-pw-ink2">This month&apos;s use can&apos;t be loaded right now. Try again in a moment.</p>;
   return (
     <div className="flex max-w-[60rem] flex-col gap-5 px-5 py-6 sm:px-8">
-      <PageTitle title="Settings" lede="How the app looks on this device, your account, your team and this month's use." />
-      <AppearanceSettings />
-      {usage && <UsagePanel usage={usage} />}
-      <Panel>
-        <PanelHead title="Account" />
-        <dl className="m-0 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 px-5 pb-4 text-sm">
-          {rows.map((r) => (
-            <div key={r.label} className="contents">
-              <dt className="text-pw-ink3">{r.label}</dt>
-              <dd className="m-0 min-w-0 text-pw-ink [overflow-wrap:anywhere]">{r.value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="border-t border-pw-line px-5 py-4">
-          <SignOutButton />
-        </div>
-      </Panel>
-      <TeamPanel
-        me={user.id}
-        owner={org.role === "owner"}
-        members={members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role }))}
-        invites={invites.map((i) => ({ id: i.id, email: i.email, role: i.role }))}
-      />
+      <PageTitle title="Settings" lede="Your account, your team, this month's use and how the app looks on this device." />
+      <SettingsTabs initial={openTab((await searchParams).tab)} panels={{ account, team, usage: use, appearance: <AppearanceSettings /> }} />
     </div>
   );
 }
