@@ -79,4 +79,5 @@ export {
   type GatherOptions,
   type Gathered,
 } from './fixed/gather.ts';
-export { firecrawlSources, type Page, type SearchOptions, type Sources } from './fixed/sources.ts';
+export { firecrawlSources, pageSpeedMobile, probeLink, type LinkResult, type Page, type PhoneSpeed, type SearchOptions, type Sources } from './fixed/sources.ts';
+export { checkSite, linkState, pickActionLinks, type ActionLink, type Measured, type SiteCheck } from './fixed/site-check.ts';

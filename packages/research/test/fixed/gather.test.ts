@@ -37,6 +37,8 @@ describe('gather', () => {
     const firstOther = calls.findIndex((c) => c.kind === 'run' || c.kind === 'search');
     expect(calls.slice(0, firstOther).map((c) => c.kind)).toEqual(['map', 'scrape', 'scrape', 'scrape', 'scrape', 'scrape']);
     expect(calls.slice(firstOther).map((c) => c.target)).toEqual([
+      // The site check's phone speed starts as soon as the pages are read.
+      'crux vitals/current',
       'firecrawl-maps businesses/search',
       'firecrawl-maps businesses/reviews',
       'firecrawl-maps businesses/rating_trend',
@@ -75,7 +77,18 @@ describe('gather', () => {
     // Another business on the same BBB page is left out.
     expect(text('bbb')).not.toContain('Springfield Gutter');
     expect(text('tech')).toContain('relationships.technology.data.id: wordpress');
-    expect(g.checked).toEqual(['Google ads: none found']);
+    expect(g.checked).toEqual(['Google ads: none found', 'Booking and contact links: none found on the pages read', 'Mobile speed: could not be measured this time']);
+    expect(g.measured).toEqual([]);
+  });
+
+  it('adds the site check’s link results and measured facts', async () => {
+    const { sources } = replay({
+      scrape: async (url) => (url.endsWith('/contact') ? { url, title: 'Contact', markdown: '[Request A Free Estimate](/estimate)' } : null),
+      probe: async () => ({ status: 404 }),
+    });
+    const g = await gather('https://www.example-roofing.com/', sources);
+    expect(g.measured.map((m) => [m.field, m.url])).toEqual([['site_links', 'https://www.example-roofing.com/estimate']]);
+    expect(g.docs.find((d) => d.url === 'https://www.example-roofing.com/estimate')).toMatchObject({ kind: 'site', title: 'Link check: Request A Free Estimate' });
   });
 
   it('searches from the city and only the industry’s directories', async () => {

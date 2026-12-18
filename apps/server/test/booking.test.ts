@@ -199,7 +199,7 @@ describe('booking workflow', () => {
     expect(content.company).toEqual({ name: 'Example Roofing', domain: 'example-roofing.com', description: expect.stringContaining('roofs') });
     expect(content.industry).toBe('residential roofing');
     expect(content.facts.map((f) => f.label)).toEqual(['What They Do', 'Industry', 'Services', 'Location', 'How Customers Buy', 'What Reviews Say']);
-    expect(content.notFound).toEqual(['Customers', 'Rating And Reviews', 'Owner Replies To Reviews', 'Tools They Use', 'Runs Ads', 'Hiring']);
+    expect(content.notFound).toEqual(['Customers', 'Booking And Contact Links', 'Mobile Site Speed', 'Rating And Reviews', 'Owner Replies To Reviews', 'Tools They Use', 'Runs Ads', 'Hiring']);
     expect(content.openQuestions![0]).toEqual({
       field: 'target_customers',
       label: 'Customers',
@@ -207,7 +207,7 @@ describe('booking workflow', () => {
       checked: 'The home and contact pages',
     });
     // An item the research left out gets the checklist's own question.
-    expect(content.openQuestions![1]).toMatchObject({ field: 'rating', question: 'How do you get reviews from happy customers today?', checked: null });
+    expect(content.openQuestions!.find((q) => q.field === 'rating')).toMatchObject({ field: 'rating', question: 'How do you get reviews from happy customers today?', checked: null });
     // Two of the model's four problems survive the checks: one claims a loss, one cites the wrong page.
     expect(content.problems.map((p) => [p.lever, p.basis, p.source])).toEqual([
       ['conv', 'business', 'https://www.example-roofing.com/contact'],

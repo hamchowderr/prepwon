@@ -1,0 +1,18 @@
+{
+  "captchaResult": "CAPTCHA_NOT_NEEDED",
+  "kind": "pagespeedonline#result",
+  "id": "https://www.example-roofing.com/",
+  "analysisUTCTimestamp": "2026-12-17T23:50:00.000Z",
+  "lighthouseResult": {
+    "requestedUrl": "https://www.example-roofing.com/",
+    "finalUrl": "https://www.example-roofing.com/",
+    "lighthouseVersion": "12.8.2",
+    "configSettings": { "emulatedFormFactor": "mobile", "formFactor": "mobile" },
+    "categories": { "performance": { "id": "performance", "title": "Performance", "score": 0.42 } },
+    "audits": {
+      "largest-contentful-paint": { "id": "largest-contentful-paint", "score": 0.12, "numericValue": 5123.4, "numericUnit": "millisecond", "displayValue": "5.1 s" },
+      "total-blocking-time": { "id": "total-blocking-time", "score": 0.3, "numericValue": 812.2, "numericUnit": "millisecond", "displayValue": "810 ms" },
+      "cumulative-layout-shift": { "id": "cumulative-layout-shift", "score": 0.9, "numericValue": 0.08712, "numericUnit": "unitless", "displayValue": "0.087" }
+    }
+  }
+}
