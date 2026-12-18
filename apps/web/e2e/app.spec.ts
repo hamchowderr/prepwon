@@ -137,15 +137,35 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
   }
 
-  // Connections: no operator keys on this server, so CRM sign-in is off and says why.
+  // Connections: one section at a time; no operator keys on this server, so sign-ins are off and say why.
   await page.goto(`${base()}/app/connections`);
+  const sections = page.getByRole("tablist", { name: "Connection Sections" });
+  await expect(sections.getByRole("tab")).toHaveText([/^Booking Tools/, /^CRM/, /^Calendar/, /^Notices/, /^Payments/, /^Meetings/]);
+  await expect(sections.getByRole("tab", { name: /^Booking Tools/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Booking Tools That Work" })).toBeVisible();
+  // Every tool shows its logo, an SVG wherever the maker publishes one.
+  for (const img of await page.locator("main img, #main img").all()) {
+    expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);
+  }
+  await sections.getByRole("tab", { name: /^CRM/ }).click();
+  await expect(page).toHaveURL(/section=crm$/);
   const hubspot = page.getByRole("button", { name: "Sign in with HubSpot" });
   await expect(hubspot).toBeDisabled();
   await expect(page.getByText("Not set up on this server yet").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toHaveCount(0);
+  await sections.getByRole("tab", { name: /^Payments/ }).click();
   await expect(page.getByRole("button", { name: "Sign in with Stripe" })).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Booking Tools" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
+  await page.reload();
+  await expect(sections.getByRole("tab", { name: /^Payments/ })).toHaveAttribute("aria-selected", "true");
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `connections at ${width}`).toBeLessThanOrEqual(0);
+    if (shots) await page.screenshot({ path: `${shots}/connections-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (shots) await shot(page, `${shots}/connections-1440.png`);
 
   // Settings: Paper theme sticks across a reload; reset brings Night back.
   await page.goto(`${base()}/app/settings`);

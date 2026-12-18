@@ -8,7 +8,7 @@ test("a rep gets notices in Slack and Telegram, and disconnects them", async ({ 
   const stamp = Date.now();
   await signUp(page, `chat-${stamp}@agency.example`, `Chat Agency ${stamp}`);
 
-  await page.goto(`${base()}/app/connections`);
+  await page.goto(`${base()}/app/connections?section=notices`);
   const apps = page.getByRole("list", { name: "Your Chat Apps" });
   // Teams is not set up on this server.
   await expect(apps.getByRole("button", { name: "Coming Next" })).toHaveCount(1);

@@ -74,7 +74,7 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(cal.getByRole("button", { name: /^Intro call · Ridge Roofing, / })).toHaveCount(1);
 
   // Connections shows the same calendar.
-  await page.goto(`${base()}/app/connections`);
+  await page.goto(`${base()}/app/connections?section=calendar`);
   await expect(page.getByRole("list", { name: "Your Calendars" }).getByText("rep@agency.example")).toBeVisible();
 
   // Phones: one day at a time, and nothing scrolls sideways.

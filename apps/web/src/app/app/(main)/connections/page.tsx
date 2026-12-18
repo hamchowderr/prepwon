@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
-import { TOOLS, type Tool } from "@/lib/integrations";
+import { BOOKING_TOOLS, bookingToolName } from "@prepwon/domain";
+import { BOOKING_TOOL_LOGOS, TOOLS, type Tool } from "@/lib/integrations";
+import { connectedLabel, openSection } from "@/lib/connection-sections";
 import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
 import { headers } from "next/headers";
 import { apiBase } from "@/lib/server/api";
@@ -12,6 +14,9 @@ import { loadChatChannels } from "@/lib/server/notice-channels";
 import { requireOrg } from "@/lib/server/session";
 import { connectTool, disconnectTool } from "./actions";
 import { BookingWebhook } from "./booking-webhook";
+import { ConnectionSections } from "./connection-sections";
+
+const MEETING_APPS = [TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex];
 
 export const metadata: Metadata = { title: "Connections" };
 export const dynamic = "force-dynamic";
@@ -94,11 +99,11 @@ function ComingNext({ tool, does }: { tool: Tool; does: string }) {
   return (
     <Row
       tool={tool}
-      chip={<Chip>Not connected</Chip>}
+      chip={<Chip>Not Connected</Chip>}
       does={does}
       actions={
         <button type="button" disabled className={secondaryAction}>
-          Coming next
+          Coming Next
         </button>
       }
     />
@@ -112,7 +117,7 @@ function ConnectionRow({ state, owner }: { state: ConnectionState; owner: boolea
     return (
       <Row
         tool={tool}
-        chip={<Chip>Not connected</Chip>}
+        chip={<Chip>Not Connected</Chip>}
         does={does}
         actions={
           <span className="flex flex-col items-end gap-1">
@@ -130,7 +135,7 @@ function ConnectionRow({ state, owner }: { state: ConnectionState; owner: boolea
     return (
       <Row
         tool={tool}
-        chip={<Chip>Not connected</Chip>}
+        chip={<Chip>Not Connected</Chip>}
         does={does}
         account={`Sign in with your ${tool.name} account. You can disconnect any time.`}
         actions={
@@ -149,7 +154,7 @@ function ConnectionRow({ state, owner }: { state: ConnectionState; owner: boolea
   return (
     <Row
       tool={tool}
-      chip={connected ? <Chip tone="good">Connected</Chip> : <Chip tone="warn">Needs attention</Chip>}
+      chip={connected ? <Chip tone="good">Connected</Chip> : <Chip tone="warn">Needs Attention</Chip>}
       does={does}
       account={
         connected
@@ -194,6 +199,11 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
     loadChatChannels(org.id, cookie),
   ]);
   const connectedCount = states.filter((s) => s.state === "connected").length;
+  const hookView = hook && "view" in hook ? hook.view : null;
+  const bookingCount = (hookView?.tool ? 1 : 0) + scheduling.states.filter((s) => s.state === "connected").length;
+  const calendarView = calendars && "view" in calendars ? calendars.view : null;
+  const calendarCount = calendarView?.calendars.filter((c) => c.status === "connected").length ?? 0;
+  const chatView = chat && "view" in chat ? chat.view : null;
   const failed = typeof params.error === "string" ? params.error : "";
   const back = typeof params.back === "string" ? params.back : "";
   const owner = org.role === "owner";
@@ -236,67 +246,117 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
         </p>
       )}
 
-      <BookingWebhook
-        owner={owner}
-        ready={ready}
-        view={hook && "view" in hook ? hook.view : null}
-        error={hook && "error" in hook ? hook.error : null}
+      <ConnectionSections
+        initial={openSection(params)}
+        sections={[
+          {
+            id: "booking",
+            title: "Booking Tools",
+            status: hookView?.tool ? `${bookingToolName(hookView.tool) ?? "Booking Tool"} · ${connectedLabel(bookingCount)}` : connectedLabel(bookingCount),
+            content: (
+              <>
+                <BookingWebhook owner={owner} ready={ready} view={hookView} error={hook && "error" in hook ? hook.error : null} />
+                <Panel aria-labelledby="tools-title">
+                  <PanelHead id="tools-title" title="Or Sign In To Your Booking Tool" aside="One sign-in for the whole company" />
+                  <ul className="m-0 list-none p-0">
+                    {scheduling.states.map((s) => (
+                      <ConnectionRow key={s.provider} state={s} owner={owner} />
+                    ))}
+                  </ul>
+                </Panel>
+                <Panel aria-labelledby="works-title">
+                  <PanelHead id="works-title" title="Booking Tools That Work" />
+                  <ul className="m-0 grid list-none grid-cols-1 gap-3 px-5 pb-5 min-[420px]:grid-cols-3">
+                    {BOOKING_TOOLS.filter((t) => BOOKING_TOOL_LOGOS[t.id]).map((t) => (
+                      <li key={t.id} className="flex min-w-0 items-center gap-2 text-sm text-pw-ink">
+                        <Logo src={BOOKING_TOOL_LOGOS[t.id]!.logo} alt="" />
+                        <span className="min-w-0 truncate">{t.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              </>
+            ),
+          },
+          {
+            id: "crm",
+            title: "CRM",
+            status: connectedLabel(connectedCount),
+            attention: states.some((s) => s.state === "needs-attention"),
+            content: (
+              <Panel aria-labelledby="crm-title">
+                <PanelHead id="crm-title" title="CRM" aside="One sign-in for the whole company" />
+                <ul className="m-0 list-none p-0">
+                  {states.map((s) => (
+                    <ConnectionRow key={s.provider} state={s} owner={owner} />
+                  ))}
+                  <ComingNext
+                    tool={TOOLS.fluentcrm}
+                    does="Contacts, tags, notes and form answers. Asks for your WordPress site address and an application password."
+                  />
+                </ul>
+              </Panel>
+            ),
+          },
+          {
+            id: "calendar",
+            title: "Calendar",
+            status: connectedLabel(calendarCount),
+            content: (
+              <Panel aria-labelledby="cal-title">
+                <PanelHead id="cal-title" title="Calendar" aside="Each rep connects their own" />
+                <CalendarAccounts view={calendarView} from="connections" />
+              </Panel>
+            ),
+          },
+          {
+            id: "notices",
+            title: "Notices",
+            status: connectedLabel(chatView?.channels.length ?? 0),
+            content: (
+              <Panel aria-labelledby="msg-title">
+                <PanelHead id="msg-title" title="Notices" aside="Each rep connects their own" />
+                <ChatAccounts view={chatView} />
+              </Panel>
+            ),
+          },
+          {
+            id: "payments",
+            title: "Payments",
+            status: connectedLabel(payments.states.filter((s) => s.state === "connected").length),
+            attention: payments.states.some((s) => s.state === "needs-attention"),
+            content: (
+              <Panel aria-labelledby="pay-title">
+                <PanelHead id="pay-title" title="Payments" aside="One sign-in for the whole company" />
+                <ul className="m-0 list-none p-0">
+                  {payments.states.map((s) => (
+                    <ConnectionRow key={s.provider} state={s} owner={owner} />
+                  ))}
+                </ul>
+              </Panel>
+            ),
+          },
+          {
+            id: "meetings",
+            title: "Meetings",
+            status: `${MEETING_APPS.length} Apps Supported`,
+            content: (
+              <Panel aria-labelledby="meet-title">
+                <PanelHead id="meet-title" title="Meetings" aside="Included in your plan" />
+                <p className="m-0 px-5 text-sm text-pw-ink2">The meeting bot joins calls on these apps by their meeting link.</p>
+                <ul className="m-0 grid list-none grid-cols-1 gap-3 px-5 py-4 min-[420px]:grid-cols-2">
+                  {MEETING_APPS.map((t) => (
+                    <li key={t.name} className="flex items-center gap-2 text-sm text-pw-ink">
+                      <Logo src={t.logo} alt="" />
+                      {t.name}
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            ),
+          },
+        ]}
       />
-
-      <Panel aria-labelledby="tools-title">
-        <PanelHead id="tools-title" title="Booking Tools" aside="One sign-in for the whole company" />
-        <ul className="m-0 list-none p-0">
-          {scheduling.states.map((s) => (
-            <ConnectionRow key={s.provider} state={s} owner={owner} />
-          ))}
-        </ul>
-      </Panel>
-
-      <Panel aria-labelledby="crm-title">
-        <PanelHead id="crm-title" title="CRM" aside={`${connectedCount} of ${states.length + 1} connected · one sign-in for the whole company`} />
-        <ul className="m-0 list-none p-0">
-          {states.map((s) => (
-            <ConnectionRow key={s.provider} state={s} owner={owner} />
-          ))}
-          <ComingNext
-            tool={TOOLS.fluentcrm}
-            does="Contacts, tags, notes and form answers. Asks for your WordPress site address and an application password."
-          />
-        </ul>
-      </Panel>
-
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Panel aria-labelledby="cal-title">
-          <PanelHead id="cal-title" title="Calendar" aside="Each rep connects their own" />
-          <CalendarAccounts view={calendars && "view" in calendars ? calendars.view : null} from="connections" />
-        </Panel>
-        <Panel aria-labelledby="msg-title">
-          <PanelHead id="msg-title" title="Notices" aside="Each rep connects their own" />
-          <ChatAccounts view={chat && "view" in chat ? chat.view : null} />
-        </Panel>
-        <Panel aria-labelledby="pay-title">
-          <PanelHead id="pay-title" title="Payments" aside="One sign-in for the whole company" />
-          <ul className="m-0 list-none p-0">
-            {payments.states.map((s) => (
-              <ConnectionRow key={s.provider} state={s} owner={owner} />
-            ))}
-          </ul>
-        </Panel>
-        <Panel aria-labelledby="meet-title">
-          <PanelHead id="meet-title" title="Meetings" aside="Nothing to connect" />
-          <p className="m-0 px-5 text-sm text-pw-ink2">
-            The meeting bot joins by link on each of these. It is part of your plan, so there is no account to add.
-          </p>
-          <div className="flex flex-wrap gap-4 px-5 py-4">
-            {[TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex].map((t) => (
-              <span key={t.name} className="flex items-center gap-2 text-sm text-pw-ink">
-                <Logo src={t.logo} alt="" size={18} />
-                {t.name}
-              </span>
-            ))}
-          </div>
-        </Panel>
-      </div>
     </div>
   );
 }
