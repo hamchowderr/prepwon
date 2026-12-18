@@ -99,7 +99,7 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
           }
         >
           {o.upcoming.length === 0 ? (
-            <p className="m-0 px-3 py-2 text-sm text-pw-ink2">No calls booked yet. New bookings and sales calls on your calendar show here.</p>
+            <p className="m-0 px-3 py-2 text-sm text-pw-ink2">Nothing coming up. New bookings and sales calls on your calendar show here.</p>
           ) : (
             <ItemGroup className="gap-1">
               {o.upcoming.map((c) => (
