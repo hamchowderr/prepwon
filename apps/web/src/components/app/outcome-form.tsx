@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { type OutcomeState, recordOutcome } from "@/app/app/(main)/report/[bookingId]/actions";
 
 const field =
-  "min-h-11 rounded-[8px] border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
+  "min-h-11 rounded-pw-8 border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
 
 /** Shown in this order: the decided outcomes first. */
 const CHOICES: DealStage[] = ["won", "lost", "open"];
@@ -47,7 +47,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
             <label
               key={s}
               className={cn(
-                "flex min-h-11 cursor-pointer items-center justify-center rounded-[8px] border px-2 text-sm font-bold whitespace-nowrap",
+                "flex min-h-11 cursor-pointer items-center justify-center rounded-pw-8 border px-2 text-sm font-bold whitespace-nowrap",
                 stage === s ? "border-pw-accent bg-pw-hl text-pw-ink" : "border-pw-ink3 text-pw-ink2",
               )}
             >

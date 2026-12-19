@@ -10,7 +10,7 @@ export function SampleReport() {
       <SampleNote>Sample report. Each booked call gets one like it, written from the prospect&apos;s website and your playbooks.</SampleNote>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
-          <span className="flex size-14 flex-none items-center justify-center rounded-[12px] border border-pw-line bg-pw-panel font-serif text-2xl text-pw-ink2">
+          <span className="flex size-14 flex-none items-center justify-center rounded-pw-12 border border-pw-line bg-pw-panel font-serif text-2xl text-pw-ink2">
             R
           </span>
           <div>
@@ -38,7 +38,7 @@ export function SampleReport() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]">
+          <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
             <p className="m-0 text-xs font-bold tracking-[0.08em] text-[#f2b89a] uppercase">Lead with · scores 9 of 10</p>
             <p className="m-0 mt-2 text-sm text-[#e9e2f2]">Worth about +$41,600 a year · $1,500 setup + $297 a month · from your playbook</p>
             <h2 className="m-0 mt-2 font-serif text-[2rem] font-medium">Missed-call text-back</h2>
@@ -78,8 +78,8 @@ export function SampleReport() {
                           placeholder="Type theirs"
                           className={
                             l.source === "Said"
-                              ? "min-h-10 w-28 rounded-[8px] border border-pw-ink3 bg-pw-surface px-2 text-pw-ink"
-                              : "min-h-10 w-28 rounded-[8px] border border-dashed border-pw-ink3 bg-transparent px-2 text-pw-ink placeholder:text-pw-ink3"
+                              ? "min-h-10 w-28 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-2 text-pw-ink"
+                              : "min-h-10 w-28 rounded-pw-8 border border-dashed border-pw-ink3 bg-transparent px-2 text-pw-ink placeholder:text-pw-ink3"
                           }
                         />
                       </td>

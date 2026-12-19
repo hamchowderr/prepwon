@@ -9,7 +9,7 @@ import type { FollowUp, RepFollowUp } from "@/lib/follow-up";
 import { cn } from "@/lib/utils";
 
 const field =
-  "w-full rounded-[8px] border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
+  "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
@@ -114,7 +114,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
         ) : (
           <>
             {state?.url && (
-              <div className="flex flex-col gap-2 rounded-[10px] border border-pw-line p-3">
+              <div className="flex flex-col gap-2 rounded-pw-10 border border-pw-line p-3">
                 <p className="m-0 text-sm text-pw-ink2">
                   {f.acceptedAt ? (
                     <>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Mono, Manrope, Newsreader } from "next/font/google";
+import { appFontVariables } from "@/lib/app-fonts";
 import "./globals.css";
 
 const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap" });
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${newsreader.variable} ${dmMono.variable}`}>
+    <html lang="en" className={`${manrope.variable} ${newsreader.variable} ${dmMono.variable} ${appFontVariables}`}>
       <body>{children}</body>
     </html>
   );

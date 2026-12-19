@@ -22,8 +22,8 @@ export interface TeamInvite {
 const ROLE = { owner: "Owner", member: "Member" } as const;
 
 const field =
-  "min-h-11 rounded-[8px] border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
-const select = "min-h-11 rounded-[8px] border border-pw-ink3 bg-pw-surface px-3 text-base text-pw-ink";
+  "min-h-11 rounded-pw-8 border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
+const select = "min-h-11 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3 text-base text-pw-ink";
 const small = cn(secondaryAction, "min-h-9 px-3");
 
 /**

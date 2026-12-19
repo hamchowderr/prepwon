@@ -18,7 +18,7 @@ const tone = (d: Deal) => (d.stage === "won" ? "good" : d.stage === "lost" ? "wa
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-[14px] border border-pw-line bg-pw-surface p-4">
+    <div className="flex min-w-0 flex-col gap-1 rounded-pw-14 border border-pw-line bg-pw-surface p-4">
       <span className="text-xs font-bold whitespace-nowrap text-pw-ink3">{label}</span>
       <span className="font-serif text-[2rem] leading-none font-medium text-pw-ink tabular-nums">{value}</span>
       {note && <span className="truncate text-xs text-pw-ink2">{note}</span>}

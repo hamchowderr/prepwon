@@ -24,7 +24,7 @@ export function CallsView() {
       <SampleNote />
       <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <div role="tablist" aria-label="Calls" className="grid grid-cols-2 rounded-[10px] border border-pw-line bg-pw-panel p-1">
+          <div role="tablist" aria-label="Calls" className="grid grid-cols-2 rounded-pw-10 border border-pw-line bg-pw-panel p-1">
             {(["live", "past"] as const).map((t) => (
               <button
                 key={t}
@@ -33,7 +33,7 @@ export function CallsView() {
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
                 className={cn(
-                  "min-h-9 cursor-pointer rounded-[8px] border-0 bg-transparent text-sm text-pw-ink2",
+                  "min-h-9 cursor-pointer rounded-pw-8 border-0 bg-transparent text-sm text-pw-ink2",
                   tab === t && "bg-pw-surface font-bold text-pw-ink",
                 )}
               >
@@ -42,7 +42,7 @@ export function CallsView() {
             ))}
           </div>
           {tab === "live" ? (
-            <p className="m-0 rounded-[10px] border border-pw-line p-4 text-sm text-pw-ink2">
+            <p className="m-0 rounded-pw-10 border border-pw-line p-4 text-sm text-pw-ink2">
               No call is live. When a bot joins a call it shows here, and the live screen opens.
             </p>
           ) : (
@@ -55,7 +55,7 @@ export function CallsView() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search what was said"
-                className="min-h-10 rounded-[8px] border border-pw-ink3 bg-pw-surface px-3 text-sm text-pw-ink placeholder:text-pw-ink3"
+                className="min-h-10 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3 text-sm text-pw-ink placeholder:text-pw-ink3"
               />
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {PAST_CALLS.map((c) => (
@@ -65,7 +65,7 @@ export function CallsView() {
                       onClick={() => setSelected(c.id)}
                       aria-current={c.id === selected ? "true" : undefined}
                       className={cn(
-                        "flex w-full cursor-pointer flex-col items-start gap-1 rounded-[10px] border border-transparent bg-transparent p-3 text-left",
+                        "flex w-full cursor-pointer flex-col items-start gap-1 rounded-pw-10 border border-transparent bg-transparent p-3 text-left",
                         c.id === selected ? "border-pw-line bg-pw-hl" : "hover:bg-pw-hl",
                       )}
                     >
@@ -160,7 +160,7 @@ export function CallsView() {
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                   <label className="flex flex-col gap-1 font-semibold text-pw-ink2">
                     Service
-                    <select className="min-h-10 rounded-[8px] border border-pw-ink3 bg-pw-surface px-2 text-pw-ink">
+                    <select className="min-h-10 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-2 text-pw-ink">
                       {SERVICES.map((s) => (
                         <option key={s.name}>{s.name}</option>
                       ))}
@@ -170,7 +170,7 @@ export function CallsView() {
                     Amount
                     <input
                       defaultValue="$1,500 + $497/mo"
-                      className="min-h-10 rounded-[8px] border border-pw-ink3 bg-pw-surface px-2 text-pw-ink"
+                      className="min-h-10 rounded-pw-8 border border-pw-ink3 bg-pw-surface px-2 text-pw-ink"
                     />
                   </label>
                 </div>
@@ -185,7 +185,7 @@ export function CallsView() {
                   <Chip tone="live">Draft · not sent</Chip>
                 </div>
                 <p className="m-0 mb-2 text-xs text-pw-ink3">To priya@brightsmile.example</p>
-                <div className="rounded-[10px] border border-pw-line bg-pw-panel p-3 text-sm leading-relaxed text-pw-ink2">
+                <div className="rounded-pw-10 border border-pw-line bg-pw-panel p-3 text-sm leading-relaxed text-pw-ink2">
                   <p className="m-0">Hi Priya,</p>
                   <p className="m-0 mt-2">
                     Thanks for the time today. You said about half of after-hours calls don&apos;t get a call back the same day,

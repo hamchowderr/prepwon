@@ -69,7 +69,7 @@ export function ReportView({ call, actions, afterCall }: { call: BookedCall; act
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-4">
-          <span className="flex size-14 flex-none items-center justify-center rounded-[12px] border border-pw-line bg-pw-panel font-serif text-2xl text-pw-ink2">
+          <span className="flex size-14 flex-none items-center justify-center rounded-pw-12 border border-pw-line bg-pw-panel font-serif text-2xl text-pw-ink2">
             {title.slice(0, 1).toUpperCase()}
           </span>
           <div className="min-w-0">
@@ -134,7 +134,7 @@ export function ReportView({ call, actions, afterCall }: { call: BookedCall; act
           ) : (
             <>
               {report.focus && (
-                <section aria-labelledby="focus-title" className="rounded-[14px] bg-[#3b426d] p-6 text-[#fbf6ee]">
+                <section aria-labelledby="focus-title" className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
                   <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
                     Where To Start
                   </h2>

@@ -51,7 +51,7 @@ export function CalendarView({
         <p
           role={notice.tone === "warn" ? "alert" : "status"}
           className={cn(
-            "m-0 rounded-[10px] px-4 py-3 text-sm font-semibold",
+            "m-0 rounded-pw-10 px-4 py-3 text-sm font-semibold",
             notice.tone === "good" ? "bg-pw-good-bg text-pw-good" : "bg-pw-warn-bg text-pw-warn",
           )}
         >
@@ -59,7 +59,7 @@ export function CalendarView({
         </p>
       )}
       {error && (
-        <p role="alert" className="m-0 rounded-[10px] bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
+        <p role="alert" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
           {error}
         </p>
       )}
@@ -126,7 +126,7 @@ function MeetingCalendar({ events }: { events: CalendarEvent[] }) {
       </div>
       <section
         aria-label="Meetings"
-        className="h-[calc(100svh-15rem)] min-h-[34rem] overflow-hidden rounded-[14px] border border-pw-line bg-pw-surface"
+        className="h-[calc(100svh-15rem)] min-h-[34rem] overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface"
       >
         {startView && (
           <Calendar<MeetingItem>

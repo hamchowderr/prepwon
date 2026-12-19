@@ -44,7 +44,7 @@ import type {
 } from "./week-view-types";
 
 /** A 14px color swatch */
-const SWATCH_CLASS = "size-3.5 shrink-0 rounded-[4px]";
+const SWATCH_CLASS = "size-3.5 shrink-0 rounded-pw-4";
 
 /**
  * Props for CalendarSwatch
@@ -138,7 +138,7 @@ function ColorSwatchItem({
       aria-checked={checked}
       role="menuitemradio"
       data-color={color}
-      className="relative flex size-3.5 items-center justify-center rounded-[4px] p-0 focus:bg-transparent focus-visible:ring-2 focus-visible:ring-calendar-menu-foreground/60"
+      className="relative flex size-3.5 items-center justify-center rounded-pw-4 p-0 focus:bg-transparent focus-visible:ring-2 focus-visible:ring-calendar-menu-foreground/60"
       onClick={() => onPick(color)}
       onMouseEnter={show}
       onMouseLeave={hide}
@@ -147,7 +147,7 @@ function ColorSwatchItem({
     >
       <span
         className={cn(
-          "absolute inset-0 rounded-[4px]",
+          "absolute inset-0 rounded-pw-4",
           EVENT_COLOR_SWATCH_CLASS,
         )}
         style={getEventColorStyle(color)}

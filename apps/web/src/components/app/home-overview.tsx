@@ -12,7 +12,7 @@ const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency",
 
 function Stat({ icon: Icon, label, value, note, href }: { icon: typeof Trophy; label: string; value: string; note: string; href: string }) {
   return (
-    <Link href={href} className="group rounded-[14px] focus-visible:outline-2 focus-visible:outline-pw-accent">
+    <Link href={href} className="group rounded-pw-14 focus-visible:outline-2 focus-visible:outline-pw-accent">
       <Card className="h-full gap-2 border-pw-line bg-pw-surface py-4 shadow-none transition-colors group-hover:border-pw-ink3">
         <CardHeader className="flex items-center gap-2 px-4">
           <Icon className="size-4 text-pw-ink3" aria-hidden="true" />
@@ -35,7 +35,7 @@ function reportChip(call: BookedCall) {
 
 function CallRow({ call, action }: { call: BookedCall; action: React.ReactNode }) {
   return (
-    <Item asChild size="sm" className="rounded-[10px] px-3 hover:bg-pw-panel">
+    <Item asChild size="sm" className="rounded-pw-10 px-3 hover:bg-pw-panel">
       <Link href={`/app/report/${call.bookingId}`}>
         <ItemContent className="min-w-0">
           <ItemTitle className="truncate text-sm font-bold text-pw-ink">{callName(call)}</ItemTitle>
@@ -151,7 +151,7 @@ export function HomeFirstSteps() {
           <ul className="m-0 grid w-full list-none gap-3 p-0 sm:grid-cols-2">
             {STEPS.map((s) => (
               <li key={s.title}>
-                <Link href={s.href} className="flex h-full gap-3 rounded-[12px] border border-pw-line p-4 text-left hover:border-pw-ink3">
+                <Link href={s.href} className="flex h-full gap-3 rounded-pw-12 border border-pw-line p-4 text-left hover:border-pw-ink3">
                   <s.icon className="mt-0.5 size-5 flex-none text-pw-accent" aria-hidden="true" />
                   <span>
                     <span className="block text-sm font-bold text-pw-ink">{s.title}</span>

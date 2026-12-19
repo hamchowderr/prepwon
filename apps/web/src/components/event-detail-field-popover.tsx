@@ -31,7 +31,7 @@ const FIELD_POPOVER_DATA = { [FIELD_POPOVER_ATTRIBUTE]: "" };
  */
 const FIELD_POPOVER_CLASS = cn(
   EVENT_DETAIL_MENU_CLASS,
-  "rounded-[10px] border p-0 text-sm font-medium text-calendar-menu-foreground shadow-[0_8px_24px_rgb(0_0_0/0.24)] ring-0 outline-none",
+  "rounded-pw-10 border p-0 text-sm font-medium text-calendar-menu-foreground shadow-[0_8px_24px_rgb(0_0_0/0.24)] ring-0 outline-none",
   "data-[state=open]:animate-none data-[state=closed]:animate-none data-open:animate-none data-closed:animate-none",
 );
 

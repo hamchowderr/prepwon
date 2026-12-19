@@ -77,7 +77,7 @@ const TimeOptionRow = React.memo(function TimeOptionRow({
       aria-selected={highlighted}
       data-index={index}
       className={cn(
-        "h-[30.5px] cursor-default truncate rounded-[6px] px-1.5 leading-[30.5px] select-none",
+        "h-[30.5px] cursor-default truncate rounded-pw-6 px-1.5 leading-[30.5px] select-none",
         highlighted &&
           "bg-calendar-menu-accent text-calendar-menu-accent-foreground",
       )}

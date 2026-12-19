@@ -580,7 +580,7 @@ function CustomRecurrenceDialog({
                     aria-checked={monthlyBy === value}
                     onClick={() => setMonthlyBy(value)}
                     className={cn(
-                      "rounded-[5px] px-4 py-1.5 text-foreground",
+                      "rounded-pw-5 px-4 py-1.5 text-foreground",
                       monthlyBy === value &&
                         "bg-background shadow-sm dark:bg-calendar-menu",
                     )}
