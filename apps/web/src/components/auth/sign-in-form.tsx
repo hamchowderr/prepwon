@@ -22,9 +22,10 @@ const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
  * Email, then the 6-digit code. Arriving from /start with an email sends the
  * code straight away, because the person already pressed "Email Me a Sign-In Code" there.
  * prepwon is a closed beta: a new email that was not let in gets no code and
- * is offered the waitlist instead.
+ * is offered the waitlist instead; with `autoJoin` (from prepwon.com's Join the
+ * Beta forms, where they already asked to join) it is put on the list at once.
  */
-export function SignInForm({ initialEmail, website }: { initialEmail: string; website: string }) {
+export function SignInForm({ initialEmail, website, autoJoin = false }: { initialEmail: string; website: string; autoJoin?: boolean }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState<Step>("email");
@@ -48,6 +49,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
     if (isWaitlistRefusal(failed)) {
       setEmail(to);
       setStep("waitlist");
+      if (autoJoin) await join(to);
       return;
     }
     if (failed) {
@@ -83,10 +85,10 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function join() {
+  async function join(address = email) {
     setBusy(true);
     setError("");
-    const result = await joinWaitlist(email, website);
+    const result = await joinWaitlist(address, website);
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
