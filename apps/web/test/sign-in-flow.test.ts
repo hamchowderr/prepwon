@@ -45,6 +45,21 @@ describe("the closed beta", () => {
     expect(JSON.parse(String(calls[0]![1]!.body))).toEqual({ email: "rep@sample.example", website: "sample.example" });
   });
 
+  it("sends a friend's share code and returns the place the server gives", async () => {
+    let sent: unknown;
+    const fake = (async (_url: string, init?: RequestInit) => {
+      sent = JSON.parse(String(init!.body));
+      return Response.json({ ok: true, place: 7, friends: 2, shareUrl: "https://prepwon.example/start?ref=abc23456" });
+    }) as typeof fetch;
+    expect(await joinWaitlist("rep@sample.example", "", fake, "abc23456")).toEqual({
+      ok: true,
+      place: 7,
+      friends: 2,
+      shareUrl: "https://prepwon.example/start?ref=abc23456",
+    });
+    expect(sent).toEqual({ email: "rep@sample.example", website: "", ref: "abc23456" });
+  });
+
   it("passes on the server's message, or says to try again", async () => {
     const refusing = (async () => Response.json({ error: "Enter an email address." }, { status: 400 })) as typeof fetch;
     expect(await joinWaitlist("x", "", refusing)).toEqual({ ok: false, error: "Enter an email address." });

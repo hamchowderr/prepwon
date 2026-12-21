@@ -8,7 +8,16 @@ import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { afterSignInPath, CODE_LENGTH, isEmail, isWaitlistRefusal, joinWaitlist, signInErrorMessage } from "@/lib/sign-in-flow";
+import {
+  afterSignInPath,
+  CODE_LENGTH,
+  isEmail,
+  isWaitlistRefusal,
+  joinWaitlist,
+  signInErrorMessage,
+  type WaitlistPlace as Standing,
+} from "@/lib/sign-in-flow";
+import { WaitlistPlace } from "./waitlist-place";
 import { normalizeEmail } from "@/lib/sign-in";
 
 type Step = "email" | "code" | "waitlist" | "joined";
@@ -25,7 +34,18 @@ const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
  * is offered the waitlist instead; with `autoJoin` (from prepwon.com's Join the
  * Beta forms, where they already asked to join) it is put on the list at once.
  */
-export function SignInForm({ initialEmail, website, autoJoin = false }: { initialEmail: string; website: string; autoJoin?: boolean }) {
+export function SignInForm({
+  initialEmail,
+  website,
+  autoJoin = false,
+  referral = "",
+}: {
+  initialEmail: string;
+  website: string;
+  autoJoin?: boolean;
+  /** A friend's share code from their link. */
+  referral?: string;
+}) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState<Step>("email");
@@ -34,6 +54,7 @@ export function SignInForm({ initialEmail, website, autoJoin = false }: { initia
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [standing, setStanding] = useState<Standing | null>(null);
   const autoSent = useRef(false);
 
   async function sendCode(address: string) {
@@ -88,12 +109,14 @@ export function SignInForm({ initialEmail, website, autoJoin = false }: { initia
   async function join(address = email) {
     setBusy(true);
     setError("");
-    const result = await joinWaitlist(address, website);
+    const result = await joinWaitlist(address, website, fetch, referral);
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
       return;
     }
+    const { place, friends, shareUrl } = result;
+    setStanding(place !== undefined && shareUrl ? { place, friends: friends ?? 0, shareUrl } : null);
     setStep("joined");
   }
 
@@ -139,6 +162,7 @@ export function SignInForm({ initialEmail, website, autoJoin = false }: { initia
         <p className="m-0 text-[16px] text-[#9a96aa]" role="status">
           We&apos;ll email {email} when your spot opens. Then sign in here with the same email.
         </p>
+        {standing && <WaitlistPlace {...standing} />}
         <div>{differentEmail}</div>
       </>
     );

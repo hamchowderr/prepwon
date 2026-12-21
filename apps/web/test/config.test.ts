@@ -37,6 +37,11 @@ describe("readConfig", () => {
     });
   });
 
+  it("points share links at prepwon.com unless PREPWON_SITE_URL says otherwise", () => {
+    expect(readConfig({}).siteURL).toBe("https://prepwon.com");
+    expect(readConfig({ PREPWON_SITE_URL: "https://site.example.com/" }).siteURL).toBe("https://site.example.com");
+  });
+
   it("prefers BETTER_AUTH_URL over PUBLIC_URL", () => {
     const config = readConfig({ BETTER_AUTH_URL: "https://a.example.com", PUBLIC_URL: "https://b.example.com" });
     expect(config.baseURL).toBe("https://a.example.com");
