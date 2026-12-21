@@ -1,5 +1,6 @@
 import { betaApprovedEmail, type SendMail } from "@prepwon/auth";
-import { BetaError, type BetaSignup, type BetaStore } from "@prepwon/db";
+import { BetaError, type BetaPlace, type BetaSignup, type BetaStore } from "@prepwon/db";
+import { NEXT_BATCH } from "@/lib/beta-waitlist";
 
 /**
  * The beta waitlist as an admin runs it. Admins are the emails in
@@ -19,13 +20,14 @@ export const isAdmin = (adminEmails: ReadonlySet<string>, email: string) => admi
 const NOT_ADMIN = "Only a prepwon admin can change the waitlist.";
 
 export interface WaitlistView {
-  waiting: BetaSignup[];
+  /** Everyone still waiting, by place in line. */
+  waiting: BetaPlace[];
   approved: BetaSignup[];
   declined: BetaSignup[];
 }
 
 export async function waitlistView(beta: BetaStore): Promise<WaitlistView> {
-  const [waiting, approved, declined] = await Promise.all([beta.list("waiting"), beta.list("approved"), beta.list("declined")]);
+  const [waiting, approved, declined] = await Promise.all([beta.queue(), beta.list("approved"), beta.list("declined")]);
   return { waiting, approved, declined };
 }
 
@@ -44,18 +46,42 @@ async function guarded(deps: BetaAdminDeps, admin: string, run: () => Promise<Ad
  * email that never joined on the list, for someone the admin invites directly.
  * Approval stands even if the email fails; the message says so.
  */
+/** Approves one email and sends the sign-in link; returns the link when the email did not send. */
+async function letIn(deps: BetaAdminDeps, admin: string, email: string): Promise<{ email: string; unsent: string | null }> {
+  const signup = await deps.beta.approve(email, admin.trim().toLowerCase());
+  const url = `${deps.baseURL}/sign-in?${new URLSearchParams({ email: signup.email }).toString()}`;
+  try {
+    await deps.sendMail(signup.email, betaApprovedEmail({ url }));
+    return { email: signup.email, unsent: null };
+  } catch (error) {
+    console.error(`[beta] Approval email to ${signup.email} was not sent`, error);
+    return { email: signup.email, unsent: url };
+  }
+}
+
 export function approveSignup(deps: BetaAdminDeps, admin: string, email: string, add = false): Promise<AdminResult> {
   return guarded(deps, admin, async () => {
     if (add) await deps.beta.join(email);
-    const signup = await deps.beta.approve(email, admin.trim().toLowerCase());
-    const url = `${deps.baseURL}/sign-in?${new URLSearchParams({ email: signup.email }).toString()}`;
-    try {
-      await deps.sendMail(signup.email, betaApprovedEmail({ url }));
-    } catch (error) {
-      console.error(`[beta] Approval email to ${signup.email} was not sent`, error);
-      return { ok: true, message: `${signup.email} can sign in now, but the email did not send. Send them ${url}` };
-    }
-    return { ok: true, message: `${signup.email} can sign in now. We emailed them the link.` };
+    const done = await letIn(deps, admin, email);
+    if (done.unsent) return { ok: true, message: `${done.email} can sign in now, but the email did not send. Send them ${done.unsent}` };
+    return { ok: true, message: `${done.email} can sign in now. We emailed them the link.` };
+  });
+}
+
+/** Lets in the next `count` people by place in line and emails each of them. */
+export function letInNext(deps: BetaAdminDeps, admin: string, count = NEXT_BATCH): Promise<AdminResult> {
+  return guarded(deps, admin, async () => {
+    const next = (await deps.beta.queue()).slice(0, count);
+    if (next.length === 0) return { ok: false, error: "Nobody is waiting." };
+    const done = [];
+    for (const { signup } of next) done.push(await letIn(deps, admin, signup.email));
+    const unsent = done.filter((d) => d.unsent);
+    const people = `${done.length} ${done.length === 1 ? "person" : "people"}`;
+    if (unsent.length === 0) return { ok: true, message: `Let in ${people}. We emailed each of them the link.` };
+    return {
+      ok: true,
+      message: `Let in ${people}. These emails did not send, so send the links yourself: ${unsent.map((d) => d.unsent).join(" ")}`,
+    };
   });
 }
 

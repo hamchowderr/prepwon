@@ -19,6 +19,10 @@ test("an admin approves a waitlist sign-up, who gets the sign-in email", async (
 
   const list = page.getByRole("list", { name: "Waiting" });
   await expect(list).toContainText(waiting);
+  // People are listed by place in line, with the next batch one click away.
+  // (Pressing it here would let in other tests' sign-ups; letInNext has unit tests.)
+  await expect(list.getByLabel("Place 1")).toHaveText("#1");
+  await expect(page.getByRole("button", { name: /^Let In Next \d+$/ })).toBeVisible();
   await page.getByRole("button", { name: `Approve ${waiting}` }).click();
   await expect(page.getByRole("status")).toHaveText(`${waiting} can sign in now. We emailed them the link.`);
   await expect(page.getByRole("list", { name: "Approved" })).toContainText(waiting);
