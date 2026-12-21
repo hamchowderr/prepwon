@@ -40,6 +40,16 @@ test("a refused new email joins the waitlist from the sign-in page", async ({ pa
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
+test("arriving from prepwon.com's Join the Beta form puts a refused email straight on the list", async ({ page }) => {
+  const email = `site-${Date.now()}@agency.example`;
+  await page.route("**/api/auth/email-otp/send-verification-otp", (route) =>
+    route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: "BETA_WAITLIST" }) }),
+  );
+  await page.goto(`${base()}/sign-in?${new URLSearchParams({ email, website: "agency.example", join: "1" })}`);
+  await expect(page.getByRole("heading", { name: "You're on the List" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(email);
+});
+
 test("the waitlist ignores a filled hidden field and refuses a bad email", async ({ request }) => {
   const bot = await request.post(`${base()}/api/waitlist`, { data: { email: "bot@agency.example", company: "Spam Inc" } });
   expect(bot.ok()).toBe(true);
