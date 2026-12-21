@@ -91,7 +91,7 @@ export function betaStore(client: Client, now: () => Date = () => new Date()) {
   async function queue(): Promise<BetaPlace[]> {
     const { rows } = await client.execute(
       `SELECT s.*, (SELECT COUNT(*) FROM beta_signups f WHERE f.referred_by = s.referral_code AND f.email <> s.email) AS friends
-       FROM beta_signups s WHERE s.status = 'waiting' ORDER BY s.created_at, s.email`,
+       FROM beta_signups s WHERE s.status = 'waiting' ORDER BY s.created_at, s.rowid`,
     );
     return rankWaiting(rows.map((r) => ({ signup: toSignup(r), friends: Number(r.friends) })));
   }
