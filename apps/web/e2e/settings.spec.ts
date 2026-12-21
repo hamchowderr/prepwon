@@ -18,7 +18,7 @@ test("Settings opens one tab at a time, each fits the screen, and the open tab s
     ["Account", () => expect(page.getByText(`Settings Agency ${stamp}`).first()).toBeVisible()],
     ["Team", () => expect(page.getByRole("form", { name: "Invite A Teammate" })).toBeVisible()],
     ["Usage", () => expect(page.getByRole("list", { name: "This Month's Use" })).toBeVisible()],
-    ["Appearance", () => expect(page.getByRole("button", { name: "Paper" })).toBeVisible()],
+    ["Appearance", () => expect(page.getByRole("combobox", { name: "Theme Preset" })).toBeVisible()],
   ];
   for (const [name, visible] of checks) {
     await tabs.getByRole("tab", { name }).click();

@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const base = () => process.env.BASE_URL!;
 
@@ -170,68 +170,124 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   if (shots) await shot(page, `${shots}/connections-1440.png`);
 
-  // Settings: theme, corners, scale and font apply at once and stick across a reload; reset brings Night back.
+  // Settings: every Customize option applies at once, across the app, and sticks across a reload.
   await page.goto(`${base()}/app/settings?tab=appearance`);
   const html = page.locator("html");
-  const group = (name: string) => page.getByRole("group", { name });
-  // The right column ends level with Font: no empty space under Random and Reset.
-  const bottom = async (l: ReturnType<typeof page.locator>) => {
+  const cssVar = (name: string) => html.evaluate((h, n) => h.style.getPropertyValue(n), name);
+  const group = (name: string, scope: Page | Locator = page) => scope.getByRole("radiogroup", { name, exact: true });
+  const choose = async (label: string, option: string, scope: Page | Locator = page) => {
+    await scope.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  const resetButton = page.getByRole("button", { name: "Reset to Default" });
+  // Two even columns: Random and Reset end level with Scale, the last control on the left.
+  const bottom = async (l: Locator) => {
     const box = await l.boundingBox();
     return box ? box.y + box.height : 0;
   };
-  const fontEnd = await bottom(group("Font").getByRole("button").last());
-  expect(Math.abs((await bottom(page.getByRole("button", { name: "Reset to Default" }))) - fontEnd)).toBeLessThanOrEqual(1);
-  await group("Theme").getByRole("button", { name: "Paper" }).click();
-  await expect(html).toHaveAttribute("data-pw-theme", "paper");
-  await expect(html).toHaveAttribute("data-pw-mode", "light");
-  await group("Corners").getByRole("button", { name: "XL" }).click();
-  await expect(html).toHaveAttribute("data-pw-radius", "xl");
-  const corner = () => page.getByRole("button", { name: "Reset to Default" }).evaluate((b) => getComputedStyle(b).borderTopLeftRadius);
-  expect(await corner()).toBe("12px");
-  await group("Scale").getByRole("button", { name: "LG" }).click();
-  await group("Font").getByRole("button", { name: "Inter" }).click();
-  await group("Accent").getByRole("button", { name: "Teal" }).click();
-  await page.reload();
-  await expect(html).toHaveAttribute("data-pw-theme", "paper");
-  await expect(html).toHaveAttribute("data-pw-radius", "xl");
-  await expect(html).toHaveAttribute("data-pw-size", "lg");
-  await expect(html).toHaveAttribute("data-pw-font", "inter");
-  await expect(html).toHaveAttribute("data-pw-accent", "teal");
-  expect(await page.locator("body").evaluate((b) => getComputedStyle(b).fontFamily)).toMatch(/Inter/);
-  if (shots) await shot(page, `${shots}/settings-paper.png`);
-  await page.getByRole("button", { name: "Reset to Default" }).click();
-  await expect(html).toHaveAttribute("data-pw-theme", "night");
-  await expect(html).not.toHaveAttribute("data-pw-radius", /.*/);
+  expect(Math.abs((await bottom(resetButton)) - (await bottom(group("Scale"))))).toBeLessThanOrEqual(1);
 
-  // Customize from the user menu: the sidebar style is drawn by the server after a reload.
-  await page.getByRole("button", { name: "Your account" }).click();
-  await page.getByRole("menuitem", { name: "Customize" }).click();
-  const sheet = page.getByRole("dialog", { name: "Customize" });
-  await sheet.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Slate" }).click();
-  await sheet.getByRole("group", { name: "Sidebar" }).getByRole("button", { name: "Floating" }).click();
-  await expect(html).toHaveAttribute("data-pw-theme", "slate");
+  await choose("Theme Preset", "Slate");
+  await expect(html).toHaveAttribute("data-pw-preset", "slate");
+  expect(await cssVar("--pw-bg")).toBe("#0f1419");
+  await choose("Theme Color", "Teal");
+  await expect(html).toHaveAttribute("data-pw-color", "teal");
+  expect(await cssVar("--pw-accent")).toBe("oklch(60% 0.118 184.704)");
+  await choose("Chart Colors", "Violet");
+  await expect(html).toHaveAttribute("data-pw-chart", "violet");
+  await choose("Font", "Inter");
+  await choose("Display Font", "Outfit");
+  await group("Scale").getByRole("radio", { name: "LG" }).click();
+  await group("Radius").getByRole("radio", { name: "XL" }).click();
+  await group("Color Mode").getByRole("radio", { name: "Light" }).click();
+  await expect(html).toHaveAttribute("data-pw-mode", "light");
+  expect(await cssVar("--pw-bg")).toBe("#f5f7fa");
+  const applied = async () => {
+    await expect(html).toHaveAttribute("data-pw-preset", "slate");
+    await expect(html).toHaveAttribute("data-pw-mode", "light");
+    await expect(html).toHaveAttribute("data-pw-color", "teal");
+    await expect(html).toHaveAttribute("data-pw-radius", "xl");
+    await expect(html).toHaveAttribute("data-pw-scale", "lg");
+    // Font, display font, scale and radius reach the page itself.
+    expect(await page.locator("body").evaluate((b) => getComputedStyle(b).fontFamily)).toMatch(/Inter/);
+    expect(await page.locator("h1").first().evaluate((h) => getComputedStyle(h).fontFamily)).toMatch(/Outfit/);
+    expect(await resetButton.evaluate((b) => getComputedStyle(b).fontSize)).toBe("16px");
+    expect(await resetButton.evaluate((b) => getComputedStyle(b).borderTopLeftRadius)).toBe("14.4px");
+  };
+  await applied();
+  await page.reload();
+  await applied();
+  if (shots) await shot(page, `${shots}/settings-appearance-custom.png`);
+  // Chart colours colour the usage meters.
+  await page.getByRole("tab", { name: "Usage" }).click();
+  const meter = page.locator('[data-slot="progress-indicator"]').first();
+  expect(
+    await meter.evaluate((m) => {
+      const probe = document.createElement("span");
+      probe.style.background = "oklch(54.1% 0.281 293.009)";
+      document.body.append(probe);
+      const want = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return getComputedStyle(m).backgroundColor === want;
+    }),
+  ).toBe(true);
+  await page.getByRole("tab", { name: "Appearance" }).click();
+
+  // The header switches light and dark; a new preset starts from the defaults but keeps the mode.
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(html).toHaveAttribute("data-pw-mode", "dark");
+  await choose("Theme Preset", "Forest");
+  await expect(html).toHaveAttribute("data-pw-preset", "forest");
+  await expect(html).toHaveAttribute("data-pw-mode", "dark");
+  await expect(html).not.toHaveAttribute("data-pw-color", /.*/);
+  await expect(html).not.toHaveAttribute("data-pw-radius", /.*/);
+  await expect(html).not.toHaveAttribute("data-pw-font", /.*/);
+  await resetButton.click();
+  await expect(html).toHaveAttribute("data-pw-preset", "default");
+  expect(await cssVar("--pw-bg")).toBe("#12131f");
+
+  // The palette button in the header opens the panel beside the page, with nothing over it.
+  await page.getByRole("button", { name: "Customize" }).click();
+  const panel = page.getByRole("dialog", { name: "Customize" });
+  await group("Sidebar Variant", panel).getByRole("radio", { name: "Floating" }).click();
   await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
-  if (shots) await shot(page, `${shots}/customize-sheet.png`);
+  await group("Content Layout", panel).getByRole("radio", { name: "Centered" }).click();
+  await expect(html).toHaveAttribute("data-pw-layout", "centered");
+  await expect(page.locator("[data-vaul-overlay]")).toHaveCount(0);
+  const shell = page.locator('[data-slot="sidebar"][data-state]');
+  await group("Sidebar Collapse", panel).getByRole("radio", { name: "Icon" }).click();
+  await expect(shell).toHaveAttribute("data-state", "collapsed");
+  await expect(shell).toHaveAttribute("data-collapsible", "icon");
+  await expect(group("Sidebar Collapse", panel).getByRole("radio", { name: "Icon" })).toHaveAttribute("aria-checked", "true");
+  await group("Sidebar Collapse", panel).getByRole("radio", { name: "Expanded" }).click();
+  await expect(shell).toHaveAttribute("data-state", "expanded");
+  if (shots) await shot(page, `${shots}/customize-panel.png`);
   await page.keyboard.press("Escape");
-  // On a phone the same panel fills the screen and nothing scrolls sideways.
+  await expect(panel).toBeHidden();
+
+  // On a phone the panel opens from the user menu, fills the screen and nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Show or hide the sidebar" }).click();
   await page.getByRole("button", { name: "Your account" }).click();
   await page.getByRole("menuitem", { name: "Customize" }).click();
-  await expect(sheet.getByRole("group", { name: "Corners" })).toBeVisible();
-  await expect(sheet.getByRole("group", { name: "Sidebar" })).toBeHidden();
-  expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(group("Radius", panel)).toBeVisible();
+  await expect(group("Sidebar Variant", panel)).toBeHidden();
+  const scroller = panel.locator('[data-slot="customize-scroll"]');
+  expect(await scroller.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   if (shots) {
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${shots}/customize-390.png` });
   }
-  await page.keyboard.press("Escape");
+  // The panel fills a phone screen, so it has its own close button.
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
   await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
-  await expect(html).toHaveAttribute("data-pw-theme", "slate");
+  await expect(html).toHaveAttribute("data-pw-layout", "centered");
   await page.goto(`${base()}/app/settings?tab=appearance`);
-  await page.getByRole("button", { name: "Reset to Default" }).click();
+  await resetButton.click();
   await expect(page.locator('[data-slot="sidebar"][data-variant="inset"]')).toHaveCount(1);
 
   // Sign out from the user menu.

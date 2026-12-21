@@ -2,7 +2,6 @@
 
 import { Check, ChevronsUpDown, LogOut, Palette, Settings } from "lucide-react";
 import { useAppearance } from "@/components/app/appearance";
-import { CustomizeSheet } from "@/components/app/customizer";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -57,8 +56,7 @@ export function AppSidebar({
   const pathname = usePathname();
   const active = activeNav(pathname);
   const { isMobile, setOpenMobile } = useSidebar();
-  const { appearance } = useAppearance();
-  const [customizing, setCustomizing] = useState(false);
+  const { appearance, setCustomizing } = useAppearance();
   const [signingOut, setSigningOut] = useState(false);
   const [switching, startSwitch] = useTransition();
 
@@ -90,8 +88,7 @@ export function AppSidebar({
   }
 
   return (
-    <>
-    <Sidebar variant={appearance.sidebar} collapsible={appearance.collapse} aria-label="App">
+    <Sidebar variant={appearance.sidebarVariant} collapsible={appearance.sidebarCollapsible} aria-label="App">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -208,7 +205,5 @@ export function AppSidebar({
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
-    <CustomizeSheet open={customizing} onOpenChange={setCustomizing} />
-    </>
   );
 }
