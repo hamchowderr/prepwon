@@ -59,6 +59,18 @@ export function inviteEmail({ inviter, company, url }: { inviter: string; compan
   };
 }
 
+/** The email someone on the beta waitlist gets when an admin lets them in. */
+export function betaApprovedEmail({ url }: { url: string }): MailMessage {
+  return {
+    subject: 'Your spot in the prepwon beta is open',
+    html:
+      '<p>You are in. Your spot in the prepwon beta is open.</p>' +
+      `<p><a href="${escapeHtml(url)}">Sign in with this email address</a> to get started. We will send you a sign-in code; there is no password.</p>` +
+      '<p>prepwon prepares you for every sales call: it researches the prospect, briefs you before the meeting and helps you follow up.</p>',
+    text: `You are in. Your spot in the prepwon beta is open. Sign in with this email address to get started: ${url}\nWe will send you a sign-in code; there is no password.`,
+  };
+}
+
 export function toSendMail(client: ToSendClient, from: Sender): SendMail {
   return async (email, { subject, html, text }) => {
     await client.send({ from, to: [{ email }], subject, html, text });
