@@ -39,19 +39,3 @@ export const BOOKING_TOOL_LOGOS: Record<string, Tool> = {
   savvycal: TOOLS.savvycal,
   tidycal: TOOLS.tidycal,
 };
-
-/** The home page's "Works with the tools your team already uses" groups. */
-export const TOOL_GROUPS: { title: string; does: string; tools: Tool[] }[] = [
-  { title: "Calendars", does: "Sees each booked call", tools: [TOOLS.googleCalendar, TOOLS.outlookCalendar] },
-  {
-    title: "Meetings",
-    does: "The notetaker joins",
-    tools: [TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex],
-  },
-  {
-    title: "CRMs",
-    does: "Reads the contact, writes the note",
-    tools: [TOOLS.fluentcrm, TOOLS.gohighlevel, TOOLS.hubspot, TOOLS.salesforce],
-  },
-  { title: "Team Chat", does: "Reports and summaries", tools: [TOOLS.slack, TOOLS.teams, TOOLS.telegram] },
-];

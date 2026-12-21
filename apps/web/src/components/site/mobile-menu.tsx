@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { ChevronRight, Menu, X } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { MAIN_NAV, SIGN_IN_HREF, START_HREF, isCurrent } from "@/lib/site";
+import { MAIN_NAV, SIGN_IN_HREF, START_HREF } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { Logo, type Tone } from "./logo";
 
-/** One line under each menu link, keyed by its href. */
+/** One line under each menu link, keyed by its label. */
 export const MENU_NOTES: Record<string, string> = {
-  "/product": "The process, the pre-call report and the call",
-  "/who-its-for": "Automation and AI agencies",
-  "/integrations": "Calendar, meetings, CRM and messages",
+  Product: "The process, the pre-call report and the call",
+  "Who It's For": "Automation and AI agencies",
+  Integrations: "Calendar, meetings, CRM and messages",
 };
 
 /**
@@ -19,7 +19,7 @@ export const MENU_NOTES: Record<string, string> = {
  * header in place (logo left, close where the menu button was), the links as
  * full-width rows, and Sign in and Start free side by side at the bottom.
  */
-export function MobileMenu({ tone, current }: { tone: Tone; current: string }) {
+export function MobileMenu({ tone }: { tone: Tone }) {
   const night = tone === "night";
   const line = night ? "border-[rgba(241,236,246,.10)]" : "border-[#d9d4e6]";
   const muted = night ? "text-[#9a96aa]" : "text-[#5e5c6e]";
@@ -67,21 +67,18 @@ export function MobileMenu({ tone, current }: { tone: Tone; current: string }) {
         <nav aria-label="Mobile" className="flex flex-1 flex-col px-[20px] pt-[12px]">
           <ul className="m-0 list-none p-0">
             {MAIN_NAV.map((link) => {
-              const here = isCurrent(link.href, current);
               return (
                 <li key={link.href} className={cn("border-b", line)}>
                   <SheetClose asChild>
                     <Link
                       href={link.href}
-                      aria-current={here ? "page" : undefined}
                       className="flex items-center gap-[12px] py-[18px] no-underline"
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-[4px]">
                         <span className="flex items-center gap-[8px] text-[20px] font-semibold tracking-[-0.02em] text-current">
                           {link.label}
-                          {here && <i aria-hidden="true" className="h-[6px] w-[6px] rounded-full bg-[#f2b89a]" />}
                         </span>
-                        <span className={cn("text-[14px]", muted)}>{MENU_NOTES[link.href]}</span>
+                        <span className={cn("text-[14px]", muted)}>{MENU_NOTES[link.label]}</span>
                       </span>
                       <ChevronRight aria-hidden="true" className={cn("size-5 flex-none", muted)} />
                     </Link>

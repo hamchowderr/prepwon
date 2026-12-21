@@ -1,21 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FOOTER_COLUMNS, MAIN_NAV, isCurrent } from "@/lib/site";
-
-describe("isCurrent", () => {
-  it("matches the page path and ignores a fragment", () => {
-    expect(isCurrent("/integrations", "/integrations")).toBe(true);
-    expect(isCurrent("/who-its-for#teams", "/who-its-for")).toBe(true);
-  });
-
-  it("does not match a different page or a bare fragment", () => {
-    expect(isCurrent("/integrations", "/product")).toBe(false);
-    expect(isCurrent("#contact", "/")).toBe(false);
-  });
-});
+import { FOOTER_COLUMNS, MAIN_NAV, SITE_URL, START_HREF } from "@/lib/site";
 
 describe("site links", () => {
-  it("lists the four main pages in the header", () => {
-    expect(MAIN_NAV.map((l) => l.href)).toEqual(["/product", "/who-its-for", "/integrations"]);
+  it("opens the website's pages from the header", () => {
+    expect(MAIN_NAV.map((l) => l.href)).toEqual(["product", "who-its-for", "integrations"].map((p) => `${SITE_URL}/${p}`));
+    expect(START_HREF).toBe(`${SITE_URL}/start`);
   });
 
   it("has the Product, Who It's For and Legal footer columns", () => {
@@ -23,9 +12,7 @@ describe("site links", () => {
     expect(FOOTER_COLUMNS.at(-1)!.links.map((l) => l.label)).toEqual(["Privacy", "Terms"]);
   });
 
-  it("marks only off-site links as external", () => {
-    for (const link of FOOTER_COLUMNS.flatMap((c) => c.links)) {
-      expect(Boolean(link.external)).toBe(/^https?:\/\//.test(link.href));
-    }
+  it("sends every footer link to a full address, since the pages are not in the app", () => {
+    for (const link of FOOTER_COLUMNS.flatMap((c) => c.links)) expect(link.href).toMatch(/^https:\/\//);
   });
 });

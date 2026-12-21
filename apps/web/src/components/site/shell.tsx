@@ -3,20 +3,15 @@ import { SiteFooter } from "./footer";
 import { SiteHeader } from "./header";
 import type { Tone } from "./logo";
 
-/** Page frame: skip link, header, main, footer, in the Night (home) or Day palette. */
+/** Page frame: skip link, header, main, footer, in the Night or Day palette. */
 export function SiteShell({
   tone,
-  current,
   children,
   className,
-  before,
 }: {
   tone: Tone;
-  current: string;
   children: React.ReactNode;
   className?: string;
-  /** Rendered first inside the root, before the header (the home page's industry radios and glows). */
-  before?: React.ReactNode;
 }) {
   return (
     <div
@@ -29,11 +24,10 @@ export function SiteShell({
         className,
       )}
     >
-      {before}
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <SiteHeader tone={tone} current={current} />
+      <SiteHeader tone={tone} />
       <main id="main" className="relative flex-1">
         {children}
       </main>

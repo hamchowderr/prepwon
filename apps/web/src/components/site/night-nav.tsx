@@ -6,7 +6,7 @@ import Link from "next/link";
 import { NavigationMenu } from "radix-ui";
 import { useState } from "react";
 import { TOOLS, type Tool } from "@/lib/integrations";
-import { SIGN_IN_HREF, START_HREF, isCurrent } from "@/lib/site";
+import { SIGN_IN_HREF, SITE_URL, START_HREF } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 import { MobileMenu } from "./mobile-menu";
@@ -17,36 +17,36 @@ type Menu = { href: string; label: string; entries: Entry[]; cols: 1 | 2 };
 /** The three menus and what each opens. */
 export const MENUS: Menu[] = [
   {
-    href: "/product",
+    href: `${SITE_URL}/product`,
     label: "Product",
     cols: 1,
     entries: [
-      { href: "/product", title: "How It Works", line: "From a booking to a better sales call", Icon: Route },
-      { href: "/product#report", title: "The Pre-Call Report", line: "What you know before you say hello", Icon: FileText },
-      { href: "/#playbooks", title: "Playbooks", line: "Your services and prices, shared by every rep", Icon: Layers },
+      { href: `${SITE_URL}/product`, title: "How It Works", line: "From a booking to a better sales call", Icon: Route },
+      { href: `${SITE_URL}/product#report`, title: "The Pre-Call Report", line: "What you know before you say hello", Icon: FileText },
+      { href: `${SITE_URL}/#playbooks`, title: "Playbooks", line: "Your services and prices, shared by every rep", Icon: Layers },
     ],
   },
   {
-    href: "/who-its-for",
+    href: `${SITE_URL}/who-its-for`,
     label: "Who It's For",
     cols: 1,
     entries: [
-      { href: "/who-its-for#agencies", title: "Automation Agencies", line: "Every rep sells from one menu", Icon: Workflow },
-      { href: "/who-its-for#ai-automation", title: "AI Automation Agencies", line: "Find the gap, then pick the fix", Icon: Network },
-      { href: "/who-its-for#voice", title: "Voice AI Agencies", line: "Scope the agent before the demo", Icon: PhoneCall },
-      { href: "/who-its-for#solo", title: "Solo Builders", line: "Homework done before every call", Icon: Wrench },
-      { href: "/who-its-for#teams", title: "Agency Sales Teams", line: "The same good call from every closer", Icon: Users },
+      { href: `${SITE_URL}/who-its-for#agencies`, title: "Automation Agencies", line: "Every rep sells from one menu", Icon: Workflow },
+      { href: `${SITE_URL}/who-its-for#ai-automation`, title: "AI Automation Agencies", line: "Find the gap, then pick the fix", Icon: Network },
+      { href: `${SITE_URL}/who-its-for#voice`, title: "Voice AI Agencies", line: "Scope the agent before the demo", Icon: PhoneCall },
+      { href: `${SITE_URL}/who-its-for#solo`, title: "Solo Builders", line: "Homework done before every call", Icon: Wrench },
+      { href: `${SITE_URL}/who-its-for#teams`, title: "Agency Sales Teams", line: "The same good call from every closer", Icon: Users },
     ],
   },
   {
-    href: "/integrations",
+    href: `${SITE_URL}/integrations`,
     label: "Integrations",
     cols: 2,
     entries: [
-      { href: "/integrations#all-tools", title: "Calendars", line: "Sees each booked call", tools: [TOOLS.googleCalendar, TOOLS.outlookCalendar] },
-      { href: "/integrations#all-tools", title: "Meeting Apps", line: "The notetaker joins", tools: [TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex] },
-      { href: "/integrations#all-tools", title: "CRMs", line: "Notes go to the contact", tools: [TOOLS.gohighlevel, TOOLS.hubspot, TOOLS.salesforce, TOOLS.fluentcrm] },
-      { href: "/integrations#all-tools", title: "Team Chat", line: "Reports and summaries", tools: [TOOLS.slack, TOOLS.teams, TOOLS.telegram] },
+      { href: `${SITE_URL}/integrations#all-tools`, title: "Calendars", line: "Sees each booked call", tools: [TOOLS.googleCalendar, TOOLS.outlookCalendar] },
+      { href: `${SITE_URL}/integrations#all-tools`, title: "Meeting Apps", line: "The notetaker joins", tools: [TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex] },
+      { href: `${SITE_URL}/integrations#all-tools`, title: "CRMs", line: "Notes go to the contact", tools: [TOOLS.gohighlevel, TOOLS.hubspot, TOOLS.salesforce, TOOLS.fluentcrm] },
+      { href: `${SITE_URL}/integrations#all-tools`, title: "Team Chat", line: "Reports and summaries", tools: [TOOLS.slack, TOOLS.teams, TOOLS.telegram] },
     ],
   },
 ];
@@ -83,11 +83,11 @@ function EntryLink({ entry }: { entry: Entry }) {
 }
 
 /**
- * The marketing header on wide screens: logo, three menus that open one shared
+ * The website's header on wide screens: logo, three menus that open one shared
  * panel, Sign In and Start Free. It sits flat at the top of the page and turns
  * into a narrower floating bar once the page scrolls. Phones get MobileMenu.
  */
-export function NightNav({ current }: { current: string }) {
+export function NightNav() {
   const { scrollY } = useScroll();
   const [scrolled, setScrolled] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -114,16 +114,14 @@ export function NightNav({ current }: { current: string }) {
           <NavigationMenu.Root aria-label="Main" className="hide-sm relative" delayDuration={80}>
             <NavigationMenu.List className="m-0 flex list-none items-center gap-[2px] p-0" onMouseLeave={() => setHovered(null)}>
               {MENUS.map((menu) => {
-                const here = isCurrent(menu.href, current);
                 return (
                   <NavigationMenu.Item key={menu.href} value={menu.href}>
                     <NavigationMenu.Trigger
                       onMouseEnter={() => setHovered(menu.href)}
                       onFocus={() => setHovered(menu.href)}
-                      aria-current={here ? "page" : undefined}
                       className={cn(
                         "group relative flex cursor-pointer items-center gap-[6px] rounded-full border-0 bg-transparent p-[9px_15px] text-[14px] font-medium [font-family:inherit] transition-colors duration-200",
-                        here ? "text-[#f3efe7]" : "text-[#a9a5b8] hover:text-[#f3efe7] data-[state=open]:text-[#f3efe7]",
+                        "text-[#a9a5b8] hover:text-[#f3efe7] data-[state=open]:text-[#f3efe7]",
                       )}
                     >
                       {hovered === menu.href ? (
@@ -138,9 +136,6 @@ export function NightNav({ current }: { current: string }) {
                         aria-hidden="true"
                         className="relative size-[14px] opacity-70 transition-transform duration-200 group-data-[state=open]:rotate-180"
                       />
-                      {here ? (
-                        <span className="absolute bottom-[2px] left-1/2 size-[4px] -translate-x-1/2 rounded-full bg-[#f2b89a]" />
-                      ) : null}
                     </NavigationMenu.Trigger>
                     <NavigationMenu.Content className="nav-content absolute top-0 left-0 w-max p-[10px]">
                       <div className={cn("grid gap-[2px]", menu.cols === 2 ? "w-[560px] grid-cols-2" : "w-[360px] grid-cols-1")}>
@@ -153,7 +148,7 @@ export function NightNav({ current }: { current: string }) {
                           href={menu.href}
                           className="mt-[6px] flex items-center justify-between rounded-[12px] bg-[rgba(241,236,246,.04)] p-[11px_14px] text-[13.5px] font-semibold text-[#f2b89a] no-underline hover:bg-[rgba(241,236,246,.07)]"
                         >
-                          {menu.href === "/product" ? "See How It Works" : `See ${menu.label}`}
+                          {menu.label === "Product" ? "See How It Works" : `See ${menu.label}`}
                           <span aria-hidden="true">→</span>
                         </Link>
                       </NavigationMenu.Link>
@@ -173,7 +168,7 @@ export function NightNav({ current }: { current: string }) {
             <Link href={START_HREF} className="b bp min-h-[42px] p-[0_18px] text-[#1e2033]">
               Start Free
             </Link>
-            <MobileMenu tone="night" current={current} />
+            <MobileMenu tone="night" />
           </div>
         </motion.div>
       </div>
