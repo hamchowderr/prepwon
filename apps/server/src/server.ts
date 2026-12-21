@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { LibSQLStore } from '@mastra/libsql';
 
 import { type AuthOptions, createAuth, migrateAuth, type SendCode } from '@prepwon/auth';
-import { authDatabase, type ControlDb, type ControlOptions, openControlDb, orgDbOptionsFromEnv } from '@prepwon/db';
+import { adminEmailsFromEnv, authDatabase, betaStore, type ControlDb, type ControlOptions, openControlDb, orgDbOptionsFromEnv } from '@prepwon/db';
 
 import { RecallClient, type RecallRegion } from '@prepwon/meetings';
 
@@ -30,6 +30,13 @@ export interface ServerConfig {
   publicUrl: string;
   /** Mastra's own storage: workflow runs, so a restart picks them up again. */
   mastraUrl: string;
+  /**
+   * `waitlist`: a new email makes an account only once approved on the beta
+   * waitlist, invited to a company, or an admin's. Left out, anyone may (tests).
+   */
+  signUps?: 'waitlist' | 'open';
+  /** Admin emails, lower-cased (PREPWON_ADMIN_EMAILS). */
+  adminEmails?: ReadonlySet<string>;
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -43,6 +50,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): ServerConfi
     authSecret,
     publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT ?? 4111}`).replace(/\/$/, ''),
     mastraUrl: env.PREPWON_MASTRA_DB_URL || 'file:./data/mastra.db',
+    signUps: env.PREPWON_SIGN_UPS === 'open' ? 'open' : 'waitlist',
+    adminEmails: adminEmailsFromEnv(env),
   };
 }
 
@@ -100,6 +109,10 @@ export async function openServer(
       secret: config.authSecret,
       baseURL: config.publicUrl,
       sendCode,
+      canSignIn:
+        config.signUps === 'waitlist'
+          ? (email) => betaStore(control.client).canSignIn(email, config.adminEmails ?? new Set())
+          : undefined,
     };
     await migrateAuth(options);
     const { calendars, live, afterCall, noticeChannels, usage, ...rest } = extra;

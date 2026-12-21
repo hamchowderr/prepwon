@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterSignInPath, isEmail, signInErrorMessage } from "@/lib/sign-in-flow";
+import { afterSignInPath, isEmail, isWaitlistRefusal, joinWaitlist, signInErrorMessage } from "@/lib/sign-in-flow";
 
 describe("afterSignInPath", () => {
   it("opens setup with the website from /start, else the app", () => {
@@ -24,5 +24,33 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage({ code: "NOT_SET_UP" })).toMatch(/not set up/);
     expect(signInErrorMessage({ status: 429 })).toMatch(/Wait a minute/);
     expect(signInErrorMessage({ status: 500 })).toMatch(/Try again in a minute/);
+  });
+});
+
+describe("the closed beta", () => {
+  it("knows a waitlist refusal from other errors", () => {
+    expect(isWaitlistRefusal({ code: "BETA_WAITLIST" })).toBe(true);
+    expect(isWaitlistRefusal({ code: "INVALID_OTP" })).toBe(false);
+    expect(isWaitlistRefusal(null)).toBe(false);
+  });
+
+  it("posts the email and website to /api/waitlist", async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const fake = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init]);
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+    expect(await joinWaitlist("rep@sample.example", "sample.example", fake)).toEqual({ ok: true });
+    expect(calls[0]![0]).toBe("/api/waitlist");
+    expect(JSON.parse(String(calls[0]![1]!.body))).toEqual({ email: "rep@sample.example", website: "sample.example" });
+  });
+
+  it("passes on the server's message, or says to try again", async () => {
+    const refusing = (async () => Response.json({ error: "Enter an email address." }, { status: 400 })) as typeof fetch;
+    expect(await joinWaitlist("x", "", refusing)).toEqual({ ok: false, error: "Enter an email address." });
+    const down = (async () => {
+      throw new Error("offline");
+    }) as typeof fetch;
+    expect(await joinWaitlist("rep@sample.example", "", down)).toMatchObject({ ok: false, error: expect.stringMatching(/Try again/) });
   });
 });

@@ -72,6 +72,15 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     model_tokens INTEGER,
     updated_at TEXT NOT NULL
   )`,
+  // The closed beta's waitlist: one row per email, waiting until an admin approves or declines it.
+  `CREATE TABLE beta_signups (
+    email TEXT PRIMARY KEY,
+    website TEXT,
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'approved', 'declined')),
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT
+  )`,
 ];
 
 /** Each organisation's own database. */

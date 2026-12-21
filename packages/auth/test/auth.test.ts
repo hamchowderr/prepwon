@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { type AuthOptions, createAuth, migrateAuth, signedInUser } from '../src/index.ts';
+import { type AuthOptions, BETA_WAITLIST, createAuth, migrateAuth, signedInUser } from '../src/index.ts';
 
 const SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const BASE_URL = 'http://localhost:3000';
@@ -97,5 +97,61 @@ describe('email code sign-in', () => {
     expect(() =>
       createAuth({ database: new DatabaseSync(':memory:'), secret: 'short', baseURL: BASE_URL, sendCode: async () => {} }),
     ).toThrow(/32 characters/);
+  });
+});
+
+describe('closed beta', () => {
+  const onlyApproved = (approved: string[]) => async (email: string) => approved.includes(email);
+
+  it('refuses a code to a new email the check rejects, and sends none', async () => {
+    const { auth, sent } = await setup({ canSignIn: onlyApproved([]) });
+    const res = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/email-otp/send-verification-otp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE_URL },
+        body: JSON.stringify({ email: 'Stranger@Example.com', type: 'sign-in' }),
+      }),
+    );
+    await tick();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: BETA_WAITLIST });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('lets an approved new email sign up, checking it lower-cased', async () => {
+    const seen: string[] = [];
+    const { auth, sent } = await setup({
+      canSignIn: async (email) => {
+        seen.push(email);
+        return email === 'rep@example.com';
+      },
+    });
+    await requestCode(auth, 'Rep@Example.com');
+    expect(seen).toContain('rep@example.com');
+    const res = await auth.api.signInEmailOTP({ body: { email: 'rep@example.com', otp: sent[0]!.code }, asResponse: true });
+    expect(res.status).toBe(200);
+  });
+
+  it('always lets an existing account sign in', async () => {
+    let open = true;
+    const { auth, sent } = await setup({ canSignIn: async () => open });
+    await requestCode(auth, 'rep@example.com');
+    await auth.api.signInEmailOTP({ body: { email: 'rep@example.com', otp: sent[0]!.code } });
+
+    open = false;
+    await requestCode(auth, 'rep@example.com');
+    expect(sent).toHaveLength(2);
+    const res = await auth.api.signInEmailOTP({ body: { email: 'rep@example.com', otp: sent[1]!.code }, asResponse: true });
+    expect(res.status).toBe(200);
+  });
+
+  it('makes no account if the check says no after the code was sent', async () => {
+    let open = true;
+    const { auth, sent } = await setup({ canSignIn: async () => open });
+    await requestCode(auth, 'rep@example.com');
+    open = false;
+    await expect(auth.api.signInEmailOTP({ body: { email: 'rep@example.com', otp: sent[0]!.code } })).rejects.toMatchObject({
+      body: { code: BETA_WAITLIST },
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { type Auth, type AuthOptions, createAuth, migrateAuth } from "@prepwon/auth";
-import { authDatabase, type ControlDb, openControlDb, orgDbOptionsFromEnv } from "@prepwon/db";
+import { authDatabase, betaStore, type BetaStore, type ControlDb, openControlDb, orgDbOptionsFromEnv } from "@prepwon/db";
 import { readConfig, type ServerConfig } from "./config";
 import { mailerFromEnv, mailSenderFromEnv, type SendCode, type SendMail } from "./mailer";
 
@@ -11,6 +11,8 @@ export interface Services {
   auth: Auth;
   /** Sends emails other than sign-in codes, such as team invites. */
   sendMail: SendMail;
+  /** The closed beta's waitlist. */
+  beta: BetaStore;
 }
 
 type Env = Record<string, string | undefined>;
@@ -33,14 +35,16 @@ export async function startServices(env: Env = process.env, sendCode?: SendCode,
   const control = openControlDb({ url: config.controlDbUrl, authToken: config.controlDbToken, ...orgDbOptionsFromEnv(env) });
   try {
     await control.migrate();
+    const beta = betaStore(control.client);
     const options: AuthOptions = {
       database: authDatabase(control.client),
       secret: config.authSecret,
       baseURL: config.baseURL,
       sendCode: send,
+      canSignIn: config.signUps === "open" ? undefined : (email) => beta.canSignIn(email, config.adminEmails),
     };
     await migrateAuth(options);
-    return { config, control, auth: createAuth(options), sendMail: mail };
+    return { config, control, auth: createAuth(options), sendMail: mail, beta };
   } catch (error) {
     control.close();
     throw error;
