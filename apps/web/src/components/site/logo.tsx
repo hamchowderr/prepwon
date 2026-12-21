@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SITE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export type Tone = "night" | "day";
@@ -16,7 +17,7 @@ export function Logo({
   const night = tone === "night";
   return (
     <Link
-      href="/"
+      href={SITE_URL}
       aria-label="prepwon home"
       className={cn(
         "flex items-center gap-[10px] no-underline",

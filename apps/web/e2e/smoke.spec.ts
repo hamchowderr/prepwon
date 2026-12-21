@@ -1,18 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const ROUTES = [
-  { path: "/", heading: /Turn booked calls into\s+signed\s+clients\./i },
-  { path: "/product", heading: /From a Booking to a\s+Better\s+Sales Call\./i },
-  { path: "/who-its-for", heading: /Made for the people who build\./i },
-  { path: "/integrations", heading: /Works with the tools you already use\./i },
-  { path: "/start", heading: /Start free/i },
-];
+/** The app's one public page; the website has its own repo and tests. */
+const ROUTES = [{ path: "/sign-in", heading: /Sign in/i }];
 
 const NAV = [
-  { name: "Product", path: "/product" },
-  { name: "Who It's For", path: "/who-its-for" },
-  { name: "Integrations", path: "/integrations" },
+  { name: "Product" },
+  { name: "Who It's For" },
+  { name: "Integrations" },
 ];
+
+const SITE = "https://prepwon.com";
 
 const base = () => process.env.BASE_URL!;
 
@@ -39,110 +36,6 @@ for (const route of ROUTES) {
     expect(errors).toEqual([]);
   });
 }
-
-test("header menus open a panel that leads to each page", async ({ page }) => {
-  const errors = watchErrors(page);
-  await page.goto(base() + "/");
-  for (const link of NAV) {
-    const nav = page.locator("header nav").first();
-    await nav.getByRole("button", { name: link.name, exact: true }).click();
-    const overview = nav.getByRole("link", { name: new RegExp(`^See ${link.name === "Product" ? "How It Works" : link.name}`) });
-    await expect(overview).toBeVisible();
-    await overview.click();
-    await expect(page).toHaveURL(base() + link.path);
-    await expect(
-      page.locator("header nav").first().getByRole("button", { name: link.name, exact: true }),
-    ).toHaveAttribute("aria-current", "page");
-  }
-  await expect(page.locator("header").getByRole("link", { name: "Sign in" }).first()).toHaveAttribute(
-    "href",
-    "/sign-in",
-  );
-  expect(errors).toEqual([]);
-});
-
-test("every header menu entry points at a page or section that exists", async ({ page }) => {
-  await page.goto(base() + "/");
-  const nav = page.locator("header nav").first();
-  const hrefs = new Set<string>();
-  for (const link of NAV) {
-    // A hover that lands before the page hydrates opens nothing: hover again until the menu shows.
-    await expect(async () => {
-      await page.mouse.move(0, 0);
-      await nav.getByRole("button", { name: link.name, exact: true }).hover();
-      await expect(nav.locator(`a[href="${link.path}"]`).last()).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 10_000 });
-    for (const h of await nav.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href")!)))
-      hrefs.add(h);
-  }
-  expect(hrefs.size).toBe(11);
-  for (const href of hrefs) {
-    const [path, hash] = href.split("#");
-    await page.goto(base() + (path || "/"));
-    if (hash) await expect(page.locator(`#${hash}`)).toHaveCount(1);
-  }
-});
-
-test("/start sends the website and email to /sign-in", async ({ page }) => {
-  await page.goto(base() + "/start");
-  const form = page.locator("main form").first();
-  await form.getByLabel(/website/i).fill("https://Acme.com/");
-  await form.getByLabel(/email/i).fill("Rep@Acme.com");
-  await form.getByRole("button", { name: "Email me a sign-in code" }).click();
-  await page.waitForURL(/\/sign-in\?/);
-  const url = new URL(page.url());
-  expect(url.pathname).toBe("/sign-in");
-  expect(url.searchParams.get("email")).toBe("rep@acme.com");
-  expect(url.searchParams.get("website")).toBe("acme.com");
-});
-
-test("/start shows how to fix an invalid entry and stays put", async ({ page }) => {
-  await page.goto(base() + "/start");
-  const form = page.locator("main form").first();
-  await form.getByLabel(/website/i).fill("acme");
-  await form.getByLabel(/email/i).fill("rep");
-  await form.getByRole("button", { name: "Email me a sign-in code" }).click();
-  await expect(form.getByText(/doesn't look like a website/)).toBeVisible();
-  await expect(page).toHaveURL(base() + "/start");
-});
-
-test("the home industry picker switches the sample business", async ({ page }) => {
-  await page.goto(base() + "/");
-  const hero = page.locator(".x-dental").first();
-  await expect(hero).toBeVisible();
-  await page.locator("label.pk-hvac").first().click();
-  await expect(page.locator("#ind-hvac")).toBeChecked();
-  await expect(page.locator(".x-hvac").first()).toBeVisible();
-  await expect(hero).toBeHidden();
-});
-
-test("the home hero asks only for the website and sends it to /sign-in", async ({ page }) => {
-  await page.goto(base() + "/");
-  const form = page.getByRole("form", { name: "Start free" }).first();
-  await expect(form.getByLabel(/email/i)).toHaveCount(0);
-  await form.getByLabel(/website/i).fill("https://Acme.com/");
-  await form.getByRole("button", { name: /Start free/i }).click();
-  await page.waitForURL(/\/sign-in\?/);
-  const url = new URL(page.url());
-  expect(url.searchParams.get("website")).toBe("acme.com");
-  expect(url.searchParams.has("email")).toBe(false);
-  await expect(page.getByLabel(/email/i)).toBeVisible();
-});
-
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("story pictures move with the scroll", async ({ page }) => {
-    await page.goto(base() + "/");
-    const picture = page.locator(".story .inl").first();
-    await picture.scrollIntoViewIfNeeded();
-    await expect(picture).toBeVisible();
-    const timeline = await picture.evaluate((el) => getComputedStyle(el).animationName);
-    expect(timeline).toBe("pic");
-    const rail = await page.locator(".story .rail").evaluate((el) => getComputedStyle(el).animationName);
-    expect(rail).toBe("grow");
-  });
-});
 
 /** Grids with a short last row ("3 then 1"), at a given width. */
 async function unevenGrids(page: Page): Promise<string[]> {
@@ -177,36 +70,6 @@ async function unevenGrids(page: Page): Promise<string[]> {
   });
 }
 
-/** Small caps labels (`.ml`) that wrap onto a second line or spill out of their box. */
-async function crampedLabels(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>(".ml")) {
-      if (el.offsetParent === null || el.offsetWidth === 0 || getComputedStyle(el).visibility !== "visible") continue;
-      const lines = el.getClientRects().length > 1 || el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).fontSize) * 2.2;
-      const box = el.parentElement!.getBoundingClientRect();
-      const spill = el.getBoundingClientRect().right > box.right + 1;
-      if (lines || spill) out.push((el.innerText || "").trim());
-    }
-    return out;
-  });
-}
-
-test("each industry picker sits above the content it switches", async ({ page }) => {
-  await page.goto(base() + "/");
-  const below = await page.evaluate(() =>
-    [...document.querySelectorAll("section")].flatMap((section) => {
-      const picker = section.querySelector(".pk");
-      const content = [...section.querySelectorAll<HTMLElement>(".x")].find((x) => x.offsetHeight > 0);
-      if (!picker || !content) return [];
-      return picker.getBoundingClientRect().top < content.getBoundingClientRect().top
-        ? []
-        : [(section.querySelector("h2")?.textContent ?? "").trim().slice(0, 40)];
-    }),
-  );
-  expect(below).toEqual([]);
-});
-
 for (const width of [390, 768, 1280]) {
   test.describe(`grids at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
@@ -214,10 +77,6 @@ for (const width of [390, 768, 1280]) {
       test(`${route.path} has no short last rows`, async ({ page }) => {
         await page.goto(base() + route.path);
         expect(await unevenGrids(page)).toEqual([]);
-      });
-      test(`${route.path} labels fit on one line`, async ({ page }) => {
-        await page.goto(base() + route.path);
-        expect(await crampedLabels(page)).toEqual([]);
       });
     }
   });
@@ -227,7 +86,7 @@ test.describe("phone menu", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("covers the screen, keeps the header in place and lines everything up", async ({ page }) => {
-    await page.goto(base() + "/");
+    await page.goto(base() + "/sign-in");
     const open = page.getByRole("button", { name: "Open menu" });
     const openBox = (await open.boundingBox())!;
     await open.click();
@@ -262,26 +121,6 @@ test.describe("phone menu", () => {
   });
 });
 
-for (const width of [360, 390, 1280]) {
-  test(`hero checks sit on one line, centred, at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto(base() + "/");
-    const row = page.getByRole("list", { name: "Free to start" });
-    const boxes = await row.evaluate((ul) =>
-      [...ul.children].map((li) => {
-        const r = li.getBoundingClientRect();
-        return { top: Math.round(r.top), left: r.left, right: r.right };
-      }),
-    );
-    expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
-    expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(width - 16);
-    const ul = (await row.boundingBox())!;
-    const leftGap = Math.min(...boxes.map((b) => b.left)) - ul.x;
-    const rightGap = ul.x + ul.width - Math.max(...boxes.map((b) => b.right));
-    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(2);
-  });
-}
-
 test("every link on every page leads somewhere", async ({ page, request }) => {
   const broken: string[] = [];
   const seen = new Set<string>();
@@ -313,15 +152,10 @@ test("every link on every page leads somewhere", async ({ page, request }) => {
   expect(broken).toEqual([]);
 });
 
-test("/pricing redirects to the start page during the beta", async ({ page }) => {
-  await page.goto(base() + "/pricing");
-  expect(new URL(page.url()).pathname).toBe("/start");
-});
-
 for (const width of [360, 390, 1280]) {
   test(`footer wordmark shows in full and shines at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(base() + "/");
+    await page.goto(base() + "/sign-in");
     const mark = page.locator("[data-wordmark]");
     await mark.scrollIntoViewIfNeeded();
     const box = (await mark.boundingBox())!;
@@ -379,7 +213,7 @@ async function faintText(page: Page): Promise<string[]> {
 for (const width of [390, 1280]) {
   test.describe(`text contrast at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
-    for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
+    for (const path of ROUTES.map((r) => r.path)) {
       test(`${path} has no faint text`, async ({ page }) => {
         await page.goto(base() + path);
         expect(await faintText(page)).toEqual([]);
@@ -391,7 +225,7 @@ for (const width of [390, 1280]) {
 test("footer links line up with their column headings", async ({ page }) => {
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(base() + "/");
+    await page.goto(base() + "/sign-in");
     const indented = await page.evaluate(() =>
       [...document.querySelectorAll("[data-footer-col] a")]
         .filter((a) => parseFloat(getComputedStyle(a).paddingLeft) > 0)
@@ -400,23 +234,6 @@ test("footer links line up with their column headings", async ({ page }) => {
     expect(indented).toEqual([]);
   }
 });
-
-for (const width of [390, 1280]) {
-  test(`switching industry keeps the page where it is at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto(base() + "/");
-    for (const id of ["hvac", "spa", "law"]) {
-      const label = page.locator(`label[for="ind-${id}"]`).last();
-      await label.scrollIntoViewIfNeeded();
-      const before = (await label.boundingBox())!.y;
-      await label.click();
-      await expect(page.locator(`#ind-${id}`)).toBeChecked();
-      await page.waitForTimeout(150);
-      const after = (await label.boundingBox())!.y;
-      expect(Math.abs(after - before)).toBeLessThan(5);
-    }
-  });
-}
 
 /** Headings, buttons, tabs, chips and labels whose words are not in Title Case. */
 async function notTitleCase(page: Page): Promise<string[]> {
@@ -444,7 +261,7 @@ async function notTitleCase(page: Page): Promise<string[]> {
   });
 }
 
-for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
+for (const path of ROUTES.map((r) => r.path)) {
   test(`${path} headings, buttons and labels are in Title Case`, async ({ page }) => {
     await page.goto(base() + path);
     expect(await notTitleCase(page)).toEqual([]);
@@ -454,7 +271,7 @@ for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
 for (const width of [360, 390]) {
   test.describe(`no sideways scrolling at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } });
-    for (const path of [...ROUTES.map((r) => r.path), "/sign-in"]) {
+    for (const path of ROUTES.map((r) => r.path)) {
       test(`${path} fits the screen`, async ({ page }) => {
         await page.goto(base() + path);
         const wide = await page.evaluate(() => {
@@ -493,32 +310,34 @@ for (const width of [360, 390]) {
   });
 }
 
-test("home report section walks through five sources and lights the report row each fills", async ({ page }) => {
-  await page.goto(base() + "/");
-  const frames = page.locator(".x-dental [data-src-frame]");
-  await expect(frames).toHaveCount(5);
-  const all = await page.locator(".x-dental [data-src-frame] > div:first-child b").allInnerTexts();
-  expect(all).toEqual(["Their Website", "Their Prices", "Their Reviews", "Dental Practice Industry Data", "Your Services"]);
-  await expect(page.locator(".x-dental .src-hl")).toHaveCount(4 * 2 + 1);
+test("the header, menus and footer lead to the website", async ({ page }) => {
+  await page.goto(base() + "/sign-in");
+  await expect(page.getByRole("link", { name: "prepwon home" }).first()).toHaveAttribute("href", SITE);
+  await expect(page.locator("header").getByRole("link", { name: "Start free" }).first()).toHaveAttribute("href", `${SITE}/start`);
+  const nav = page.locator("header nav").first();
+  for (const [name, path] of [["Product", "/product"], ["Who It's For", "/who-its-for"], ["Integrations", "/integrations"]]) {
+    await nav.getByRole("button", { name, exact: true }).hover();
+    await expect(nav.locator(`a[href="${SITE}${path}"]`).last()).toBeVisible();
+  }
+  for (const href of await page.locator("[data-footer-col] a").evaluateAll((as) => as.map((a) => a.getAttribute("href"))))
+    expect(href).toMatch(/^https:\/\//);
 });
 
-test("Who It's For speaks only to automation and AI agencies", async ({ page }) => {
-  await page.goto(base() + "/who-its-for");
-  for (const id of ["agencies", "ai-automation", "voice", "solo", "teams"]) {
-    await expect(page.locator(`#${id}`)).toHaveCount(1);
-  }
-  await expect(page.getByRole("heading", { name: /Not Every Gap Needs AI\./ })).toBeVisible();
-  const tags = await page.locator("main").getByText(/^(Fixed Steps|AI Step)$/).allInnerTexts();
-  expect(tags).toContain("Fixed Steps");
-  expect(tags).toContain("AI Step");
-  const text = (await page.locator("main").innerText()).toLowerCase();
-  expect(text).not.toContain("ai agent agenc");
-  for (const old of ["founder-led", "advisors", "chambers", "consultants", "small sales teams"]) {
-    expect(text, `page still mentions ${old}`).not.toContain(old);
-  }
+test("the bare address opens the app, which asks a signed-out person to sign in", async ({ page }) => {
   await page.goto(base() + "/");
-  const home = (await page.locator("main").innerText()).toLowerCase();
-  for (const old of ["founder-led", "advisors", "chambers"]) {
-    expect(home, `home still mentions ${old}`).not.toContain(old);
+  expect(new URL(page.url()).pathname).toBe("/sign-in");
+});
+
+test("old website addresses forward to the website, query included", async ({ request }) => {
+  for (const [from, to, status] of [
+    ["/product", "/product", 308],
+    ["/who-its-for", "/who-its-for", 308],
+    ["/integrations", "/integrations", 308],
+    ["/start?ref=x", "/start?ref=x", 308],
+    ["/pricing", "/start", 307],
+  ] as const) {
+    const res = await request.get(base() + from, { maxRedirects: 0 });
+    expect(res.status(), from).toBe(status);
+    expect(res.headers().location, from).toBe(SITE + to);
   }
 });

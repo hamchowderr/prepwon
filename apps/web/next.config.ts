@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { SITE_URL } from "./src/lib/site";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -13,10 +14,17 @@ const config: NextConfig = {
   serverExternalPackages: ["@libsql/client", "libsql"],
   // Types are checked by `npm run typecheck` (TypeScript 7), not by next build.
   typescript: { ignoreBuildErrors: true },
-  // Prepwon is in beta with no pricing; old links land on the start page.
   async redirects() {
     return [
-      { source: "/pricing", destination: "/start", permanent: false },
+      // This address is the app; /app sends signed-out people to /sign-in.
+      { source: "/", destination: "/app", permanent: false },
+      // The website's pages are at its own address (repo prepwon-site).
+      ...["/product", "/who-its-for", "/integrations", "/start"].map((source) => ({
+        source,
+        destination: SITE_URL + source,
+        permanent: true,
+      })),
+      { source: "/pricing", destination: `${SITE_URL}/start`, permanent: false },
       // The pre-call report was called the brief.
       { source: "/app/brief", destination: "/app/report", permanent: true },
     ];

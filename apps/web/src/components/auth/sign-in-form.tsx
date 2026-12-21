@@ -19,7 +19,7 @@ const primary = "b bp text-[#1e2033] h-auto min-h-[48px] w-full cursor-pointer r
 const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
 
 /**
- * Email, then the 6-digit code. Arriving from /start with an email sends the
+ * Email, then the 6-digit code. Arriving from the website's start form with an email sends the
  * code straight away, because the person already pressed "Email Me a Sign-In Code" there.
  */
 export function SignInForm({ initialEmail, website }: { initialEmail: string; website: string }) {
