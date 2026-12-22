@@ -26,7 +26,7 @@ class FakeSession extends EventEmitter {
 
 function setup(api: Partial<PracticeApi> = {}) {
   const session = new FakeSession();
-  const ctx = { job: { room: { name: 'r1' } }, deleteRoom: vi.fn(async () => {}), shutdown: vi.fn() };
+  const ctx = { job: { room: { name: 'r1' }, enableRecording: true }, deleteRoom: vi.fn(async () => {}), shutdown: vi.fn() };
   const server = { begin: vi.fn(async () => ({ prompt: 'You are Ada', opening: 'Hello, Ada speaking.' })), finish: vi.fn(async () => {}), ...api };
   const call = practiceCall(server, { maxSeconds: 60 });
   const args = { ctx: ctx as unknown as JobContext, metadata: {}, roomName: 'r1' };
@@ -49,6 +49,12 @@ beforeEach(() => void vi.useFakeTimers({ now: START }));
 afterEach(() => void vi.useRealTimers());
 
 describe('a practice call in the voice worker', () => {
+  it('keeps no copy of the call in LiveKit Cloud, even when the project records', async () => {
+    const { ctx, start } = setup();
+    await start();
+    expect(ctx.job.enableRecording).toBe(false);
+  });
+
   it('plays the owner the server names, who answers first', async () => {
     const t = setup();
     const agent = await t.start();
