@@ -61,6 +61,20 @@ const REPLAY: Step[] = [
       askNext: { question: "If every missed call got a text in a minute, how many would book?", reason: "The gap is confirmed; weigh the fix.", alternates: [] },
     },
   },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew.", rep: false }],
+    extraction: {
+      numbers: [
+        { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
+        { lever: "stay", value: 0.9, quote: "Nine in ten renew" },
+      ],
+      goal: null,
+      gap: null,
+      moneyQuestion: null,
+      step: 3,
+      askNext: { question: "What would it take to get the rest to renew?", reason: "She has a base of plans to keep.", alternates: [] },
+    },
+  },
 ];
 
 const STUB_SERVICES = [

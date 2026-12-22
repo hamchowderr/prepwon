@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { LEVER_NAMES } from "@/lib/levers";
+import { LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
 import type { RepView } from "@/lib/live";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   const shown = showMath ?? v.showMath;
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
-  const toHear = v.board.filter((b) => !b.said);
+  const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
 
   async function toggleMath() {
     const next = !shown;
@@ -164,9 +164,9 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <p className={cn(label, "mb-2 text-pw-ink2")}>Still To Hear · {toHear.length} Left</p>
               <div className="flex flex-wrap gap-2 text-sm">
                 {toHear.map((b) => (
-                  <span key={b.lever} className="rounded-pw-8 border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
-                    {LEVER_NAMES[b.lever]}
-                    {b.value != null ? ` · Est ${fmt(b.lever, b.value)}` : ""}
+                  <span key={b.key} className="rounded-pw-8 border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
+                    {NUMBER_NAMES[b.key]}
+                    {b.value != null ? ` · Est ${fmt(b.key, b.value)}` : ""}
                   </span>
                 ))}
               </div>
@@ -214,6 +214,23 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </ul>
           </section>
 
+          {v.base.length > 0 && (
+            <section>
+              <h2 className={cn(label, "mb-2 text-pw-ink2")}>Customers They Already Have</h2>
+              <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="base">
+                {v.base.map((b) => (
+                  <li key={b.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                    <span className="font-bold text-pw-ink">{NUMBER_NAMES[b.key]}</span>
+                    <span className="font-serif text-xl text-pw-ink tabular-nums">{b.value != null ? fmt(b.key, b.value) : "?"}</span>
+                    <span className="flex min-w-[5.5rem] items-center justify-end">
+                      <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section>
             <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
               <h2 className={label}>Fixes To Weigh</h2>
@@ -253,7 +270,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               </ol>
             )}
             {v.estimated && v.offers.length > 0 && (
-              <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until all five are said.</p>
+              <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>
             )}
           </section>
         </div>

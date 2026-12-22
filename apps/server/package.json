@@ -27,6 +27,7 @@
     "@prepwon/meetings": "*",
     "@prepwon/models": "*",
     "@prepwon/research": "*",
+    "@thunderphone/sdk": "^0.3.0",
     "arctic": "^3.7.0",
     "chat": "^4.49.0",
     "zod": "^4.6.7"

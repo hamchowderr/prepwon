@@ -231,7 +231,7 @@ describe('booking workflow', () => {
       ['conv', 'industry', 'https://trade.example.org/roofing-survey'],
     ]);
     expect(content.focus).toEqual({ lever: 'conv', name: 'Conversion', gain: 225000, playbook: 'Residential Roofing', source: 'Test benchmarks' });
-    expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin']);
+    expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin', 'existing', 'stay']);
     expect(JSON.stringify(content)).not.toMatch(/losing|\bbrief\b/i);
 
     const rows = await t.calls();
@@ -267,7 +267,7 @@ describe('booking workflow', () => {
 
   it('pauses research and the bot at the monthly caps, says why on the report and the call, and tells the company once', async () => {
     const { requests, recall } = stubRecall();
-    const t = await setup({ recall, limits: { bot_minutes: 0, research_runs: 1, model_tokens: null } });
+    const t = await setup({ recall, limits: { bot_minutes: 0, research_runs: 1, model_tokens: null, practice_minutes: null } });
     const first = await t.post();
     // Under the research cap: researched and counted. At the bot cap: no bot, and the call says why.
     expect(t.researched).toHaveLength(1);

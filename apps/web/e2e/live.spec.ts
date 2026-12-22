@@ -44,11 +44,19 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
+  // Step three: the customers they already have show as their own rows.
+  await expect(page.getByTestId("base")).toHaveCount(0);
+  await step();
+  await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
+  await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
+  expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
+
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
   await expect(page.getByRole("button", { name: "Hide The Numbers" })).toHaveAttribute("aria-pressed", "true");
   await expect(prospect.getByTestId("said")).toContainText("600");
   await expect(prospect.getByTestId("said")).toContainText("About fifty a month");
+  await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
   for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes"]) expect(seen).not.toContain(hidden);

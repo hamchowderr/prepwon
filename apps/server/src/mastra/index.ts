@@ -7,6 +7,7 @@ import { bookingChanges } from '../bookings/changes.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
+import { practiceFromEnv } from '../practice/handlers.ts';
 import { applyIntake } from '../bookings/intake.ts';
 import { schedulingFromEnv, startSchedulingSync } from '../bookings/scheduling.ts';
 import { pageFilesFromEnv } from '../followup/store.ts';
@@ -38,6 +39,8 @@ import { withModelMeter } from '@prepwon/models';
  * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
+ * - POST /orgs/:orgId/bookings/:bookingId/practice   starts a practice call: a one-time code for the rep's browser
+ * - POST /practice/thunderphone    ThunderPhone's web.incoming (who the owner is) and web.complete (the transcript)
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
@@ -63,7 +66,7 @@ const onBooking = (orgId: string, bookingId: string) => runBooking(mastra, contr
 const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'cancelled') =>
   bookingChanges({ control, recall, publicUrl: config.publicUrl })(orgId, bookingId, change);
 // Monthly caps per company on the platform's keys: PREPWON_LIMIT_BOT_MINUTES, PREPWON_LIMIT_RESEARCH_RUNS,
-// PREPWON_LIMIT_MODEL_TOKENS (unset: no cap); a company's own caps in the control table org_limits.
+// PREPWON_LIMIT_MODEL_TOKENS, PREPWON_LIMIT_PRACTICE_MINUTES (unset: no cap); a company's own caps in the control table org_limits.
 let usage!: UsageMeter;
 const meterFor = (orgId: string) => usage.model(orgId);
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
@@ -103,6 +106,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
           start: (orgId, callId) => withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId)),
         })
     : undefined,
+  // THUNDERPHONE_PUBLISHABLE_KEY and THUNDERPHONE_WEBHOOK_SECRETS: practice calls.
+  practice: practiceFromEnv(process.env),
   noticeChannels: (control) =>
     (channels = noticeChannels({
       control,

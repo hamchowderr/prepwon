@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, liftGain, newCall, type Offer, type SpeechEvent, type Values } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, fixGain, newCall, type Offer, type SpeechEvent, type Values } from '@prepwon/domain';
 import { isRep } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
@@ -211,7 +211,7 @@ export function liveCalls(deps: LiveDeps) {
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry);
       const offers: Offer[] = services.flatMap((sv) =>
-        sv.price === null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, price: sv.price, value: (v: Values) => liftGain(v, sv.lever, playbook?.lifts?.[sv.lever] ?? 0.1) }],
+        sv.price === null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
       return { offers, estimates: industry ? (playbook?.values ?? null) : null };

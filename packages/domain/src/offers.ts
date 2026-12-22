@@ -1,4 +1,4 @@
-import { LEVERS, valuesWithEstimates, type Lever, type Values } from './levers.ts'
+import { type FixStage, hasBase, LEVERS, valuesWithEstimates, type Lever, type Values } from './levers.ts'
 
 export type Signals = Record<string, number | undefined>
 
@@ -7,6 +7,8 @@ export type Offer = {
   id: string
   name: string
   lever: Lever
+  /** 'stay' when the fix keeps existing customers. */
+  stage?: FixStage | null
   price: number
   /** A question that firms up the value, when it depends on a number not yet heard. */
   needs?: (signals: Signals) => string | undefined
@@ -36,16 +38,23 @@ export type RankInput = {
   signals?: Signals
 }
 
+/** Whether every number the formula uses came from the owner: the five levers, and the existing customers when they count. */
+export function numbersSaid(said: Partial<Values>, used: Partial<Values>): boolean {
+  return LEVERS.every((l) => said[l] !== undefined) && (!hasBase(used) || hasBase(said))
+}
+
 /** Offers ordered by fit (the confirmed leak first), then by what they are worth a year. */
 export function rankOffers({ offers, said, estimates, leak = null, signals = {} }: RankInput): RankedOffer[] {
   const v = valuesWithEstimates(said, estimates)
-  const allSaid = LEVERS.every((l) => said[l] !== undefined)
+  const allSaid = numbersSaid(said, v)
+  // A fix that keeps customers waits for how many there are, not for its lever.
+  const heard = (o: Offer) => (o.stage === 'stay' && hasBase(v) ? said.existing !== undefined : said[o.lever] !== undefined)
   const order: Record<Fit, number> = { strong: 0, possible: 1, ask: 2 }
   return offers
     .map((offer): RankedOffer => {
       const ask = offer.needs?.(signals)
       // A confirmed leak is a strong fit even before its number is said; anything else waits for its number.
-      const fit: Fit = ask ? 'ask' : leak === offer.lever ? 'strong' : said[offer.lever] === undefined ? 'ask' : 'possible'
+      const fit: Fit = ask ? 'ask' : leak === offer.lever ? 'strong' : !heard(offer) ? 'ask' : 'possible'
       const value = offer.value(v, signals)
       return {
         offer,
