@@ -4,6 +4,7 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
+import { matchIndustry } from '@prepwon/domain';
 import { meetingPlatform, type RecallClient, sameMeeting } from '@prepwon/meetings';
 import { withModelMeter } from '@prepwon/models';
 import { z } from 'zod';
@@ -67,6 +68,9 @@ const Done = z.object({
 });
 
 export const BookingWorkflowInput = z.object({ orgId: z.string(), bookingId: z.string() });
+
+/** The industry the research found, or null. */
+const industryIn = (r: ReportResearch | null) => (r?.enrichments.industry ? String(r.enrichments.industry.value) : null);
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -142,13 +146,14 @@ export function createBookingWorkflow(deps: BookingDeps) {
     execute: async ({ inputData, mastra }) => {
       const r = inputData.research;
       if (!r || Object.keys(r.enrichments).length === 0) return { ...inputData, problems: [], problemsFailed: false };
+      const usual = matchIndustry(industryIn(r))?.talk.problems ?? [];
       try {
         const res = await metered(inputData.orgId, () =>
-          mastra.getAgent('reportProblems').generate(problemsPrompt(r.company, r.enrichments), {
+          mastra.getAgent('reportProblems').generate(problemsPrompt(r.company, r.enrichments, usual), {
             structuredOutput: { schema: problemsSchema },
           }),
         );
-        return { ...inputData, problems: verifyProblems(problemsSchema.parse(res.object), r.enrichments), problemsFailed: false };
+        return { ...inputData, problems: verifyProblems(problemsSchema.parse(res.object), r.enrichments, usual), problemsFailed: false };
       } catch (error) {
         console.warn(`[BOOKING] problems failed for ${inputData.bookingId}: ${errorText(error)}`);
         const why = isCapReached(error) ? error.message : 'The likely problems could not be listed this time.';
@@ -164,9 +169,10 @@ export function createBookingWorkflow(deps: BookingDeps) {
     outputSchema: Saved,
     execute: async ({ inputData }) => {
       const { research: r, problems, problemsFailed, notes, ...booking } = inputData;
-      const industry = r?.enrichments.industry ? String(r.enrichments.industry.value) : null;
-      const { playbook, services } = await deps.findPlaybook(booking.orgId, industry, { siteText: r?.siteText ?? '' });
-      const report: Report = buildReport({ prospect: booking.prospect, research: r, problems, playbook, services, notes });
+      const industry = industryIn(r);
+      const siteText = r?.siteText ?? '';
+      const { playbook, services } = await deps.findPlaybook(booking.orgId, industry, { siteText });
+      const report: Report = buildReport({ prospect: booking.prospect, research: r, problems, playbook, services, industry: matchIndustry(industry, siteText), notes });
       const status: 'ready' | 'incomplete' = r && !problemsFailed ? 'ready' : 'incomplete';
       const db = await deps.control.openOrgDb(booking.orgId);
       const { rows } = await db.execute({
