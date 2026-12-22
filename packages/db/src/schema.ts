@@ -81,6 +81,10 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     decided_at TEXT,
     decided_by TEXT
   )`,
+  // Each waitlist row's share code, and the code of the friend whose link it joined through.
+  `ALTER TABLE beta_signups ADD COLUMN referral_code TEXT`,
+  `ALTER TABLE beta_signups ADD COLUMN referred_by TEXT`,
+  `CREATE UNIQUE INDEX beta_signups_referral_code ON beta_signups (referral_code)`,
 ];
 
 /** Each organisation's own database. */

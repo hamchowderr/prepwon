@@ -20,6 +20,8 @@ export interface ServerConfig {
   signUps: "waitlist" | "open";
   /** Admin emails, lower-cased: they always sign in and run the beta waitlist. */
   adminEmails: Set<string>;
+  /** The marketing site, e.g. https://prepwon.com: waitlist share links point at its /start page. */
+  siteURL: string;
 }
 
 /** A fixed secret for local development only; production refuses to start without its own. */
@@ -45,6 +47,7 @@ export function readConfig(env: Env = process.env): ServerConfig {
     production,
     signUps: env.PREPWON_SIGN_UPS === "open" ? "open" : "waitlist",
     adminEmails: adminEmailsFromEnv(env),
+    siteURL: (env.PREPWON_SITE_URL || "https://prepwon.com").replace(/\/+$/, ""),
   };
 }
 

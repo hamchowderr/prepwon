@@ -27,6 +27,8 @@ test("a refused new email joins the waitlist from the sign-in page", async ({ pa
   await page.getByRole("button", { name: "Join the Waitlist" }).click();
   await expect(page.getByRole("heading", { name: "You're on the List" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(email);
+  await expect(page.getByTestId("waitlist-place")).toHaveText(/^#\d+$/);
+  await expect(page.getByLabel("Your share link")).toHaveValue(/\/start\?ref=[a-z0-9]{8}$/);
 
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
@@ -56,4 +58,34 @@ test("the waitlist ignores a filled hidden field and refuses a bad email", async
   const bad = await request.post(`${base()}/api/waitlist`, { data: { email: "not-an-email" } });
   expect(bad.status()).toBe(400);
   expect((await bad.json()).error).toMatch(/Enter an email address/);
+});
+
+test("a friend's share link moves the person who shared it up the line", async ({ page, request }) => {
+  const stamp = Date.now();
+  const sharer = `sharer-${stamp}@agency.example`;
+  const joined = await request.post(`${base()}/api/waitlist`, { data: { email: sharer } });
+  const before = (await joined.json()) as { place: number; shareUrl: string };
+  const ref = new URL(before.shareUrl).searchParams.get("ref")!;
+  // Push the sharer back so moving up shows, whatever else is on the test list.
+  for (let i = 0; i < 6; i++) await request.post(`${base()}/api/waitlist`, { data: { email: `later-${stamp}-${i}@agency.example` } });
+  const waiting = (await (await request.post(`${base()}/api/waitlist`, { data: { email: sharer } })).json()) as { place: number };
+
+  const friend = `friend-${stamp}@agency.example`;
+  await page.route("**/api/auth/email-otp/send-verification-otp", (route) =>
+    route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: "BETA_WAITLIST" }) }),
+  );
+  await page.goto(`${base()}/sign-in?${new URLSearchParams({ email: friend, join: "1", ref })}`);
+  await expect(page.getByRole("heading", { name: "You're on the List" })).toBeVisible();
+
+  const after = (await (await request.post(`${base()}/api/waitlist`, { data: { email: sharer } })).json()) as { place: number; friends: number };
+  expect(after.friends).toBe(1);
+  expect(after.place).toBe(Math.max(1, waiting.place - 5));
+
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    expect((await betaStore(control.client).get(friend))?.referredBy).toBe(ref);
+  } finally {
+    control.close();
+  }
 });
