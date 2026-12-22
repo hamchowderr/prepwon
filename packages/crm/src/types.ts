@@ -19,9 +19,9 @@ export interface CrmNote {
 export interface Crm {
   /** The contact with exactly this email, or null. Never creates one. */
   findContact(email: string): Promise<CrmContact | null>;
-  /** The contact's id; a missing contact is added with no marketing consent. */
-  ensureContact(email: string, name?: string): Promise<string>;
-  /** Set Prepwon's own fields on a contact. Any other key is refused. */
+  /** The contact's id; a missing contact is added with no marketing consent. `company` is used by CRMs that need one. */
+  ensureContact(email: string, name?: string, company?: string): Promise<string>;
+  /** Set Prepwon's own fields on a contact, where the CRM has them. Any other key is refused. */
   writeOwnFields(contactId: string, values: Record<string, string>): Promise<void>;
   addNote(contactId: string, note: CrmNote): Promise<void>;
 }

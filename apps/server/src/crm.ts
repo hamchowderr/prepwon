@@ -4,7 +4,7 @@ import { type ComposioCrmProvider, type ComposioTools, composioCrm, composioRunn
 /**
  * The org's connected CRM. The app's Connections page links it through a
  * Composio Connect Link under the user id `<orgId>:crm`; this finds that
- * account and works on it. Salesforce is not supported here yet.
+ * account and works on it.
  */
 export type CrmFor = (orgId: string) => Promise<Crm | null>;
 
@@ -37,5 +37,6 @@ export function crmFromEnv(env: NodeJS.ProcessEnv): CrmFor | null {
   return crmFromComposio(composio as unknown as { connectedAccounts: ComposioAccounts; tools: ComposioTools }, {
     hubspot: env.COMPOSIO_AUTH_CONFIG_HUBSPOT?.trim(),
     gohighlevel: env.COMPOSIO_AUTH_CONFIG_GOHIGHLEVEL?.trim(),
+    salesforce: env.COMPOSIO_AUTH_CONFIG_SALESFORCE?.trim(),
   });
 }

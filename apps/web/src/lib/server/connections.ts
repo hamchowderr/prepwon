@@ -112,7 +112,7 @@ export interface ConnectionStates<P extends Provider = Provider> {
   error?: string;
 }
 
-const NEEDS_ATTENTION = new Set(["FAILED", "EXPIRED", "INACTIVE"]);
+const NEEDS_ATTENTION = new Set(["FAILED", "EXPIRED", "INACTIVE", "REVOKED"]);
 
 export type CrmStates = ConnectionStates<CrmProvider>;
 

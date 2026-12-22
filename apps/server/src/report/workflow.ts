@@ -293,7 +293,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
       try {
         const { rows } = await db.execute({ sql: 'SELECT content FROM reports WHERE id = ?', args: [reportId] });
         const report = JSON.parse(String(rows[0]!.content)) as Report;
-        const contactId = await crm.ensureContact(inputData.prospect.email, inputData.prospect.name);
+        const contactId = await crm.ensureContact(inputData.prospect.email, inputData.prospect.name, report.company.name ?? report.company.domain ?? undefined);
         const fields = Object.fromEntries(Object.entries(reportFields(report, reportStatus)).filter(([, v]) => v));
         await crm.writeOwnFields(contactId, fields);
         await crm.addNote(contactId, { ...reportNote(report, inputData.startAt), kind: 'note' });

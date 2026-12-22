@@ -32,7 +32,7 @@ const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
     does: "Contacts, notes, deals and meetings. Calls booked through your HubSpot Meetings links get reports too.",
     lost: "Reconnect to keep notes flowing.",
   },
-  salesforce: { tool: TOOLS.salesforce, does: "Leads, contacts, tasks and opportunities.", lost: "Reconnect to keep notes flowing." },
+  salesforce: { tool: TOOLS.salesforce, does: "Adds each report and your call notes to the matching contact or lead, and a new lead when there is none.", lost: "Reconnect to keep notes flowing." },
   stripe: {
     tool: TOOLS.stripe,
     does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.",

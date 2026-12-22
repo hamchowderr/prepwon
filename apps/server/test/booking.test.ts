@@ -140,7 +140,7 @@ describe('report to the CRM', () => {
     const t = await setup({ crm });
     const bookingId = await t.post();
     expect(log.map((l) => l.op)).toEqual(['ensureContact', 'writeOwnFields', 'addNote']);
-    expect(log[0]!.args).toEqual(['ada@gmail.com', 'Ada Lee']);
+    expect(log[0]!.args).toEqual(['ada@gmail.com', 'Ada Lee', 'Example Roofing']);
     expect(log[1]!.args).toEqual(['contact-1', { prepwon_report_status: 'Ready', prepwon_focus: 'Conversion', prepwon_likely_problems: expect.stringContaining('may') }]);
     const note = log[2]!.args[1] as { title: string; html: string; kind: string };
     expect(note).toMatchObject({ title: 'Prepwon Report', kind: 'note' });

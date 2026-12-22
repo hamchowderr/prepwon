@@ -1,18 +1,19 @@
 /**
- * The rep's own CRM through Composio: HubSpot and HighLevel, each through
+ * The rep's own CRM through Composio: HubSpot, HighLevel and Salesforce, each through
  * Composio's tools for that toolkit, on the org's connected account. Composio
  * keeps the CRM sign-in; Prepwon never sees a token.
  *
  * Tool versions are pinned by the operator with Composio's own setting
- * (`COMPOSIO_TOOLKIT_VERSION_HUBSPOT`, `COMPOSIO_TOOLKIT_VERSION_HIGHLEVEL_LOCATION`):
- * the SDK refuses to run a tool on "latest".
+ * (`COMPOSIO_TOOLKIT_VERSION_HUBSPOT`, `COMPOSIO_TOOLKIT_VERSION_HIGHLEVEL_LOCATION`,
+ * `COMPOSIO_TOOLKIT_VERSION_SALESFORCE`): the SDK refuses to run a tool on "latest".
  *
  * Prepwon writes only its own fields (`prepwon_*`), creating them the first
- * time, and adds notes. It never changes a contact's other fields.
+ * time (Salesforce gets the note only), and adds notes. It never changes a
+ * contact's other fields.
  */
 import { assertOwnFields, type Crm, type CrmContact, type CrmNote, OWN_FIELD_PREFIX } from './types.ts';
 
-export type ComposioCrmProvider = 'hubspot' | 'gohighlevel';
+export type ComposioCrmProvider = 'hubspot' | 'gohighlevel' | 'salesforce';
 
 /** Runs one Composio tool on the connected account and returns its data. */
 export interface ToolRunner {
@@ -54,7 +55,7 @@ const splitName = (name?: string) => {
   const [first = '', ...rest] = (name ?? '').trim().split(/\s+/);
   return { first, last: rest.join(' ') };
 };
-/** HighLevel notes are plain text. */
+/** HighLevel notes and Salesforce tasks are plain text. */
 const plainText = (html: string) =>
   html
     .replace(/<\s*(br|\/p|\/li|\/h\d)\s*\/?>/gi, '\n')
@@ -220,6 +221,76 @@ export class HighLevelCrm implements Crm {
   }
 }
 
+/** A value inside a SOQL string literal. */
+const soql = (v: string) => v.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+/** The most a Salesforce task's Comments field holds. */
+const TASK_TEXT_MAX = 32_000;
+
+/**
+ * Salesforce through Composio's Salesforce toolkit. A person is a Contact or,
+ * before they are converted, a Lead; an id of either works in every method.
+ * Notes are completed tasks, which show on the activity timeline of both.
+ */
+export class SalesforceCrm implements Crm {
+  constructor(
+    private readonly run: ToolRunner,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  /** The matching Contact, else the open Lead; the last changed one when several share the email. */
+  async findContact(email: string): Promise<CrmContact | null> {
+    const where = `Email = '${soql(email.trim().toLowerCase())}'`;
+    for (const from of [`Contact WHERE ${where}`, `Lead WHERE ${where} AND IsConverted = false`]) {
+      const data = await this.run.execute('SALESFORCE_RUN_SOQL_QUERY', {
+        query: `SELECT Id, Email, FirstName, LastName FROM ${from} ORDER BY LastModifiedDate DESC LIMIT 1`,
+      });
+      const records = pick(data, 'records');
+      const hit = Array.isArray(records) ? records.find(isObj) : undefined;
+      if (hit && str(hit.Id)) return { id: str(hit.Id), email: str(hit.Email), firstName: str(hit.FirstName), lastName: str(hit.LastName), fields: {} };
+    }
+    return null;
+  }
+
+  async ensureContact(email: string, name?: string, company?: string): Promise<string> {
+    const found = await this.findContact(email);
+    if (found) return found.id;
+    const address = email.trim().toLowerCase();
+    const { first, last } = splitName(name);
+    const data = await this.run.execute('SALESFORCE_CREATE_LEAD', {
+      Email: address,
+      // Salesforce requires a last name and a company on every lead.
+      ...(last ? { FirstName: first, LastName: last } : { LastName: first || address.split('@')[0] }),
+      Company: company?.trim() || 'Not Provided',
+      // No person has this email: a rule that matches on a similar name must not lose the report.
+      allow_duplicates: true,
+    });
+    const id = str(pick(data, 'id'));
+    if (!id) throw new Error('Salesforce returned no lead id');
+    return id;
+  }
+
+  /**
+   * Writes nothing: Salesforce hides a field added through its API from every
+   * user until an admin grants access to it. The note carries the same content.
+   */
+  async writeOwnFields(_contactId: string, values: Record<string, string>): Promise<void> {
+    assertOwnFields(values);
+  }
+
+  async addNote(contactId: string, note: CrmNote): Promise<void> {
+    const data = await this.run.execute('SALESFORCE_CREATE_TASK', {
+      who_id: contactId,
+      subject: note.title,
+      description: plainText(note.html).slice(0, TASK_TEXT_MAX),
+      status: 'Completed',
+      activity_date: this.now().toISOString().slice(0, 10),
+    });
+    if (!str(pick(data, 'id'))) throw new Error('Salesforce returned no task id');
+  }
+}
+
+const ADAPTERS: Record<ComposioCrmProvider, new (run: ToolRunner) => Crm> = { hubspot: HubSpotCrm, gohighlevel: HighLevelCrm, salesforce: SalesforceCrm };
+
 export function composioCrm(provider: ComposioCrmProvider, run: ToolRunner): Crm {
-  return provider === 'hubspot' ? new HubSpotCrm(run) : new HighLevelCrm(run);
+  return new ADAPTERS[provider](run);
 }
