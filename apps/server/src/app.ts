@@ -682,9 +682,9 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute('/orgs/:orgId/bookings/:bookingId/practice', {
-      method: 'POST',
+      method: 'ALL',
       ...open,
-      handler: (c) => handlers.startPractice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+      handler: (c) => handlers.practice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute(THUNDERPHONE_WEBHOOK_PATH, { method: 'POST', ...open, handler: (c) => handlers.practiceWebhook(c.req.raw) }),
     registerApiRoute('/orgs/:orgId/notices', { method: 'GET', ...open, handler: (c) => handlers.notices(c.req.raw, c.req.param('orgId')) }),

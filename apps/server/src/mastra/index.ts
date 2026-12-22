@@ -39,7 +39,7 @@ import { withModelMeter } from '@prepwon/models';
  * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
- * - POST /orgs/:orgId/bookings/:bookingId/practice   starts a practice call: a one-time code for the rep's browser
+ * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a one-time code for the rep's browser (POST)
  * - POST /practice/thunderphone    ThunderPhone's web.incoming (who the owner is) and web.complete (the transcript)
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)

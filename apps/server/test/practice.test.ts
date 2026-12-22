@@ -59,8 +59,9 @@ async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null
     });
   }
 
-  const start = (cookie = rep.cookie, orgId = org.id, booking = bookingId) =>
-    server.handlers.startPractice(new Request(`${PUBLIC_URL}/orgs/${orgId}/bookings/${booking}/practice`, { method: 'POST', headers: { cookie } }), orgId, booking);
+  const start = (cookie = rep.cookie, orgId = org.id, booking = bookingId, method = 'POST') =>
+    server.handlers.practice(new Request(`${PUBLIC_URL}/orgs/${orgId}/bookings/${booking}/practice`, { method, headers: { cookie } }), orgId, booking);
+  const look = (cookie = rep.cookie) => start(cookie, org.id, bookingId, 'GET');
   const send = (event: unknown, { secret = SECRET, ageSeconds = 0 } = {}) => {
     const body = JSON.stringify(event);
     const timestamp = Math.floor(Date.now() / 1000) - ageSeconds;
@@ -73,7 +74,7 @@ async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null
     send({ type: 'web.incoming', data: { call_id: callId, origin_domain: 'https://app.test', publishable_key_prefix: 'pk_live_test', website_context: code } }, options);
   const calls = async () => (await db.execute('SELECT * FROM practice_calls')).rows;
   const minutes = async () => Number((await server.control.client.execute('SELECT practice_minutes FROM org_usage')).rows[0]?.practice_minutes ?? 0);
-  return { server, org, rep, db, bookingId, start, send, ask, calls, minutes };
+  return { server, org, rep, db, bookingId, start, look, send, ask, calls, minutes };
 }
 
 const begin = async (t: Awaited<ReturnType<typeof setup>>) => (await (await t.start()).json()) as { id: string; code: string };
@@ -117,8 +118,16 @@ describe('starting a practice call', () => {
     expect(await t.calls()).toEqual([]);
   });
 
+  it('says whether a call can start, without starting one', async () => {
+    const t = await setup();
+    expect(await (await t.look()).json()).toEqual({ ready: true });
+    expect((await t.look('')).status).toBe(401);
+    expect(await t.calls()).toEqual([]);
+  });
+
   it('waits for the report', async () => {
     const t = await setup({ ready: false });
+    expect(await (await t.look()).json()).toEqual({ ready: false });
     expect((await t.start()).status).toBe(409);
   });
 
@@ -136,6 +145,7 @@ describe('starting a practice call', () => {
   it('is off without a ThunderPhone key', async () => {
     const t = await setup({ practice: null });
     expect((await t.start()).status).toBe(503);
+    expect((await t.look()).status).toBe(503);
     expect((await t.ask('x')).status).toBe(503);
     expect(practiceFromEnv({})).toBeNull();
     expect(practiceFromEnv({ THUNDERPHONE_PUBLISHABLE_KEY: 'pk_live_x', THUNDERPHONE_WEBHOOK_SECRETS: ' ' })).toBeNull();
