@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { type ControlDb, fileOrgDbProvisioner, ORG_MIGRATIONS, openControlDb } from '../src/index.ts';
+import { BUSY_TIMEOUT_MS } from '../src/control.ts';
 import { tempDir } from './helpers.ts';
 
 const opened: ControlDb[] = [];
@@ -192,15 +193,18 @@ describe('shared database files', () => {
     opened.push(db);
 
     // A second process (like the web app beside the API server) holds the write lock for 400 ms.
+    // It waits for locks the way openControlDb does; with libsql's default of 0, its own COMMIT
+    // fails whenever this process is reading the file at that moment.
     const holder = spawn(process.execPath, [
       '-e',
       `const Database = require('libsql');
-       const db = new Database(process.argv[1]);
+       const db = new Database(process.argv[1], { timeout: Number(process.argv[2]) });
        db.exec('BEGIN IMMEDIATE');
        console.log('locked');
        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
        db.exec('COMMIT');`,
       file,
+      String(BUSY_TIMEOUT_MS),
     ], { cwd: dir, env: { ...process.env, NODE_PATH: join(import.meta.dirname, '../../../node_modules') } });
     const exited = new Promise((resolve) => holder.on('exit', resolve));
     await new Promise<void>((resolve, reject) => {
