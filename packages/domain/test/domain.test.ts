@@ -167,8 +167,26 @@ describe('library', () => {
     ['drain cleaning', 'Plumbing'],
     ['roofing contractor', 'Roofing'],
     ['truck accident lawyer', 'Personal Injury Law'],
+    ['motor carrier', 'Trucking'],
+    ['freight carrier', 'Trucking'],
+    ['intermodal', 'Trucking'],
+    ['drayage', 'Trucking'],
+    ['Carrier air conditioner dealer', 'HVAC'],
+    ['authorized Carrier dealer', 'HVAC'],
+    ['day spa', 'Salon'],
+    ['massage', 'Salon'],
+    ['ecommerce store', 'Online Service Business'],
+    ['e-commerce store', 'Online Service Business'],
+    ['Shopify store', 'Online Service Business'],
+    ['roof claims with your insurance carrier', 'Roofing'],
+    ['med spa with facials and massage', 'Med Spa'],
+    ['restaurant with an online store for gift cards', 'Restaurant'],
   ])('matches %s to %s', (industry, name) => {
     expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)?.name).toBe(name);
+  });
+
+  it.each(['electrician', 'landscaping'])('has no playbook for %s', (industry) => {
+    expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)).toBeNull();
   });
 
   it('matches an industry by name or match words at a word start, longest first', () => {
