@@ -11,7 +11,8 @@ export function reportNote(report: Report, startAt: string): { title: string; ht
     parts.push('<p><strong>What the research found</strong></p>');
     parts.push(list(report.facts.map((f) => `<strong>${esc(f.label)}:</strong> ${esc(Array.isArray(f.value) ? f.value.join('; ') : String(f.value))}${f.source ? ` (<a href="${esc(f.source)}">source</a>)` : ''}`)));
   }
-  if (report.focus) parts.push(`<p><strong>Where to start:</strong> ${esc(report.focus.name)} (from the ${esc(report.focus.playbook)} playbook)</p>`);
+  if (report.askFirst) parts.push(`<p><strong>Ask first:</strong> ${esc(report.askFirst)}</p>`);
+  if (report.focus) parts.push(`<p><strong>Where to start:</strong> ${esc(report.focus.name)} (from the ${esc(report.focus.playbook)} playbook${report.variant ? `, ${esc(report.variant)}` : ''})</p>`);
   if (report.problems.length) {
     parts.push('<p><strong>Likely problems to confirm</strong></p>');
     parts.push(list(report.problems.map((p) => `${esc(p.problem)} Ask: ${esc(p.ask)}`)));

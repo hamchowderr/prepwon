@@ -1,6 +1,6 @@
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from "@prepwon/domain";
 import { describe, expect, it } from "vitest";
-import { libraryLeft, numbersLine, priceLabel } from "@/lib/playbooks";
+import { kindsLine, libraryLeft, numbersLine, priceLabel } from "@/lib/playbooks";
 
 describe("playbooks page helpers", () => {
   it("shows a price or asks for one", () => {
@@ -11,6 +11,10 @@ describe("playbooks page helpers", () => {
 
   it("puts an industry's usual numbers on one line", () => {
     expect(numbersLine({ leads: 1080, conv: 0.228, tx: 1, sale: 16500, margin: 0.3 })).toBe("1,080 Leads · 23% Close · $16,500 Sale");
+  });
+
+  it("lists the kinds of business an industry covers", () => {
+    expect(kindsLine([{ name: "Home Cleaning" }, { name: "Commercial Cleaning" }])).toBe("Covers Home Cleaning, Commercial Cleaning");
   });
 
   it("leaves out what the org already added, own items included", () => {

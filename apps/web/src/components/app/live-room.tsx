@@ -207,7 +207,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     {b.value != null ? fmt(b.lever, b.value) : "?"}
                   </span>
                   <span className="flex min-w-[5.5rem] items-center justify-end gap-2">
-                    <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : "Est"}</Chip>
+                    <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
                   </span>
                 </li>
               ))}

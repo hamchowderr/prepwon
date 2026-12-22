@@ -165,7 +165,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
     execute: async ({ inputData }) => {
       const { research: r, problems, problemsFailed, notes, ...booking } = inputData;
       const industry = r?.enrichments.industry ? String(r.enrichments.industry.value) : null;
-      const { playbook, services } = await deps.findPlaybook(booking.orgId, industry);
+      const { playbook, services } = await deps.findPlaybook(booking.orgId, industry, { siteText: r?.siteText ?? '' });
       const report: Report = buildReport({ prospect: booking.prospect, research: r, problems, playbook, services, notes });
       const status: 'ready' | 'incomplete' = r && !problemsFailed ? 'ready' : 'incomplete';
       const db = await deps.control.openOrgDb(booking.orgId);

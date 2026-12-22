@@ -113,3 +113,55 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(page.getByRole("button", { name: "Run Report Again" })).toHaveCount(0);
   expect(errors.filter((e) => !/status of 404/.test(e))).toEqual([]);
 });
+
+test("a report asks for the mix first, and marks the numbers nobody publishes", async ({ page }) => {
+  const company = `Kinds Agency ${Date.now()}`;
+  await signUp(page, `kinds-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  const save = async (change: Record<string, unknown>) => {
+    const data = process.env.PREPWON_E2E_DATA!;
+    const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+    try {
+      const org = (await control.listOrgs()).find((o) => o.name === company)!;
+      const db = await control.openOrgDb(org.id);
+      const row = (await db.execute("SELECT content FROM reports WHERE id = 'r1'")).rows[0]!;
+      await db.execute({ sql: "UPDATE reports SET content = ? WHERE id = 'r1'", args: [JSON.stringify({ ...JSON.parse(String(row.content)), ...change })] });
+    } finally {
+      control.close();
+    }
+  };
+  const shoot = async (name: string) => {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} at ${width}px`).toBe(true);
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${width}.png`, fullPage: true });
+    }
+  };
+
+  // A report saved before there were kinds shows neither.
+  await page.goto(`${base()}/app/report/bk1`);
+  await expect(page.getByText("a 10% lift here adds about $41,600 a year")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
+
+  await save({ variant: null, askFirst: "How does your work split between insurance claims, retail replacement and commercial roofing?" });
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Ask First" })).toContainText("How does your work split between insurance claims");
+  await shoot("report-ask-first");
+
+  await save({
+    variant: "Commercial Roofing",
+    askFirst: null,
+    focus: { lever: "conv", name: "Conversion", gain: null, playbook: "Roofing", source: "Published figures" },
+    numbersToAsk: [
+      { lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?", usual: null },
+      { lever: "sale", name: "Average Sale", question: "What is a typical job worth?", usual: 1525 },
+    ],
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
+  await expect(page.getByText("From your Roofing playbook, Commercial Roofing. Some usual numbers are not published")).toBeVisible();
+  await page.getByRole("tab", { name: "Numbers To Ask" }).click();
+  await expect(page.getByText("Usual $1,525")).toBeVisible();
+  await expect(page.getByText("Ask", { exact: true })).toBeVisible();
+  await shoot("report-kind");
+});

@@ -113,6 +113,8 @@ export interface ReportResearch {
   company: CompanyContextType;
   enrichments: Record<string, EnrichmentResult>;
   unknown: { field: string; reason: string; checked?: string }[];
+  /** The start of each page of the business's own site, to tell which kind of business it is. */
+  siteText?: string;
 }
 
 /**

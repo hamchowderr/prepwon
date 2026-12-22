@@ -46,7 +46,7 @@ export function createReportResearchWorkflow(sources: Sources = firecrawlSources
         structuredOutput: { schema: checklistSchema },
         maxSteps: 6,
       });
-      return toResearch(checklistSchema.parse(res.object), gathered, docs);
+      return { ...toResearch(checklistSchema.parse(res.object), gathered, docs), siteText: siteText(gathered) };
     },
   });
 

@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Client } from '@libsql/client';
-import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, type Values } from '@prepwon/domain';
+import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, type PlaybookVariant, SERVICE_TEMPLATES, type Values } from '@prepwon/domain';
 import { z } from 'zod';
 
 /** One of the org's playbooks, as stored in its database. */
@@ -16,6 +16,8 @@ export interface OrgPlaybook {
   match: string[];
   numbers: Values;
   sources: Record<Lever, string | null> & { stay?: string | null };
+  /** The businesses its industry covers; empty for the org's own playbooks and copies made before variants. */
+  variants: PlaybookVariant[];
 }
 
 /** One service the org sells, with its own price (null until set). */
@@ -60,6 +62,7 @@ const toPlaybook = (r: Record<string, unknown>): OrgPlaybook => ({
   match: json(r.match),
   numbers: json(r.numbers),
   sources: json(r.sources),
+  variants: r.variants == null ? [] : json(r.variants),
 });
 const stageOf = (templateId: unknown) => SERVICE_TEMPLATES.find((t) => t.id === templateId)?.stage ?? null;
 const toService = (r: Record<string, unknown>): OrgService => ({
@@ -79,6 +82,7 @@ const fromTemplate = (t: (typeof PLAYBOOK_TEMPLATES)[number]): OrgPlaybook => ({
   match: t.match,
   numbers: t.values,
   sources: t.sources,
+  variants: t.variants ?? [],
 });
 
 const noSources = () => Object.fromEntries(LEVERS.map((l) => [l, null])) as Record<Lever, string | null>;
@@ -94,11 +98,11 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const p: OrgPlaybook =
         'templateId' in input
           ? fromTemplate(PLAYBOOK_TEMPLATES.find((t) => t.id === input.templateId)!)
-          : { id: randomUUID(), templateId: null, name: input.name, match: input.match, numbers: input.numbers, sources: { ...noSources(), ...input.sources } };
+          : { id: randomUUID(), templateId: null, name: input.name, match: input.match, numbers: input.numbers, sources: { ...noSources(), ...input.sources }, variants: [] };
       const at = now().toISOString();
       await db.execute({
-        sql: 'INSERT INTO playbooks (id, template_id, name, match, numbers, sources, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        args: [p.id, p.templateId, p.name, JSON.stringify(p.match), JSON.stringify(p.numbers), JSON.stringify(p.sources), at, at],
+        sql: 'INSERT INTO playbooks (id, template_id, name, match, numbers, sources, variants, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        args: [p.id, p.templateId, p.name, JSON.stringify(p.match), JSON.stringify(p.numbers), JSON.stringify(p.sources), p.variants.length ? JSON.stringify(p.variants) : null, at, at],
       });
       return p;
     },

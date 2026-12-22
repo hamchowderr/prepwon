@@ -1,4 +1,4 @@
-import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
+import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type Problem, publishedValues, hasFive, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -9,15 +9,24 @@ import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
  */
 export interface Playbook {
   name: string;
-  values: Values;
+  /** A null number is one nobody publishes. */
+  values: UsualValues;
+  /** The kind of business these numbers are for, when the industry covers several. */
+  variant?: string | null;
+  /** How to ask which kinds the business does, when that is not clear. */
+  askFirst?: string | null;
   /** Each lever's usual lift from a fix, as a fraction. Missing levers use 0.1. */
   lifts?: Partial<Record<Lever, number>>;
   /** Where the numbers came from. */
   source: string;
 }
 
-/** Finds the org's playbook for an industry (or null) and the services it sells. */
-export type FindPlaybook = (orgId: string, industry: string | null) => Promise<{ playbook: Playbook | null; services: ServiceOption[] }>;
+/**
+ * Finds the org's playbook for an industry (or null) and the services it sells.
+ * With `siteText` it works out which kind of business this is; with `variant` it
+ * uses the one a saved report names.
+ */
+export type FindPlaybook = (orgId: string, industry: string | null, kind?: { siteText: string } | { variant: string | null }) => Promise<{ playbook: Playbook | null; services: ServiceOption[] }>;
 
 export type { Report, ReportFact, ServiceOption };
 
@@ -49,13 +58,16 @@ export function buildReport({ prospect, research, problems, playbook, services =
   });
   if (!prospect.website) openQuestions.unshift({ field: 'website', label: 'Website', question: 'What is the address of your business website?', checked: null });
 
-  const focusLever = playbook ? weakestLever(playbook.values, playbook.lifts) : null;
+  const usual = playbook && publishedValues(playbook.values);
+  const values = usual && hasFive(usual) ? usual : null;
+  // The formula multiplies the five, so an unpublished one changes the size of every gain but not which is largest.
+  const focusLever = usual ? weakestLever({ leads: 1, conv: 1, tx: 1, sale: 1, margin: 1, ...usual }, playbook.lifts) : null;
   const focus =
     playbook && focusLever
       ? {
           lever: focusLever,
           name: LEVER_INFO[focusLever].name,
-          gain: Math.round(liftGain(playbook.values, focusLever, playbook.lifts?.[focusLever] ?? 0.1)),
+          gain: values && Math.round(liftGain(values, focusLever, playbook.lifts?.[focusLever] ?? 0.1)),
           playbook: playbook.name,
           source: playbook.source,
         }
@@ -77,10 +89,12 @@ export function buildReport({ prospect, research, problems, playbook, services =
     openQuestions,
     problems: [...problems].sort((a, b) => order(a) - order(b)),
     focus,
+    variant: playbook?.variant ?? null,
+    askFirst: playbook?.askFirst ?? null,
     fixes: focusLever
       ? services.filter((x) => x.lever === focusLever).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name))
       : [],
-    numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever] })),
+    numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], ...(playbook?.variant && { usual: usual?.[lever] ?? null }) })),
     notes,
   };
 }

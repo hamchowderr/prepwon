@@ -59,6 +59,8 @@ describe('report research', () => {
 
     expect(r.company).toEqual({ companyName: 'Example Roofing', domain: 'example-roofing.com', website: HOME, description: 'Roof repair and replacement in Springfield.', confidence: 0.8 });
     expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'rating', 'reply_speed']);
+    // The site's own words travel with the research, to tell which kind of business it is.
+    expect(r.siteText).toContain('Roof replacement, roof repair and gutter installation.');
     // A new site item found on the right page, and one not found with the model's question.
     expect(r.enrichments.reply_speed).toMatchObject({ source: 'https://www.example-roofing.com/contact' });
     expect(r.unknown.find((u) => u.field === 'profile_upkeep')).toEqual({ field: 'profile_upkeep', reason: 'Who keeps your Google profile up to date?', checked: 'The Maps listing' });

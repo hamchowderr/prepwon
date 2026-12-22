@@ -21,6 +21,19 @@ export type NumberKey = (typeof NUMBER_KEYS)[number]
 
 export type Values = Record<Lever, number> & Partial<Record<BaseInput, number>>
 
+/** Usual numbers where some are not published: a null one is asked, never guessed. */
+export type UsualValues = Record<Lever, number | null> & Partial<Record<BaseInput, number>>
+
+/** The usual numbers that are published. */
+export function publishedValues(v: UsualValues): Partial<Values> {
+  return Object.fromEntries(Object.entries(v).filter(([, n]) => n !== null)) as Partial<Values>
+}
+
+/** Whether all five levers are known, so the formula can run. */
+export function hasFive(v: Partial<Values>): v is Values {
+  return LEVERS.every((l) => v[l] !== undefined)
+}
+
 export const LEVER_INFO: Record<Lever, { name: string; unit: string }> = {
   leads: { name: 'Leads', unit: 'enquiries a year' },
   conv: { name: 'Conversion', unit: 'become customers' },

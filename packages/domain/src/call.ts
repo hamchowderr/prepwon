@@ -4,7 +4,7 @@
  * kept, what the rep sees, and what the prospect's screen may show.
  * Browser-safe: no Node imports.
  */
-import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, stayFromMonthlyLoss, type Values, valuesWithEstimates } from './levers.ts'
+import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
@@ -155,14 +155,12 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
  * What the rep sees: the transcript's last lines, what was said, the next
  * question, talk time, and the org's offers ranked on the numbers. Until all five
  * numbers are said, money figures rest on `estimates` (the playbook's usual
- * numbers); without estimates there are no money figures until then.
+ * numbers). While a number is neither said nor published there are none.
  */
-export function repView(s: CallState, offers: Offer[], estimates: Values | null) {
+export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null) {
   const said = saidValues(s)
-  const five = LEVERS.every((l) => said[l] !== undefined)
-  const base = estimates ?? (five ? (said as Values) : null)
-  const used = base ? valuesWithEstimates(said, base) : said
-  const input = base && { offers, said, estimates: base, leak: s.gap?.lever ?? null }
+  const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
+  const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
   const { extractedTo: _read, ...rest } = s
   return {
     ...rest,
@@ -172,7 +170,7 @@ export function repView(s: CallState, offers: Offer[], estimates: Values | null)
     offers: input
       ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price } }))
       : [],
-    board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: said[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
+    board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
     base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],
     estimated: !numbersSaid(said, used),

@@ -1,4 +1,4 @@
-import type { Report } from "@prepwon/domain";
+import { fmt, type Report } from "@prepwon/domain";
 import Link from "next/link";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
@@ -155,6 +155,15 @@ export function ReportView({
             <NoReport call={call} />
           ) : (
             <>
+              {report.askFirst && (
+                <section aria-labelledby="ask-first-title" className="rounded-pw-14 border-2 border-pw-line bg-pw-surface p-6">
+                  <h2 id="ask-first-title" className="m-0 text-sm font-bold text-pw-ink2">
+                    Ask First
+                  </h2>
+                  <p className="m-0 mt-2 font-serif text-2xl leading-snug text-pw-ink">“{report.askFirst}”</p>
+                  <p className="m-0 mt-2 text-sm text-pw-ink2">Their site does not show which is most of the work, and the usual numbers differ for each.</p>
+                </section>
+              )}
               {report.focus && (
                 <section aria-labelledby="focus-title" className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
                   <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
@@ -162,8 +171,9 @@ export function ReportView({
                   </h2>
                   <p className="m-0 mt-2 font-serif text-[2rem] leading-tight font-medium">{report.focus.name}</p>
                   <p className="m-0 mt-2 text-sm text-[#e9e2f2]">
-                    With the usual numbers in your {report.focus.playbook} playbook, a 10% lift here adds about {money(report.focus.gain)} a
-                    year. It is an estimate: confirm their numbers on the call.
+                    {report.focus.gain === null
+                      ? `From your ${report.focus.playbook} playbook${report.variant ? `, ${report.variant}` : ""}. Some usual numbers are not published, so ask for theirs to see what a lift here adds.`
+                      : `With the usual numbers in your ${report.focus.playbook} playbook${report.variant ? `, ${report.variant}` : ""}, a 10% lift here adds about ${money(report.focus.gain)} a year. It is an estimate: confirm their numbers on the call.`}
                   </p>
                 </section>
               )}
@@ -208,6 +218,9 @@ export function ReportView({
                     <li key={n.lever} className="flex flex-col gap-0.5 border-t border-pw-line py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
                       <span className="w-40 flex-none text-sm font-bold text-pw-ink">{n.name}</span>
                       <span className="text-[0.9375rem] text-pw-ink2">{n.question}</span>
+                      {n.usual !== undefined && (
+                        <span className="text-sm whitespace-nowrap text-pw-ink3 sm:ml-auto">{n.usual === null ? "Ask" : `Usual ${fmt(n.lever, n.usual)}`}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

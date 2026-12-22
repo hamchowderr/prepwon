@@ -250,6 +250,21 @@ describe('booking workflow', () => {
     expect(String(rows[0]!.hook_secret)).not.toBe(new URL(hook!).searchParams.get('token'));
   });
 
+  it('picks the kind of business from the site text, and saves it or the question about the mix', async () => {
+    const kinds: unknown[] = [];
+    const t = await setup({
+      research: async () => ({ ...recorded, siteText: 'Office cleaning' }),
+      findPlaybook: async (_org, _industry, kind) => {
+        kinds.push(kind);
+        return { playbook: { ...PLAYBOOK, variant: 'Commercial Cleaning', values: { ...PLAYBOOK.values, margin: null } }, services: [] };
+      },
+    });
+    const { content } = await t.report(await t.post());
+    expect(kinds).toEqual([{ siteText: 'Office cleaning' }]);
+    expect(content).toMatchObject({ variant: 'Commercial Cleaning', askFirst: null, focus: { lever: 'conv', gain: null } });
+    expect(content.numbersToAsk.find((n) => n.lever === 'margin')!.usual).toBeNull();
+  });
+
   it('saves an incomplete report with a note when research fails, and still schedules the bot', async () => {
     const t = await setup({
       research: async () => {

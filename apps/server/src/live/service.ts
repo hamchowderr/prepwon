@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, fixGain, newCall, type Offer, type SpeechEvent, type Values } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, fixGain, newCall, type Offer, type SpeechEvent, type UsualValues, type Values } from '@prepwon/domain';
 import { isRep } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
@@ -21,7 +21,7 @@ export interface LiveCallRef {
 /** What the rep's view needs besides the call: the org's priced services and the playbook's usual numbers. */
 export interface LiveContext {
   offers: Offer[];
-  estimates: Values | null;
+  estimates: UsualValues | null;
 }
 
 export interface LiveDeps {
@@ -204,12 +204,15 @@ export function liveCalls(deps: LiveDeps) {
     async context(orgId: string, ref: LiveCallRef): Promise<LiveContext> {
       if (!deps.findPlaybook) return { offers: [], estimates: null };
       let industry: string | null = null;
+      let variant: string | null = null;
       if (ref.bookingId) {
         const db = await deps.control.openOrgDb(orgId);
         const r = (await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [ref.bookingId] })).rows[0];
-        industry = r?.content ? ((JSON.parse(r.content as string) as Report).industry ?? null) : null;
+        const report = r?.content ? (JSON.parse(r.content as string) as Report) : null;
+        industry = report?.industry ?? null;
+        variant = report?.variant ?? null;
       }
-      const { playbook, services } = await deps.findPlaybook(orgId, industry);
+      const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
       const offers: Offer[] = services.flatMap((sv) =>
         sv.price === null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );

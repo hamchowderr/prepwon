@@ -1,7 +1,7 @@
 /** The report as a CRM note: every found item shows under its label, with its source. */
 import { describe, expect, it } from 'vitest';
 
-import { buildReport } from '../src/report/build.ts';
+import { buildReport, type Playbook } from '../src/report/build.ts';
 import { reportNote } from '../src/report/note.ts';
 import { REPORT_CHECKLIST } from '../src/report/plan.ts';
 
@@ -38,5 +38,22 @@ describe('reportNote', () => {
     // The items not found are listed by label for the call.
     for (const label of ['Prices And Payment', 'Services Not Promoted', 'Reviews On The Website', 'Profile Upkeep']) expect(html).toContain(label);
     expect(REPORT_CHECKLIST.filter((f) => /^[A-Z]/.test(f.displayName) && f.displayName.split(' ').every((w) => /^[A-Z0-9]/.test(w))).length).toBe(REPORT_CHECKLIST.length);
+  });
+
+  it('names the kind of business, or asks for the mix first', () => {
+    const note = (playbook: Partial<Playbook>) =>
+      reportNote(
+        buildReport({
+          prospect: { name: 'Pat Lee', email: 'pat@example.com', website: 'https://example.com' },
+          research: null,
+          problems: [],
+          playbook: { name: 'Cleaning', values: { leads: null, conv: 0.4, tx: 12, sale: 1500, margin: null }, source: 'Published figures', ...playbook },
+          notes: [],
+        }),
+        '2026-12-18T17:00:00Z',
+      ).html;
+    expect(note({ variant: 'Commercial Cleaning' })).toContain('(from the Cleaning playbook, Commercial Cleaning)');
+    expect(note({ variant: 'Commercial Cleaning' })).not.toContain('Ask first');
+    expect(note({ askFirst: 'How does your work split?' })).toContain('<p><strong>Ask first:</strong> How does your work split?</p>');
   });
 });
