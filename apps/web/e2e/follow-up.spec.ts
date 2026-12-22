@@ -43,6 +43,15 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await prospect.goto(link!);
   await expect(prospect.getByRole("heading", { level: 1 })).toHaveText("Every call answered");
   await expect(prospect.getByText("$2,400")).toBeVisible();
+  // The link's preview, as a social site reads it: the agency's name, never prepwon's own pitch.
+  await expect(prospect).toHaveTitle("Your Plan From Deals Agency");
+  await expect(prospect.locator('meta[property="og:title"]')).toHaveAttribute("content", "Your Plan From Deals Agency");
+  await expect(prospect.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Deals Agency");
+  await expect(prospect.locator('meta[property="og:description"], meta[name="description"]')).toHaveCount(2);
+  expect(await prospect.locator("head").innerHTML()).not.toContain("prepwon learns");
+  // One visit is one open, though the preview and the page both read the follow-up.
+  await page.reload();
+  await expect(page.getByText(/Opened 1 time,/)).toBeVisible();
   const over = await prospect.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(over).toBeLessThanOrEqual(0);
   if (process.env.SHOTS_DIR) await prospect.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-page-390.png`, fullPage: true });

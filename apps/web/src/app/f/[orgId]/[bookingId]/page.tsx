@@ -1,27 +1,48 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { AcceptForm } from "@/components/accept-form";
 import { FollowUpView } from "@/components/follow-up-view";
 import type { PublicFollowUp } from "@/lib/follow-up";
 import { forward, safeId } from "@/lib/server/api";
 
-export const metadata: Metadata = { title: "Your Plan", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-/** The page a prospect gets after the call. The link's token is the only key; each visit counts as an open. */
-export default async function FollowUpPublicPage({
-  params,
-  searchParams,
-}: {
+type Props = {
   params: Promise<{ orgId: string; bookingId: string }>;
   searchParams: Promise<{ token?: string }>;
-}) {
+};
+
+/** The page for a valid link, else null. Cached per visit: the server counts each request as an open. */
+const loadFollowUp = cache(async (orgId: string, bookingId: string, token: string | undefined): Promise<PublicFollowUp | null> => {
+  if (!safeId(orgId) || !safeId(bookingId) || !token) return null;
+  const res = await forward(`/follow-up/${orgId}/${bookingId}?token=${encodeURIComponent(token)}`, {});
+  return res.ok ? ((await res.json()) as PublicFollowUp) : null;
+});
+
+/** The link's preview names the agency that sent it, not prepwon. */
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { orgId, bookingId } = await params;
   const { token } = await searchParams;
-  if (!safeId(orgId) || !safeId(bookingId) || !token) notFound();
-  const res = await forward(`/follow-up/${orgId}/${bookingId}?token=${encodeURIComponent(token)}`, {});
-  if (!res.ok) notFound();
-  const { page, acceptedName, payUrl } = (await res.json()) as PublicFollowUp;
+  const from = (await loadFollowUp(orgId, bookingId, token))?.page.from;
+  const title = from ? `Your Plan From ${from}` : "Your Plan";
+  const description = "What we talked about on our call, the plan and the next step.";
+  return {
+    title: { absolute: title },
+    description,
+    openGraph: { type: "website", title, description, ...(from && { siteName: from }) },
+    twitter: { card: "summary", title, description },
+    robots: { index: false, follow: false },
+  };
+}
+
+/** The page a prospect gets after the call. The link's token is the only key; each visit counts as an open. */
+export default async function FollowUpPublicPage({ params, searchParams }: Props) {
+  const { orgId, bookingId } = await params;
+  const { token } = await searchParams;
+  const followUp = await loadFollowUp(orgId, bookingId, token);
+  if (!followUp || !token) notFound();
+  const { page, acceptedName, payUrl } = followUp;
   return (
     <div className="pw-app flex min-h-svh flex-col">
       <header className="border-b border-pw-line px-5 py-4">
