@@ -14,6 +14,11 @@ export function numbersLine(v: Values): string {
   return `${count.format(v.leads)} Leads · ${Math.round(v.conv * 100)}% Close · ${money.format(v.sale)} Sale`;
 }
 
+/** The kinds of business an industry covers: "Covers Home Cleaning, Commercial Cleaning". */
+export function kindsLine(variants: { name: string }[]): string {
+  return `Covers ${variants.map((v) => v.name).join(", ")}`;
+}
+
 /** The shared services and industries the org hasn't added yet, in the library's order. */
 export function libraryLeft(services: Pick<OrgService, "templateId">[], playbooks: Pick<OrgPlaybook, "templateId">[]) {
   const hasService = new Set(services.map((s) => s.templateId));

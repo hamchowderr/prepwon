@@ -58,8 +58,8 @@ const playbookWith = (...extra: ServiceOption[]): FindPlaybook => async (_orgId,
   ],
 });
 
-async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[] } = {}) {
-  const findPlaybook = playbookWith(...(options.services ?? []));
+async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[]; findPlaybook?: FindPlaybook } = {}) {
+  const findPlaybook = options.findPlaybook ?? playbookWith(...(options.services ?? []));
   let live!: LiveCalls;
   const server = await testServer({
     live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, debounceMs: 60_000 })),
@@ -107,6 +107,22 @@ async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extra
 }
 
 describe('live call replay', () => {
+  it('uses the numbers of the kind of business the report saved, and marks an unpublished one unknown', async () => {
+    const kinds: unknown[] = [];
+    const t = await setup({
+      findPlaybook: async (_orgId, _industry, kind) => {
+        kinds.push(kind);
+        return { playbook: { name: 'Roofing', values: { leads: null, conv: 0.4, tx: 1, sale: 17631, margin: null }, source: 'Published figures' }, services: [] };
+      },
+    });
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute({ sql: "UPDATE reports SET content = ? WHERE id = 'r1'", args: [JSON.stringify({ industry: 'Roofing', variant: 'Insurance Claims' })] });
+    const { body } = await t.view(t.rep);
+    expect(kinds).toEqual([{ variant: 'Insurance Claims' }]);
+    expect(body.board.map((b: { lever: string; value: number | null }) => [b.lever, b.value])).toEqual([['leads', null], ['conv', 0.4], ['tx', 1], ['sale', 17631], ['margin', null]]);
+    expect(body.offers).toEqual([]);
+  });
+
   it('updates the numbers, the gap and the next question as a recorded call plays', async () => {
     const t = await setup();
     const seen: Record<string, any>[] = [];

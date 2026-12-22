@@ -144,4 +144,51 @@ describe('the report uses the org library', () => {
     await t.call(t.owner, 'PATCH', 'services', { price: 400 }, speed.id);
     expect((await report()).fixes.map((f) => f.name)).toEqual(['Speed to Lead', 'Quote Follow-Up']);
   });
+
+  it('takes the numbers of the kind of business the site shows, or asks for the mix first', async () => {
+    const t = await setup();
+    const find = libraryFinder((id) => t.server.control.openOrgDb(id));
+    const report = async (industry: string, siteText: string) => {
+      const { playbook, services } = await find(t.org.id, industry, { siteText });
+      return buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook, services, notes: [] });
+    };
+    const added = (await t.call(t.owner, 'POST', 'playbooks', { templateId: 'cleaning' })).body as OrgPlaybook;
+    const cleaning = PLAYBOOK_TEMPLATES.find((p) => p.id === 'cleaning')!;
+    expect(added.variants).toEqual(cleaning.variants);
+
+    const commercial = await report('commercial cleaning', '');
+    expect(commercial).toMatchObject({ variant: 'Commercial Cleaning', askFirst: null, focus: { playbook: cleaning.name, gain: null } });
+    const values = cleaning.variants!.find((v) => v.name === 'Commercial Cleaning')!.values;
+    // An unpublished number is a null to ask for, never a made-up one.
+    expect(commercial.numbersToAsk.slice(0, 5).map((n) => n.usual)).toEqual([values.leads, values.conv, values.tx, values.sale, values.margin]);
+    expect(commercial.numbersToAsk.some((n) => n.usual === null)).toBe(true);
+    expect(commercial.focus!.lever).toBe('conv');
+
+    const unclear = await report('cleaning service', 'We clean. Call us.');
+    expect(unclear).toMatchObject({
+      variant: null,
+      askFirst: 'How does your work split between home cleaning and commercial cleaning?',
+      focus: { gain: Math.round(liftGain(cleaning.values, 'conv')) },
+    });
+    expect(unclear.numbersToAsk[0]).not.toHaveProperty('usual');
+
+    await t.call(t.owner, 'POST', 'playbooks', { templateId: 'detailing' });
+    expect((await report('car detailing', 'Ceramic coating. Paint protection film. Window tint. Ceramic coating packages.')).variant).toBe('Coating And Film');
+    // The live call reads the kind the report saved.
+    expect((await find(t.org.id, 'car detailing', { variant: 'Coating And Film' })).playbook!.variant).toBe('Coating And Film');
+    expect((await find(t.org.id, 'car detailing', { variant: 'Gone' })).playbook!.variant).toBeNull();
+  });
+
+  it('loads a playbook copied before variants, and reports on it as before', async () => {
+    const t = await setup();
+    const added = (await t.call(t.owner, 'POST', 'playbooks', { templateId: 'cleaning' })).body as OrgPlaybook;
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute({ sql: 'UPDATE playbooks SET variants = NULL WHERE id = ?', args: [added.id] });
+    expect((await t.call(t.owner, 'GET', 'playbooks')).body.playbooks).toEqual([{ ...added, variants: [] }]);
+
+    const { playbook } = await libraryFinder((id) => t.server.control.openOrgDb(id))(t.org.id, 'commercial cleaning', { siteText: 'Office cleaning.' });
+    expect(playbook).toMatchObject({ values: added.numbers, variant: null, askFirst: null });
+    // Changing a number later leaves it that way.
+    expect((await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { sale: 200 } }, added.id)).body).toMatchObject({ variants: [], numbers: { sale: 200 } });
+  });
 });

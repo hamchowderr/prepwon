@@ -41,6 +41,7 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   await page.getByRole("button", { name: "Add Roofing" }).click();
   await expect(page.getByRole("list", { name: "Your industries" })).toContainText("Roofing");
   await expect(page.getByRole("list", { name: "Your industries" })).toContainText("1,080 Leads · 23% Close · $16,500 Sale");
+  await expect(page.getByRole("list", { name: "Your industries" })).toContainText("Covers Insurance Claims, Retail Replacement, Commercial Roofing");
 
   await page.getByRole("button", { name: "Remove Review Requests" }).click();
   await expect(mine.getByRole("listitem")).toHaveCount(2);

@@ -373,4 +373,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   "ALTER TABLE practice_calls ADD COLUMN review_status TEXT CHECK (review_status IN ('writing', 'ready', 'failed', 'short'))",
   'ALTER TABLE practice_calls ADD COLUMN review TEXT CHECK (review IS NULL OR json_valid(review))',
   'ALTER TABLE practice_calls ADD COLUMN reviewed_at TEXT',
+  // The different businesses a playbook covers, copied from its template. Null on the org's own playbooks and older copies.
+  'ALTER TABLE playbooks ADD COLUMN variants TEXT CHECK (variants IS NULL OR json_valid(variants))',
 ];

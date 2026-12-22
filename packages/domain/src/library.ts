@@ -1,4 +1,5 @@
 import type { FixStage, Lever, Values } from './levers.ts'
+import { PLAYBOOK_VARIANTS, type PlaybookVariant } from './variants.ts'
 
 /**
  * The shared library an organisation starts from: usual numbers for the
@@ -19,10 +20,12 @@ export type PlaybookTemplate = {
   /** Leads a year, share that become customers, purchases per customer a year, average sale, share kept after costs; and the share of customers who stay each year, only where one is published. */
   values: Values
   sources: Record<Lever, string | null> & { stay?: string }
+  /** The different businesses this industry covers, each with its own numbers. The values above are for when it is not clear which one a business is. */
+  variants?: PlaybookVariant[]
 }
 
-export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
-  { id: "roofing", name: "Roofing", match: ["roof", "shingle", "re-roof"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 1080, conv: 0.228, tx: 1, sale: 16500, margin: 0.3}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": "https://jobnimbus.com/?p=6449"} },
+const INDUSTRIES: PlaybookTemplate[] = [
+  { id: "roofing", name: "Roofing", match: ["roof", "shingle", "re-roof"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 1080, conv: 0.228, tx: 1, sale: 16500, margin: 0.3}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": "https://www.jobnimbus.com/blog/roofing-business-profit-margin"} },
   { id: "hvac", name: "HVAC", match: ["hvac", "heating and cooling", "heating and air", "air conditioning", "furnace repair", "ac repair", "heat pump", "ductless mini-split", "boiler", "duct cleaning", "indoor air quality", "trane", "lennox", "carrier hvac", "carrier air conditioner", "carrier dealer"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 2400, conv: 0.26, tx: 1.4, sale: 390, margin: 0.5}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.achrnews.com/articles/165799-survey-reveals-strategies-to-boost-hvac-close-rates-by-double-digits", "margin": "https://www.servicetitan.com/blog/hvac-profit-margins"} },
   { id: "plumbing", name: "Plumbing", match: ["plumber", "plumbing", "drain cleaning", "clogged drain", "water heater", "tankless", "sewer repair", "leak detection", "repipe", "toilet repair", "faucet", "garbage disposal", "sump pump", "hydro jetting", "rooter"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 2160, conv: 0.3225, tx: 1.15, sale: 325, margin: 0.45}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.thisoldhouse.com/plumbing/plumbing-cost", "margin": "https://lightningpathpartners.com/blog/plumbing-company-profit-margins"} },
   { id: "pest", name: "Pest Control", match: ["pest control", "exterminator", "termite", "bed bug", "mosquito control", "rodent control", "ant control", "roach", "wildlife removal", "quarterly pest", "sentricon", "wasp", "spider control", "pest management"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 1440, conv: 0.3705, tx: 3, sale: 171, margin: 0.58, stay: 0.805}, sources: {"stay": "https://www.sec.gov/Archives/edgar/data/930157/000110465926034062/rto-20251231xex15d1.htm", "leads": null, "conv": null, "tx": null, "sale": "https://www.thisoldhouse.com/pest-control/pest-control-cost", "margin": "https://www.npmapestworld.org/your-business/latest-news/npma-and-pco-bookkeepers-release-comprehensive-2025-pest-control-industry-cost-study/"} },
@@ -46,6 +49,8 @@ export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = [
   { id: "law", name: "Law Firm", match: ["law firm", "attorney", "lawyer", "legal services", "estate planning", "family law", "criminal defense", "immigration law"], directories: ["avvo.com", "justia.com", "martindale.com"], values: {leads: 480, conv: 0.25, tx: 1, sale: 3500, margin: 0.3}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": null} },
   { id: "online", name: "Online Service Business", match: ["marketing agency", "digital marketing", "web design", "consultancy", "consulting firm", "online course", "coaching business", "online business", "ecommerce store", "e-commerce store", "shopify store", "online retailer"], directories: ["clutch.co", "trustpilot.com"], values: {leads: 120, conv: 0.2, tx: 12, sale: 3000, margin: 0.15}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.getmonetizely.com/articles/how-much-should-digital-marketing-retainers-cost-a-complete-guide-to-agency-pricing-structures", "margin": null} },
 ]
+
+export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = INDUSTRIES.map((p) => (PLAYBOOK_VARIANTS[p.id] ? { ...p, variants: PLAYBOOK_VARIANTS[p.id] } : p))
 
 /** A kind of fix an automation or AI agency builds, tied to the lever it moves. No price: the org sets it. */
 export type ServiceTemplate = {

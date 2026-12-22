@@ -3,7 +3,7 @@ import { Plus, X } from "lucide-react";
 import { Chip, PageTitle, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LEVER_NAMES } from "@/lib/levers";
-import { libraryLeft, numbersLine, priceLabel } from "@/lib/playbooks";
+import { kindsLine, libraryLeft, numbersLine, priceLabel } from "@/lib/playbooks";
 import { addPlaybook, addService, removePlaybook, removeService } from "./actions";
 import { PriceField } from "./price-field";
 
@@ -88,6 +88,7 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                   <span className="min-w-0 leading-tight">
                     <span className="block truncate font-semibold text-pw-ink">{p.name}</span>
                     <span className="block truncate text-xs text-pw-ink3">{numbersLine(p.numbers)}</span>
+                    {p.variants.length > 0 && <span className="block text-xs text-pw-ink3">{kindsLine(p.variants)}</span>}
                   </span>
                   {owner && <Remove action={removePlaybook} field="playbook" id={p.id} name={p.name} />}
                 </li>
@@ -134,6 +135,7 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                       <span className="min-w-0 leading-tight">
                         <span className="block font-semibold text-pw-ink">{t.name}</span>
                         <span className="block text-xs text-pw-ink3">{numbersLine(t.values)}</span>
+                        {t.variants && <span className="block text-xs text-pw-ink3">{kindsLine(t.variants)}</span>}
                       </span>
                       <Add action={addPlaybook} id={t.id} name={t.name} />
                     </li>

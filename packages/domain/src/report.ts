@@ -47,16 +47,27 @@ export interface Report {
   problems: Problem[]
   /**
    * Where the profit formula says to start, from the playbook's usual numbers.
-   * Null without a playbook for the industry. `gain` is an estimate a year.
+   * Null without a playbook for the industry. `gain` is an estimate a year, and null
+   * when a usual number is not published.
    */
-  focus: { lever: Lever; name: string; gain: number; playbook: string; source: string } | null
+  focus: { lever: Lever; name: string; gain: number | null; playbook: string; source: string } | null
+  /** The kind of business within the playbook's industry, by name, when the research shows which one it is. */
+  variant?: string | null
+  /** Asked before anything else: how the work splits, when the industry covers several businesses and the site does not show which. */
+  askFirst?: string | null
   /**
    * The org's services that work on the focus lever, cheapest first, to weigh
    * once the call confirms the problem. Empty without a focus.
    */
   fixes: ServiceOption[]
   /** The numbers to ask for, so the formula can run on what the owner says. */
-  numbersToAsk: { lever: NumberKey; name: string; question: string }[]
+  numbersToAsk: {
+    lever: NumberKey
+    name: string
+    question: string
+    /** The published number for this variant, or null when there is none. Left out when no variant was picked. */
+    usual?: number | null
+  }[]
   /** What went wrong while making the report, in plain words. */
   notes: string[]
 }
