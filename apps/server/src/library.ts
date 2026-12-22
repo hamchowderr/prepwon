@@ -11,7 +11,7 @@ export function libraryFinder(openOrgDb: (orgId: string) => Promise<Client>): Fi
   return async (orgId, industry) => {
     const lib = orgLibrary(await openOrgDb(orgId));
     const p = matchPlaybook(industry, await lib.playbooks());
-    const services = (await lib.services()).map(({ id, name, lever, price }) => ({ id, name, lever, price }));
+    const services = (await lib.services()).map(({ id, name, lever, stage, price }) => ({ id, name, lever, stage, price }));
     const playbook: Playbook | null = p
       ? {
           name: p.name,

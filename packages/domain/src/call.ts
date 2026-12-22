@@ -4,8 +4,8 @@
  * kept, what the rep sees, and what the prospect's screen may show.
  * Browser-safe: no Node imports.
  */
-import { LEVERS, type Lever, type Values } from './levers.ts'
-import { leverBoard, type Offer, rankOffers } from './offers.ts'
+import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, stayFromMonthlyLoss, type Values, valuesWithEstimates } from './levers.ts'
+import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
 export const CALL_STEPS = ['Goal', 'Why It Matters', 'Find The Gap', 'Pick The Fix', 'Next Step'] as const
@@ -26,7 +26,7 @@ export type CallState = {
   repName: string | null
   prospect: string | null
   transcript: Line[]
-  said: Partial<Record<Lever, Said>>
+  said: Partial<Record<NumberKey, Said>>
   goal: { amount: number | null; why: string | null } | null
   /** The weakest lever, once the prospect describes a concrete problem with it. */
   gap: { lever: Lever; evidence: string } | null
@@ -44,9 +44,13 @@ export type CallState = {
   error: string | null
 }
 
+/** What the model may report: the numbers, or the share of customers leaving each month, which code turns into the yearly share who stay. */
+export const HEARD_KEYS = [...NUMBER_KEYS, 'leaveMonthly'] as const
+export type HeardKey = (typeof HEARD_KEYS)[number]
+
 /** What one pass of the model found in the newest lines. */
 export type Extraction = {
-  numbers: { lever: Lever; value: number; quote: string }[]
+  numbers: { lever: HeardKey; value: number; quote: string }[]
   goal: { amount: number | null; why: string | null } | null
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
@@ -81,12 +85,15 @@ export function isRep(speaker: { name: string; isHost: boolean }, repName: strin
 }
 
 /** Plausible ranges after normalizing; anything outside is dropped as a mishearing. */
-export const SAID_RANGE: Record<Lever, [number, number]> = {
+export const SAID_RANGE: Record<HeardKey, [number, number]> = {
   leads: [1, 1_000_000],
   conv: [0.001, 1],
   tx: [0.1, 365],
   sale: [1, 10_000_000],
   margin: [0.001, 0.95],
+  existing: [0, 10_000_000],
+  stay: [0, 1],
+  leaveMonthly: [0, 1],
 }
 
 /** The state after one pass that read the lines up to `to`. */
@@ -94,10 +101,11 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
   const at = s.transcript[to - 1]?.at ?? 0
   const said = { ...s.said }
   for (const n of x.numbers) {
-    if (!LEVERS.includes(n.lever)) continue
+    if (!HEARD_KEYS.includes(n.lever)) continue
     const [lo, hi] = SAID_RANGE[n.lever]
     if (!(n.value >= lo && n.value <= hi)) continue
-    said[n.lever] = { value: n.value, quote: n.quote, at }
+    if (n.lever === 'leaveMonthly') said.stay = { value: stayFromMonthlyLoss(n.value), quote: n.quote, at }
+    else said[n.lever] = { value: n.value, quote: n.quote, at }
   }
   const goal = x.goal && (x.goal.amount || x.goal.why) ? { amount: x.goal.amount ?? s.goal?.amount ?? null, why: x.goal.why ?? s.goal?.why ?? null } : s.goal
   return {
@@ -116,7 +124,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
 
 export function saidValues(s: CallState): Partial<Values> {
   const out: Partial<Values> = {}
-  for (const l of LEVERS) if (s.said[l]) out[l] = s.said[l]!.value
+  for (const l of NUMBER_KEYS) if (s.said[l]) out[l] = s.said[l]!.value
   return out
 }
 
@@ -151,8 +159,9 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
  */
 export function repView(s: CallState, offers: Offer[], estimates: Values | null) {
   const said = saidValues(s)
-  const all = LEVERS.every((l) => said[l] !== undefined)
-  const base = estimates ?? (all ? (said as Values) : null)
+  const five = LEVERS.every((l) => said[l] !== undefined)
+  const base = estimates ?? (five ? (said as Values) : null)
+  const used = base ? valuesWithEstimates(said, base) : said
   const input = base && { offers, said, estimates: base, leak: s.gap?.lever ?? null }
   const { extractedTo: _read, ...rest } = s
   return {
@@ -164,7 +173,9 @@ export function repView(s: CallState, offers: Offer[], estimates: Values | null)
       ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price } }))
       : [],
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: said[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
-    estimated: !all,
+    /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
+    base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],
+    estimated: !numbersSaid(said, used),
   }
 }
 
