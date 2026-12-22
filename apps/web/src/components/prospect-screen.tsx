@@ -1,8 +1,8 @@
 "use client";
 
-import { fmt, LEVERS, money } from "@prepwon/domain";
+import { fmt, money, NUMBER_KEYS } from "@prepwon/domain";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { LEVER_NAMES } from "@/lib/levers";
+import { LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
 import type { ProspectView } from "@/lib/live";
 
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
@@ -16,7 +16,7 @@ const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, goal: n
  */
 export function ProspectScreen({ stream, initial }: { stream: string; initial: ProspectView | null }) {
   const { value: v, status } = useLiveStream<ProspectView>(stream, initial ?? EMPTY);
-  const said = LEVERS.filter((l) => v.said[l]);
+  const said = NUMBER_KEYS.filter((l) => v.said[l]);
   return (
     <div className="pw-app flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-pw-line px-5 py-4">
@@ -58,7 +58,7 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
                 <ul className="m-0 list-none overflow-hidden rounded-[14px] bg-pw-surface p-0" data-testid="said">
                   {said.map((l) => (
                     <li key={l} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-pw-line px-5 py-3 first:border-t-0">
-                      <span className="font-bold text-pw-ink">{LEVER_NAMES[l]}</span>
+                      <span className="font-bold text-pw-ink">{NUMBER_NAMES[l]}</span>
                       <span className="font-serif text-xl text-pw-ink tabular-nums">{fmt(l, v.said[l]!.value)}</span>
                       <span className="w-full text-sm break-words text-pw-ink2">“{v.said[l]!.quote}”</span>
                     </li>

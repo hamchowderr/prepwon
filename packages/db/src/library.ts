@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Client } from '@libsql/client';
-import { LEVERS, type Lever, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, type Values } from '@prepwon/domain';
+import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, type Values } from '@prepwon/domain';
 import { z } from 'zod';
 
 /** One of the org's playbooks, as stored in its database. */
@@ -15,7 +15,7 @@ export interface OrgPlaybook {
   name: string;
   match: string[];
   numbers: Values;
-  sources: Record<Lever, string | null>;
+  sources: Record<Lever, string | null> & { stay?: string | null };
 }
 
 /** One service the org sells, with its own price (null until set). */
@@ -24,12 +24,14 @@ export interface OrgService {
   templateId: string | null;
   name: string;
   lever: Lever;
+  /** 'stay' when it keeps existing customers; comes from its template. */
+  stage: FixStage | null;
   does: string;
   price: number | null;
 }
 
 const share = z.number().gt(0).max(1);
-const numbers = z.object({ leads: z.number().positive(), conv: share, tx: z.number().positive(), sale: z.number().positive(), margin: share });
+const numbers = z.object({ leads: z.number().positive(), conv: share, tx: z.number().positive(), sale: z.number().positive(), margin: share, existing: z.number().min(0).optional(), stay: z.number().min(0).max(1).optional() });
 const sources = z.object(Object.fromEntries(LEVERS.map((l) => [l, z.url().nullable()])) as Record<Lever, z.ZodNullable<z.ZodURL>>);
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -59,11 +61,13 @@ const toPlaybook = (r: Record<string, unknown>): OrgPlaybook => ({
   numbers: json(r.numbers),
   sources: json(r.sources),
 });
+const stageOf = (templateId: unknown) => SERVICE_TEMPLATES.find((t) => t.id === templateId)?.stage ?? null;
 const toService = (r: Record<string, unknown>): OrgService => ({
   id: String(r.id),
   templateId: r.template_id == null ? null : String(r.template_id),
   name: String(r.name),
   lever: r.lever as Lever,
+  stage: stageOf(r.template_id),
   does: String(r.does),
   price: r.price == null ? null : Number(r.price),
 });
@@ -104,7 +108,7 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const { rows } = await db.execute({ sql: 'SELECT * FROM playbooks WHERE id = ?', args: [id] });
       if (!rows[0]) return null;
       const p = toPlaybook(rows[0]);
-      const changed = Object.keys(patch.numbers ?? {}) as Lever[];
+      const changed = Object.keys(patch.numbers ?? {}) as NumberKey[];
       const next: OrgPlaybook = {
         ...p,
         name: patch.name ?? p.name,
@@ -131,8 +135,8 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const t = 'templateId' in input ? SERVICE_TEMPLATES.find((x) => x.id === input.templateId)! : null;
       const s: OrgService =
         t || 'templateId' in input
-          ? { id: randomUUID(), templateId: t!.id, name: t!.name, lever: t!.lever, does: t!.does, price: input.price ?? null }
-          : { id: randomUUID(), templateId: null, name: input.name, lever: input.lever, does: input.does, price: input.price ?? null };
+          ? { id: randomUUID(), templateId: t!.id, name: t!.name, lever: t!.lever, stage: stageOf(t!.id), does: t!.does, price: input.price ?? null }
+          : { id: randomUUID(), templateId: null, name: input.name, lever: input.lever, stage: null, does: input.does, price: input.price ?? null };
       const at = now().toISOString();
       await db.execute({
         sql: 'INSERT INTO services (id, template_id, name, lever, does, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

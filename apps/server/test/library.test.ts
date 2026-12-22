@@ -72,6 +72,25 @@ describe('library routes', () => {
     expect((await t.call(t.owner, 'GET', 'playbooks')).body).toEqual({ playbooks: [] });
   });
 
+  it('keeps a published stay rate, and takes the org’s own customer numbers', async () => {
+    const t = await setup();
+    const gym = (await t.call(t.owner, 'POST', 'playbooks', { templateId: 'gym' })).body as OrgPlaybook;
+    expect(gym.numbers.stay).toBeCloseTo(0.507, 3);
+    expect(gym.sources.stay).toMatch(/^https:/);
+    const changed = (await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { existing: 129, stay: 0 } }, gym.id)).body as OrgPlaybook;
+    expect(changed.numbers).toEqual({ ...gym.numbers, existing: 129, stay: 0 });
+    expect(changed.sources.stay).toBeNull();
+    expect((await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { stay: 1.2 } }, gym.id)).status).toBe(400);
+  });
+
+  it('knows which library services keep customers', async () => {
+    const t = await setup();
+    await t.call(t.owner, 'POST', 'services', { templateId: 'rebooking', price: 900 });
+    await t.call(t.owner, 'POST', 'services', { name: 'Voice Intake', lever: 'leads', does: 'Answers calls.' });
+    const { services } = await libraryFinder((id) => t.server.control.openOrgDb(id))(t.org.id, null);
+    expect(services.map((s) => [s.name, s.stage])).toEqual([['Rebooking Reminders', 'stay'], ['Voice Intake', null]]);
+  });
+
   it('adds services with no price until the org sets one, and its own services', async () => {
     const t = await setup();
     const fromTemplate = (await t.call(t.owner, 'POST', 'services', { templateId: 'speed-to-lead' })).body as OrgService;

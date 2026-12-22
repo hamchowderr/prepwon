@@ -4,7 +4,22 @@
  */
 export const LEVERS = ['leads', 'conv', 'tx', 'sale', 'margin'] as const
 export type Lever = (typeof LEVERS)[number]
-export type Values = Record<Lever, number>
+
+/** A stage a fix works on beside its lever: keeping the customers a business already has. */
+export type FixStage = 'stay'
+
+/**
+ * The customers a business already has: how many today, and the share still there
+ * a year later. Both are optional, and the formula counts them only when both are known.
+ */
+export const BASE_INPUTS = ['existing', 'stay'] as const
+export type BaseInput = (typeof BASE_INPUTS)[number]
+
+/** Every number an owner may say: the five levers, then the two about existing customers. */
+export const NUMBER_KEYS = [...LEVERS, ...BASE_INPUTS] as const
+export type NumberKey = (typeof NUMBER_KEYS)[number]
+
+export type Values = Record<Lever, number> & Partial<Record<BaseInput, number>>
 
 export const LEVER_INFO: Record<Lever, { name: string; unit: string }> = {
   leads: { name: 'Leads', unit: 'enquiries a year' },
@@ -14,8 +29,25 @@ export const LEVER_INFO: Record<Lever, { name: string; unit: string }> = {
   margin: { name: 'Margin', unit: 'kept after costs' },
 }
 
+export const BASE_INFO: Record<BaseInput, { name: string; unit: string }> = {
+  existing: { name: 'Customers Today', unit: 'already buying' },
+  stay: { name: 'Stay Each Year', unit: 'still customers a year later' },
+}
+
+/** Whether both numbers about existing customers are known. */
+export function hasBase(v: Partial<Values>): v is Partial<Values> & Record<BaseInput, number> {
+  return v.existing !== undefined && v.stay !== undefined
+}
+
+/** A share leaving each month, as the share still there after a year. */
+export function stayFromMonthlyLoss(monthly: number): number {
+  return (1 - monthly) ** 12
+}
+
+/** A year's customers, revenue and profit. Existing customers who leave during the year count for half of it. */
 export function calc(v: Values) {
-  const customers = v.leads * v.conv
+  const existing = hasBase(v) ? v.existing * (v.stay + (1 - v.stay) / 2) : 0
+  const customers = existing + v.leads * v.conv
   const revenue = customers * v.tx * v.sale
   return { customers, revenue, profit: revenue * v.margin }
 }
@@ -26,6 +58,23 @@ export function liftGain(v: Values, lever: Lever, pct = 0.1): number {
   return calc(after).profit - calc(v).profit
 }
 
+/**
+ * Extra profit this year if a fix keeps `pct` of the existing customers who would
+ * have left. Null until both numbers about existing customers are known.
+ */
+export function keepGain(v: Values, pct = 0.1): number | null {
+  if (!hasBase(v)) return null
+  return calc({ ...v, stay: v.stay + (1 - v.stay) * pct }).profit - calc(v).profit
+}
+
+/**
+ * What a fix adds a year. One that keeps customers is valued on the existing
+ * customers once they are known; any other, and any before then, on its lever.
+ */
+export function fixGain(v: Values, fix: { lever: Lever; stage?: FixStage | null }, pct = 0.1): number {
+  return (fix.stage === 'stay' ? keepGain(v, pct) : null) ?? liftGain(v, fix.lever, pct)
+}
+
 /** Merge numbers a user said over caller-supplied estimates. */
 export function valuesWithEstimates(said: Partial<Values>, estimates: Values): Values {
   return { ...estimates, ...said } as Values
@@ -33,8 +82,9 @@ export function valuesWithEstimates(said: Partial<Values>, estimates: Values): V
 
 /**
  * The lever whose lift adds the most profit a year. `lifts` gives each lever's
- * lift as a fraction (default 0.1 for all). The profit formula is a product, so
- * equal lifts tie exactly; a tie goes to conversion, then to the order of LEVERS.
+ * lift as a fraction (default 0.1 for all). Without existing customers the profit
+ * formula is a product, so equal lifts tie exactly; a tie goes to conversion, then
+ * to the order of LEVERS.
  */
 export function weakestLever(v: Values, lifts: Partial<Record<Lever, number>> = {}): Lever {
   const gains = LEVERS.map((lever) => ({ lever, gain: liftGain(v, lever, lifts[lever] ?? 0.1) }))

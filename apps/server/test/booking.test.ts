@@ -231,7 +231,7 @@ describe('booking workflow', () => {
       ['conv', 'industry', 'https://trade.example.org/roofing-survey'],
     ]);
     expect(content.focus).toEqual({ lever: 'conv', name: 'Conversion', gain: 225000, playbook: 'Residential Roofing', source: 'Test benchmarks' });
-    expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin']);
+    expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin', 'existing', 'stay']);
     expect(JSON.stringify(content)).not.toMatch(/losing|\bbrief\b/i);
 
     const rows = await t.calls();

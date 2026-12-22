@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
+import { fixGain, applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
 
 const ask = { question: 'Next?', reason: 'Why', alternates: [] }
 const x = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, step: 0, askNext: ask, ...over })
@@ -18,6 +18,19 @@ describe('applyExtraction', () => {
     ] }), 3)
     expect(s.said).toEqual({ leads: { value: 720, quote: '60 a month', at: 20 }, conv: { value: 0.2, quote: 'one in five', at: 20 } })
     expect(s.extractedTo).toBe(3)
+  })
+
+  it('turns a share leaving each month into the share who stay a year, and keeps zero', () => {
+    const s = applyExtraction(withLines(1), x({ numbers: [
+      { lever: 'existing', value: 129, quote: '129 members' },
+      { lever: 'leaveMonthly', value: 0.055, quote: 'five and a half percent a month' },
+    ] }), 1)
+    expect(s.said.existing?.value).toBe(129)
+    expect(s.said.stay).toMatchObject({ quote: 'five and a half percent a month', at: 0 })
+    expect(s.said.stay!.value).toBeCloseTo(0.507, 3)
+    expect(s.said).not.toHaveProperty('leaveMonthly')
+    expect(applyExtraction(s, x({ numbers: [{ lever: 'stay', value: 0, quote: 'none' }] }), 1).said.stay!.value).toBe(0)
+    expect(applyExtraction(s, x({ numbers: [{ lever: 'stay', value: 80, quote: '80' }] }), 1).said.stay!.value).toBeCloseTo(0.507, 3)
   })
 
   it('never moves the step back, caps it, and keeps earlier goal parts and gap', () => {
@@ -74,6 +87,26 @@ describe('views', () => {
     const v = repView(all, offers, null)
     expect(v.estimated).toBe(false)
     expect(v.offers[0]!.value).toBeCloseTo(720 * 0.2 * 0.1 * 6000 * 0.25)
+  })
+
+  it('leaves out existing customers until one is said or the industry has a stay rate', () => {
+    expect(repView(s, offers, estimates).base).toEqual([])
+    expect(repView(s, offers, { ...estimates, stay: 0.8 }).base).toEqual([
+      { key: 'existing', value: null, said: false },
+      { key: 'stay', value: 0.8, said: false },
+    ])
+  })
+
+  it('counts existing customers once heard, and calls the figures estimates until their stay rate is said', () => {
+    const rebook: Offer = { id: 'r', name: 'Rebooking', lever: 'tx', stage: 'stay', price: 100, value: (v) => fixGain(v, { lever: 'tx', stage: 'stay' }) }
+    const nums = (['conv', 'tx', 'sale', 'margin'] as const).map((lever, i) => ({ lever, value: [0.2, 1, 6000, 0.25][i]!, quote: 'q' }))
+    const known = applyExtraction(s, x({ numbers: [...nums, { lever: 'existing', value: 100, quote: 'a hundred on plans' }] }), 2)
+    const v = repView(known, [rebook], { ...estimates, stay: 0.8 })
+    expect(v.estimated).toBe(true)
+    expect(v.offers[0]).toMatchObject({ fit: 'possible', estimated: true })
+    expect(v.offers[0]!.value).toBeCloseTo(100 * 0.02 / 2 * 6000 * 0.25)
+    const all = applyExtraction(known, x({ numbers: [{ lever: 'stay', value: 0.9, quote: 'nine in ten' }] }), 2)
+    expect(repView(all, [rebook], { ...estimates, stay: 0.8 }).estimated).toBe(false)
   })
 
   it('shows the prospect only what they said, and only while the math is on', () => {

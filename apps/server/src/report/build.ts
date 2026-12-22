@@ -1,4 +1,4 @@
-import { LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_QUESTIONS, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
+import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -80,7 +80,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     fixes: focusLever
       ? services.filter((x) => x.lever === focusLever).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name))
       : [],
-    numbersToAsk: LEVERS.map((lever) => ({ lever, name: LEVER_INFO[lever].name, question: NUMBER_QUESTIONS[lever] })),
+    numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever] })),
     notes,
   };
 }

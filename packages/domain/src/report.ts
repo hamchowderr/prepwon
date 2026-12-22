@@ -2,7 +2,7 @@
  * The pre-call report, as the booking workflow stores it in `reports.content`.
  * The server writes it; the app reads it. Types only.
  */
-import type { Lever } from './levers.ts'
+import type { FixStage, Lever, NumberKey } from './levers.ts'
 
 /** A likely problem to confirm on the call, tied to a lever and a quote from the research. */
 export interface Problem {
@@ -20,6 +20,8 @@ export interface ServiceOption {
   id: string
   name: string
   lever: Lever
+  /** 'stay' when the service keeps existing customers. */
+  stage?: FixStage | null
   price: number | null
 }
 
@@ -54,7 +56,7 @@ export interface Report {
    */
   fixes: ServiceOption[]
   /** The numbers to ask for, so the formula can run on what the owner says. */
-  numbersToAsk: { lever: Lever; name: string; question: string }[]
+  numbersToAsk: { lever: NumberKey; name: string; question: string }[]
   /** What went wrong while making the report, in plain words. */
   notes: string[]
 }

@@ -5,7 +5,7 @@
  */
 import { fmt, money } from './format.ts'
 import type { Line } from './call.ts'
-import { LEVERS, type Lever, type Values } from './levers.ts'
+import { LEVERS, type Lever, type NumberKey, type Values } from './levers.ts'
 import type { Report } from './report.ts'
 
 /** How the owner behaves on the call, and what puts them off. */
@@ -17,13 +17,15 @@ export const PRACTICE_MANNERS = [
 
 export type PracticeManner = (typeof PRACTICE_MANNERS)[number]['id']
 
-/** The question that gets each of the five numbers out of an owner. */
-export const NUMBER_QUESTIONS: Record<Lever, string> = {
+/** The question that gets each number out of an owner. */
+export const NUMBER_QUESTIONS: Record<NumberKey, string> = {
   leads: 'About how many enquiries do you get in a month?',
   conv: 'Out of ten enquiries, how many become customers?',
   tx: 'How many times does a customer buy from you in a year?',
   sale: 'What does a typical sale come to?',
   margin: 'What share of a sale do you keep after costs?',
+  existing: 'How many customers do you have today who keep buying from you?',
+  stay: 'Out of ten customers, how many are still with you a year later?',
 }
 
 /** The hidden problem used when the report found none, one for each lever, and the question that finds it. */
