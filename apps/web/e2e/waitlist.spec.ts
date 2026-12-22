@@ -47,9 +47,19 @@ test("arriving from prepwon.com's Join the Beta form puts a refused email straig
   await page.route("**/api/auth/email-otp/send-verification-otp", (route) =>
     route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ code: "BETA_WAITLIST" }) }),
   );
-  await page.goto(`${base()}/sign-in?${new URLSearchParams({ email, website: "agency.example", join: "1" })}`);
+  // The beta form's answers ride along; one that is not a listed choice is dropped.
+  const answers = { builds: "voice-ai-agency", calls: "6-20", crm: "made-up-crm" };
+  await page.goto(`${base()}/sign-in?${new URLSearchParams({ email, website: "agency.example", join: "1", ...answers })}`);
   await expect(page.getByRole("heading", { name: "You're on the List" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText(email);
+
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    expect(await betaStore(control.client).get(email)).toMatchObject({ builds: "voice-ai-agency", calls: "6-20", crm: null });
+  } finally {
+    control.close();
+  }
 });
 
 test("the waitlist ignores a filled hidden field and refuses a bad email", async ({ request }) => {

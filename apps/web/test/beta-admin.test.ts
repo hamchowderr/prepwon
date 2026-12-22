@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { MailMessage } from "@prepwon/auth";
 import { afterEach, describe, expect, it } from "vitest";
-import { approveSignup, declineSignup, isAdmin, letInNext, waitlistView } from "@/lib/server/beta-admin";
+import { answersLine, approveSignup, declineSignup, isAdmin, letInNext, waitlistView } from "@/lib/server/beta-admin";
 import { type Services, startServices } from "@/lib/server/services";
 import { tempDir } from "./helpers";
 
@@ -77,6 +77,15 @@ describe("beta waitlist admin", () => {
     expect(view.waiting.map((p) => [p.signup.email, p.place])).toEqual([["c@agency.example", 1]]);
     expect(view.approved.map((s) => s.email)).toEqual(["a@agency.example"]);
     expect(view.declined.map((s) => s.email)).toEqual(["b@agency.example"]);
+  });
+
+  it("shows each person's beta form answers as one line, and nothing for people who gave none", async () => {
+    const { svc } = await setup();
+    await svc.beta.join("a@agency.example", null, null, { builds: "ai-automation-agency", calls: "1-5", crm: "none" });
+    await svc.beta.join("b@agency.example");
+    const view = await waitlistView(svc.beta);
+    expect(view.answers).toEqual({ "a@agency.example": "AI Automation Agency · 1–5 Calls a Month · No CRM" });
+    expect(answersLine({ builds: null, calls: "21+", crm: "salesforce" })).toBe("21+ Calls a Month · Salesforce");
   });
 
   it("refuses anyone who is not an admin, changing nothing", async () => {

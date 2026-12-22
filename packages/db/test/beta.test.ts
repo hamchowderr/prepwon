@@ -40,6 +40,20 @@ describe('beta waitlist', () => {
     expect((await beta.get('REP@acme.test'))?.website).toBe('acme.test');
   });
 
+  it('keeps the beta form answers that are listed choices and drops the rest', async () => {
+    const { beta } = await setup();
+    const signup = await beta.join('rep@acme.test', 'acme.test', null, { builds: 'solo-builder', calls: '6-20', crm: 'notacrm' });
+    expect(signup).toMatchObject({ builds: 'solo-builder', calls: '6-20', crm: null });
+    // Joining again fills in only what was missing.
+    const again = await beta.join('rep@acme.test', null, null, { builds: 'voice-ai-agency', crm: 'none' });
+    expect(again).toMatchObject({ builds: 'solo-builder', calls: '6-20', crm: 'none' });
+  });
+
+  it('joins without answers as before', async () => {
+    const { beta } = await setup();
+    expect(await beta.join('rep@acme.test')).toMatchObject({ builds: null, calls: null, crm: null, status: 'waiting' });
+  });
+
   it('fills in a website that was missing', async () => {
     const { beta } = await setup();
     await beta.join('rep@acme.test');
@@ -135,7 +149,7 @@ describe('waitlist places and referrals', () => {
 
   it('puts someone who moved up ahead of the person already at that place', () => {
     const row = (email: string): BetaSignup => ({
-      email, website: null, status: 'waiting', createdAt: '', decidedAt: null, decidedBy: null, referralCode: null, referredBy: null,
+      email, website: null, status: 'waiting', createdAt: '', decidedAt: null, decidedBy: null, referralCode: null, referredBy: null, builds: null, calls: null, crm: null,
     });
     // f joined 6th; one friend moves it up 5 places, ahead of a.
     const ranked = rankWaiting([

@@ -85,6 +85,10 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
   `ALTER TABLE beta_signups ADD COLUMN referral_code TEXT`,
   `ALTER TABLE beta_signups ADD COLUMN referred_by TEXT`,
   `CREATE UNIQUE INDEX beta_signups_referral_code ON beta_signups (referral_code)`,
+  // The beta form's three answers: what they build, booked sales calls a month, their CRM.
+  `ALTER TABLE beta_signups ADD COLUMN builds TEXT`,
+  `ALTER TABLE beta_signups ADD COLUMN calls_per_month TEXT`,
+  `ALTER TABLE beta_signups ADD COLUMN crm TEXT`,
 ];
 
 /** Each organisation's own database. */

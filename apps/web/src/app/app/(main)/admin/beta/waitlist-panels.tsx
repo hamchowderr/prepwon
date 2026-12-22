@@ -17,10 +17,15 @@ const smallPrimary = cn(primaryAction, "min-h-9 px-3");
 
 type Row = WaitlistView["approved"][number];
 
-function Person({ row, when, friends }: { row: Row; when: string; friends?: number }) {
+function Person({ row, when, friends, answers }: { row: Row; when: string; friends?: number; answers?: string }) {
   return (
     <span className="grid min-w-0 flex-1 basis-56 leading-tight">
       <span className="text-sm font-semibold text-pw-ink [overflow-wrap:anywhere]">{row.email}</span>
+      {answers ? (
+        <span data-testid="beta-answers" className="text-xs text-pw-ink2">
+          {answers}
+        </span>
+      ) : null}
       <span className="text-xs text-pw-ink3">
         {row.website ? `${row.website} · ` : ""}
         {when} <LocalTime iso={row.decidedAt ?? row.createdAt} />
@@ -63,7 +68,7 @@ export function WaitlistPanels({ view }: { view: WaitlistView }) {
                     <span className="w-9 shrink-0 text-sm font-bold text-pw-ink2 tabular-nums" aria-label={`Place ${place}`}>
                       #{place}
                     </span>
-                    <Person row={row} when="Joined" friends={friends} />
+                    <Person row={row} when="Joined" friends={friends} answers={view.answers[row.email]} />
                     <form action={action} className="flex gap-2">
                       <input type="hidden" name="email" value={row.email} />
                       <button type="submit" name="intent" value="approve" className={smallPrimary} disabled={pending} aria-label={`Approve ${row.email}`}>
@@ -110,7 +115,7 @@ export function WaitlistPanels({ view }: { view: WaitlistView }) {
                 <ul aria-label={title} className="m-0 flex list-none flex-col divide-y divide-pw-line p-0">
                   {rows.map((row) => (
                     <li key={row.email} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                      <Person row={row} when={title} />
+                      <Person row={row} when={title} answers={view.answers[row.email]} />
                       {status === "declined" && (
                         <form action={action}>
                           <input type="hidden" name="email" value={row.email} />

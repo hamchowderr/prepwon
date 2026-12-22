@@ -20,6 +20,36 @@ export interface BetaSignup {
   decidedBy: string | null;
   referralCode: string | null;
   referredBy: string | null;
+  /** The beta form's answers, as choice keys from `BETA_QUESTIONS`; null when not given. */
+  builds: BetaChoice<'builds'> | null;
+  calls: BetaChoice<'calls'> | null;
+  crm: BetaChoice<'crm'> | null;
+}
+
+/** The beta form's three questions: each choice's key (sent in links and stored) and its label. */
+export const BETA_QUESTIONS = {
+  builds: {
+    'automation-agency': 'Automation Agency',
+    'ai-automation-agency': 'AI Automation Agency',
+    'voice-ai-agency': 'Voice AI Agency',
+    'solo-builder': 'Solo Builder',
+    'agency-sales-team': 'Agency Sales Team',
+  },
+  calls: { '1-5': '1–5', '6-20': '6–20', '21+': '21+' },
+  crm: { gohighlevel: 'GoHighLevel', hubspot: 'HubSpot', salesforce: 'Salesforce', other: 'Another CRM', none: 'None' },
+} as const;
+
+export type BetaQuestion = keyof typeof BETA_QUESTIONS;
+export type BetaChoice<Q extends BetaQuestion> = keyof (typeof BETA_QUESTIONS)[Q] & string;
+export type BetaAnswers = { [Q in BetaQuestion]: BetaChoice<Q> | null };
+
+/** Keeps each answer only when it is one of that question's choices. */
+export function cleanBetaAnswers(raw: Partial<Record<BetaQuestion, unknown>> = {}): BetaAnswers {
+  const pick = <Q extends BetaQuestion>(q: Q): BetaChoice<Q> | null => {
+    const value = raw[q];
+    return typeof value === 'string' && Object.hasOwn(BETA_QUESTIONS[q], value) ? (value as BetaChoice<Q>) : null;
+  };
+  return { builds: pick('builds'), calls: pick('calls'), crm: pick('crm') };
 }
 
 /** A waiting person's place in line and how many friends joined with their code. */
@@ -66,6 +96,7 @@ function toSignup(r: Record<string, unknown>): BetaSignup {
     decidedBy: r.decided_by == null ? null : String(r.decided_by),
     referralCode: r.referral_code == null ? null : String(r.referral_code),
     referredBy: r.referred_by == null ? null : String(r.referred_by),
+    ...cleanBetaAnswers({ builds: r.builds, calls: r.calls_per_month, crm: r.crm }),
   };
 }
 
@@ -113,12 +144,20 @@ export function betaStore(client: Client, now: () => Date = () => new Date()) {
      * Puts an email on the waitlist. Joining again keeps the first row, its
      * status and who referred it, and fills in the website if it was missing.
      * `ref` is a friend's share code; an unknown code or your own credits nobody.
+     * `answers` are the beta form's; one that is not a listed choice is dropped,
+     * and joining again fills in only answers that were missing.
      */
-    async join(email: string, website?: string | null, ref?: string | null): Promise<BetaSignup> {
+    async join(
+      email: string,
+      website?: string | null,
+      ref?: string | null,
+      answers?: Partial<Record<BetaQuestion, unknown>>,
+    ): Promise<BetaSignup> {
       const address = normalizeEmail(email);
       if (!EMAIL.test(address) || address.length > 254) throw new BetaError('Enter an email address, like you@yourcompany.com.');
       const site = website?.trim().slice(0, MAX_WEBSITE) || null;
       const code = ref?.trim().toLowerCase() ?? '';
+      const { builds, calls, crm } = cleanBetaAnswers(answers);
       let referredBy: string | null = null;
       if (CODE.test(code)) {
         const { rows } = await client.execute({ sql: 'SELECT email FROM beta_signups WHERE referral_code = ?', args: [code] });
@@ -127,10 +166,14 @@ export function betaStore(client: Client, now: () => Date = () => new Date()) {
       for (let attempt = 0; ; attempt++) {
         try {
           await client.execute({
-            sql: `INSERT INTO beta_signups (email, website, created_at, referral_code, referred_by) VALUES (?, ?, ?, ?, ?)
+            sql: `INSERT INTO beta_signups (email, website, created_at, referral_code, referred_by, builds, calls_per_month, crm)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                   ON CONFLICT (email) DO UPDATE SET website = COALESCE(beta_signups.website, excluded.website),
-                    referral_code = COALESCE(beta_signups.referral_code, excluded.referral_code)`,
-            args: [address, site, now().toISOString(), newCode(), referredBy],
+                    referral_code = COALESCE(beta_signups.referral_code, excluded.referral_code),
+                    builds = COALESCE(beta_signups.builds, excluded.builds),
+                    calls_per_month = COALESCE(beta_signups.calls_per_month, excluded.calls_per_month),
+                    crm = COALESCE(beta_signups.crm, excluded.crm)`,
+            args: [address, site, now().toISOString(), newCode(), referredBy, builds, calls, crm],
           });
           break;
         } catch (error) {

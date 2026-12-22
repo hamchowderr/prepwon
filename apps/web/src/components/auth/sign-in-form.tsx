@@ -15,6 +15,7 @@ import {
   isWaitlistRefusal,
   joinWaitlist,
   signInErrorMessage,
+  type WaitlistAnswers,
   type WaitlistPlace as Standing,
 } from "@/lib/sign-in-flow";
 import { WaitlistPlace } from "./waitlist-place";
@@ -39,12 +40,15 @@ export function SignInForm({
   website,
   autoJoin = false,
   referral = "",
+  answers = {},
 }: {
   initialEmail: string;
   website: string;
   autoJoin?: boolean;
   /** A friend's share code from their link. */
   referral?: string;
+  /** The beta form's answers from prepwon.com's link. */
+  answers?: WaitlistAnswers;
 }) {
   const router = useRouter();
   const id = useId();
@@ -109,7 +113,7 @@ export function SignInForm({
   async function join(address = email) {
     setBusy(true);
     setError("");
-    const result = await joinWaitlist(address, website, fetch, referral);
+    const result = await joinWaitlist(address, website, fetch, referral, answers);
     setBusy(false);
     if (!result.ok) {
       setError(result.error);

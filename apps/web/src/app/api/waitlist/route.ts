@@ -8,11 +8,12 @@ export const dynamic = "force-dynamic";
  * Puts an email on the closed beta's waitlist, from the sign-in page after it
  * was refused. `company` is a field people never see: a form that fills it is
  * a bot, and gets the same answer without being added. `ref` is the share code
- * of the friend whose link brought them. The answer says their place in line,
+ * of the friend whose link brought them. `builds`, `calls` and `crm` are the
+ * beta form's answers; one that is not a listed choice is dropped. The answer says their place in line,
  * how many friends joined with their link, and the link to share.
  */
 export async function POST(request: Request): Promise<Response> {
-  let body: { email?: unknown; website?: unknown; company?: unknown; ref?: unknown };
+  let body: { email?: unknown; website?: unknown; company?: unknown; ref?: unknown; builds?: unknown; calls?: unknown; crm?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -24,7 +25,7 @@ export async function POST(request: Request): Promise<Response> {
   const ref = typeof body.ref === "string" ? body.ref : null;
   try {
     const { beta } = await services();
-    const signup = await beta.join(body.email, website, ref);
+    const signup = await beta.join(body.email, website, ref, { builds: body.builds, calls: body.calls, crm: body.crm });
     const standing = await beta.placeOf(signup.email);
     if (!standing || !signup.referralCode) return Response.json({ ok: true });
     const share = `${readConfig().siteURL}/start?${new URLSearchParams({ ref: signup.referralCode }).toString()}`;
