@@ -46,6 +46,8 @@ export function practiceCall(api: PracticeApi, { maxSeconds = MAX_PRACTICE_SECON
 
   return {
     async agent({ ctx }) {
+      // Off whatever the LiveKit project's setting is: it would keep a copy of the call's audio and words in LiveKit Cloud.
+      ctx.job.enableRecording = false;
       try {
         const { prompt, opening } = await api.begin(roomOf(ctx));
         calls.set(ctx, { opening, startedAt: now(), endReason: null });
