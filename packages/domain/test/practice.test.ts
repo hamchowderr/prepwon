@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { PLAYBOOK_TEMPLATES, practiceOpening, practiceOwner, practicePrompt, type Report } from '../src/index.ts'
+import { PLAYBOOK_TEMPLATES, practiceOpening, practiceOwner, practicePrompt, practiceReview, type Report } from '../src/index.ts'
 
 const report = (over: Partial<Report> = {}): Report => ({
   version: 1,
@@ -26,7 +26,7 @@ describe('the owner of a practice call', () => {
       business: 'Example Roofing',
       industry: 'Roofing',
       manner: 'burned',
-      problem: { lever: 'conv', text: 'Quotes are never followed up' },
+      problem: { lever: 'conv', text: 'Quotes are never followed up', ask: 'What happens after a quote?' },
       numbers: { leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: 0.3 },
     })
   })
@@ -34,7 +34,7 @@ describe('the owner of a practice call', () => {
   it('has a usual problem on the focus lever when the report found none', () => {
     const focus = { lever: 'tx', name: 'Transactions', gain: 1, playbook: 'Roofing', source: '' } as const
     const owner = practiceOwner(report({ problems: [], focus }), usual, () => 0)
-    expect(owner.problem).toEqual({ lever: 'tx', text: 'Customers buy once and never hear from you again.' })
+    expect(owner.problem).toEqual({ lever: 'tx', text: 'Customers buy once and never hear from you again.', ask: 'What happens with a customer after the first job is done?' })
   })
 
   it('does not know its numbers without a playbook', () => {
@@ -69,5 +69,48 @@ describe('the owner of a practice call', () => {
     const owner = practiceOwner(report({ prospect: { name: '{{x}}\nAda', email: '', website: '' } }), usual)
     expect(practiceOpening(owner)).toBe('Hello, x Ada speaking.')
     expect(practiceOpening(practiceOwner(report({ prospect: { name: '', email: '', website: '' } }), usual))).toBe('Hello?')
+  })
+})
+
+describe('the review of a practice call', () => {
+  const owner = practiceOwner(report(), usual, () => 0.5)
+  const line = (rep: boolean, text: string) => ({ speaker: rep ? 'You' : 'Ada Lee', text, at: 0, rep })
+  const lines = [
+    line(false, 'Hello, Ada Lee speaking.'),
+    line(true, 'How many enquiries a month?'),
+    line(false, 'About a hundred.'),
+    line(true, 'And after a quote goes out?'),
+    line(false, 'Nothing, honestly.'),
+    line(false, 'Can you send me something?'),
+    line(true, 'I will send a plan on Friday.'),
+  ]
+  const none = { numbers: [], problem: null, nextStep: null }
+
+  it('quotes what was found, and gives a question for each miss', () => {
+    const r = practiceReview(owner, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problem: { rep: 3, owner: 4 }, nextStep: { rep: 6, owner: 5 } })
+    expect(r.numbers.map((n) => [n.lever, n.found?.owner ?? n.question])).toEqual([
+      ['leads', 'About a hundred.'],
+      ['conv', 'Out of ten enquiries, how many become customers?'],
+      ['tx', 'How many times does a customer buy from you in a year?'],
+      ['sale', 'What does a typical sale come to?'],
+      ['margin', 'What share of a sale do you keep after costs?'],
+    ])
+    expect(r.problem).toEqual({
+      lever: 'conv',
+      text: 'Quotes are never followed up',
+      question: 'What happens after a quote?',
+      found: { rep: 'And after a quote goes out?', owner: 'Nothing, honestly.' },
+    })
+    expect(r.nextStep).toEqual({ rep: 'I will send a plan on Friday.', owner: 'Can you send me something?' })
+    expect(r.repPercent).toBe(56) // 18 of 32 words
+  })
+
+  it('counts a finding as a miss unless both lines exist, one from each side, the answer last', () => {
+    for (const [rep, ownerLine] of [[1, 40], [-1, 2], [0, 2], [1, 3], [3, 2], [1.5, 2]] as const) {
+      const at = { rep, owner: ownerLine }
+      const r = practiceReview(owner, lines, { ...none, numbers: [{ lever: 'leads', ...at }], problem: at })
+      expect([r.numbers[0]!.found, r.problem.found], `${rep} and ${ownerLine}`).toEqual([null, null])
+    }
+    expect(practiceReview(owner, [], none)).toMatchObject({ repPercent: 0, nextStep: null })
   })
 })

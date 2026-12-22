@@ -35,6 +35,7 @@ import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
+import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
@@ -87,6 +88,8 @@ export interface ServerDeps {
   noticeChannels?: NoticeChannels;
   /** Practice calls through ThunderPhone. Without it, those routes answer 503. */
   practice?: PracticeConfig | null;
+  /** Finds the lines practice reviews are built from. Default: the practice review agent. */
+  practiceReader?: PracticeReader;
   /** Monthly caps on the platform's keys; without it nothing is capped. */
   usage?: UsageMeter;
 }
@@ -200,6 +203,7 @@ export function createHandlers({
   afterCall,
   noticeChannels,
   practice,
+  practiceReader,
   usage,
 }: ServerDeps): Handlers {
   /**
@@ -257,7 +261,7 @@ export function createHandlers({
       payLinks,
     }),
     // Reps start their own practice calls, so members may write there.
-    ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage }),
+    ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
 
     async bookings(request, orgId) {
@@ -686,6 +690,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.practice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/practice/:practiceId/review', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.rerunPracticeReview(c.req.raw, c.req.param('orgId'), c.req.param('practiceId')),
+    }),
     registerApiRoute(THUNDERPHONE_WEBHOOK_PATH, { method: 'POST', ...open, handler: (c) => handlers.practiceWebhook(c.req.raw) }),
     registerApiRoute('/orgs/:orgId/notices', { method: 'GET', ...open, handler: (c) => handlers.notices(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/notice-channels', { method: 'GET', ...open, handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId')) }),
@@ -749,7 +758,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent },
     workflows: {
       ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),

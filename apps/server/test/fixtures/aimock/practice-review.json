@@ -1,0 +1,13 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "OWNER: We get to them on Fridays, so some wait a week.",
+        "systemMessage": "You read a practice sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"rep\": 1, \"owner\": 2}, {\"lever\": \"sale\", \"rep\": 5, \"owner\": 40}], \"problem\": {\"rep\": 3, \"owner\": 4}, \"nextStep\": {\"rep\": 6, \"owner\": 5}}"
+      }
+    }
+  ]
+}

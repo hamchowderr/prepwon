@@ -40,7 +40,8 @@ import { withModelMeter } from '@prepwon/models';
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a one-time code for the rep's browser (POST)
- * - POST /practice/thunderphone    ThunderPhone's web.incoming (who the owner is) and web.complete (the transcript)
+ * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
+ * - POST /practice/thunderphone    ThunderPhone's web.incoming (who the owner is) and web.complete (the transcript, then the review)
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch

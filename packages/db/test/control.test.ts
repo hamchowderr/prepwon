@@ -220,8 +220,19 @@ describe('org database migrations', () => {
     const orgDb = await db.openOrgDb(org.id);
     // Make it look like it was created before the last migration shipped.
     const last = ORG_MIGRATIONS.length - 1;
-    const [, kind, name] = /^CREATE (TABLE|INDEX) (\w+)/.exec(ORG_MIGRATIONS[last]!.trim())!;
-    await orgDb.execute(`DROP ${kind} ${name}`);
+    const sql = ORG_MIGRATIONS[last]!.trim();
+    const [, table, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
+    const [, kind, name] = /^CREATE (TABLE|INDEX) (\w+)/.exec(sql) ?? [];
+    await orgDb.execute(column ? `ALTER TABLE ${table} DROP COLUMN ${column}` : `DROP ${kind} ${name}`);
+    const made = async (client: typeof orgDb) => {
+      const { rows } = await client.execute(
+        column
+          ? { sql: 'SELECT count(*) AS n FROM pragma_table_info(?) WHERE name = ?', args: [table!, column] }
+          : { sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [name!] },
+      );
+      return Number(rows[0]!.n);
+    };
+    expect(await made(orgDb)).toBe(0);
     await orgDb.execute({ sql: 'DELETE FROM schema_migrations WHERE id = ?', args: [last] });
     db.close();
 
@@ -230,8 +241,7 @@ describe('org database migrations', () => {
     opened.push(again);
     const [a, b] = await Promise.all([again.openOrgDb(org.id), again.openOrgDb(org.id)]);
     expect(a).toBe(b);
-    const back = await a.execute({ sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [name!] });
-    expect(Number(back.rows[0]!.n)).toBe(1);
+    expect(await made(a)).toBe(1);
     const applied = await a.execute('SELECT count(*) AS n FROM schema_migrations');
     expect(Number(applied.rows[0]!.n)).toBe(ORG_MIGRATIONS.length);
     await expect(again.openOrgDb('missing')).rejects.toThrow('No organisation missing.');

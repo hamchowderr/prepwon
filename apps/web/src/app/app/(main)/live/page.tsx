@@ -7,7 +7,7 @@ import { bookedCalls } from "@/lib/server/calls";
 import { liveCalls, liveLabel } from "@/lib/server/live-calls";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
-import { Refresh } from "./refresh";
+import { Refresh } from "@/components/app/refresh";
 
 export const metadata: Metadata = { title: "Live Calls" };
 export const dynamic = "force-dynamic";

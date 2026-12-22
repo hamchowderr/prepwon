@@ -1,3 +1,5 @@
+import type { ControlDb } from "@prepwon/db";
+import type { PracticeReview } from "@prepwon/domain";
 import { forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -16,4 +18,79 @@ export async function practiceState(
   const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/practice`, { cookie }, env, fetcher);
   if (!res.ok) return "off";
   return ((await res.json()) as { ready: boolean }).ready ? "ready" : "waiting";
+}
+
+type Db = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
+
+/** Who is looking: a rep sees their own practice calls, an owner sees everyone's. */
+export interface Viewer {
+  userId: string;
+  owner: boolean;
+}
+
+/**
+ * `arriving`: the call ended (or is still going) and its words are not in yet.
+ * `lost`: they never came. `stuck` reviews count as `failed`, so they can be run again.
+ */
+export type ReviewState = "arriving" | "lost" | "writing" | "ready" | "failed" | "short";
+
+export interface PracticeCall {
+  id: string;
+  bookingId: string | null;
+  userId: string;
+  startedAt: string;
+  seconds: number | null;
+  state: ReviewState;
+  /** The owner's side, given only once there is a review. */
+  review: PracticeReview | null;
+}
+
+/** ThunderPhone ends a call at 15 minutes; past this, its words are not coming. */
+const LOST_MS = 20 * 60_000;
+/** The server lets a review be run again after two minutes. */
+const STUCK_MS = 2 * 60_000;
+
+function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
+  const since = (v: unknown) => now - Date.parse(String(v));
+  const saved = r.review_status as "writing" | "ready" | "failed" | "short" | null;
+  let state: ReviewState;
+  if (saved === "writing") state = since(r.reviewed_at) > STUCK_MS ? "failed" : "writing";
+  else state = saved ?? (since(r.started_at ?? r.created_at) > LOST_MS ? "lost" : "arriving");
+  return {
+    id: String(r.id),
+    bookingId: r.booking_id === null ? null : String(r.booking_id),
+    userId: String(r.user_id),
+    startedAt: String(r.started_at ?? r.created_at),
+    seconds: typeof r.seconds === "number" ? r.seconds : null,
+    state,
+    review: state === "ready" ? (JSON.parse(String(r.review)) as PracticeReview) : null,
+  };
+}
+
+const COLUMNS = "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at";
+
+/** One practice call the viewer may see, or null. */
+export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<PracticeCall | null> {
+  const r = (await db.execute({ sql: `SELECT ${COLUMNS} FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
+  return r ? toPracticeCall(r, now) : null;
+}
+
+/** A booking's practice calls that connected, newest first. */
+export async function practiceCalls(db: Db, bookingId: string, viewer: Viewer, now = Date.now()): Promise<PracticeCall[]> {
+  const { rows } = await db.execute({
+    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id = ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC LIMIT 20`,
+    args: [bookingId, viewer.owner, viewer.userId],
+  });
+  return rows.map((r) => toPracticeCall(r, now));
+}
+
+/** Asks the API server to write a failed review again. */
+export async function rerunReview(
+  orgId: string,
+  practiceId: string,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<boolean> {
+  return (await forward(`/orgs/${orgId}/practice/${encodeURIComponent(practiceId)}/review`, { method: "POST", cookie }, env, fetcher)).ok;
 }
