@@ -229,3 +229,43 @@ export async function moveCall(company: string, minutes: number) {
     control.close();
   }
 }
+
+/** Practice calls the owner made for bk1: one reviewed, one whose review failed, one too short. */
+export async function seedPracticeCalls(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}` });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const userId = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
+    const db = await control.openOrgDb(org.id);
+    const miss = (lever: string, question: string) => ({ lever, question, found: null });
+    const review = {
+      repPercent: 58,
+      numbers: [
+        { lever: "leads", question: "About how many enquiries do you get in a month?", found: { rep: "How many calls come in each month?", owner: "About sixty, give or take." } },
+        miss("conv", "Out of ten enquiries, how many become customers?"),
+        miss("tx", "How many times does a customer buy from you in a year?"),
+        miss("sale", "What does a typical sale come to?"),
+        miss("margin", "What share of a sale do you keep after costs?"),
+      ],
+      problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
+      nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },
+    };
+    const calls = [
+      ["pc-ready", 372, "ready", JSON.stringify(review)],
+      ["pc-failed", 240, "failed", null],
+      ["pc-short", 21, "short", null],
+    ] as const;
+    for (const [i, [id, seconds, status, content]] of calls.entries()) {
+      const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
+      await db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, 'bk1', ?, 'done', '{}', '[]', ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, userId, seconds, at, at, at, status, content, at],
+      });
+    }
+  } finally {
+    raw.close();
+    control.close();
+  }
+}

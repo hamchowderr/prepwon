@@ -1,4 +1,4 @@
-import { LEVER_INFO, LEVERS, type Lever, liftGain, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
+import { LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_QUESTIONS, type Problem, type Report, type ReportFact, type ServiceOption, type Values, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -20,14 +20,6 @@ export interface Playbook {
 export type FindPlaybook = (orgId: string, industry: string | null) => Promise<{ playbook: Playbook | null; services: ServiceOption[] }>;
 
 export type { Report, ReportFact, ServiceOption };
-
-const QUESTIONS: Record<Lever, string> = {
-  leads: 'About how many enquiries do you get in a month?',
-  conv: 'Out of ten enquiries, how many become customers?',
-  tx: 'How many times does a customer buy from you in a year?',
-  sale: 'What does a typical sale come to?',
-  margin: 'What share of a sale do you keep after costs?',
-};
 
 export interface ReportInput {
   prospect: Report['prospect'];
@@ -88,7 +80,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     fixes: focusLever
       ? services.filter((x) => x.lever === focusLever).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name))
       : [],
-    numbersToAsk: LEVERS.map((lever) => ({ lever, name: LEVER_INFO[lever].name, question: QUESTIONS[lever] })),
+    numbersToAsk: LEVERS.map((lever) => ({ lever, name: LEVER_INFO[lever].name, question: NUMBER_QUESTIONS[lever] })),
     notes,
   };
 }

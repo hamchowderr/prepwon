@@ -1,11 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { type ControlDb, orgLibrary } from '@prepwon/db';
-import { type Line, matchPlaybook, practiceOpening, type PracticeOwner, practiceOwner, practicePrompt, type Report } from '@prepwon/domain';
+import { type Line, matchPlaybook, practiceOpening, type PracticeOwner, practiceOwner, practicePrompt, practiceReview, type Report } from '@prepwon/domain';
+import { withModelMeter } from '@prepwon/models';
 import { SIGNATURE_HEADER, verifySignature } from '@thunderphone/sdk';
 import { z } from 'zod';
 
 import type { UsageMeter } from '../usage/caps.ts';
+import { findInPractice, type PracticeReader } from './review.ts';
 
 /**
  * Practice calls: before a real call, a rep talks to an AI playing the owner.
@@ -31,6 +33,10 @@ export const THUNDERPHONE_WEBHOOK_PATH = '/practice/thunderphone';
 /** How long a started call's code works. */
 export const PRACTICE_CODE_MS = 2 * 60_000;
 export const MAX_PRACTICE_WEBHOOK_BYTES = 4 * 1024 * 1024;
+/** A shorter call has nothing worth reviewing. */
+export const MIN_REVIEW_SECONDS = 60;
+/** A review still being written after this long was cut off, and can be run again. */
+export const REVIEW_STUCK_MS = 2 * 60_000;
 const VOICE = 'john';
 
 export interface PracticeHandlers {
@@ -38,6 +44,8 @@ export interface PracticeHandlers {
   practice(request: Request, orgId: string, bookingId: string): Promise<Response>;
   /** ThunderPhone's signed requests: which owner to play, and the finished call. */
   practiceWebhook(request: Request): Promise<Response>;
+  /** Runs a failed review again, for the rep who made the call or an owner. */
+  rerunPracticeReview(request: Request, orgId: string, practiceId: string): Promise<Response>;
 }
 
 export interface PracticeHandlerDeps {
@@ -45,6 +53,8 @@ export interface PracticeHandlerDeps {
   access: (request: Request, orgId: string) => Promise<{ userId: string; method: string; role: string } | { error: Response }>;
   practice?: PracticeConfig | null;
   usage?: UsageMeter;
+  /** Finds the lines a review is built from. */
+  reader: PracticeReader;
   now?: () => Date;
   random?: () => number;
 }
@@ -70,7 +80,7 @@ function linesOf(transcripts: z.infer<typeof complete>['transcripts'], owner: Pr
   });
 }
 
-export function createPracticeHandlers({ control, access, practice, usage, now = () => new Date(), random }: PracticeHandlerDeps): PracticeHandlers {
+export function createPracticeHandlers({ control, access, practice, usage, reader, now = () => new Date(), random }: PracticeHandlerDeps): PracticeHandlers {
   const unavailable = () => json({ error: 'unavailable', message: 'Practice calls are not set up on this server' }, 503);
 
   /** Uses up the code and answers with the owner to play. A code works once, for two minutes. */
@@ -90,7 +100,27 @@ export function createPracticeHandlers({ control, access, practice, usage, now =
     return json({ prompt: practicePrompt(owner), voice: VOICE, product: 'bolt', opening_line: practiceOpening(owner), agent_name: 'Practice Call' });
   }
 
-  /** Keeps the transcript and counts the minutes, once per call however often ThunderPhone sends it. */
+  /** Writes a finished call's review. A failure is kept on the call, so the rep can run it again. */
+  async function review(orgId: string, id: string): Promise<void> {
+    const db = await control.openOrgDb(orgId);
+    const save = (status: 'ready' | 'failed', content: string | null) =>
+      db.execute({ sql: 'UPDATE practice_calls SET review_status = ?, review = ?, reviewed_at = ? WHERE id = ?', args: [status, content, now().toISOString(), id] });
+    try {
+      const { rows } = await db.execute({ sql: 'SELECT owner, transcript FROM practice_calls WHERE id = ?', args: [id] });
+      const owner = JSON.parse(String(rows[0]!.owner)) as PracticeOwner;
+      const lines = JSON.parse(String(rows[0]!.transcript)) as Line[];
+      const find = () => findInPractice(reader, owner, lines);
+      const findings = await (usage ? withModelMeter(usage.model(orgId), find) : find());
+      await save('ready', JSON.stringify(practiceReview(owner, lines, findings)));
+    } catch (error) {
+      console.error(`[PRACTICE] review failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      await save('failed', null);
+    }
+  }
+  const startReview = (orgId: string, id: string) =>
+    void review(orgId, id).catch((error: unknown) => console.error(`[PRACTICE] review not saved for ${id}: ${error instanceof Error ? error.message : String(error)}`));
+
+  /** Keeps the transcript and counts the minutes, once per call however often ThunderPhone sends it, then starts the review. */
   async function finish(data: z.infer<typeof complete>): Promise<void> {
     const { rows } = await control.client.execute({ sql: 'SELECT org_id, practice_id FROM practice_links WHERE call_id = ?', args: [data.call_id] });
     if (!rows[0]) return;
@@ -99,12 +129,17 @@ export function createPracticeHandlers({ control, access, practice, usage, now =
     const db = await control.openOrgDb(orgId);
     const call = await db.execute({ sql: 'SELECT owner FROM practice_calls WHERE id = ?', args: [id] });
     const owner = JSON.parse(String(call.rows[0]!.owner)) as PracticeOwner;
-    const seconds = Math.round(data.duration_seconds ?? 0);
+    const lines = linesOf(data.transcripts, owner);
+    const seconds = Math.round(data.duration_seconds ?? lines.at(-1)?.at ?? 0);
+    const reviewStatus = seconds < MIN_REVIEW_SECONDS || !lines.some((l) => l.rep) ? 'short' : 'writing';
+    const at = now().toISOString();
     const saved = await db.execute({
-      sql: "UPDATE practice_calls SET status = 'done', transcript = ?, seconds = ?, end_reason = ?, ended_at = ? WHERE id = ? AND status != 'done'",
-      args: [JSON.stringify(linesOf(data.transcripts, owner)), seconds, data.end_reason ?? null, now().toISOString(), id],
+      sql: "UPDATE practice_calls SET status = 'done', transcript = ?, seconds = ?, end_reason = ?, ended_at = ?, review_status = ?, reviewed_at = ? WHERE id = ? AND status != 'done'",
+      args: [JSON.stringify(lines), seconds, data.end_reason ?? null, at, reviewStatus, at, id],
     });
-    if (saved.rowsAffected === 1) await usage?.add(orgId, 'practice_minutes', seconds / 60);
+    if (saved.rowsAffected !== 1) return;
+    await usage?.add(orgId, 'practice_minutes', seconds / 60);
+    if (reviewStatus === 'writing') startReview(orgId, id);
   }
 
   return {
@@ -143,6 +178,22 @@ export function createPracticeHandlers({ control, access, practice, usage, now =
         'write',
       );
       return json({ id, code, publishableKey: practice.publishableKey, expiresAt }, 201);
+    },
+
+    async rerunPracticeReview(request, orgId, id) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({ sql: 'SELECT user_id FROM practice_calls WHERE id = ?', args: [id] });
+      if (!rows[0] || (rows[0].user_id !== a.userId && a.role !== 'owner')) return json({ error: 'not_found' }, 404);
+      const at = now();
+      const claimed = await db.execute({
+        sql: "UPDATE practice_calls SET review_status = 'writing', reviewed_at = ? WHERE id = ? AND (review_status = 'failed' OR (review_status = 'writing' AND reviewed_at < ?))",
+        args: [at.toISOString(), id, new Date(at.getTime() - REVIEW_STUCK_MS).toISOString()],
+      });
+      if (claimed.rowsAffected !== 1) return json({ error: 'not_failed' }, 409);
+      startReview(orgId, id);
+      return json({ ok: true }, 202);
     },
 
     async practiceWebhook(request) {

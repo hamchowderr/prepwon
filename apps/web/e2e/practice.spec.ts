@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedBooking, signUp } from "./helpers";
+import { base, seedBooking, seedPracticeCalls, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
@@ -7,6 +7,7 @@ async function ready(page: Page, name = "Practice Agency") {
   const company = `${name} ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   await signUp(page, `practice-${Date.now()}-${Math.floor(Math.random() * 1e6)}@agency.example`, company);
   await seedBooking(company);
+  return company;
 }
 
 test("a rep practices a booked call from its report", async ({ page }) => {
@@ -33,6 +34,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   }
   await page.getByRole("button", { name: "End Call" }).click();
   await expect(page.getByRole("status")).toContainText("Call ended after 0:0");
+  await expect(page.getByRole("link", { name: "See The Review" })).toHaveAttribute("href", /\/app\/practice\/bk1\/pc_\d+$/);
 
   await page.getByRole("button", { name: "Practice Again" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
@@ -76,4 +78,40 @@ test("a reached monthly cap says when practice is back", async ({ page }) => {
   await page.goto(`${base()}/app/practice/bk1`);
   await page.getByRole("button", { name: "Start The Call" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("practice calls pause until January 1");
+});
+
+test("a report lists its practice calls, and a review shows what was found and missed", async ({ page }) => {
+  await seedPracticeCalls(await ready(page, "Reviewed Agency"));
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("tab", { name: "Practice Calls" }).click();
+  const list = page.getByRole("region", { name: "Practice Calls" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");
+  await expect(list.getByText("Problem Missed")).toBeVisible();
+  await list.getByRole("link").first().click();
+  await page.waitForURL(/\/app\/practice\/bk1\/pc-ready$/);
+
+  await expect(page.getByText("Calls during jobs may go to voicemail.")).toBeVisible();
+  await expect(page.getByText("You did not get to it. Ask: “When you are on a roof and the phone rings")).toBeVisible();
+  const numbers = page.getByRole("region", { name: "The Five Numbers" });
+  await expect(numbers.getByText("You asked for 1 of 5")).toBeVisible();
+  await expect(numbers.getByText("“How many calls come in each month?”")).toBeVisible();
+  await expect(numbers.getByText("“What does a typical sale come to?”")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Next Step" })).toContainText("Friday at ten works.");
+  await expect(page.getByText("You spoke 58% of the words, and the owner 42%.")).toBeVisible();
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `review at ${width}px`).toBe(true);
+  }
+});
+
+test("a failed review can be written again, and a short call says so", async ({ page }) => {
+  await seedPracticeCalls(await ready(page, "Unlucky Agency"));
+  await page.goto(`${base()}/app/practice/bk1/pc-failed`);
+  await expect(page.getByRole("heading", { name: "The Review Was Not Written" })).toBeVisible();
+  await page.getByRole("button", { name: "Write The Review Again" }).click();
+  await expect(page.getByText("It could not be started.")).toHaveCount(0);
+  await page.goto(`${base()}/app/practice/bk1/pc-short`);
+  await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
+  expect((await page.goto(`${base()}/app/practice/bk1/pc-none`))?.status()).toBe(404);
 });

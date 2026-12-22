@@ -5,6 +5,7 @@ import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
 import { Chip, Panel, PanelHead } from "@/components/app/parts";
+import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
 import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall } from "@/lib/server/calls";
@@ -13,8 +14,9 @@ import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
 import { STAGE_NAMES } from "@prepwon/domain";
-import { practiceState } from "@/lib/server/practice";
+import { practiceCalls, practiceState } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
+import { teamView } from "@/lib/server/team";
 import { requireOrg } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Report" };
@@ -30,13 +32,14 @@ export default async function BookingReportPage({
 }) {
   const { bookingId } = await params;
   const { rerun } = await searchParams;
-  const { org } = await requireOrg();
+  const { user, org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
   const call = await bookedCall(db, bookingId);
   if (!call) notFound();
   const deal = await dealFor(db, bookingId);
   const notes = await callNotesFor(db, bookingId);
+  const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const orgServices = (await db.execute("SELECT id, name, price FROM services ORDER BY name")).rows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
@@ -57,6 +60,11 @@ export default async function BookingReportPage({
       <OutcomeForm bookingId={bookingId} deal={deal} />
     </Panel>
   );
+  // An owner sees the whole company's practice calls, so each one says whose it is.
+  const names = practiced.some((c) => c.userId !== user.id)
+    ? Object.fromEntries((await teamView(control, org.id)).members.map((m) => [m.userId, m.name || m.email]))
+    : {};
+  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
   const actions =
     call.report?.status !== "researching" && !call.cancelledAt ? (
@@ -82,7 +90,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className="px-5 py-6 sm:px-8">
-      <ReportView call={call} practice={practice === "ready"} actions={actions} afterCall={afterCall} />
+      <ReportView call={call} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
 }

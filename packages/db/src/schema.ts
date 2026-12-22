@@ -369,4 +369,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
     started_at TEXT,
     ended_at TEXT
   )`,
+  // What the rep found and missed, written once the call is done. `reviewed_at` is the last change of status.
+  "ALTER TABLE practice_calls ADD COLUMN review_status TEXT CHECK (review_status IN ('writing', 'ready', 'failed', 'short'))",
+  'ALTER TABLE practice_calls ADD COLUMN review TEXT CHECK (review IS NULL OR json_valid(review))',
+  'ALTER TABLE practice_calls ADD COLUMN reviewed_at TEXT',
 ];

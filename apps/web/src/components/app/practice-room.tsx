@@ -9,8 +9,10 @@ import { clock } from "@/lib/practice";
 import { cn } from "@/lib/utils";
 
 type Session = { id: string; code: string; publishableKey: string };
-type Phase = { at: "before"; problem?: string } | { at: "starting" } | { at: "call"; session: Session } | { at: "ended"; seconds: number };
+type Phase = { at: "before"; problem?: string } | { at: "starting" } | { at: "call"; session: Session } | { at: "ended"; id: string; seconds: number };
 
+/** A secondary button on the call's dark panel. */
+const onDark = "border-[#c3c1d3] text-[#fbf6ee] hover:bg-white/10";
 const NOT_STARTED = "The practice call could not start. Try again in a moment.";
 const NOT_CONNECTED = "The call did not connect. Check your internet connection, then try again.";
 
@@ -60,7 +62,7 @@ export function PracticeRoom({
               key={phase.session.id}
               session={phase.session}
               initial={owner.slice(0, 1).toUpperCase()}
-              onEnd={(seconds) => setPhase({ at: "ended", seconds })}
+              onEnd={(seconds) => setPhase({ at: "ended", id: phase.session.id, seconds })}
               onStop={(problem) => setPhase({ at: "before", problem })}
             />
           ) : (
@@ -81,7 +83,17 @@ export function PracticeRoom({
                 </p>
               )}
               <div className="flex flex-wrap justify-center gap-3">
-                <button type="button" onClick={start} disabled={phase.at === "starting"} className={primaryAction}>
+                {phase.at === "ended" && (
+                  <Link href={`/app/practice/${bookingId}/${phase.id}`} className={primaryAction}>
+                    See The Review
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={start}
+                  disabled={phase.at === "starting"}
+                  className={phase.at === "ended" ? cn(secondaryAction, onDark) : primaryAction}
+                >
                   <Phone className="size-4" aria-hidden="true" />
                   {phase.at === "ended" ? "Practice Again" : phase.at === "starting" ? "Starting…" : "Start The Call"}
                 </button>
@@ -202,7 +214,7 @@ function ActiveCall({
           onClick={phone.toggleMute}
           disabled={!live}
           aria-pressed={phone.isMuted}
-          className={cn(secondaryAction, "border-[#c3c1d3] text-[#fbf6ee] hover:bg-white/10")}
+          className={cn(secondaryAction, onDark)}
         >
           {phone.isMuted ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
           {phone.isMuted ? "Unmute" : "Mute"}

@@ -58,17 +58,19 @@ const tabTrigger =
 
 /**
  * One booked call's pre-call report, as the booking workflow stored it, in tabs so each part fits the screen.
- * `practice` offers a practice call until the meeting is over. `actions` sits under the status chips; `afterCall` (outcome, notes, follow-up) gets its own tab.
+ * `practice` offers a practice call until the meeting is over. `actions` sits under the status chips; `practiceCalls` and `afterCall` (outcome, notes, follow-up) get their own tabs.
  */
 export function ReportView({
   call,
   practice = false,
   actions,
+  practiceCalls,
   afterCall,
 }: {
   call: BookedCall;
   practice?: boolean;
   actions?: React.ReactNode;
+  practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
 }) {
   const report = call.report?.content ?? null;
@@ -136,6 +138,11 @@ export function ReportView({
           <TabsTrigger value="business" className={tabTrigger}>
             The Business
           </TabsTrigger>
+          {practiceCalls && (
+            <TabsTrigger value="practice" className={tabTrigger}>
+              Practice Calls
+            </TabsTrigger>
+          )}
           {afterCall && (
             <TabsTrigger value="after" className={tabTrigger}>
               After The Call
@@ -272,6 +279,11 @@ export function ReportView({
           )}
         </TabsContent>
 
+        {practiceCalls && (
+          <TabsContent value="practice" className="max-w-4xl">
+            {practiceCalls}
+          </TabsContent>
+        )}
         {afterCall && (
           <TabsContent value="after" className="flex max-w-4xl flex-col gap-5">
             {afterCall}

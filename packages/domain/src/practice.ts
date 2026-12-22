@@ -4,6 +4,7 @@
  * the call is over: finding it out is the practice.
  */
 import { fmt, money } from './format.ts'
+import type { Line } from './call.ts'
 import { LEVERS, type Lever, type Values } from './levers.ts'
 import type { Report } from './report.ts'
 
@@ -16,13 +17,22 @@ export const PRACTICE_MANNERS = [
 
 export type PracticeManner = (typeof PRACTICE_MANNERS)[number]['id']
 
-/** The hidden problem used when the report found none, one for each lever. */
-const USUAL_PROBLEMS: Record<Lever, string> = {
-  leads: 'Too few new enquiries come in, and most of them are referrals you do not control.',
-  conv: 'Enquiries wait too long for an answer, and many have hired someone else by the time you call back.',
-  tx: 'Customers buy once and never hear from you again.',
-  sale: 'You quote the basic job and rarely mention anything else the customer could use.',
-  margin: 'You and your staff lose hours each week to paperwork and rework, and it eats what you keep.',
+/** The question that gets each of the five numbers out of an owner. */
+export const NUMBER_QUESTIONS: Record<Lever, string> = {
+  leads: 'About how many enquiries do you get in a month?',
+  conv: 'Out of ten enquiries, how many become customers?',
+  tx: 'How many times does a customer buy from you in a year?',
+  sale: 'What does a typical sale come to?',
+  margin: 'What share of a sale do you keep after costs?',
+}
+
+/** The hidden problem used when the report found none, one for each lever, and the question that finds it. */
+const USUAL_PROBLEMS: Record<Lever, { text: string; ask: string }> = {
+  leads: { text: 'Too few new enquiries come in, and most of them are referrals you do not control.', ask: 'Where do your new customers come from today?' },
+  conv: { text: 'Enquiries wait too long for an answer, and many have hired someone else by the time you call back.', ask: 'What happens between someone getting in touch and you answering them?' },
+  tx: { text: 'Customers buy once and never hear from you again.', ask: 'What happens with a customer after the first job is done?' },
+  sale: { text: 'You quote the basic job and rarely mention anything else the customer could use.', ask: 'When you quote a job, what else do you offer with it?' },
+  margin: { text: 'You and your staff lose hours each week to paperwork and rework, and it eats what you keep.', ask: 'Which jobs in the office take the most hours each week?' },
 }
 
 export interface PracticeOwner {
@@ -30,8 +40,8 @@ export interface PracticeOwner {
   business: string
   industry: string | null
   manner: PracticeManner
-  /** What is wrong in the business, and the lever it holds back. */
-  problem: { lever: Lever; text: string }
+  /** What is wrong in the business, the lever it holds back, and the question that finds it. */
+  problem: { lever: Lever; text: string; ask: string }
   /** The owner's own numbers a year. Null without a playbook for the industry: the owner does not know them. */
   numbers: Values | null
 }
@@ -58,7 +68,7 @@ function ownerNumbers(usual: Values, weak: Lever, random: () => number): Values 
 export function practiceOwner(report: Report, usual: Values | null, random: () => number = Math.random): PracticeOwner {
   const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))]!
   const lever = report.problems.length ? null : (report.focus?.lever ?? pick(LEVERS))
-  const problem = lever ? { lever, text: USUAL_PROBLEMS[lever] } : (({ lever, problem }) => ({ lever, text: problem }))(pick(report.problems))
+  const problem = lever ? { lever, ...USUAL_PROBLEMS[lever] } : (({ lever, problem, ask }) => ({ lever, text: problem, ask: ask || USUAL_PROBLEMS[lever].ask }))(pick(report.problems))
   return {
     name: report.prospect.name.trim() || 'the owner',
     business: report.company.name?.trim() || report.company.domain || 'your company',
@@ -107,3 +117,55 @@ export function practicePrompt(owner: PracticeOwner): string {
 /** The owner's first words. */
 export const practiceOpening = (owner: PracticeOwner): string =>
   owner.name === 'the owner' ? 'Hello?' : `Hello, ${plain(owner.name, 100)} speaking.`
+
+/** A question and its answer on the call, as positions in the transcript. */
+export interface PracticeExchange {
+  rep: number
+  owner: number
+}
+
+/** What a reader of the transcript found, in positions only: the words shown always come from the transcript. */
+export interface PracticeFindings {
+  numbers: ({ lever: Lever } & PracticeExchange)[]
+  problem: PracticeExchange | null
+  nextStep: PracticeExchange | null
+}
+
+/** The words of an exchange. */
+export interface PracticeQuote {
+  rep: string
+  owner: string
+}
+
+/** What the rep found and missed. `found` is null for a miss, and `question` is what would have found it. */
+export interface PracticeReview {
+  /** The rep's share of the words spoken, 0 to 100. */
+  repPercent: number
+  numbers: { lever: Lever; question: string; found: PracticeQuote | null }[]
+  problem: { lever: Lever; text: string; question: string; found: PracticeQuote | null }
+  nextStep: PracticeQuote | null
+}
+
+const words = (lines: Line[]) => lines.reduce((n, l) => n + l.text.split(/\s+/).filter(Boolean).length, 0)
+
+/**
+ * Compares a finished call with the owner that was played. A finding counts only
+ * when its two lines exist, one spoken by each side, and an answer comes after
+ * its question; anything else is a miss.
+ */
+export function practiceReview(owner: PracticeOwner, lines: Line[], findings: PracticeFindings): PracticeReview {
+  const quote = (e: PracticeExchange | null | undefined, answered = true): PracticeQuote | null => {
+    const rep = e && lines[e.rep]
+    const reply = e && lines[e.owner]
+    if (!rep?.rep || !reply || reply.rep || (answered && e.owner < e.rep)) return null
+    return { rep: rep.text, owner: reply.text }
+  }
+  const all = words(lines)
+  return {
+    repPercent: all ? Math.round((words(lines.filter((l) => l.rep)) / all) * 100) : 0,
+    numbers: LEVERS.map((lever) => ({ lever, question: NUMBER_QUESTIONS[lever], found: quote(findings.numbers.find((n) => n.lever === lever)) })),
+    problem: { lever: owner.problem.lever, text: owner.problem.text, question: owner.problem.ask, found: quote(findings.problem) },
+    // Either side may propose the next step, so its lines may come in any order.
+    nextStep: quote(findings.nextStep, false),
+  }
+}
