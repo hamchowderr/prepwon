@@ -14,7 +14,7 @@ import { createLiveKitWorker, runLiveKitWorker } from '@mastra/livekit/worker';
 import { PRACTICE_VOICE_AGENT } from '@prepwon/domain';
 
 import { apiConfigFromEnv, practiceApi, type PracticeApi } from './api.ts';
-import { practiceCall } from './call.ts';
+import { practiceCall, workerLoad } from './call.ts';
 
 // Read on the first call, so the image can be built without them.
 let configured: PracticeApi | undefined;
@@ -39,5 +39,5 @@ export default createLiveKitWorker({
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  runLiveKitWorker({ entry: import.meta.url, agentName: PRACTICE_VOICE_AGENT, serverOptions: { numIdleProcesses: 1 } });
+  runLiveKitWorker({ entry: import.meta.url, agentName: PRACTICE_VOICE_AGENT, serverOptions: { numIdleProcesses: 1, loadFunc: workerLoad, loadThreshold: 1 } });
 }

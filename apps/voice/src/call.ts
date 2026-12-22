@@ -10,6 +10,15 @@ import type { PracticeApi } from './api.ts';
 /** What the owner says when the time is up. */
 export const TIME_UP = 'I have to run to my next job. Thanks for the call.';
 
+/** Calls one worker takes at once. Each is a process of its own. */
+export const MAX_CALLS = 5;
+
+/**
+ * How full the worker is, from 0 to 1. LiveKit's default measures the machine's
+ * CPU, so on a shared server other apps' work would turn practice calls away.
+ */
+export const workerLoad = async (worker: { activeJobs: readonly unknown[] }) => worker.activeJobs.length / MAX_CALLS;
+
 type History = Pick<voice.AgentSession, 'history'>;
 
 /** The spoken lines of a session. Tool calls and instructions are left out, and what an interruption cut off was never said. */

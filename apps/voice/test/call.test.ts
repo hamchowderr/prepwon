@@ -4,7 +4,7 @@ import { type JobContext, llm, voice } from '@livekit/agents';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PracticeApi } from '../src/api.ts';
-import { practiceCall, spokenLines, TIME_UP } from '../src/call.ts';
+import { MAX_CALLS, practiceCall, spokenLines, TIME_UP, workerLoad } from '../src/call.ts';
 
 const START = 1_000_000;
 
@@ -103,4 +103,10 @@ describe('a practice call in the voice worker', () => {
   it('never puts a line before the start', () => {
     expect(spokenLines({ history: history() }, START + 1000)[0]!.at).toBe(0);
   });
+});
+
+it('counts itself full by its own calls, not by how busy the machine is', async () => {
+  expect(await workerLoad({ activeJobs: [] })).toBe(0);
+  expect(await workerLoad({ activeJobs: Array(MAX_CALLS - 1) })).toBeLessThan(1);
+  expect(await workerLoad({ activeJobs: Array(MAX_CALLS) })).toBe(1);
 });
