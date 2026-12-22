@@ -90,6 +90,8 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   // Calendars are managed on Connections; disconnecting the last one brings back the connect card.
   await page.goto(`${base()}/app/connections?section=calendar`);
   await page.getByRole("list", { name: "Your Calendars" }).getByRole("button", { name: "Disconnect" }).click();
+  // Leaving before the server answers would cancel the disconnect.
+  await expect(page).toHaveURL(/[?&]calendar=removed$/);
   await page.goto(`${base()}/app/calendar`);
   await expect(page.getByRole("heading", { name: "Connect Your Calendar" })).toBeVisible();
   expect(errors).toEqual([]);
