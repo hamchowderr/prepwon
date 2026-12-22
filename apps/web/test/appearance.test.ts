@@ -1,31 +1,45 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  ACCENTS,
   APPEARANCE_SCRIPT,
   type Appearance,
-  appearanceAttributes,
+  COLORS,
   COOKIE,
   DEFAULT_APPEARANCE,
+  DISPLAY_FONTS,
   FONTS,
-  LAYOUTS,
+  LOOK_ATTRIBUTES,
+  LOOK_VARS,
+  look,
+  MODES,
   OLD_STORAGE_KEY,
+  PRESETS,
   parseAppearance,
   RADII,
   randomAppearance,
+  randomCollapse,
+  SCALES,
   serializeAppearance,
-  SIZES,
-  THEMES,
 } from "@/lib/appearance";
 
 const LOOK: Appearance = {
-  theme: "mist",
-  accent: "teal",
+  preset: "slate",
+  mode: "light",
+  color: "teal",
+  chart: "violet",
   radius: "xl",
-  size: "lg",
+  scale: "lg",
   font: "inter",
-  sidebar: "floating",
-  collapse: "offcanvas",
+  displayFont: "outfit",
   layout: "centered",
+  sidebarVariant: "floating",
+  sidebarCollapsible: "offcanvas",
+};
+
+/** A random source that returns the given numbers in turn. */
+const sequence = (values: number[]) => {
+  let i = 0;
+  return () => values[i++ % values.length] as number;
 };
 
 describe("parseAppearance", () => {
@@ -34,110 +48,179 @@ describe("parseAppearance", () => {
     expect(parseAppearance(serializeAppearance(LOOK))).toEqual(LOOK);
   });
 
-  it("keeps what an earlier version saved and fills in the rest", () => {
-    expect(parseAppearance('{"theme":"paper","accent":"green","size":"lg"}')).toEqual({
+  it("moves what the first version saved to the new settings", () => {
+    expect(
+      parseAppearance('{"theme":"mist","accent":"green","size":"xs","sidebar":"floating","collapse":"offcanvas","font":"inter"}'),
+    ).toEqual({
       ...DEFAULT_APPEARANCE,
-      theme: "paper",
-      accent: "green",
-      size: "lg",
+      preset: "slate",
+      mode: "light",
+      color: "green",
+      scale: "sm",
+      sidebarVariant: "floating",
+      sidebarCollapsible: "offcanvas",
+      font: "inter",
     });
+    expect(parseAppearance('{"theme":"paper"}')).toEqual({ ...DEFAULT_APPEARANCE, mode: "light" });
+    // The first version's fonts are not offered any more.
+    expect(parseAppearance('{"font":"plex"}')).toEqual(DEFAULT_APPEARANCE);
   });
 
-  it("falls back to the default for missing, unknown or broken values", () => {
-    expect(parseAppearance(null)).toEqual(DEFAULT_APPEARANCE);
-    expect(parseAppearance("not json")).toEqual(DEFAULT_APPEARANCE);
-    expect(parseAppearance("[1]")).toEqual(DEFAULT_APPEARANCE);
-    expect(parseAppearance('{"theme":"neon","accent":"rust","radius":"huge","sidebar":"top"}')).toEqual(DEFAULT_APPEARANCE);
+  it("falls back to the defaults for junk", () => {
+    for (const raw of [null, "", "not json", "[1]", "%7Bbroken", '{"preset":"neon","radius":"huge","mode":3}'])
+      expect(parseAppearance(raw)).toEqual(DEFAULT_APPEARANCE);
   });
 });
 
-describe("appearanceAttributes", () => {
-  it("always sets the theme and its mode, and leaves defaults off", () => {
-    expect(appearanceAttributes(DEFAULT_APPEARANCE)).toEqual({
-      "data-pw-theme": "night",
+describe("look", () => {
+  it("sets only the preset and mode attributes for the default look", () => {
+    const { attributes, vars } = look(DEFAULT_APPEARANCE);
+    expect(Object.fromEntries(Object.entries(attributes).filter(([, v]) => v !== null))).toEqual({
+      "data-pw-preset": "default",
       "data-pw-mode": "dark",
-      "data-pw-accent": null,
-      "data-pw-radius": null,
-      "data-pw-size": null,
-      "data-pw-font": null,
-      "data-pw-layout": null,
     });
-    expect(appearanceAttributes(LOOK)).toEqual({
-      "data-pw-theme": "mist",
+    expect(vars["--pw-bg"]).toBe("#12131f");
+    expect(vars["--pw-accent"]).toBe("#f2b89a");
+    expect(vars["--chart-1"]).toBeUndefined();
+  });
+
+  it("writes every chosen setting as an attribute", () => {
+    expect(look(LOOK).attributes).toEqual({
+      "data-pw-preset": "slate",
       "data-pw-mode": "light",
-      "data-pw-accent": "teal",
+      "data-pw-color": "teal",
+      "data-pw-chart": "violet",
       "data-pw-radius": "xl",
-      "data-pw-size": "lg",
+      "data-pw-scale": "lg",
       "data-pw-font": "inter",
+      "data-pw-display-font": "outfit",
       "data-pw-layout": "centered",
     });
   });
 
-  it("gives every theme a mode the CSS knows", () => {
-    for (const t of THEMES) expect(["dark", "light"]).toContain(appearanceAttributes({ ...DEFAULT_APPEARANCE, theme: t.id })["data-pw-mode"]);
+  it("uses shade 600 of the theme colour for the accent and shades 600 to 200 for the charts", () => {
+    const teal = COLORS.find((c) => c.id === "teal");
+    const violet = COLORS.find((c) => c.id === "violet");
+    const { vars } = look(LOOK);
+    expect(vars["--pw-accent"]).toBe(teal?.shades[0]);
+    expect(vars["--pw-on-accent"]).toBe("#ffffff");
+    expect(vars["--pw-hl"]).toBe(`color-mix(in oklab, ${teal?.shades[0]} 15%, transparent)`);
+    expect([1, 2, 3, 4, 5].map((n) => vars[`--chart-${n}`])).toEqual(violet?.shades);
+  });
+
+  it("gives every preset a full palette in both modes", () => {
+    for (const p of PRESETS)
+      for (const m of MODES) {
+        const { vars } = look({ ...DEFAULT_APPEARANCE, preset: p.id, mode: m.id });
+        for (const name of LOOK_VARS.filter((v) => v.startsWith("--pw-"))) expect(vars[name], `${p.id} ${m.id} ${name}`).toBeTruthy();
+      }
+  });
+
+  it("lists every attribute and variable a look can set, so leaving the app clears them", () => {
+    expect(LOOK_ATTRIBUTES.sort()).toEqual(Object.keys(look(LOOK).attributes).sort());
+    for (const name of Object.keys(look(LOOK).vars)) expect(LOOK_VARS).toContain(name);
   });
 });
 
 describe("randomAppearance", () => {
-  it("changes the look but keeps size, collapse and width", () => {
-    const current = { ...DEFAULT_APPEARANCE, size: "xs", collapse: "offcanvas", layout: "centered" } as const;
-    const next = randomAppearance(current, () => 0.99);
-    expect(next).toEqual({
-      ...current,
-      theme: THEMES.at(-1)!.id,
-      accent: ACCENTS.at(-1)!.id,
-      radius: RADII.at(-1)!.id,
-      font: FONTS.at(-1)!.id,
-      sidebar: "floating",
-    });
-    expect(randomAppearance(current, () => 0)).toMatchObject({ theme: "night", accent: "default", radius: "none" });
+  it("picks a theme colour, chart colours next to it, and the other settings, keeping light or dark", () => {
+    for (let n = 0; n < 200; n++) {
+      const next = randomAppearance({ ...LOOK, mode: "light" });
+      expect(next.mode).toBe("light");
+      expect(next.preset).toBe("default");
+      const color = COLORS.findIndex((c) => c.id === next.color);
+      const chart = COLORS.findIndex((c) => c.id === next.chart);
+      const distance = Math.min(Math.abs(color - chart), COLORS.length - Math.abs(color - chart));
+      expect(color).toBeGreaterThanOrEqual(0);
+      expect(distance).toBeLessThanOrEqual(2);
+      expect(FONTS.map((f) => f.id)).toContain(next.font);
+      expect(DISPLAY_FONTS.map((f) => f.id)).toContain(next.displayFont);
+      expect(RADII.map((r) => r.id)).toContain(next.radius);
+      expect(SCALES.map((s) => s.id)).toContain(next.scale);
+    }
+  });
+
+  it("wraps the chart colour around the colour wheel", () => {
+    // First colour, then an offset of -2 (index 0 of [-2, -1, 0, 0, 1, 2]).
+    const next = randomAppearance(DEFAULT_APPEARANCE, sequence([0, 0]));
+    expect(next.color).toBe(COLORS[0]?.id);
+    expect(next.chart).toBe(COLORS[COLORS.length - 2]?.id);
+  });
+
+  it("collapses the sidebar one of three ways", () => {
+    expect([0, 0.5, 0.99].map((x) => randomCollapse(() => x))).toEqual(["expanded", "icon", "offcanvas"]);
   });
 });
 
 describe("the pre-paint script", () => {
   function run(cookie: string, stored: string | null = null) {
-    const attrs: Record<string, string> = {};
-    const doc = { cookie, documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } };
+    const attributes: Record<string, string> = {};
+    const vars: Record<string, string> = {};
+    const doc = {
+      cookie,
+      documentElement: {
+        setAttribute: (k: string, v: string) => {
+          attributes[k] = v;
+        },
+        style: {
+          setProperty: (k: string, v: string) => {
+            vars[k] = v;
+          },
+        },
+      },
+    };
     const storage = { getItem: (key: string) => (key === OLD_STORAGE_KEY ? stored : null) };
     new Function("localStorage", "document", APPEARANCE_SCRIPT)(storage, doc);
-    return attrs;
+    return { attributes, vars };
   }
-  const expected = (a: Appearance) =>
-    Object.fromEntries(Object.entries(appearanceAttributes(a)).filter(([, v]) => v !== null));
+  const expected = (a: Appearance) => {
+    const l = look(a);
+    return { attributes: Object.fromEntries(Object.entries(l.attributes).filter(([, v]) => v !== null)), vars: l.vars };
+  };
 
-  it("applies the same attributes as appearanceAttributes for every option", () => {
-    for (const theme of THEMES.map((t) => t.id))
-      for (const accent of ACCENTS.map((a) => a.id))
-        for (const radius of RADII.map((r) => r.id))
-          for (const size of SIZES.map((s) => s.id)) {
-            const look = { ...LOOK, theme, accent, radius, size };
-            expect(run(`other=1; ${COOKIE}=${serializeAppearance(look)}`)).toEqual(expected(look));
-          }
+  it("sets the same attributes and variables as look() for every option", () => {
+    for (const p of PRESETS)
+      for (const m of MODES)
+        for (const color of ["default", ...COLORS.map((c) => c.id)] as Appearance["color"][]) {
+          const a = { ...LOOK, preset: p.id, mode: m.id, color, chart: color };
+          expect(run(`other=1; ${COOKIE}=${serializeAppearance(a)}`)).toEqual(expected(a));
+        }
     for (const font of FONTS.map((f) => f.id))
-      for (const layout of LAYOUTS.map((l) => l.id)) {
-        const look = { ...DEFAULT_APPEARANCE, font, layout };
-        expect(run(`${COOKIE}=${serializeAppearance(look)}`)).toEqual(expected(look));
+      for (const displayFont of DISPLAY_FONTS.map((f) => f.id)) {
+        const a = { ...DEFAULT_APPEARANCE, font, displayFont };
+        expect(run(`${COOKIE}=${serializeAppearance(a)}`)).toEqual(expected(a));
       }
   });
 
-  it("reads an earlier version's saved look when there is no cookie, and ignores junk", () => {
-    expect(run("", '{"theme":"paper","accent":"green"}')).toEqual(
-      expected({ ...DEFAULT_APPEARANCE, theme: "paper", accent: "green" }),
-    );
-    expect(run(`${COOKIE}=%7Bbroken`)).toEqual({});
-    expect(run(`${COOKIE}=${encodeURIComponent('{"theme":"neon","radius":"huge"}')}`)).toEqual(expected(DEFAULT_APPEARANCE));
+  it("reads the first version's saved look when there is no cookie, and ignores junk", () => {
+    expect(run("", '{"theme":"paper","accent":"green"}')).toEqual(expected({ ...DEFAULT_APPEARANCE, mode: "light", color: "green" }));
+    expect(run(`${COOKIE}=%7Bbroken`)).toEqual(expected(DEFAULT_APPEARANCE));
+  });
+});
+
+describe("theme colours", () => {
+  it("match Tailwind's palette, shades 600 to 200", () => {
+    const css = readFileSync(new URL("../../../node_modules/tailwindcss/theme.css", import.meta.url), "utf8");
+    for (const c of COLORS)
+      [600, 500, 400, 300, 200].forEach((shade, i) => {
+        expect(css, `${c.id}-${shade}`).toContain(`--color-${c.id}-${shade}: ${c.shades[i]};`);
+      });
   });
 });
 
 describe("globals.css", () => {
-  it("draws each accent with the same colours the Customize swatches show", async () => {
-    const { readFileSync } = await import("node:fs");
-    const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-    for (const a of ACCENTS.filter((x) => x.id !== "default")) {
-      const block = css.match(new RegExp(`\\[data-pw-accent="${a.id}"\\] \\{([^}]*)\\}`))?.[1] ?? "";
-      expect(block, a.id).toContain(`--pw-accent-dark: ${a.dark};`);
-      expect(block, a.id).toContain(`--pw-accent-light: ${a.light};`);
-    }
-    for (const t of THEMES.filter((x) => x.id !== "night")) expect(css).toContain(`:root[data-pw-theme="${t.id}"] {`);
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+
+  it("has a rule for every font, display font, radius and scale", () => {
+    for (const f of FONTS) expect(css).toContain(`:root[data-pw-font="${f.id}"] { --pw-font-sans: var(--font-${f.id})`);
+    for (const f of DISPLAY_FONTS)
+      expect(css).toContain(`:root[data-pw-display-font="${f.id}"] { --pw-font-display: var(--font-${f.id})`);
+    for (const r of RADII) expect(css).toContain(`:root[data-pw-radius="${r.id}"] { --pw-r:`);
+    for (const s of SCALES.filter((x) => x.id !== "none")) expect(css).toContain(`:root[data-pw-scale="${s.id}"] {`);
+  });
+
+  it("loads every font it names", () => {
+    const fonts = readFileSync(new URL("../src/lib/app-fonts.ts", import.meta.url), "utf8");
+    for (const f of [...FONTS, ...DISPLAY_FONTS]) expect(fonts).toContain(`variable: "--font-${f.id}"`);
   });
 });

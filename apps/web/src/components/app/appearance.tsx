@@ -3,9 +3,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   type Appearance,
-  appearanceAttributes,
   COOKIE,
   DEFAULT_APPEARANCE,
+  LOOK_ATTRIBUTES,
+  LOOK_VARS,
+  look,
   OLD_STORAGE_KEY,
   parseAppearance,
   serializeAppearance,
@@ -16,15 +18,25 @@ type AppearanceContext = {
   update: (change: Partial<Appearance>) => void;
   replace: (next: Appearance) => void;
   reset: () => void;
+  /** Whether the Customize panel is open; the header and the user menu both open it. */
+  customizing: boolean;
+  setCustomizing: (open: boolean) => void;
 };
 
 const Context = createContext<AppearanceContext | null>(null);
 
+/** The same attributes and variables the pre-paint script sets, now for a changed look. */
 function apply(appearance: Appearance) {
   const root = document.documentElement;
-  for (const [name, value] of Object.entries(appearanceAttributes(appearance))) {
+  const { attributes, vars } = look(appearance);
+  for (const [name, value] of Object.entries(attributes)) {
     if (value === null) root.removeAttribute(name);
     else root.setAttribute(name, value);
+  }
+  for (const name of LOOK_VARS) {
+    const value = vars[name];
+    if (value === undefined) root.style.removeProperty(name);
+    else root.style.setProperty(name, value);
   }
 }
 
@@ -36,10 +48,12 @@ function writeCookie(appearance: Appearance) {
 /**
  * Holds the person's look, saved in a cookie for this browser. `initial` is
  * what the server read from that cookie, so the sidebar renders right first
- * time. Leaving /app takes the attributes off <html> so the website keeps its own look.
+ * time. Leaving /app takes the attributes and variables off <html>, so pages
+ * outside the app keep their own look.
  */
 export function AppearanceProvider({ initial, children }: { initial: Appearance; children: React.ReactNode }) {
   const [appearance, setAppearance] = useState<Appearance>(initial);
+  const [customizing, setCustomizing] = useState(false);
 
   const save = useCallback((next: Appearance) => {
     setAppearance(next);
@@ -54,9 +68,9 @@ export function AppearanceProvider({ initial, children }: { initial: Appearance;
       if (!document.cookie.split("; ").some((c) => c.startsWith(`${COOKIE}=`))) save(parseAppearance(old));
     }
     return () => {
-      for (const name of Object.keys(appearanceAttributes(DEFAULT_APPEARANCE))) {
-        document.documentElement.removeAttribute(name);
-      }
+      const root = document.documentElement;
+      for (const name of LOOK_ATTRIBUTES) root.removeAttribute(name);
+      for (const name of LOOK_VARS) root.style.removeProperty(name);
     };
   }, [save]);
 
@@ -65,6 +79,8 @@ export function AppearanceProvider({ initial, children }: { initial: Appearance;
     update: (change) => save({ ...appearance, ...change }),
     replace: save,
     reset: () => save(DEFAULT_APPEARANCE),
+    customizing,
+    setCustomizing,
   };
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

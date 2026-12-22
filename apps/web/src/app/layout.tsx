@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${newsreader.variable} ${dmMono.variable} ${appFontVariables}`}>
+    <html lang="en" suppressHydrationWarning className={`${manrope.variable} ${newsreader.variable} ${dmMono.variable} ${appFontVariables}`}>
       <body>{children}</body>
     </html>
   );
