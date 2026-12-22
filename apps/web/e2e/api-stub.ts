@@ -301,6 +301,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(200, hook);
     }
+    if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/practice$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "GET") return send(200, { ready: true });
+      return send(201, { id: `pc_${Date.now()}`, code: "practice-code", publishableKey: "pk_live_test", expiresAt: new Date(Date.now() + 120_000).toISOString() });
+    }
     // Run Report Again: the real server marks the report researching and runs the booking again.
     if (req.method === "POST" && /^\/orgs\/[^/]+\/bookings\/[^/]+\/report$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

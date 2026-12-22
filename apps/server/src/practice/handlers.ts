@@ -34,8 +34,8 @@ export const MAX_PRACTICE_WEBHOOK_BYTES = 4 * 1024 * 1024;
 const VOICE = 'john';
 
 export interface PracticeHandlers {
-  /** A member starts a practice call for a booking: the browser key and a one-time code. */
-  startPractice(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  /** Practice for a booking: GET says whether it can start; POST starts a call and answers with the browser key and a one-time code. */
+  practice(request: Request, orgId: string, bookingId: string): Promise<Response>;
   /** ThunderPhone's signed requests: which owner to play, and the finished call. */
   practiceWebhook(request: Request): Promise<Response>;
 }
@@ -108,10 +108,10 @@ export function createPracticeHandlers({ control, access, practice, usage, now =
   }
 
   return {
-    async startPractice(request, orgId, bookingId) {
+    async practice(request, orgId, bookingId) {
       const a = await access(request, orgId);
       if ('error' in a) return a.error;
-      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (a.method !== 'POST' && a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       if (!practice) return unavailable();
       const db = await control.openOrgDb(orgId);
       const { rows } = await db.execute({
@@ -119,6 +119,7 @@ export function createPracticeHandlers({ control, access, practice, usage, now =
         args: [bookingId],
       });
       if (!rows[0]) return json({ error: 'not_found' }, 404);
+      if (a.method === 'GET') return json({ ready: rows[0].content != null });
       if (rows[0].content == null) return json({ error: 'not_ready', message: 'Practice opens once this report is ready' }, 409);
       const cap = await usage?.check(orgId, 'practice_minutes');
       if (cap) return json({ error: 'cap_reached', message: cap.message }, 429);

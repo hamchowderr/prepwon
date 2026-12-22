@@ -58,9 +58,19 @@ const tabTrigger =
 
 /**
  * One booked call's pre-call report, as the booking workflow stored it, in tabs so each part fits the screen.
- * `actions` sits under the status chips; `afterCall` (outcome, notes, follow-up) gets its own tab.
+ * `practice` offers a practice call until the meeting is over. `actions` sits under the status chips; `afterCall` (outcome, notes, follow-up) gets its own tab.
  */
-export function ReportView({ call, actions, afterCall }: { call: BookedCall; actions?: React.ReactNode; afterCall?: React.ReactNode }) {
+export function ReportView({
+  call,
+  practice = false,
+  actions,
+  afterCall,
+}: {
+  call: BookedCall;
+  practice?: boolean;
+  actions?: React.ReactNode;
+  afterCall?: React.ReactNode;
+}) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
@@ -81,7 +91,7 @@ export function ReportView({ call, actions, afterCall }: { call: BookedCall; act
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-start gap-2 sm:items-end">
+        <div className="flex flex-col items-start gap-2 sm:ml-auto sm:items-end">
           <div className="flex flex-wrap gap-2">
             {call.startsAt && (
               <Chip tone="accent">
@@ -98,6 +108,11 @@ export function ReportView({ call, actions, afterCall }: { call: BookedCall; act
             {call.bot?.status === "scheduled" && (
               <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
                 Open Live Call
+              </Link>
+            )}
+            {practice && !call.cancelledAt && !isOver(call) && (
+              <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
+                Practice This Call
               </Link>
             )}
             {call.meetingUrl && (

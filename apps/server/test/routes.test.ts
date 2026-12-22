@@ -54,7 +54,7 @@ describe('apiRoutes', () => {
         seen.push(`rerun report ${orgId} ${bookingId}`);
         return new Response(null, { status: 202 });
       },
-      startPractice: async (_req, orgId, bookingId) => {
+      practice: async (_req, orgId, bookingId) => {
         seen.push(`practice ${orgId} ${bookingId}`);
         return new Response(null, { status: 201 });
       },
@@ -130,7 +130,7 @@ describe('apiRoutes', () => {
       ['POST', '/follow-up/:orgId/:bookingId/accept', false],
       ['ALL', '/orgs/:orgId/booking-hook', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/report', false],
-      ['POST', '/orgs/:orgId/bookings/:bookingId/practice', false],
+      ['ALL', '/orgs/:orgId/bookings/:bookingId/practice', false],
       ['POST', '/practice/thunderphone', false],
       ['GET', '/orgs/:orgId/notices', false],
       ['GET', '/orgs/:orgId/notice-channels', false],

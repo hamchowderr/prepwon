@@ -13,6 +13,7 @@ import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
 import { STAGE_NAMES } from "@prepwon/domain";
+import { practiceState } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 
@@ -41,7 +42,11 @@ export default async function BookingReportPage({
     name: String(r.name),
     price: typeof r.price === "number" ? r.price : null,
   }));
-  const res = await forward(`/orgs/${org.id}/follow-ups/${bookingId}`, { cookie: (await headers()).get("cookie") });
+  const cookie = (await headers()).get("cookie");
+  const [res, practice] = await Promise.all([
+    forward(`/orgs/${org.id}/follow-ups/${bookingId}`, { cookie }),
+    practiceState(org.id, bookingId, cookie),
+  ]);
   const followUp = res.ok ? ((await res.json()) as RepFollowUp) : null;
   const outcome = (
     <Panel>
@@ -77,7 +82,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className="px-5 py-6 sm:px-8">
-      <ReportView call={call} actions={actions} afterCall={afterCall} />
+      <ReportView call={call} practice={practice === "ready"} actions={actions} afterCall={afterCall} />
     </div>
   );
 }
