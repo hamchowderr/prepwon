@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { UsagePanel } from "@/app/app/(main)/settings/usage-panel";
 import { loadUsage, usageLine } from "@/lib/server/usage";
 
 const env = { PREPWON_API_URL: "https://api.example" };
@@ -23,10 +26,7 @@ describe("this month's use", () => {
 });
 
 describe("the usage panel", () => {
-  it("shows the reset day the server sends, as the server words it", async () => {
-    const { createElement } = await import("react");
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const { UsagePanel } = await import("@/app/app/(main)/settings/usage-panel");
+  it("shows the reset day the server sends, as the server words it", () => {
     // The server's summary() sends "January 1" (apps/server/test/usage.test.ts); reading it as an ISO date crashed Settings.
     const html = renderToStaticMarkup(
       createElement(UsagePanel, { usage: { month: "2026-12", resetsOn: "January 1", items: [{ kind: "research_runs", used: 3, limit: 50 }] } }),

@@ -219,14 +219,18 @@ describe('recallFromEnv', () => {
 describe('openMastraStore', () => {
   it('opens a store in a folder that does not exist yet', async () => {
     const root = await mkdtemp(join(tmpdir(), 'prepwon-mastra-'));
+    let storage: Awaited<ReturnType<typeof openMastraStore>>['storage'] | undefined;
     try {
       const file = join(root, 'fresh', 'data', 'mastra.db');
-      const { storage, memoryStore } = await openMastraStore(`file:${file}`);
-      expect(memoryStore).toBeTruthy();
+      const opened = await openMastraStore(`file:${file}`);
+      storage = opened.storage;
+      expect(opened.memoryStore).toBeTruthy();
       await storage.init();
       expect((await stat(file)).isFile()).toBe(true);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      // Windows cannot delete an open database file, and keeps a memory-mapped one busy briefly after close.
+      await storage?.close();
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 });

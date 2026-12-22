@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 /** The word the brand never uses for a user or rep, assembled so this file does not contain it. */
 const BANNED = new RegExp(["sel", "ler"].join(""), "i");
 
-const SRC = new URL("../src", import.meta.url).pathname;
+/** A file path, not a URL path, so it also works on Windows. */
+const SRC = join(import.meta.dirname, "../src");
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
