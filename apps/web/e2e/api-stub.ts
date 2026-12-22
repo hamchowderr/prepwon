@@ -318,7 +318,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/practice$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       if (req.method === "GET") return send(200, { ready: true });
-      return send(201, { id: `pc_${Date.now()}`, code: "practice-code", publishableKey: "pk_live_test", expiresAt: new Date(Date.now() + 120_000).toISOString() });
+      return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
     }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

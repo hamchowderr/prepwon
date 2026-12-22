@@ -45,7 +45,7 @@ export interface PracticeCall {
   review: PracticeReview | null;
 }
 
-/** ThunderPhone ends a call at 15 minutes; past this, its words are not coming. */
+/** A call ends at 15 minutes; past this, its words are not coming. */
 const LOST_MS = 20 * 60_000;
 /** The server lets a review be run again after two minutes. */
 const STUCK_MS = 2 * 60_000;
