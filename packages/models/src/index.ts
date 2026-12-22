@@ -11,7 +11,7 @@ export { type ModelMeter, withModelMeter } from './meter.ts'
  * Every model call in Prepwon asks for a role here. A role names the job; this
  * module is the only place that maps a job to a model.
  */
-export type ModelRole = 'planner' | 'research' | 'chat' | 'audit' | 'copilot' | 'summary'
+export type ModelRole = 'planner' | 'research' | 'chat' | 'audit' | 'copilot' | 'summary' | 'practice'
 
 /**
  * Default model per role. Code defaults, not environment variables: which model
@@ -24,6 +24,8 @@ export const DEFAULT_MODEL_IDS: Record<ModelRole, GatewayModelId> = {
   chat: 'anthropic/claude-haiku-5.5',
   copilot: 'anthropic/claude-haiku-5.5',
   summary: 'anthropic/claude-haiku-5.5',
+  // Speaks as the owner on a practice call, so its first words must come fast.
+  practice: 'anthropic/claude-haiku-5.5',
 }
 
 const DEFAULT_AIMOCK_URL = 'http://127.0.0.1:4010'

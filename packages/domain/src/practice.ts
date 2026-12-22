@@ -15,6 +15,29 @@ export const PRACTICE_MANNERS = [
   { id: 'vague', manner: 'You are friendly and talkative, but you answer in generalities until you are asked for an exact number or an example.', putOff: 'jargon and several questions at once' },
 ] as const
 
+/** A practice call ends here, so it cannot run on unattended. */
+export const MAX_PRACTICE_SECONDS = 900
+
+/** The name the voice worker registers under with LiveKit, and the server asks for. */
+export const PRACTICE_VOICE_AGENT = 'prepwon-practice'
+
+/** Where the voice worker asks the API server who to play, and where it sends the finished call. */
+export const PRACTICE_VOICE_PATHS = { begin: '/practice/voice/begin', finish: '/practice/voice/finish' } as const
+
+/** Who the voice worker plays on one call. */
+export interface PracticeBrief {
+  prompt: string
+  opening: string
+}
+
+/** A finished call as the voice worker sends it. `at` is seconds from the start. */
+export interface PracticeTranscript {
+  room: string
+  seconds: number
+  endReason: string | null
+  lines: { rep: boolean; text: string; at: number }[]
+}
+
 export type PracticeManner = (typeof PRACTICE_MANNERS)[number]['id']
 
 /** The question that gets each number out of an owner. */
@@ -91,7 +114,7 @@ function numberLines(v: Values): string[] {
   ]
 }
 
-/** Report text comes from websites: kept to one line, without the braces a voice platform reads as variables. */
+/** Report text comes from websites: kept to one line, without braces. */
 const plain = (s: string, max = 400) => s.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, max)
 
 /** The instructions for the voice that plays the owner. */

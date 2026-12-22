@@ -62,8 +62,12 @@ describe('apiRoutes', () => {
         seen.push(`practice review ${orgId} ${practiceId}`);
         return new Response(null, { status: 202 });
       },
-      practiceWebhook: async () => {
-        seen.push('practice webhook');
+      beginPractice: async () => {
+        seen.push('practice begin');
+        return new Response('{}');
+      },
+      finishPractice: async () => {
+        seen.push('practice finish');
         return new Response(null, { status: 200 });
       },
       bookingHook: async (_req, orgId) => {
@@ -136,7 +140,8 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/bookings/:bookingId/report', false],
       ['ALL', '/orgs/:orgId/bookings/:bookingId/practice', false],
       ['POST', '/orgs/:orgId/practice/:practiceId/review', false],
-      ['POST', '/practice/thunderphone', false],
+      ['POST', '/practice/voice/begin', false],
+      ['POST', '/practice/voice/finish', false],
       ['GET', '/orgs/:orgId/notices', false],
       ['GET', '/orgs/:orgId/notice-channels', false],
       ['DELETE', '/orgs/:orgId/notice-channels/:platform', false],
@@ -168,12 +173,12 @@ describe('apiRoutes', () => {
     await handlerOf(routes[32]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[33]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[34]!)(context({ orgId: 'o1', practiceId: 'p1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[36]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[37]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [38, 39]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
-    await handlerOf(routes[40]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[38]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [39, 40]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
+    await handlerOf(routes[41]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [35, 41, 42, 43]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [35, 36, 42, 43, 44]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -210,7 +215,8 @@ describe('apiRoutes', () => {
       'notice channels o1 slack -',
       'notice channels o1 slack connect',
       'usage o1',
-      'practice webhook',
+      'practice begin',
+      'practice finish',
       'slack callback',
       'notice webhook teams',
       'notice webhook telegram',

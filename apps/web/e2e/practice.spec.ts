@@ -24,9 +24,22 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await page.getByRole("button", { name: "Start The Call" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
   await expect(page.getByRole("timer")).toHaveText("0:01");
-  await page.getByRole("button", { name: "Mute" }).click();
+
+  // Both sides' words show up as they are spoken.
+  await expect(page.getByText("Hello, Dana speaking.")).toBeVisible();
+  await expect(page.getByText("Hi Dana, how many enquiries do you get in a month?")).toBeVisible();
+  await expect(page.getByText("About sixty, I think.")).toBeVisible();
+
+  const mic = page.getByRole("group", { name: "Microphone" });
+  await mic.getByRole("button").click();
   await expect(page.getByRole("status")).toHaveText("You Are Muted");
-  await page.getByRole("button", { name: "Unmute" }).click();
+  await mic.getByRole("button").click();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await mic.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Fake Audio Input 2" }).click();
+  await mic.getByRole("combobox").click();
+  await expect(page.getByRole("option", { name: "Fake Audio Input 2" })).toHaveAttribute("data-state", "checked");
+  await page.keyboard.press("Escape");
 
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -59,6 +72,16 @@ test("a blocked microphone says what to do, and works once allowed", async ({ pa
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Your browser is blocking the microphone");
   await page.getByRole("button", { name: "Try The Microphone Again" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+});
+
+test("the call says to allow the microphone while the browser asks for it", async ({ page }) => {
+  await ready(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${base()}/app/practice/bk1?voice=asking`);
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await expect(page.getByRole("status")).toHaveText("Allow Your Microphone To Talk");
+  expect(await page.evaluate(noSideScroll)).toBe(true);
   await expect(page.getByRole("status")).toHaveText("On The Call");
 });
 

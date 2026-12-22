@@ -39,9 +39,9 @@ import { withModelMeter } from '@prepwon/models';
  * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
- * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a one-time code for the rep's browser (POST)
+ * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a room token for the rep's browser (POST)
  * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
- * - POST /practice/thunderphone    ThunderPhone's web.incoming (who the owner is) and web.complete (the transcript, then the review)
+ * - POST /practice/voice/begin, /practice/voice/finish   the voice worker (apps/voice) asks who to play, and sends the finished call for its review
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
@@ -107,7 +107,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
           start: (orgId, callId) => withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId)),
         })
     : undefined,
-  // THUNDERPHONE_PUBLISHABLE_KEY and THUNDERPHONE_WEBHOOK_SECRETS: practice calls.
+  // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),
   noticeChannels: (control) =>
     (channels = noticeChannels({

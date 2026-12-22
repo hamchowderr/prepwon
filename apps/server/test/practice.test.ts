@@ -1,21 +1,21 @@
 /**
- * Practice calls with no network: a rep starts one from a booking, ThunderPhone's
- * signed requests (web.incoming, web.complete) are made here with its own SDK.
+ * Practice calls with no network: a rep starts one from a booking, and the voice
+ * worker's signed requests (begin, finish) are made here.
  */
+import { createHash } from 'node:crypto';
+
 import { orgLibrary } from '@prepwon/db';
-import type { PracticeOwner, PracticeReview, Report } from '@prepwon/domain';
-import { computeSignature, SIGNATURE_HEADER } from '@thunderphone/sdk';
+import { MAX_PRACTICE_SECONDS, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
+import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
 import { insertBooking } from '../src/bookings/intake.ts';
-import { practiceFromEnv, THUNDERPHONE_WEBHOOK_PATH } from '../src/practice/handlers.ts';
+import { practiceFromEnv } from '../src/practice/handlers.ts';
 import { practiceReviewPrompt, type PracticeReader } from '../src/practice/review.ts';
 import { usageMeter } from '../src/usage/caps.ts';
 import { PUBLIC_URL, signIn, testServer } from './helpers.ts';
 
-const SECRET = 'whsec_key';
-const ENDPOINT_SECRET = 'whsec_endpoint';
-const PRACTICE = { publishableKey: 'pk_live_test', webhookSecrets: [SECRET, ENDPOINT_SECRET] };
+const PRACTICE = { url: 'wss://voice.test', apiKey: 'key', apiSecret: 'a-secret-long-enough-to-sign-tokens-with' };
 const PROBLEM = 'Quotes sit for a week before anyone follows up';
 
 const report: Report = {
@@ -64,53 +64,58 @@ async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null
   const start = (cookie = rep.cookie, orgId = org.id, booking = bookingId, method = 'POST') =>
     server.handlers.practice(new Request(`${PUBLIC_URL}/orgs/${orgId}/bookings/${booking}/practice`, { method, headers: { cookie } }), orgId, booking);
   const look = (cookie = rep.cookie) => start(cookie, org.id, bookingId, 'GET');
-  const send = (event: unknown, { secret = SECRET, ageSeconds = 0 } = {}) => {
-    const body = JSON.stringify(event);
-    const timestamp = Math.floor(Date.now() / 1000) - ageSeconds;
-    const signature = computeSignature(secret, { timestamp, method: 'POST', path: THUNDERPHONE_WEBHOOK_PATH, body });
-    return server.handlers.practiceWebhook(
-      new Request(`${PUBLIC_URL}${THUNDERPHONE_WEBHOOK_PATH}`, { method: 'POST', headers: { [SIGNATURE_HEADER]: `t=${timestamp},v1=${signature}` }, body }),
-    );
+  const send = async (step: 'begin' | 'finish', data: unknown, { secret = PRACTICE.apiSecret, token = '', signed = JSON.stringify(data) } = {}) => {
+    const worker = new AccessToken(PRACTICE.apiKey, secret, { ttl: 60 });
+    worker.sha256 = createHash('sha256').update(signed).digest('base64');
+    const request = new Request(`${PUBLIC_URL}${PRACTICE_VOICE_PATHS[step]}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token || (await worker.toJwt())}` },
+      body: JSON.stringify(data),
+    });
+    return step === 'begin' ? server.handlers.beginPractice(request) : server.handlers.finishPractice(request);
   };
-  const ask = (code: string, callId = 42, options = {}) =>
-    send({ type: 'web.incoming', data: { call_id: callId, origin_domain: 'https://app.test', publishable_key_prefix: 'pk_live_test', website_context: code } }, options);
   const rerun = (id: string, cookie = rep.cookie) =>
     server.handlers.rerunPracticeReview(new Request(`${PUBLIC_URL}/orgs/${org.id}/practice/${id}/review`, { method: 'POST', headers: { cookie } }), org.id, id);
   const calls = async () => (await db.execute('SELECT * FROM practice_calls')).rows;
   const minutes = async () => Number((await server.control.client.execute('SELECT practice_minutes FROM org_usage')).rows[0]?.practice_minutes ?? 0);
-  return { server, org, rep, db, bookingId, start, look, send, ask, rerun, calls, minutes };
+  return { server, org, rep, db, bookingId, start, look, send, rerun, calls, minutes };
 }
 
-const begin = async (t: Awaited<ReturnType<typeof setup>>) => (await (await t.start()).json()) as { id: string; code: string };
-const ended = (callId = 42) => ({
-  type: 'web.complete',
-  event_id: 'evt-1',
-  data: {
-    call_id: callId,
-    duration_seconds: 90,
-    end_reason: 'user_hangup',
-    transcripts: [
-      { role: 'model', content_type: 'text/plain', content: 'Hello, Ada Lee speaking.', start_ms: 0 },
-      { role: 'user', content_type: 'text/plain', content: 'Hi Ada, how do quotes go out today?', start_ms: 2500 },
-      { role: 'system', content_type: 'application/json', content: { event: 'x' } },
-      { role: 'model', content_type: 'text/plain', content: '  ' },
-    ],
-  },
+/** Starts a call and reads the room out of its token, as LiveKit does. */
+const begin = async (t: Awaited<ReturnType<typeof setup>>) => {
+  const { id, token } = (await (await t.start()).json()) as { id: string; token: string };
+  const claims = await new TokenVerifier(PRACTICE.apiKey, PRACTICE.apiSecret).verify(token);
+  return { id, token, claims, room: claims.video!.room! };
+};
+const ended = (room: string): PracticeTranscript => ({
+  room,
+  seconds: 90,
+  endReason: 'participant_disconnected',
+  lines: [
+    { rep: false, text: 'Hello, Ada Lee speaking.', at: 0 },
+    { rep: true, text: 'Hi Ada, how do quotes go out today?', at: 2.5 },
+    { rep: false, text: '  ', at: 3 },
+  ],
 });
 
 describe('starting a practice call', () => {
-  it('gives a member a code that expires in two minutes, and nothing about the owner', async () => {
+  it('gives a member a token for one new room, and nothing about the owner', async () => {
     const t = await setup();
     const res = await t.start();
     expect(res.status).toBe(201);
-    const text = await res.text();
-    const body = JSON.parse(text) as Record<string, string>;
-    expect(Object.keys(body).sort()).toEqual(['code', 'expiresAt', 'id', 'publishableKey']);
-    expect(Date.parse(body.expiresAt!) - Date.now()).toBeLessThanOrEqual(120_000);
-    expect(text).not.toContain('Quotes sit');
-    // Only the code's hash is kept.
-    expect(JSON.stringify((await t.server.control.client.execute('SELECT * FROM practice_links')).rows)).not.toContain(body.code);
+    const body = (await res.json()) as Record<string, string>;
+    expect(body).toEqual({ id: expect.any(String), serverUrl: PRACTICE.url, token: expect.any(String) });
+    const payload = JSON.parse(Buffer.from(body.token!.split('.')[1]!, 'base64url').toString()) as { exp: number; sub: string; video: Record<string, unknown>; roomConfig: { agents: unknown[] } };
+    expect(JSON.stringify(payload)).not.toContain('Quotes sit');
+    expect(payload.sub).toBe(t.rep.userId);
+    expect(payload.exp - Date.now() / 1000).toBeLessThanOrEqual(120);
+    expect(payload.video).toMatchObject({ roomJoin: true, canPublishSources: ['microphone'], canPublishData: false });
+    expect(payload.video.roomAdmin).toBeUndefined();
+    expect(payload.roomConfig.agents).toMatchObject([{ agentName: PRACTICE_VOICE_AGENT }]);
+    // Only a hash of the room's name is kept.
+    expect(JSON.stringify((await t.server.control.client.execute('SELECT * FROM practice_links')).rows)).not.toContain(String(payload.video.room));
     expect(await t.calls()).toMatchObject([{ id: body.id, booking_id: t.bookingId, user_id: t.rep.userId, status: 'waiting' }]);
+    expect((await begin(t)).room).not.toBe(payload.video.room);
   });
 
   it('refuses people signed out, outside the company, or with no such booking', async () => {
@@ -137,76 +142,72 @@ describe('starting a practice call', () => {
 
   it('starts nothing at the monthly cap, and says why', async () => {
     const t = await setup({ cap: 1 });
-    const { code } = await begin(t);
-    await t.ask(code);
-    await t.send(ended(), { secret: ENDPOINT_SECRET });
+    const { room } = await begin(t);
+    await t.send('begin', { room });
+    await t.send('finish', ended(room));
     const res = await t.start();
     expect(res.status).toBe(429);
     expect(((await res.json()) as { message: string }).message).toMatch(/^Your company used its 1 practice minutes for this month/);
     expect(await t.calls()).toHaveLength(1);
   });
 
-  it('is off without a ThunderPhone key', async () => {
+  it('is off without LiveKit', async () => {
     const t = await setup({ practice: null });
     expect((await t.start()).status).toBe(503);
     expect((await t.look()).status).toBe(503);
-    expect((await t.ask('x')).status).toBe(503);
+    expect((await t.send('begin', { room: 'x' })).status).toBe(503);
+    expect((await t.send('finish', ended('x'))).status).toBe(503);
     expect(practiceFromEnv({})).toBeNull();
-    expect(practiceFromEnv({ THUNDERPHONE_PUBLISHABLE_KEY: 'pk_live_x', THUNDERPHONE_WEBHOOK_SECRETS: ' ' })).toBeNull();
-    expect(practiceFromEnv({ THUNDERPHONE_PUBLISHABLE_KEY: 'pk_live_x', THUNDERPHONE_WEBHOOK_SECRETS: 'a, b' })).toEqual({ publishableKey: 'pk_live_x', webhookSecrets: ['a', 'b'] });
+    expect(practiceFromEnv({ LIVEKIT_URL: 'wss://x', LIVEKIT_API_KEY: 'k', LIVEKIT_API_SECRET: ' ' })).toBeNull();
+    expect(practiceFromEnv({ LIVEKIT_URL: 'wss://x', LIVEKIT_API_KEY: 'k', LIVEKIT_API_SECRET: 's' })).toEqual({ url: 'wss://x', apiKey: 'k', apiSecret: 's' });
   });
 });
 
-describe("ThunderPhone's requests", () => {
-  it('answers a good code with the owner to play', async () => {
+describe("the voice worker's requests", () => {
+  it('tells it which owner to play', async () => {
     const t = await setup();
-    const { code } = await begin(t);
-    const res = await t.ask(code);
+    const { room } = await begin(t);
+    const res = await t.send('begin', { room });
     expect(res.status).toBe(200);
-    const config = (await res.json()) as { prompt: string; voice: string; opening_line: string };
-    expect(config).toMatchObject({ voice: 'john', product: 'bolt', opening_line: 'Hello, Ada Lee speaking.' });
-    expect(config.prompt).toContain(PROBLEM);
+    const brief = (await res.json()) as { prompt: string; opening: string };
+    expect(brief.opening).toBe('Hello, Ada Lee speaking.');
+    expect(brief.prompt).toContain(PROBLEM);
     const [call] = await t.calls();
     expect(call!.status).toBe('live');
     expect((JSON.parse(String(call!.owner)) as PracticeOwner).numbers).not.toBeNull();
   });
 
-  it('gives no owner for a bad or old signature, or a used, unknown or missing code', async () => {
+  it("refuses anyone else, including a rep with their own room's token", async () => {
     const t = await setup();
-    const { code } = await begin(t);
-    expect((await t.ask(code, 42, { secret: 'whsec_wrong' })).status).toBe(401);
-    expect((await t.ask(code, 42, { ageSeconds: 400 })).status).toBe(401);
-    expect((await t.ask('made-up')).status).toBe(403);
-    expect((await t.send({ type: 'web.incoming', data: { call_id: 42 } })).status).toBe(403);
-    expect((await t.calls())[0]!.status).toBe('waiting');
-    expect((await t.ask(code)).status).toBe(200);
-    expect((await t.ask(code, 43)).status).toBe(403);
-  });
-
-  it('gives no owner for an expired code', async () => {
-    const t = await setup();
-    const { code } = await begin(t);
-    await t.server.control.client.execute("UPDATE practice_links SET expires_at = '2020-01-01T00:00:00.000Z'");
-    expect((await t.ask(code)).status).toBe(403);
+    const { room, token } = await begin(t);
+    expect((await t.send('begin', { room }, { secret: 'another-secret-long-enough-to-sign-with' })).status).toBe(401);
+    expect((await t.send('begin', { room }, { token })).status).toBe(401);
+    expect((await t.send('begin', { room }, { token: 'made-up' })).status).toBe(401);
+    expect((await t.send('begin', { room }, { signed: JSON.stringify({ room: 'other' }) })).status).toBe(401);
+    expect((await t.send('finish', ended(room), { token })).status).toBe(401);
     expect((await t.calls())[0]!.status).toBe('waiting');
   });
 
-  it("does not use up a code on an endpoint's copy of web.incoming", async () => {
+  it('answers a room once, and never an unknown or expired one', async () => {
     const t = await setup();
-    const { code } = await begin(t);
-    const res = await t.send({ type: 'web.incoming', event_id: 'evt-0', data: { call_id: 42, website_context: code } }, { secret: ENDPOINT_SECRET });
-    expect(await res.json()).toEqual({ ok: true });
-    expect((await t.ask(code)).status).toBe(200);
+    const { room } = await begin(t);
+    expect((await t.send('begin', { room: 'made-up' })).status).toBe(403);
+    expect((await t.send('begin', {})).status).toBe(400);
+    expect((await t.send('begin', { room })).status).toBe(200);
+    expect((await t.send('begin', { room })).status).toBe(403);
+    const late = await begin(t);
+    await t.server.control.client.execute("UPDATE practice_links SET expires_at = '2020-01-01T00:00:00.000Z' WHERE call_id IS NULL");
+    expect((await t.send('begin', { room: late.room })).status).toBe(403);
   });
 
   it('keeps the transcript and counts the minutes once, however often it is sent', async () => {
     const t = await setup();
-    const { code } = await begin(t);
-    await t.ask(code);
-    const both = await Promise.all([t.send(ended(), { secret: ENDPOINT_SECRET }), t.send(ended(), { secret: ENDPOINT_SECRET })]);
+    const { room } = await begin(t);
+    await t.send('begin', { room });
+    const both = await Promise.all([t.send('finish', ended(room)), t.send('finish', ended(room))]);
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     const [call] = await t.calls();
-    expect(call).toMatchObject({ status: 'done', seconds: 90, end_reason: 'user_hangup' });
+    expect(call).toMatchObject({ status: 'done', seconds: 90, end_reason: 'participant_disconnected' });
     expect(JSON.parse(String(call!.transcript))).toEqual([
       { speaker: 'Ada Lee', text: 'Hello, Ada Lee speaking.', at: 0, rep: false },
       { speaker: 'You', text: 'Hi Ada, how do quotes go out today?', at: 2.5, rep: true },
@@ -214,31 +215,36 @@ describe("ThunderPhone's requests", () => {
     expect(await t.minutes()).toBe(1.5);
   });
 
+  it('counts no more than the time limit allows', async () => {
+    const t = await setup();
+    const { room } = await begin(t);
+    await t.send('begin', { room });
+    await t.send('finish', { ...ended(room), seconds: 86_400 });
+    expect(await t.minutes()).toBe((MAX_PRACTICE_SECONDS + 60) / 60);
+  });
+
   it('ignores a finished call that is not a practice call', async () => {
     const t = await setup();
-    expect((await t.send(ended(999))).status).toBe(200);
+    expect((await t.send('finish', ended('other'))).status).toBe(200);
     expect(await t.minutes()).toBe(0);
   });
 });
 
 describe('the review after a practice call', () => {
-  const said: [string, string][] = [
-    ['model', 'Hello, Ada Lee speaking.'],
-    ['user', 'Hi Ada. About how many enquiries do you get in a month?'],
-    ['model', 'Around a hundred, give or take.'],
-    ['user', 'And what happens once a quote goes out?'],
-    ['model', 'We get to them on Fridays, so some wait a week.'],
-    ['model', 'Could you show me what that would look like?'],
-    ['user', 'I will send a plan tomorrow and call you at ten.'],
+  const said: [boolean, string][] = [
+    [false, 'Hello, Ada Lee speaking.'],
+    [true, 'Hi Ada. About how many enquiries do you get in a month?'],
+    [false, 'Around a hundred, give or take.'],
+    [true, 'And what happens once a quote goes out?'],
+    [false, 'We get to them on Fridays, so some wait a week.'],
+    [false, 'Could you show me what that would look like?'],
+    [true, 'I will send a plan tomorrow and call you at ten.'],
   ];
-  const finished = (seconds: number) => ({
-    type: 'web.complete',
-    data: { call_id: 42, duration_seconds: seconds, transcripts: said.map(([role, content], i) => ({ role, content, start_ms: i * 9000 })) },
-  });
   const run = async (t: Awaited<ReturnType<typeof setup>>, seconds = 240) => {
-    const { id, code } = await begin(t);
-    await t.ask(code);
-    expect((await t.send(finished(seconds))).status).toBe(200);
+    const { id, room } = await begin(t);
+    await t.send('begin', { room });
+    const call: PracticeTranscript = { room, seconds, endReason: null, lines: said.map(([rep, text], i) => ({ rep, text, at: i * 9 })) };
+    expect((await t.send('finish', call)).status).toBe(200);
     return id;
   };
   const settled = (t: Awaited<ReturnType<typeof setup>>, status: string) => vi.waitFor(async () => expect((await t.calls())[0]!.review_status).toBe(status), 5000);
