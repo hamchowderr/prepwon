@@ -1,4 +1,5 @@
 export * from './levers.ts'
+export * from './funnel.ts'
 export * from './format.ts'
 export * from './offers.ts'
 export * from './library.ts'
