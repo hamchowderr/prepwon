@@ -45,7 +45,7 @@ describe('the owner of a practice call', () => {
 
   it('keeps every template to numbers an owner could say', () => {
     for (const t of PLAYBOOK_TEMPLATES)
-      for (const r of [0, 0.5, 0.999]) {
+      for (const r of [0, 0.3, 0.5, 0.999]) {
         const v = practiceOwner(report(), t.values, () => r).numbers!
         for (const n of Object.values(v)) expect(n, `${t.id} at ${r}`).toBeGreaterThan(0)
         expect(v.conv, t.id).toBeLessThanOrEqual(0.95)

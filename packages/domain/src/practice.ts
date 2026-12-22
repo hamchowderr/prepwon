@@ -58,7 +58,7 @@ function ownerNumbers(usual: Values, weak: Lever, random: () => number): Values 
   const vary = (lever: Lever) => usual[lever] * (0.8 + random() * 0.4) * (lever === weak ? 0.7 : 1)
   return {
     // Kept as a monthly count times 12, so what the owner says and what is stored agree.
-    leads: Math.max(1, twoFigures(vary('leads') / 12)) * 12,
+    leads: Math.max(1, Math.round(twoFigures(vary('leads') / 12))) * 12,
     conv: share(vary('conv')),
     tx: twoFigures(vary('tx')),
     sale: twoFigures(vary('sale')),
