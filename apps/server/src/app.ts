@@ -13,6 +13,7 @@ import {
   flattenDelivery,
   guessMapping,
   PLAYBOOK_TEMPLATES,
+  PRACTICE_VOICE_PATHS,
   SERVICE_TEMPLATES,
 } from '@prepwon/domain';
 import { z } from 'zod';
@@ -30,7 +31,7 @@ import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
-import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers, THUNDERPHONE_WEBHOOK_PATH } from './practice/handlers.ts';
+import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
@@ -86,7 +87,7 @@ export interface ServerDeps {
   afterCall?: AfterCallEvents;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
-  /** Practice calls through ThunderPhone. Without it, those routes answer 503. */
+  /** Practice calls through LiveKit. Without it, those routes answer 503. */
   practice?: PracticeConfig | null;
   /** Finds the lines practice reviews are built from. Default: the practice review agent. */
   practiceReader?: PracticeReader;
@@ -695,7 +696,8 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.rerunPracticeReview(c.req.raw, c.req.param('orgId'), c.req.param('practiceId')),
     }),
-    registerApiRoute(THUNDERPHONE_WEBHOOK_PATH, { method: 'POST', ...open, handler: (c) => handlers.practiceWebhook(c.req.raw) }),
+    registerApiRoute(PRACTICE_VOICE_PATHS.begin, { method: 'POST', ...open, handler: (c) => handlers.beginPractice(c.req.raw) }),
+    registerApiRoute(PRACTICE_VOICE_PATHS.finish, { method: 'POST', ...open, handler: (c) => handlers.finishPractice(c.req.raw) }),
     registerApiRoute('/orgs/:orgId/notices', { method: 'GET', ...open, handler: (c) => handlers.notices(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/notice-channels', { method: 'GET', ...open, handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/notice-channels/:platform', {

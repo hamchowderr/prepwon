@@ -1,0 +1,21 @@
+{
+  "name": "@prepwon/voice",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/worker.ts dev",
+    "start": "node src/worker.ts start",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@livekit/agents": "^1.12.1",
+    "@livekit/agents-plugin-silero": "^1.12.1",
+    "@mastra/core": "^1.89.0",
+    "@mastra/livekit": "^0.5.4",
+    "@prepwon/domain": "*",
+    "@prepwon/models": "*",
+    "livekit-server-sdk": "^2.21.0"
+  }
+}

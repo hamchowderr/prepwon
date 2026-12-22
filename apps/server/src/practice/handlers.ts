@@ -1,49 +1,64 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { type ControlDb, orgLibrary } from '@prepwon/db';
-import { type Line, matchPlaybook, practiceOpening, type PracticeOwner, practiceOwner, practicePrompt, practiceReview, type Report } from '@prepwon/domain';
+import {
+  type Line,
+  matchPlaybook,
+  MAX_PRACTICE_SECONDS,
+  PRACTICE_VOICE_AGENT,
+  type PracticeBrief,
+  practiceOpening,
+  type PracticeOwner,
+  practiceOwner,
+  practicePrompt,
+  practiceReview,
+  type PracticeTranscript,
+  type Report,
+} from '@prepwon/domain';
 import { withModelMeter } from '@prepwon/models';
-import { SIGNATURE_HEADER, verifySignature } from '@thunderphone/sdk';
+import { AccessToken, RoomAgentDispatch, RoomConfiguration, TokenVerifier, TrackSource } from 'livekit-server-sdk';
 import { z } from 'zod';
 
 import type { UsageMeter } from '../usage/caps.ts';
 import { findInPractice, type PracticeReader } from './review.ts';
 
 /**
- * Practice calls: before a real call, a rep talks to an AI playing the owner.
- * ThunderPhone runs the voice in the rep's browser. Starting a call gives the
- * browser a one-time code; ThunderPhone passes it to our webhook, which answers
- * with the owner's instructions, so the browser never holds them.
+ * Practice calls: before a real call, a rep talks to an AI playing the owner in
+ * a LiveKit room. Starting a call gives the browser a token for a new room. The
+ * voice worker (`apps/voice`) joins that room and asks this server who to play,
+ * so the browser never holds the owner's instructions.
  */
 export interface PracticeConfig {
-  /** ThunderPhone's browser key (`pk_live_...`), in webhook mode, with only the `context` override and a 900-second limit per call. */
-  publishableKey: string;
-  /** The signing secrets of what ThunderPhone sends: the browser key's own and the webhook endpoint's. */
-  webhookSecrets: string[];
+  /** The LiveKit project, `wss://...`. */
+  url: string;
+  apiKey: string;
+  /** Signs the rep's room tokens and, in the voice worker, its requests to this server. */
+  apiSecret: string;
 }
 
-/** THUNDERPHONE_PUBLISHABLE_KEY and THUNDERPHONE_WEBHOOK_SECRETS (comma-separated). Null, and so off, unless both are set. */
+/** LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET. Null, and so off, unless all three are set. */
 export function practiceFromEnv(env: NodeJS.ProcessEnv): PracticeConfig | null {
-  const publishableKey = env.THUNDERPHONE_PUBLISHABLE_KEY?.trim();
-  const webhookSecrets = (env.THUNDERPHONE_WEBHOOK_SECRETS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  return publishableKey && webhookSecrets.length ? { publishableKey, webhookSecrets } : null;
+  const url = env.LIVEKIT_URL?.trim();
+  const apiKey = env.LIVEKIT_API_KEY?.trim();
+  const apiSecret = env.LIVEKIT_API_SECRET?.trim();
+  return url && apiKey && apiSecret ? { url, apiKey, apiSecret } : null;
 }
 
-export const THUNDERPHONE_WEBHOOK_PATH = '/practice/thunderphone';
-/** How long a started call's code works. */
-export const PRACTICE_CODE_MS = 2 * 60_000;
-export const MAX_PRACTICE_WEBHOOK_BYTES = 4 * 1024 * 1024;
+/** How long a started call's room can be joined. */
+export const PRACTICE_JOIN_MS = 2 * 60_000;
+export const MAX_PRACTICE_BYTES = 4 * 1024 * 1024;
 /** A shorter call has nothing worth reviewing. */
 export const MIN_REVIEW_SECONDS = 60;
 /** A review still being written after this long was cut off, and can be run again. */
 export const REVIEW_STUCK_MS = 2 * 60_000;
-const VOICE = 'john';
 
 export interface PracticeHandlers {
-  /** Practice for a booking: GET says whether it can start; POST starts a call and answers with the browser key and a one-time code. */
+  /** Practice for a booking: GET says whether it can start; POST starts a call and answers with a token for its room. */
   practice(request: Request, orgId: string, bookingId: string): Promise<Response>;
-  /** ThunderPhone's signed requests: which owner to play, and the finished call. */
-  practiceWebhook(request: Request): Promise<Response>;
+  /** The voice worker asks who to play in a room. Answers once per room. */
+  beginPractice(request: Request): Promise<Response>;
+  /** The voice worker sends the finished call. */
+  finishPractice(request: Request): Promise<Response>;
   /** Runs a failed review again, for the rep who made the call or an owner. */
   rerunPracticeReview(request: Request, orgId: string, practiceId: string): Promise<Response>;
 }
@@ -59,45 +74,51 @@ export interface PracticeHandlerDeps {
   random?: () => number;
 }
 
-const callId = z.union([z.number().int(), z.string().min(1)]).transform(String);
-const incoming = z.object({ call_id: callId, website_context: z.string() });
-const complete = z.object({
-  call_id: callId,
-  duration_seconds: z.number().nonnegative().nullish(),
-  end_reason: z.string().nullish(),
-  transcripts: z.array(z.object({ role: z.string(), content: z.unknown(), start_ms: z.number().nullish() })).nullish(),
-});
+const room = z.string().min(1).max(200);
+const beginning = z.object({ room });
+const finished = z.object({
+  room,
+  seconds: z.number().nonnegative(),
+  endReason: z.string().max(200).nullable(),
+  lines: z.array(z.object({ rep: z.boolean(), text: z.string(), at: z.number().nonnegative() })),
+}) satisfies z.ZodType<PracticeTranscript>;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
-const hash = (code: string) => createHash('sha256').update(code).digest('hex');
+const hash = (roomName: string) => createHash('sha256').update(roomName).digest('hex');
 
-/** The spoken lines, in the shape a live call's transcript has. Tool calls and system events are left out. */
-function linesOf(transcripts: z.infer<typeof complete>['transcripts'], owner: PracticeOwner): Line[] {
-  return (transcripts ?? []).flatMap((t) => {
-    if ((t.role !== 'user' && t.role !== 'model') || typeof t.content !== 'string' || !t.content.trim()) return [];
-    const rep = t.role === 'user';
-    return [{ speaker: rep ? 'You' : owner.name, text: t.content.trim(), at: (t.start_ms ?? 0) / 1000, rep }];
-  });
+/** The spoken lines, in the shape a live call's transcript has. */
+const linesOf = (lines: PracticeTranscript['lines'], owner: PracticeOwner): Line[] =>
+  lines.flatMap(({ rep, text, at }) => (text.trim() ? [{ speaker: rep ? 'You' : owner.name, text: text.trim(), at, rep }] : []));
+
+/** A token for one rep to talk in one new room, which also brings the voice worker there. */
+function roomToken(practice: PracticeConfig, roomName: string, userId: string): Promise<string> {
+  const token = new AccessToken(practice.apiKey, practice.apiSecret, { identity: userId, ttl: PRACTICE_JOIN_MS / 1000 });
+  token.addGrant({ roomJoin: true, room: roomName, canSubscribe: true, canPublish: true, canPublishSources: [TrackSource.MICROPHONE], canPublishData: false });
+  token.roomConfig = new RoomConfiguration({ agents: [new RoomAgentDispatch({ agentName: PRACTICE_VOICE_AGENT })] });
+  return token.toJwt();
 }
 
 export function createPracticeHandlers({ control, access, practice, usage, reader, now = () => new Date(), random }: PracticeHandlerDeps): PracticeHandlers {
   const unavailable = () => json({ error: 'unavailable', message: 'Practice calls are not set up on this server' }, 503);
 
-  /** Uses up the code and answers with the owner to play. A code works once, for two minutes. */
-  async function answer(data: z.infer<typeof incoming>): Promise<Response> {
-    const at = now().toISOString();
-    const { rows } = await control.client.execute({
-      sql: 'UPDATE practice_links SET call_id = ? WHERE code_hash = ? AND call_id IS NULL AND expires_at > ? RETURNING org_id, practice_id',
-      args: [data.call_id, hash(data.website_context.trim()), at],
-    });
-    if (!rows[0]) return json({ error: 'forbidden' }, 403);
-    const db = await control.openOrgDb(String(rows[0].org_id));
-    const call = await db.execute({
-      sql: "UPDATE practice_calls SET status = 'live', started_at = ? WHERE id = ? RETURNING owner",
-      args: [at, String(rows[0].practice_id)],
-    });
-    const owner = JSON.parse(String(call.rows[0]!.owner)) as PracticeOwner;
-    return json({ prompt: practicePrompt(owner), voice: VOICE, product: 'bolt', opening_line: practiceOpening(owner), agent_name: 'Practice Call' });
+  /**
+   * Reads what the voice worker sent. It signs each request with the LiveKit
+   * secret over a hash of the body, the way LiveKit signs its own webhooks. A
+   * rep's room token is signed with the same secret but carries no hash, so it
+   * does not pass.
+   */
+  async function fromWorker<T>(request: Request, schema: z.ZodType<T>): Promise<{ data: T } | { error: Response }> {
+    if (!practice) return { error: unavailable() };
+    const body = await request.text();
+    if (Buffer.byteLength(body) > MAX_PRACTICE_BYTES) return { error: json({ error: 'too_large' }, 413) };
+    const token = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
+    const claims = await new TokenVerifier(practice.apiKey, practice.apiSecret).verify(token).catch(() => null);
+    if (!claims?.sha256 || claims.sha256 !== createHash('sha256').update(body).digest('base64')) return { error: json({ error: 'unauthorized' }, 401) };
+    try {
+      return { data: schema.parse(JSON.parse(body)) };
+    } catch {
+      return { error: json({ error: 'invalid' }, 400) };
+    }
   }
 
   /** Writes a finished call's review. A failure is kept on the call, so the rep can run it again. */
@@ -120,22 +141,22 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
   const startReview = (orgId: string, id: string) =>
     void review(orgId, id).catch((error: unknown) => console.error(`[PRACTICE] review not saved for ${id}: ${error instanceof Error ? error.message : String(error)}`));
 
-  /** Keeps the transcript and counts the minutes, once per call however often ThunderPhone sends it, then starts the review. */
-  async function finish(data: z.infer<typeof complete>): Promise<void> {
-    const { rows } = await control.client.execute({ sql: 'SELECT org_id, practice_id FROM practice_links WHERE call_id = ?', args: [data.call_id] });
+  /** Keeps the transcript and counts the minutes, once per call however often the worker sends it, then starts the review. */
+  async function finish(data: PracticeTranscript): Promise<void> {
+    const { rows } = await control.client.execute({ sql: 'SELECT org_id, practice_id FROM practice_links WHERE call_id = ?', args: [data.room] });
     if (!rows[0]) return;
     const orgId = String(rows[0].org_id);
     const id = String(rows[0].practice_id);
     const db = await control.openOrgDb(orgId);
     const call = await db.execute({ sql: 'SELECT owner FROM practice_calls WHERE id = ?', args: [id] });
     const owner = JSON.parse(String(call.rows[0]!.owner)) as PracticeOwner;
-    const lines = linesOf(data.transcripts, owner);
-    const seconds = Math.round(data.duration_seconds ?? lines.at(-1)?.at ?? 0);
+    const lines = linesOf(data.lines, owner);
+    const seconds = Math.round(Math.min(data.seconds, MAX_PRACTICE_SECONDS + 60));
     const reviewStatus = seconds < MIN_REVIEW_SECONDS || !lines.some((l) => l.rep) ? 'short' : 'writing';
     const at = now().toISOString();
     const saved = await db.execute({
       sql: "UPDATE practice_calls SET status = 'done', transcript = ?, seconds = ?, end_reason = ?, ended_at = ?, review_status = ?, reviewed_at = ? WHERE id = ? AND status != 'done'",
-      args: [JSON.stringify(lines), seconds, data.end_reason ?? null, at, reviewStatus, at, id],
+      args: [JSON.stringify(lines), seconds, data.endReason, at, reviewStatus, at, id],
     });
     if (saved.rowsAffected !== 1) return;
     await usage?.add(orgId, 'practice_minutes', seconds / 60);
@@ -163,9 +184,9 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
       const usual = matchPlaybook(report.industry, await orgLibrary(db).playbooks())?.numbers ?? null;
       const owner = practiceOwner(report, usual, random);
       const id = randomUUID();
-      const code = randomBytes(32).toString('base64url');
+      const roomName = `practice-${randomBytes(32).toString('base64url')}`;
       const at = now();
-      const expiresAt = new Date(at.getTime() + PRACTICE_CODE_MS).toISOString();
+      const expiresAt = new Date(at.getTime() + PRACTICE_JOIN_MS).toISOString();
       await db.execute({
         sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at) VALUES (?, ?, ?, 'waiting', ?, ?)",
         args: [id, bookingId, a.userId, JSON.stringify(owner), at.toISOString()],
@@ -173,11 +194,11 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
       await control.client.batch(
         [
           { sql: 'DELETE FROM practice_links WHERE call_id IS NULL AND expires_at <= ?', args: [at.toISOString()] },
-          { sql: 'INSERT INTO practice_links (code_hash, org_id, practice_id, expires_at) VALUES (?, ?, ?, ?)', args: [hash(code), orgId, id, expiresAt] },
+          { sql: 'INSERT INTO practice_links (code_hash, org_id, practice_id, expires_at) VALUES (?, ?, ?, ?)', args: [hash(roomName), orgId, id, expiresAt] },
         ],
         'write',
       );
-      return json({ id, code, publishableKey: practice.publishableKey, expiresAt }, 201);
+      return json({ id, serverUrl: practice.url, token: await roomToken(practice, roomName, a.userId) }, 201);
     },
 
     async rerunPracticeReview(request, orgId, id) {
@@ -196,36 +217,28 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
       return json({ ok: true }, 202);
     },
 
-    async practiceWebhook(request) {
-      if (!practice) return unavailable();
-      const body = await request.text();
-      if (Buffer.byteLength(body) > MAX_PRACTICE_WEBHOOK_BYTES) return json({ error: 'too_large' }, 413);
-      const { pathname, search } = new URL(request.url);
-      const signed = verifySignature({
-        header: request.headers.get(SIGNATURE_HEADER),
-        secret: practice.webhookSecrets,
-        method: request.method,
-        path: pathname + search,
-        body,
+    async beginPractice(request) {
+      const sent = await fromWorker(request, beginning);
+      if ('error' in sent) return sent.error;
+      const at = now().toISOString();
+      const { rows } = await control.client.execute({
+        sql: 'UPDATE practice_links SET call_id = ? WHERE code_hash = ? AND call_id IS NULL AND expires_at > ? RETURNING org_id, practice_id',
+        args: [sent.data.room, hash(sent.data.room), at],
       });
-      if (!signed) return json({ error: 'unauthorized' }, 401);
-      let event: { type?: unknown; event_id?: unknown; data?: unknown };
-      try {
-        event = JSON.parse(body);
-      } catch {
-        return json({ error: 'invalid' }, 400);
-      }
-      if (event.type === 'web.complete') {
-        const parsed = complete.safeParse(event.data);
-        if (!parsed.success) return json({ error: 'invalid' }, 400);
-        await finish(parsed.data);
-        return json({ ok: true });
-      }
-      // With an event_id it is only a notification that a session started, not the question of who to play.
-      if (event.type === 'web.incoming' && !event.event_id) {
-        const parsed = incoming.safeParse(event.data);
-        return parsed.success ? answer(parsed.data) : json({ error: 'forbidden' }, 403);
-      }
+      if (!rows[0]) return json({ error: 'forbidden' }, 403);
+      const db = await control.openOrgDb(String(rows[0].org_id));
+      const call = await db.execute({
+        sql: "UPDATE practice_calls SET status = 'live', started_at = ? WHERE id = ? RETURNING owner",
+        args: [at, String(rows[0].practice_id)],
+      });
+      const owner = JSON.parse(String(call.rows[0]!.owner)) as PracticeOwner;
+      return json({ prompt: practicePrompt(owner), opening: practiceOpening(owner) } satisfies PracticeBrief);
+    },
+
+    async finishPractice(request) {
+      const sent = await fromWorker(request, finished);
+      if ('error' in sent) return sent.error;
+      await finish(sent.data);
       return json({ ok: true });
     },
   };

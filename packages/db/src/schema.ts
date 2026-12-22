@@ -92,8 +92,8 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
   // Minutes of practice calls each company used this month, and its own cap on them.
   'ALTER TABLE org_usage ADD COLUMN practice_minutes REAL NOT NULL DEFAULT 0',
   'ALTER TABLE org_limits ADD COLUMN practice_minutes INTEGER',
-  // Finds the company of a practice call when ThunderPhone writes to us: first by the one-time code
-  // the rep's browser carried (`code_hash` is its SHA-256 in hex), then by ThunderPhone's call id.
+  // Finds the company of a practice call when the voice worker writes to us. `code_hash` is the
+  // SHA-256 of the room's name in hex; `call_id` is the name itself, once the worker has joined.
   `CREATE TABLE practice_links (
     code_hash TEXT PRIMARY KEY,
     org_id TEXT NOT NULL,
