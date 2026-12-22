@@ -113,6 +113,35 @@ describe('library', () => {
     for (const s of SERVICE_TEMPLATES) expect(s).not.toHaveProperty('price');
   });
 
+  const template = (id: string) => PLAYBOOK_TEMPLATES.find((p) => p.id === id)!
+
+  it('counts one case per injury client', () => {
+    expect(calc(template('injury').values).revenue).toBeCloseTo(698_400, 6)
+  })
+
+  it.each([
+    ['injury', { tx: 1 }],
+    ['dental', { conv: 0.55 }],
+    ['pt', { margin: 0.2 }],
+    ['contractor', { leads: 145, sale: 103_000, margin: 0.3 }],
+  ])('holds the corrected numbers for %s', (id, values) => {
+    expect(template(id).values).toMatchObject(values)
+  })
+
+  it('cites a page for every corrected number that comes from one', () => {
+    expect(template('dental').sources.conv).toContain('liine.com')
+    expect(template('pt').sources.margin).toContain('sec.gov')
+    expect(template('contractor').sources).toMatchObject({ leads: expect.any(String), sale: expect.any(String), margin: expect.stringContaining('eyeonhousing.org') })
+    expect(template('cleaning').sources.sale).toContain('franchisechatter.com')
+  })
+
+  it.each([
+    ['property', 'sale'], ['online', 'margin'], ['salon', 'sale'], ['salon', 'margin'], ['roofing', 'sale'], ['trucking', 'margin'],
+    ['roadside', 'sale'], ['roadside', 'margin'], ['hvac', 'conv'], ['plumbing', 'conv'], ['realestate', 'margin'],
+  ] as const)('shows the %s %s as an estimate, because no page supports it', (id, lever) => {
+    expect(template(id).sources[lever]).toBeNull()
+  })
+
   it('names one to three directory sites for every industry, as bare domains', () => {
     for (const p of PLAYBOOK_TEMPLATES) {
       expect(p.directories.length, p.name).toBeGreaterThan(0)

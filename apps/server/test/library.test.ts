@@ -60,10 +60,10 @@ describe('library routes', () => {
     expect(added.status).toBe(201);
     const p = added.body as OrgPlaybook;
     expect(p).toMatchObject({ templateId: 'roofing', name: 'Roofing', numbers: PLAYBOOK_TEMPLATES[0]!.values });
-    expect(p.sources.sale).toMatch(/^https:/);
+    expect(p.sources.margin).toMatch(/^https:/);
 
-    const changed = await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { sale: 12000 } }, p.id);
-    expect(changed.body).toMatchObject({ numbers: { ...p.numbers, sale: 12000 }, sources: { ...p.sources, sale: null } });
+    const changed = await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { margin: 0.25 } }, p.id);
+    expect(changed.body).toMatchObject({ numbers: { ...p.numbers, margin: 0.25 }, sources: { ...p.sources, margin: null } });
     expect((await t.call(t.member, 'GET', 'playbooks')).body.playbooks).toEqual([changed.body]);
 
     expect((await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { conv: 3 } }, p.id)).status).toBe(400);
