@@ -75,7 +75,7 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
     recallWebhookSecret: WHSEC,
     followUpFiles: files,
     afterCall: (control) => {
-      usage = usageMeter({ control, defaults: { bot_minutes: null, research_runs: null, model_tokens: null } });
+      usage = usageMeter({ control, defaults: { bot_minutes: null, research_runs: null, model_tokens: null, practice_minutes: null } });
       const events = afterCallEvents({
         control,
         recall,

@@ -2,7 +2,7 @@ import { apiBase, forward } from "./api";
 
 type Env = Record<string, string | undefined>;
 
-export type UsageKind = "bot_minutes" | "research_runs" | "model_tokens";
+export type UsageKind = "bot_minutes" | "research_runs" | "model_tokens" | "practice_minutes";
 export type UsageItem = { kind: UsageKind; used: number; limit: number | null };
 /** This month's use of the platform's keys against the company's caps. `resetsOn` is the server's display text, e.g. "January 1". */
 export type UsageView = { month: string; resetsOn: string; items: UsageItem[] };
@@ -24,6 +24,7 @@ export const USAGE_LABELS: Record<UsageKind, string> = {
   bot_minutes: "Notetaker Minutes",
   research_runs: "Reports",
   model_tokens: "AI Allowance",
+  practice_minutes: "Practice Minutes",
 };
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });

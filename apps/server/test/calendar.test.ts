@@ -109,7 +109,7 @@ async function setup(options: { calendars?: boolean; website?: string; botMinute
             publicUrl: PUBLIC_URL,
             now: () => clock,
             notify: appNotifier(control),
-            usage: options.botMinutes === undefined ? undefined : usageMeter({ control, defaults: { bot_minutes: options.botMinutes, research_runs: null, model_tokens: null }, notify: appNotifier(control), now: () => clock }),
+            usage: options.botMinutes === undefined ? undefined : usageMeter({ control, defaults: { bot_minutes: options.botMinutes, research_runs: null, model_tokens: null, practice_minutes: null }, notify: appNotifier(control), now: () => clock }),
           }),
     recallWebhookSecret: WHSEC,
     appUrl: 'https://app.prepwon.test',
