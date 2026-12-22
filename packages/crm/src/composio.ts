@@ -130,7 +130,8 @@ export class HubSpotCrm implements Crm {
       });
       own.add(key);
     }
-    await this.run.execute('HUBSPOT_PARTIALLY_UPDATE_CONTACT_USING_CONTACT_ID', { contactId, properties: values });
+    // The tool refuses a custom property under `properties`, like the search above.
+    await this.run.execute('HUBSPOT_UPDATE_CONTACT', { contactId, custom_properties: values });
   }
 
   async addNote(contactId: string, note: CrmNote): Promise<void> {
@@ -141,7 +142,7 @@ export class HubSpotCrm implements Crm {
         hs_note_body: `<p><strong>${note.title.replace(/[<>&]/g, '')}</strong></p>${note.html}`,
       },
       // 202: HubSpot's own note-to-contact association.
-      associations: [{ to__id: contactId, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
+      associations: [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
     });
   }
 }
