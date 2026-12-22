@@ -6,8 +6,8 @@ import type { VoiceCall, VoiceRoom } from "@/lib/voice-call";
 /**
  * Stands in for src/lib/voice-call.ts in browser tests (next.config.ts, PREPWON_FAKE_VOICE).
  * The page's `voice` search parameter picks how it goes: `blocked` connects with
- * the microphone blocked until it is tried again, `down` never connects, `ringing`
- * keeps ringing.
+ * the microphone blocked until it is tried again, `asking` connects while the
+ * browser still asks for it, `down` never connects, `ringing` keeps ringing.
  */
 export function useVoiceCall({ token }: VoiceRoom): VoiceCall {
   const room = useMemo(() => new Room(), []);
@@ -38,7 +38,7 @@ export function useVoiceCall({ token }: VoiceRoom): VoiceCall {
     })),
     mic: {
       on,
-      pending: false,
+      pending: state === "connected" && !on && mode() === "asking",
       problem,
       set: (next) => {
         setProblem(undefined);
@@ -52,6 +52,7 @@ export function useVoiceCall({ token }: VoiceRoom): VoiceCall {
         // The server's token must have reached the call.
         if (mode() === "down" || token !== "practice-token") return setState("failed");
         if (mode() === "blocked") setProblem("Your browser is blocking the microphone. Allow it for this site, then try again.");
+        else if (mode() === "asking") setTimeout(() => setOn(true), 3000);
         else setOn(true);
         setState("connected");
         setSaid([[true, "Hello, Dana speaking."]]);

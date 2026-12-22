@@ -181,6 +181,8 @@ function ActiveCall({
   }, [state, onEnd, onStop]);
 
   const live = state === "connected";
+  // The browser is still asking. Unmuting is pending too, but by then there is a track.
+  const asking = mic.pending && !mic.track;
   return (
     <AgentSessionProvider session={call.session}>
       <div className="relative flex items-center justify-center" aria-hidden="true">
@@ -188,7 +190,7 @@ function ActiveCall({
         <span className="absolute font-serif text-4xl">{initial}</span>
       </div>
       <p role="status" className="m-0 font-bold">
-        {!live ? "Ringing…" : mic.on || mic.pending ? "On The Call" : "You Are Muted"}
+        {!live ? "Ringing…" : asking ? "Allow Your Microphone To Talk" : mic.on || mic.pending ? "On The Call" : "You Are Muted"}
       </p>
       <p role="timer" className="m-0 font-mono text-2xl tabular-nums">
         {clock(seconds)}

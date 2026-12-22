@@ -75,6 +75,16 @@ test("a blocked microphone says what to do, and works once allowed", async ({ pa
   await expect(page.getByRole("status")).toHaveText("On The Call");
 });
 
+test("the call says to allow the microphone while the browser asks for it", async ({ page }) => {
+  await ready(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${base()}/app/practice/bk1?voice=asking`);
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await expect(page.getByRole("status")).toHaveText("Allow Your Microphone To Talk");
+  expect(await page.evaluate(noSideScroll)).toBe(true);
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+});
+
 test("a call that does not connect can be tried again", async ({ page }) => {
   await ready(page);
   await page.goto(`${base()}/app/practice/bk1?voice=down`);
