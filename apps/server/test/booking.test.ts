@@ -267,7 +267,7 @@ describe('booking workflow', () => {
 
   it('pauses research and the bot at the monthly caps, says why on the report and the call, and tells the company once', async () => {
     const { requests, recall } = stubRecall();
-    const t = await setup({ recall, limits: { bot_minutes: 0, research_runs: 1, model_tokens: null } });
+    const t = await setup({ recall, limits: { bot_minutes: 0, research_runs: 1, model_tokens: null, practice_minutes: null } });
     const first = await t.post();
     // Under the research cap: researched and counted. At the bot cap: no bot, and the call says why.
     expect(t.researched).toHaveLength(1);

@@ -30,6 +30,7 @@ import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
+import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers, THUNDERPHONE_WEBHOOK_PATH } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
@@ -84,11 +85,13 @@ export interface ServerDeps {
   afterCall?: AfterCallEvents;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
+  /** Practice calls through ThunderPhone. Without it, those routes answer 503. */
+  practice?: PracticeConfig | null;
   /** Monthly caps on the platform's keys; without it nothing is capped. */
   usage?: UsageMeter;
 }
 
-export interface Handlers extends LiveHandlers, FollowUpHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -196,6 +199,7 @@ export function createHandlers({
   payLinks,
   afterCall,
   noticeChannels,
+  practice,
   usage,
 }: ServerDeps): Handlers {
   /**
@@ -252,6 +256,8 @@ export function createHandlers({
       appUrl: appUrl ?? publicUrl ?? '',
       payLinks,
     }),
+    // Reps start their own practice calls, so members may write there.
+    ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage }),
     auth: (request) => auth.handler(request),
 
     async bookings(request, orgId) {
@@ -675,6 +681,12 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/practice', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.startPractice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute(THUNDERPHONE_WEBHOOK_PATH, { method: 'POST', ...open, handler: (c) => handlers.practiceWebhook(c.req.raw) }),
     registerApiRoute('/orgs/:orgId/notices', { method: 'GET', ...open, handler: (c) => handlers.notices(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/notice-channels', { method: 'GET', ...open, handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/notice-channels/:platform', {

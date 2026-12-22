@@ -89,6 +89,19 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
   `ALTER TABLE beta_signups ADD COLUMN builds TEXT`,
   `ALTER TABLE beta_signups ADD COLUMN calls_per_month TEXT`,
   `ALTER TABLE beta_signups ADD COLUMN crm TEXT`,
+  // Minutes of practice calls each company used this month, and its own cap on them.
+  'ALTER TABLE org_usage ADD COLUMN practice_minutes REAL NOT NULL DEFAULT 0',
+  'ALTER TABLE org_limits ADD COLUMN practice_minutes INTEGER',
+  // Finds the company of a practice call when ThunderPhone writes to us: first by the one-time code
+  // the rep's browser carried (`code_hash` is its SHA-256 in hex), then by ThunderPhone's call id.
+  `CREATE TABLE practice_links (
+    code_hash TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    practice_id TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    call_id TEXT
+  )`,
+  'CREATE INDEX practice_links_call ON practice_links (call_id)',
 ];
 
 /** Each organisation's own database. */
@@ -340,5 +353,20 @@ export const ORG_MIGRATIONS: readonly string[] = [
     sales INTEGER NOT NULL CHECK (sales IN (0, 1)),
     created_at TEXT NOT NULL,
     PRIMARY KEY (calendar_id, event_id)
+  )`,
+  // A rep's rehearsal with an AI playing the owner. `owner` is who it played (hidden problem and numbers
+  // included), kept to compare with what the rep found. `booking_id` is null for a call with no booking.
+  `CREATE TABLE practice_calls (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT REFERENCES bookings(id),
+    user_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'live', 'done')),
+    owner TEXT NOT NULL CHECK (json_valid(owner)),
+    transcript TEXT CHECK (transcript IS NULL OR json_valid(transcript)),
+    seconds INTEGER,
+    end_reason TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    ended_at TEXT
   )`,
 ];
