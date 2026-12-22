@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SendEmailParams } from 'tosend';
-import { codeEmail, inviteEmail, mailerFromEnv, mailSenderFromEnv, parseSender, toSendMailer } from '../src/index.ts';
+import { betaApprovedEmail, codeEmail, inviteEmail, mailerFromEnv, mailSenderFromEnv, parseSender, toSendMailer } from '../src/index.ts';
 
 function fakeClient() {
   const sent: SendEmailParams[] = [];
@@ -105,5 +105,14 @@ describe('mailSenderFromEnv', () => {
   it('refuses production without a key, and a key without a sender', () => {
     expect(() => mailSenderFromEnv({ NODE_ENV: 'production' })).toThrow(/Email is not set up/);
     expect(() => mailSenderFromEnv({ TOSEND_API_KEY: 'k' })).toThrow(/MAIL_FROM/);
+  });
+});
+
+describe('betaApprovedEmail', () => {
+  it('links to sign-in, escaped in the HTML', () => {
+    const m = betaApprovedEmail({ url: 'https://app.example.com/sign-in?email=a%40b.com&x="1"' });
+    expect(m.subject).toBe('Your spot in the prepwon beta is open');
+    expect(m.html).toContain('href="https://app.example.com/sign-in?email=a%40b.com&amp;x=&quot;1&quot;"');
+    expect(m.text).toContain('https://app.example.com/sign-in?email=a%40b.com');
   });
 });

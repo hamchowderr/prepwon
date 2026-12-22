@@ -29,7 +29,10 @@ export const NAV: NavItem[] = [
 ];
 
 /** Pages reached from the account menu, not the sidebar nav. */
-const ACCOUNT_PAGES: { title: string; href: string }[] = [{ title: "Settings", href: "/app/settings" }];
+const ACCOUNT_PAGES: { title: string; href: string }[] = [
+  { title: "Settings", href: "/app/settings" },
+  { title: "Beta Waitlist", href: "/app/admin/beta" },
+];
 
 /** The header's title for a path: its nav item, else its account page. */
 export function pageTitle(pathname: string): string | undefined {

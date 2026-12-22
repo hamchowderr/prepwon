@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown, LogOut, Palette, Settings } from "lucide-react";
+import { Check, ChevronsUpDown, ListChecks, LogOut, Palette, Settings } from "lucide-react";
 import { useAppearance } from "@/components/app/appearance";
 import { CustomizeSheet } from "@/components/app/customizer";
 import Link from "next/link";
@@ -44,15 +44,20 @@ export interface ShellOrg {
 
 const roleLabel = (role: string) => (role === "owner" ? "Owner" : "Member");
 
-/** `orgs` lists every company the person belongs to; with more than one, the header switches between them. */
+/**
+ * `orgs` lists every company the person belongs to; with more than one, the header switches between them.
+ * `admin` adds the Beta Waitlist page to the account menu.
+ */
 export function AppSidebar({
   user,
   org,
   orgs = [],
+  admin = false,
 }: {
   user: ShellUser;
   org: ShellOrg;
   orgs?: ShellOrg[];
+  admin?: boolean;
 }) {
   const pathname = usePathname();
   const active = activeNav(pathname);
@@ -188,6 +193,14 @@ export function AppSidebar({
                     Settings
                   </Link>
                 </DropdownMenuItem>
+                {admin && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/app/admin/beta">
+                      <ListChecks />
+                      Beta Waitlist
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   onSelect={() => {
                     setOpenMobile(false);

@@ -126,6 +126,7 @@ export async function signedInUser(auth: Auth, headers: Headers): Promise<Signed
 }
 
 export {
+  betaApprovedEmail,
   codeEmail,
   inviteEmail,
   mailerFromEnv,
