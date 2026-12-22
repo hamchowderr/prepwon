@@ -6,7 +6,7 @@ import type { Notify } from '../notices/store.ts';
 /**
  * Monthly caps on what a company uses of the platform's own keys: notetaker
  * minutes (Recall), research runs (Firecrawl and models), model tokens and
- * practice call minutes (ThunderPhone).
+ * practice call minutes (LiveKit).
  * Counts live in the control database per company per calendar month (UTC), so
  * they start again on the 1st. Each paid step asks `check` first; at the cap it
  * does not run, tells the company once a month, and says why where it would
