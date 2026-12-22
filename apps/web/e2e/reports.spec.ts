@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
+import { LEVER_INFO, NUMBER_QUESTIONS } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { base, seedBooking, signUp } from "./helpers";
 
@@ -155,6 +156,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     numbersToAsk: [
       { lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?", usual: null },
       { lever: "sale", name: "Average Sale", question: "What is a typical job worth?", usual: 1525 },
+      { lever: "margin", name: LEVER_INFO.margin.name, question: NUMBER_QUESTIONS.margin, usual: null },
     ],
   });
   await page.reload();
@@ -162,6 +164,9 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await expect(page.getByText("From your Roofing playbook, Commercial Roofing. Some usual numbers are not published")).toBeVisible();
   await page.getByRole("tab", { name: "Numbers To Ask" }).click();
   await expect(page.getByText("Usual $1,525")).toBeVisible();
-  await expect(page.getByText("Ask", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ask", { exact: true })).toHaveCount(2);
+  const margin = page.getByRole("listitem").filter({ hasText: "Kept From Each Sale Before Overhead" });
+  await expect(margin).toContainText("left after the labor and materials for that job?");
+  await expect(margin).not.toContainText(/profit/i);
   await shoot("report-kind");
 });

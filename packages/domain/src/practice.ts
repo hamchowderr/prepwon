@@ -5,7 +5,7 @@
  */
 import { fmt, money } from './format.ts'
 import type { Line } from './call.ts'
-import { LEVERS, type Lever, type NumberKey, type Values } from './levers.ts'
+import { LEVERS, type Lever, type NumberKey, type PlaybookValues } from './levers.ts'
 import type { Report } from './report.ts'
 
 /** How the owner behaves on the call, and what puts them off. */
@@ -46,7 +46,7 @@ export const NUMBER_QUESTIONS: Record<NumberKey, string> = {
   conv: 'Out of ten enquiries, how many become customers?',
   tx: 'How many times does a customer buy from you in a year?',
   sale: 'What does a typical sale come to?',
-  margin: 'What share of a sale do you keep after costs?',
+  margin: 'Out of every $100 from a sale, how much is left after the labor and materials for that job?',
   existing: 'How many customers do you have today who keep buying from you?',
   stay: 'Out of ten customers, how many are still with you a year later?',
 }
@@ -67,8 +67,8 @@ export interface PracticeOwner {
   manner: PracticeManner
   /** What is wrong in the business, the lever it holds back, and the question that finds it. */
   problem: { lever: Lever; text: string; ask: string }
-  /** The owner's own numbers a year. Null without a playbook for the industry: the owner does not know them. */
-  numbers: Values | null
+  /** The owner's own numbers a year. A null margin is one they never worked out. Null without a playbook for the industry: the owner does not know them. */
+  numbers: PlaybookValues | null
 }
 
 /** Rounds to two figures, because an owner says "about 60 a month", not 63.7. */
@@ -77,20 +77,20 @@ const twoFigures = (n: number) => Number(n.toPrecision(2))
 const share = (n: number) => Math.min(95, Math.max(1, Math.round(n * 100))) / 100
 
 /** The industry's usual numbers moved up to 20% either way, with the problem's lever a further 30% down. */
-function ownerNumbers(usual: Values, weak: Lever, random: () => number): Values {
-  const vary = (lever: Lever) => usual[lever] * (0.8 + random() * 0.4) * (lever === weak ? 0.7 : 1)
+function ownerNumbers(usual: PlaybookValues, weak: Lever, random: () => number): PlaybookValues {
+  const vary = (lever: Lever, n = usual[lever] ?? 0) => n * (0.8 + random() * 0.4) * (lever === weak ? 0.7 : 1)
   return {
     // Kept as a monthly count times 12, so what the owner says and what is stored agree.
     leads: Math.max(1, Math.round(twoFigures(vary('leads') / 12))) * 12,
     conv: share(vary('conv')),
     tx: twoFigures(vary('tx')),
     sale: twoFigures(vary('sale')),
-    margin: share(vary('margin')),
+    margin: usual.margin === null ? null : share(vary('margin')),
   }
 }
 
 /** Picks who the owner is. `random` gives 0 up to 1, like `Math.random`. */
-export function practiceOwner(report: Report, usual: Values | null, random: () => number = Math.random): PracticeOwner {
+export function practiceOwner(report: Report, usual: PlaybookValues | null, random: () => number = Math.random): PracticeOwner {
   const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))]!
   const lever = report.problems.length ? null : (report.focus?.lever ?? pick(LEVERS))
   const problem = lever ? { lever, ...USUAL_PROBLEMS[lever] } : (({ lever, problem, ask }) => ({ lever, text: problem, ask: ask || USUAL_PROBLEMS[lever].ask }))(pick(report.problems))
@@ -104,13 +104,15 @@ export function practiceOwner(report: Report, usual: Values | null, random: () =
   }
 }
 
-function numberLines(v: Values): string[] {
+function numberLines(v: PlaybookValues): string[] {
   return [
     `Enquiries: about ${fmt('leads', v.leads / 12)} a month.`,
     `Enquiries that become customers: about ${Math.round(v.conv * 100)} out of every 100.`,
     v.tx < 1 ? 'Repeat business: hardly any. A customer needs you once.' : `Purchases: a customer buys about ${fmt('tx', v.tx)} times a year.`,
     `Typical sale: about ${money(v.sale)}.`,
-    `What you keep after costs: about ${Math.round(v.margin * 100)} cents of every dollar.`,
+    v.margin === null
+      ? 'What is left of a sale after the labor and materials for the job: you have never worked it out.'
+      : `What is left of a sale after the labor and materials for the job: about ${Math.round(v.margin * 100)} cents of every dollar.`,
   ]
 }
 

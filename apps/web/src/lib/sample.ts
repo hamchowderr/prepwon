@@ -114,7 +114,7 @@ export const LEVERS: Lever[] = [
     yearly: "+$11,800/yr",
   },
   {
-    name: "Margin",
+    name: "Kept From Each Sale Before Overhead",
     value: "38%",
     source: "Est.",
     note: "Estimate",

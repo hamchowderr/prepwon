@@ -1,4 +1,4 @@
-import { BASE_INFO, type Lever, type NumberKey } from "@prepwon/domain";
+import { BASE_INFO, LEVER_INFO, type Lever, type NumberKey } from "@prepwon/domain";
 
 /** Lever names as the app shows them. */
 export const LEVER_NAMES: Record<Lever, string> = {
@@ -6,7 +6,7 @@ export const LEVER_NAMES: Record<Lever, string> = {
   conv: "Conversion",
   tx: "Repeat Purchases",
   sale: "Average Sale",
-  margin: "Margin",
+  margin: LEVER_INFO.margin.name,
 };
 
 /** Every number an owner may say, as the app shows it. */

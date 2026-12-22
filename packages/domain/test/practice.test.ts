@@ -47,9 +47,10 @@ describe('the owner of a practice call', () => {
     for (const t of PLAYBOOK_TEMPLATES)
       for (const r of [0, 0.3, 0.5, 0.999]) {
         const v = practiceOwner(report(), t.values, () => r).numbers!
-        for (const n of Object.values(v)) expect(n, `${t.id} at ${r}`).toBeGreaterThan(0)
+        for (const n of Object.values(v)) if (n !== null) expect(n, `${t.id} at ${r}`).toBeGreaterThan(0)
         expect(v.conv, t.id).toBeLessThanOrEqual(0.95)
-        expect(v.margin, t.id).toBeLessThanOrEqual(0.95)
+        expect(v.margin === null, t.id).toBe(t.values.margin === null)
+        expect(v.margin ?? 0.5, t.id).toBeLessThanOrEqual(0.95)
         expect(v.leads % 12, t.id).toBe(0)
       }
   })
@@ -63,6 +64,15 @@ describe('the owner of a practice call', () => {
     expect(prompt).toContain('about 30 cents of every dollar')
     expect(prompt).toContain('Give a number only when the rep asks')
     expect(prompt).toContain('Never coach')
+  })
+
+  it('has never worked out a margin nobody publishes, and still knows the rest', () => {
+    const owner = practiceOwner(report(), { ...usual, margin: null }, () => 0.5)
+    expect(owner.numbers).toEqual({ leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: null })
+    const prompt = practicePrompt(owner)
+    expect(prompt).toContain('after the labor and materials for the job: you have never worked it out')
+    expect(prompt).toContain('about $15,000')
+    expect(prompt).not.toContain('cents of every dollar')
   })
 
   it('drops braces and line breaks that came from a website', () => {
@@ -93,7 +103,7 @@ describe('the review of a practice call', () => {
       ['conv', 'Out of ten enquiries, how many become customers?'],
       ['tx', 'How many times does a customer buy from you in a year?'],
       ['sale', 'What does a typical sale come to?'],
-      ['margin', 'What share of a sale do you keep after costs?'],
+      ['margin', 'Out of every $100 from a sale, how much is left after the labor and materials for that job?'],
     ])
     expect(r.problem).toEqual({
       lever: 'conv',

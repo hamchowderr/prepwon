@@ -1,5 +1,5 @@
 /** The playbook and service routes, signed in through the real sign-in, on temp databases. */
-import { liftGain, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from '@prepwon/domain';
+import { liftGain, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, type Values } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import type { LibraryKind } from '../src/app.ts';
@@ -133,7 +133,7 @@ describe('the report uses the org library', () => {
     await t.call(t.owner, 'POST', 'services', { templateId: 'reactivation', price: 500 });
 
     const first = await report();
-    const roofing = PLAYBOOK_TEMPLATES.find((p) => p.id === 'roofing')!.values;
+    const roofing = PLAYBOOK_TEMPLATES.find((p) => p.id === 'roofing')!.values as Values;
     expect(first.focus).toMatchObject({ lever: 'conv', playbook: 'Roofing', gain: Math.round(liftGain(roofing, 'conv')) });
     // Only fixes for the focus lever, cheapest first.
     expect(first.fixes.map((f) => [f.name, f.price])).toEqual([
@@ -168,8 +168,12 @@ describe('the report uses the org library', () => {
     expect(unclear).toMatchObject({
       variant: null,
       askFirst: 'How does your work split between home cleaning and commercial cleaning?',
-      focus: { gain: Math.round(liftGain(cleaning.values, 'conv')) },
+      // No page gives a cleaning margin before overhead, so there is no estimate to show.
+      focus: { lever: 'conv', gain: null },
     });
+    await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { margin: 0.5 } }, added.id);
+    expect((await report('cleaning service', '')).focus!.gain).toBe(Math.round(liftGain({ ...cleaning.values, margin: 0.5 }, 'conv')));
+    expect(unclear.numbersToAsk.find((n) => n.lever === 'margin')).toMatchObject({ name: 'Kept From Each Sale Before Overhead', question: expect.stringContaining('labor and materials') });
     expect(unclear.numbersToAsk[0]).not.toHaveProperty('usual');
 
     await t.call(t.owner, 'POST', 'playbooks', { templateId: 'detailing' });

@@ -21,6 +21,9 @@ export type NumberKey = (typeof NUMBER_KEYS)[number]
 
 export type Values = Record<Lever, number> & Partial<Record<BaseInput, number>>
 
+/** A playbook's numbers: margin is null when no page publishes what a sale leaves before overhead. */
+export type PlaybookValues = Omit<Values, 'margin'> & { margin: number | null }
+
 /** Usual numbers where some are not published: a null one is asked, never guessed. */
 export type UsualValues = Record<Lever, number | null> & Partial<Record<BaseInput, number>>
 
@@ -34,12 +37,17 @@ export function hasFive(v: Partial<Values>): v is Values {
   return LEVERS.every((l) => v[l] !== undefined)
 }
 
+/**
+ * `margin` is gross everywhere: the share of a sale left after the labor and
+ * materials for that job, because that is what one more sale adds. Net profit,
+ * after overhead too, never goes in it.
+ */
 export const LEVER_INFO: Record<Lever, { name: string; unit: string }> = {
   leads: { name: 'Leads', unit: 'enquiries a year' },
   conv: { name: 'Conversion', unit: 'become customers' },
   tx: { name: 'Transactions', unit: 'per customer a year' },
   sale: { name: 'Average sale', unit: 'per purchase' },
-  margin: { name: 'Margin', unit: 'kept after costs' },
+  margin: { name: 'Kept From Each Sale Before Overhead', unit: 'after the labor and materials for the job' },
 }
 
 export const BASE_INFO: Record<BaseInput, { name: string; unit: string }> = {
@@ -57,7 +65,7 @@ export function stayFromMonthlyLoss(monthly: number): number {
   return (1 - monthly) ** 12
 }
 
-/** A year's customers, revenue and profit. Existing customers who leave during the year count for half of it. */
+/** A year's customers, revenue and profit before overhead. Existing customers who leave during the year count for half of it. */
 export function calc(v: Values) {
   const existing = hasBase(v) ? v.existing * (v.stay + (1 - v.stay) / 2) : 0
   const customers = existing + v.leads * v.conv

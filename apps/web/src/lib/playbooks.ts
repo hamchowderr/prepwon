@@ -1,5 +1,5 @@
 import type { OrgPlaybook, OrgService } from "@prepwon/db";
-import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, type Values } from "@prepwon/domain";
+import { PLAYBOOK_TEMPLATES, type PlaybookValues, SERVICE_TEMPLATES } from "@prepwon/domain";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -10,7 +10,7 @@ export function priceLabel(price: number | null): string {
 }
 
 /** An industry's usual numbers in one line: "1,080 Leads · 23% Close · $16,500 Sale". */
-export function numbersLine(v: Values): string {
+export function numbersLine(v: PlaybookValues): string {
   return `${count.format(v.leads)} Leads · ${Math.round(v.conv * 100)}% Close · ${money.format(v.sale)} Sale`;
 }
 

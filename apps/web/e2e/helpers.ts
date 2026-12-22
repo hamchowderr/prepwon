@@ -247,7 +247,7 @@ export async function seedPracticeCalls(company: string) {
         miss("conv", "Out of ten enquiries, how many become customers?"),
         miss("tx", "How many times does a customer buy from you in a year?"),
         miss("sale", "What does a typical sale come to?"),
-        miss("margin", "What share of a sale do you keep after costs?"),
+        miss("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
       ],
       problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
       nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },

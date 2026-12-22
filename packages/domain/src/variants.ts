@@ -5,6 +5,9 @@
  */
 import { LEVERS, type Lever, type UsualValues } from './levers.ts'
 
+/** What a business keeps after every cost, overhead included, and the page that says so. */
+export type NetProfit = { value: number; source: string }
+
 /** One kind of business inside an industry. A null number is one nobody publishes: it is asked on the call, never guessed. */
 export type PlaybookVariant = {
   id: string
@@ -17,12 +20,14 @@ export type PlaybookVariant = {
    * is counted: 1 for a one-off job, 12 for a monthly bill, 52 for a weekly one.
    */
   sources: Record<Lever, string | null> & { stay?: string }
+  /** For context only: the formula never reads it. */
+  net?: NetProfit
 }
 
 type Published = Partial<Record<Lever | 'stay', [value: number, source: string]>>
 
 /** A variant from the numbers that are published; every other one is null. `tx` may be a bare count (see `sources`). */
-function variant(id: string, name: string, match: string[], { tx, ...published }: Omit<Published, 'tx'> & { tx?: 1 | 12 | 52 | [number, string] } = {}): PlaybookVariant {
+function variant(id: string, name: string, match: string[], { tx, net, ...published }: Omit<Published, 'tx'> & { tx?: 1 | 12 | 52 | [number, string]; net?: [value: number, source: string] } = {}): PlaybookVariant {
   const all: Published = { ...published, ...(Array.isArray(tx) && { tx }) }
   const pick = <T>(f: (l: Lever) => T) => Object.fromEntries(LEVERS.map((l) => [l, f(l)])) as Record<Lever, T>
   return {
@@ -31,6 +36,7 @@ function variant(id: string, name: string, match: string[], { tx, ...published }
     match,
     values: { ...pick((l) => all[l]?.[0] ?? null), ...(typeof tx === 'number' && { tx }), ...(all.stay && { stay: all.stay[0] }) },
     sources: { ...pick((l) => all[l]?.[1] ?? null), ...(all.stay && { stay: all.stay[1] }) },
+    ...(net && { net: { value: net[0], source: net[1] } }),
   }
 }
 
@@ -40,11 +46,13 @@ const MOVING_COSTS = 'https://www.thisoldhouse.com/moving/moving-costs'
 const CLINIC_LEADS = 'https://www.liine.com/wp-content/uploads/dlm_uploads/2024/02/Specialty-Healthcare-Marketing-Benchmark-Report-Q1-2024.pdf'
 const ROOFING_MARGIN = 'https://www.jobnimbus.com/blog/roofing-business-profit-margin'
 const SALON_TICKETS = 'https://www.zenoti.com/thecheckin/no-show-revenue-calculator'
+const ABM_FILING = 'https://www.sec.gov/Archives/edgar/data/771497/000077149725000031/abm-20251031.htm'
+const STORE_SURVEY = 'https://www.ecommercefuel.com/ecommerce-trends/'
 const GYM_DATA = 'https://www.buzzsprout.com/46217/episodes/18263477-use-this-data-to-grow-your-gym-in-2026-sales-and-marketing-deep-dive'
 
 /**
  * Variants by playbook id. Margins are gross only; a figure published as net
- * profit is left out. A rate published as appointments booked is used as is.
+ * profit goes in `net`. A rate published as appointments booked is used as is.
  */
 export const PLAYBOOK_VARIANTS: Record<string, PlaybookVariant[]> = {
   hvac: [
@@ -89,22 +97,28 @@ export const PLAYBOOK_VARIANTS: Record<string, PlaybookVariant[]> = {
     variant('commercial', 'Commercial Cleaning', ['commercial', 'janitorial', 'office clean', 'facility clean', 'medical office', 'building maintenance'], {
       tx: 12,
       sale: [1525, 'https://www.getjobber.com/academy/cleaning/is-a-cleaning-business-profitable/'],
-      margin: [0.123, 'https://www.sec.gov/Archives/edgar/data/771497/000077149725000031/abm-20251031.htm'],
+      margin: [0.123, ABM_FILING],
+      net: [0.019, ABM_FILING],
     }),
   ],
   online: [
     variant('agency', 'Agency Or Consultant', ['agency', 'consultant', 'consulting', 'consultancy', 'web design', 'digital marketing', 'seo service', 'done for you'], {
       tx: 12,
       sale: [750, 'https://seranking.com/blog/seo-pricing/'],
+      net: [0.13, 'https://bsscommerce.com/services/blog/average-profit-margin-for-marketing-agency/'],
     }),
     variant('course', 'Course Or Coaching', ['online course', 'courses', 'coach', 'mentorship', 'masterclass', 'webinar', 'cohort']),
     // Stores publish a rate per visit, not per enquiry, so conversion stays null.
     variant('store', 'Online Store', ['online store', 'online retailer', 'ecommerce store', 'e commerce store', 'shopify store', 'add to cart', 'free shipping', 'shop now'], {
       sale: [111, 'https://chargebacks911.com/shopify-statistics/'],
+      margin: [0.495, STORE_SURVEY],
+      net: [0.106, STORE_SURVEY],
     }),
   ],
   restaurant: [
-    variant('meals', 'Restaurant Meals', ['restaurant', 'reservation', 'order online', 'happy hour', 'dinner menu', 'lunch menu', 'dine in', 'takeout', 'brunch']),
+    variant('meals', 'Restaurant Meals', ['restaurant', 'reservation', 'order online', 'happy hour', 'dinner menu', 'lunch menu', 'dine in', 'takeout', 'brunch'], {
+      net: [0.028, 'https://restaurant.org/research-and-media/media/press-releases/new-resource-from-national-restaurant-association-provides-insights-into-operational-realities/'],
+    }),
     variant('events', 'Catering And Events', ['catering', 'caterer', 'private event', 'private dining', 'wedding', 'corporate event', 'banquet'], {
       sale: [3000, 'https://tripleseat.com/blog/a-look-back-at-2024-in-events-celebrating-tripleseat-customers-generating-billions-in-event-revenue/'],
     }),

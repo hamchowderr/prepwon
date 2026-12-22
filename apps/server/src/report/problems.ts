@@ -16,7 +16,7 @@ export const problemsSchema = z.object({
   problems: z
     .array(
       z.object({
-        lever: z.enum(LEVERS).describe('leads: getting enquiries. conv: turning enquiries into customers. tx: how often a customer buys again. sale: the size of a sale. margin: what is kept after costs.'),
+        lever: z.enum(LEVERS).describe('leads: getting enquiries. conv: turning enquiries into customers. tx: how often a customer buys again. sale: the size of a sale. margin: what is kept from each sale before overhead; staff time spent on office work or rework goes here.'),
         problem: z.string().describe('The likely problem, one short plain sentence that says "may"'),
         quote: z.string().describe('Words copied exactly from one evidence quote below, 3 to 30 words'),
         source: z.string().describe('The url of that evidence quote, copied exactly'),

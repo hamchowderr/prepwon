@@ -19,6 +19,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByRole("heading", { name: "Waiting For The Call" })).toBeVisible();
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
   await expect(page.locator('[data-lever="leads"]').getByText("Est")).toBeVisible();
+  await expect(page.locator('[data-lever="margin"]')).toContainText("Kept From Each Sale Before Overhead");
 
   // The prospect's link, opened with no sign-in, shows nothing until the rep shares.
   const screenUrl = await page.getByRole("link", { name: "Preview Their Screen" }).getAttribute("href");
