@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, weakestLever,
+  calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, stayFromMonthlyLoss, weakestLever,
   type Offer, type Values,
 } from '../src/index.ts'
 
@@ -51,6 +51,8 @@ describe('formatting', () => {
   it('formats percents and levers', () => {
     expect(percent(0.255)).toBe('25.5%')
     expect(fmt('conv', 0.2)).toBe('20%')
+    expect(fmt('stay', 0.805)).toBe('80.5%')
+    expect(fmt('existing', 1290)).toBe('1,290')
     expect(fmt('sale', 2500)).toBe('$2,500')
     expect(fmt('tx', 1.056)).toBe('1.06')
     expect(fmt('leads', 1200)).toBe('1,200')
@@ -101,6 +103,20 @@ describe('package hygiene', () => {
 })
 
 describe('library', () => {
+  it('has a usual stay rate only where one is published, and never a count of customers', () => {
+    expect(PLAYBOOK_TEMPLATES.filter((p) => p.values.stay !== undefined).map((p) => p.id)).toEqual(['pest', 'gym'])
+    for (const p of PLAYBOOK_TEMPLATES) {
+      expect(p.values.existing, p.name).toBeUndefined()
+      expect(p.sources.stay !== undefined, p.name).toBe(p.values.stay !== undefined)
+    }
+    // 5.5% leaving a month.
+    expect(PLAYBOOK_TEMPLATES.find((p) => p.id === 'gym')!.values.stay).toBeCloseTo(stayFromMonthlyLoss(0.055), 3)
+  })
+
+  it('marks the services that keep customers', () => {
+    expect(SERVICE_TEMPLATES.filter((s) => s.stage === 'stay').map((s) => s.id)).toEqual(['reactivation', 'rebooking'])
+  })
+
   it('has whole template ids, sane numbers, and no prices', () => {
     const ids = PLAYBOOK_TEMPLATES.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);

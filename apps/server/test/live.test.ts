@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { agentExtractor } from '../src/live/extract.ts';
 import { screenToken } from '../src/live/handlers.ts';
 import { EXTRACTION_FAILED, type LiveCalls, liveCalls } from '../src/live/service.ts';
-import type { FindPlaybook } from '../src/report/build.ts';
+import type { FindPlaybook, ServiceOption } from '../src/report/build.ts';
 import { PUBLIC_URL, SECRET, signIn, testServer, tick } from './helpers.ts';
 
 const HOOK = 'hook-secret-for-the-booking-bot';
@@ -48,16 +48,18 @@ const RECORDING = [
 ];
 
 /** The org's roofing playbook and two priced services; the third has no price, so it is no offer. */
-const findPlaybook: FindPlaybook = async (_orgId, industry) => ({
+const playbookWith = (...extra: ServiceOption[]): FindPlaybook => async (_orgId, industry) => ({
   playbook: industry === 'Roofing' ? { name: 'Roofing', values: { leads: 600, conv: 0.25, tx: 1, sale: 9000, margin: 0.3 }, source: 'Usual figures' } : null,
   services: [
     { id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000 },
     { id: 'sv2', name: 'Review Requests', lever: 'leads', price: 1500 },
     { id: 'sv3', name: 'Reactivation', lever: 'tx', price: null },
+    ...extra,
   ],
 });
 
-async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract'] } = {}) {
+async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[] } = {}) {
+  const findPlaybook = playbookWith(...(options.services ?? []));
   let live!: LiveCalls;
   const server = await testServer({
     live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, debounceMs: 60_000 })),
@@ -150,6 +152,27 @@ describe('live call replay', () => {
     // The rep's lines are labelled from the meeting host; the transcript keeps every line in order.
     expect(last.transcript.map((l: { rep: boolean }) => l.rep)).toEqual([true, false, true, false, true, false, false]);
     expect(last.prospect).toBe('Dana Owner');
+  });
+
+  it('values a rebooking fix on the customers they already have', async () => {
+    const t = await setup({ services: [{ id: 'sv4', name: 'Rebooking Reminders', lever: 'tx', stage: 'stay', price: 900 }] });
+    const rebooking = async () => (await t.view(t.rep)).body.offers.find((o: { offer: { id: string } }) => o.offer.id === 'sv4');
+    // Before they say how many customers they have: the playbook's repeat purchases, as for any other fix on that lever.
+    expect((await rebooking()).value).toBeCloseTo(600 * 0.25 * 0.1 * 9000 * 0.3);
+    expect((await t.view(t.rep)).body.base).toEqual([]);
+
+    await t.post('call1', REP('How many are on a maintenance plan, and how many leave?', 1));
+    await t.post('call1', PROSPECT('We have 400 on a plan, and we lose maybe 2% a month.', 6));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    const stay = 0.98 ** 12;
+    expect(body.said.stay).toMatchObject({ quote: 'we lose maybe 2% a month' });
+    expect(body.base).toEqual([
+      { key: 'existing', value: 400, said: true },
+      { key: 'stay', value: expect.closeTo(stay, 9), said: true },
+    ]);
+    expect(await rebooking()).toMatchObject({ fit: 'possible', value: expect.closeTo(((400 * (1 - stay) * 0.1) / 2) * 9000 * 0.3, 4) });
+    expect(JSON.stringify(body)).not.toMatch(/losing/i);
   });
 
   it('streams each change to the rep', async () => {

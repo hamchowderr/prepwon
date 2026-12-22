@@ -29,6 +29,15 @@
     },
     {
       "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): How many are on a maintenance plan",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [{\"lever\": \"existing\", \"value\": 400, \"quote\": \"400 on a plan\"}, {\"lever\": \"leaveMonthly\", \"value\": 0.02, \"quote\": \"we lose maybe 2% a month\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"step\": 2, \"askNext\": {\"question\": \"What usually makes them leave?\", \"reason\": \"They live on plans; hear why some go.\", \"alternates\": []}}"
+      }
+    },
+    {
+      "match": {
         "userMessage": "Newest lines:\nREP (Sam Rivera): This line makes the mock fail",
         "systemMessage": "You listen to a live sales call"
       },
