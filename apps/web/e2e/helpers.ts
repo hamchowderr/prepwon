@@ -119,7 +119,7 @@ export async function inviteFor(email: string): Promise<{ subject: string; text:
 export async function seedCallsList(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
-  const raw = createClient({ url: `file:${join(data, "control.db")}` });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
   try {
     const org = (await control.listOrgs()).find((o) => o.name === company)!;
     const owner = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
@@ -234,7 +234,7 @@ export async function moveCall(company: string, minutes: number) {
 export async function seedPracticeCalls(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
-  const raw = createClient({ url: `file:${join(data, "control.db")}` });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
   try {
     const org = (await control.listOrgs()).find((o) => o.name === company)!;
     const userId = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
