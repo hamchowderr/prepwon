@@ -38,14 +38,16 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("On The Call");
 });
 
-test("a phone-sized screen starts and ends a call", async ({ page }) => {
+test("hanging up while it rings goes back to the start, with no error", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await ready(page);
-  await page.goto(`${base()}/app/practice/bk1`);
+  await page.goto(`${base()}/app/practice/bk1?voice=ringing`);
   expect(await page.evaluate(noSideScroll)).toBe(true);
   await page.getByRole("button", { name: "Start The Call" }).click();
+  await expect(page.getByRole("status")).toHaveText("Ringing…");
   await page.getByRole("button", { name: "End Call" }).click();
-  await expect(page.getByRole("button", { name: /Practice Again|Start The Call/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });
 
 test("a blocked microphone says what to do, and works once allowed", async ({ page }) => {

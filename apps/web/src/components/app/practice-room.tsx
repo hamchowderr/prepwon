@@ -61,7 +61,7 @@ export function PracticeRoom({
               session={phase.session}
               initial={owner.slice(0, 1).toUpperCase()}
               onEnd={(seconds) => setPhase({ at: "ended", seconds })}
-              onFail={() => setPhase({ at: "before", problem: NOT_CONNECTED })}
+              onStop={(problem) => setPhase({ at: "before", problem })}
             />
           ) : (
             <>
@@ -133,16 +133,18 @@ function ActiveCall({
   session,
   initial,
   onEnd,
-  onFail,
+  onStop,
 }: {
   session: Session;
   initial: string;
   onEnd: (seconds: number) => void;
-  onFail: () => void;
+  /** The call never connected: the rep hung up while it rang, or it failed and `problem` says so. */
+  onStop: (problem?: string) => void;
 }) {
   const phone = useThunderPhone({ publishableKey: session.publishableKey, context: session.code, ringtone: true });
   const { state, connect, audioLevelRef } = phone;
   const asked = useRef(false);
+  const hungUp = useRef(false);
   const since = useRef<number | null>(null);
   const [seconds, setSeconds] = useState(0);
   const halo = useRef<HTMLSpanElement>(null);
@@ -162,9 +164,9 @@ function ActiveCall({
     }
     if (state !== "disconnected" && state !== "error") return;
     // A call that drops after it connected has ended; one that never connected has failed.
-    if (since.current === null) onFail();
+    if (since.current === null) onStop(hungUp.current ? undefined : NOT_CONNECTED);
     else onEnd(Math.round((Date.now() - since.current) / 1000));
-  }, [state, onEnd, onFail]);
+  }, [state, onEnd, onStop]);
 
   // The halo grows with whoever is speaking, drawn outside React so the page does not re-render each frame.
   useEffect(() => {
@@ -177,6 +179,11 @@ function ActiveCall({
     draw();
     return () => cancelAnimationFrame(frame);
   }, [state, audioLevelRef]);
+
+  function hangUp() {
+    hungUp.current = true;
+    phone.disconnect();
+  }
 
   const live = state === "connected";
   return (
@@ -200,7 +207,7 @@ function ActiveCall({
           {phone.isMuted ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
           {phone.isMuted ? "Unmute" : "Mute"}
         </button>
-        <button type="button" onClick={phone.disconnect} className={cn(primaryAction, "bg-[#c93a3f] text-white")}>
+        <button type="button" onClick={hangUp} className={cn(primaryAction, "bg-[#c93a3f] text-white")}>
           <PhoneOff className="size-4" aria-hidden="true" />
           End Call
         </button>
