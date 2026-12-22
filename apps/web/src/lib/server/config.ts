@@ -1,3 +1,5 @@
+import { adminEmailsFromEnv } from "@prepwon/db";
+
 /**
  * The server's settings, read from the environment once. Values, not secrets,
  * are checked here; nothing is printed.
@@ -11,6 +13,13 @@ export interface ServerConfig {
   /** The public URL people open, e.g. https://app.prepwon.com. */
   baseURL: string;
   production: boolean;
+  /**
+   * `waitlist` (the default): a new email makes an account only once an admin
+   * approved it, a company invited it, or it is an admin's. `open`: anyone may.
+   */
+  signUps: "waitlist" | "open";
+  /** Admin emails, lower-cased: they always sign in and run the beta waitlist. */
+  adminEmails: Set<string>;
 }
 
 /** A fixed secret for local development only; production refuses to start without its own. */
@@ -34,6 +43,8 @@ export function readConfig(env: Env = process.env): ServerConfig {
     authSecret,
     baseURL,
     production,
+    signUps: env.PREPWON_SIGN_UPS === "open" ? "open" : "waitlist",
+    adminEmails: adminEmailsFromEnv(env),
   };
 }
 

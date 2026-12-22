@@ -20,6 +20,7 @@ describe("startServices", () => {
       PREPWON_CONTROL_DB_URL: `file:${join(dir, "nested", "control.db")}`,
       PREPWON_DATA_DIR: join(dir, "orgs"),
       BETTER_AUTH_URL: "http://localhost:3000",
+      PREPWON_SIGN_UPS: "open",
     };
     const codes: string[] = [];
     const send = async (_email: string, code: string) => {
@@ -47,6 +48,41 @@ describe("startServices", () => {
     expect(res.status).toBe(200);
     const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
     expect((await signedInUser(svc.auth, new Headers({ cookie })))?.email).toBe("rep@example.com");
+  });
+
+  it("keeps sign-up to the waitlist by default: strangers get no code, admins and approved emails do", async () => {
+    const dir = tempDir();
+    const codes: string[] = [];
+    const svc = await startServices(
+      {
+        NODE_ENV: "test",
+        PREPWON_CONTROL_DB_URL: `file:${join(dir, "control.db")}`,
+        PREPWON_DATA_DIR: join(dir, "orgs"),
+        BETTER_AUTH_URL: "http://localhost:3000",
+        PREPWON_ADMIN_EMAILS: "boss@example.com",
+      },
+      async (email) => {
+        codes.push(email);
+      },
+    );
+    started.push(svc);
+    const ask = (email: string) =>
+      svc.auth.handler(
+        new Request("http://localhost:3000/api/auth/email-otp/send-verification-otp", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+          body: JSON.stringify({ email, type: "sign-in" }),
+        }),
+      );
+    const refused = await ask("stranger@example.com");
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "BETA_WAITLIST" });
+    expect((await ask("boss@example.com")).status).toBe(200);
+    await svc.beta.join("rep@example.com", "rep.example");
+    await svc.beta.approve("rep@example.com", "boss@example.com");
+    expect((await ask("rep@example.com")).status).toBe(200);
+    await tick();
+    expect(codes).toEqual(["boss@example.com", "rep@example.com"]);
   });
 
   it("fails clearly in production with no sign-in email", async () => {

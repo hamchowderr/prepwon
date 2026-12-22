@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, MAX_BOOKING_BYTES } from '../src/app.ts';
-import { configFromEnv, openMastraStore, recallFromEnv } from '../src/server.ts';
-import { PUBLIC_URL, testServer, tick } from './helpers.ts';
+import { BETA_WAITLIST } from '@prepwon/auth';
+import { betaStore } from '@prepwon/db';
+
+import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../src/server.ts';
+import { PUBLIC_URL, SECRET, testServer, tick } from './helpers.ts';
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   new Request(`${PUBLIC_URL}${path}`, {
@@ -45,6 +48,41 @@ describe('sign-in through /api/auth', () => {
 
     const session = await handlers.auth(new Request(`${PUBLIC_URL}/api/auth/get-session`));
     expect(await session.json()).toBeNull();
+  });
+});
+
+describe('closed beta sign-in', () => {
+  async function waitlistServer() {
+    const dir = await mkdtemp(join(tmpdir(), 'prepwon-beta-'));
+    const sent: { email: string; code: string }[] = [];
+    const server = await openServer(
+      { controlUrl: `file:${join(dir, 'control.db')}`, dataDir: join(dir, 'orgs'), authSecret: SECRET, publicUrl: PUBLIC_URL, signUps: 'waitlist', adminEmails: new Set(['boss@example.com']) },
+      async (email, code) => {
+        sent.push({ email, code });
+      },
+    );
+    return { ...server, sent, done: async () => (server.control.close(), rm(dir, { recursive: true, force: true })) };
+  }
+
+  it('sends no code to a stranger, and one to an admin or an approved email', async () => {
+    const server = await waitlistServer();
+    const ask = (email: string) => server.handlers.auth(post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }));
+    try {
+      const refused = await ask('stranger@example.com');
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({ code: BETA_WAITLIST });
+
+      expect((await ask('boss@example.com')).status).toBe(200);
+      const beta = betaStore(server.control.client);
+      await beta.join('rep@example.com');
+      expect((await ask('rep@example.com')).status).toBe(403);
+      await beta.approve('rep@example.com', 'boss@example.com');
+      expect((await ask('rep@example.com')).status).toBe(200);
+      await tick();
+      expect(server.sent.map((s) => s.email)).toEqual(['boss@example.com', 'rep@example.com']);
+    } finally {
+      await server.done();
+    }
   });
 });
 
@@ -179,6 +217,12 @@ describe('configFromEnv', () => {
       authSecret: 's',
       publicUrl: 'http://localhost:4111',
       mastraUrl: 'file:./data/mastra.db',
+      signUps: 'waitlist',
+      adminEmails: new Set(),
+    });
+    expect(configFromEnv({ BETTER_AUTH_SECRET: 's', PREPWON_SIGN_UPS: 'open', PREPWON_ADMIN_EMAILS: 'Boss@Example.com' })).toMatchObject({
+      signUps: 'open',
+      adminEmails: new Set(['boss@example.com']),
     });
     expect(
       configFromEnv({

@@ -8,10 +8,10 @@ import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
-import { afterSignInPath, CODE_LENGTH, isEmail, signInErrorMessage } from "@/lib/sign-in-flow";
+import { afterSignInPath, CODE_LENGTH, isEmail, isWaitlistRefusal, joinWaitlist, signInErrorMessage } from "@/lib/sign-in-flow";
 import { normalizeEmail } from "@/lib/sign-in";
 
-type Step = "email" | "code";
+type Step = "email" | "code" | "waitlist" | "joined";
 
 const input =
   "min-h-[48px] rounded-[8px] border-[1.5px] border-[#9a96aa] bg-[#16172a] px-[14px] text-[16px] text-[#f3efe7] placeholder:text-[#9a96aa] focus-visible:border-[#f2b89a] focus-visible:ring-[#f2b89a]/25 md:text-[16px]";
@@ -21,8 +21,11 @@ const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
 /**
  * Email, then the 6-digit code. Arriving from the website's start form with an email sends the
  * code straight away, because the person already pressed "Email Me a Sign-In Code" there.
+ * prepwon is a closed beta: a new email that was not let in gets no code and
+ * is offered the waitlist instead; with `autoJoin` (from prepwon.com's Join the
+ * Beta forms, where they already asked to join) it is put on the list at once.
  */
-export function SignInForm({ initialEmail, website }: { initialEmail: string; website: string }) {
+export function SignInForm({ initialEmail, website, autoJoin = false }: { initialEmail: string; website: string; autoJoin?: boolean }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState<Step>("email");
@@ -43,6 +46,12 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
     setError("");
     const { error: failed } = await authClient.emailOtp.sendVerificationOtp({ email: to, type: "sign-in" });
     setBusy(false);
+    if (isWaitlistRefusal(failed)) {
+      setEmail(to);
+      setStep("waitlist");
+      if (autoJoin) await join(to);
+      return;
+    }
     if (failed) {
       setError(signInErrorMessage(failed));
       return;
@@ -75,6 +84,66 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
     // Runs once for the email in the link.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function join(address = email) {
+    setBusy(true);
+    setError("");
+    const result = await joinWaitlist(address, website);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setStep("joined");
+  }
+
+  const differentEmail = (
+    <button
+      type="button"
+      className="cursor-pointer border-0 bg-transparent p-0 text-[14px] font-bold text-[#f2b89a] underline"
+      onClick={() => {
+        setStep("email");
+        setError("");
+        setCode("");
+      }}
+    >
+      Use a different email
+    </button>
+  );
+
+  if (step === "waitlist") {
+    return (
+      <>
+        <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">Join the Beta Waitlist</h1>
+        <p className="m-0 text-[16px] text-[#9a96aa]">
+          prepwon is in a closed beta, and {email} isn&apos;t in yet. Join the waitlist and we&apos;ll email you when
+          your spot opens.
+        </p>
+        {error && (
+          <p role="alert" className={errorText}>
+            {error}
+          </p>
+        )}
+        <Button type="button" disabled={busy} className={primary} onClick={() => void join()}>
+          {busy ? "Adding you…" : "Join the Waitlist"}
+        </Button>
+        <div>{differentEmail}</div>
+      </>
+    );
+  }
+
+  if (step === "joined") {
+    return (
+      <>
+        <h1 className="m-0 font-serif text-[40px] leading-[1.1] font-normal">You&apos;re on the List</h1>
+        <p className="m-0 text-[16px] text-[#9a96aa]" role="status">
+          We&apos;ll email {email} when your spot opens. Then sign in here with the same email.
+        </p>
+        <div>{differentEmail}</div>
+      </>
+    );
+  }
+
 
   if (step === "email") {
     return (
@@ -117,7 +186,7 @@ export function SignInForm({ initialEmail, website }: { initialEmail: string; we
           </Button>
         </form>
         <p className="m-0 text-[13px] text-[#9a96aa]">
-          New here? The same code starts your free account. By continuing you agree to the{" "}
+          New here? prepwon is in a closed beta, so new emails join the waitlist first. By continuing you agree to the{" "}
           <a href={TERMS_HREF}>Terms</a> and <a href={PRIVACY_HREF}>Privacy policy</a>.
         </p>
       </>

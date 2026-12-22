@@ -62,6 +62,8 @@ export default async function globalSetup() {
     PREPWON_DATA_DIR: join(data, "orgs"),
     PREPWON_TEST_MAILBOX: mailbox,
     PREPWON_API_URL: api.url,
+    // Most tests sign up fresh emails; waitlist.spec.ts checks the closed-beta screens.
+    PREPWON_SIGN_UPS: "open",
   };
   // The suite checks the screens a server without these shows.
   for (const name of ["TOSEND_API_KEY", "COMPOSIO_API_KEY"]) delete env[name];

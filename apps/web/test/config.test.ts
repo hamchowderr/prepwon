@@ -29,6 +29,14 @@ describe("readConfig", () => {
     });
   });
 
+  it("keeps sign-up to the beta waitlist unless told open, and reads the admins", () => {
+    expect(readConfig({})).toMatchObject({ signUps: "waitlist", adminEmails: new Set() });
+    expect(readConfig({ PREPWON_SIGN_UPS: "open", PREPWON_ADMIN_EMAILS: "Boss@Example.com, b@example.com" })).toMatchObject({
+      signUps: "open",
+      adminEmails: new Set(["boss@example.com", "b@example.com"]),
+    });
+  });
+
   it("prefers BETTER_AUTH_URL over PUBLIC_URL", () => {
     const config = readConfig({ BETTER_AUTH_URL: "https://a.example.com", PUBLIC_URL: "https://b.example.com" });
     expect(config.baseURL).toBe("https://a.example.com");
