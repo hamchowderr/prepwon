@@ -1,5 +1,5 @@
 {
-  "_about": "Tool results in the shape Composio returns ({ data, error, successful }), with data holding each CRM's own API response body as its docs show it (HubSpot CRM v3, HighLevel API v2). Not live recordings: replace with recordings from a connected test account.",
+  "_about": "Tool results in the shape Composio returns ({ data, error, successful }), with data holding each CRM's own API response body as its docs show it (HubSpot CRM v3, HighLevel API v2, Salesforce REST API v67.0). HubSpot and HighLevel are not live recordings: replace with recordings from a connected test account. Salesforce matches live responses from a Developer Edition account (2026-12-22, toolkit 20261211_00), with ids and names changed.",
   "HUBSPOT_READ_ALL_PROPERTIES_FOR_OBJECT_TYPE": { "successful": true, "error": null, "data": { "results": [ { "name": "email", "label": "Email" }, { "name": "lifecyclestage", "label": "Lifecycle Stage" }, { "name": "prepwon_focus", "label": "Prepwon Focus" } ] } },
   "HUBSPOT_SEARCH_CONTACTS_BY_CRITERIA": { "successful": true, "error": null, "data": { "total": 1, "results": [ { "id": "51", "properties": { "email": "dana@roofing.test", "firstname": "Dana", "lastname": "Reyes", "prepwon_focus": "Conversion", "hs_object_id": "51" }, "archived": false } ] } },
   "HUBSPOT_SEARCH_CONTACTS_BY_CRITERIA_EMPTY": { "successful": true, "error": null, "data": { "total": 0, "results": [] } },
@@ -13,5 +13,10 @@
   "HIGHLEVEL_LOCATION_CONTACTS_CREATE_CONTACT": { "successful": true, "error": null, "data": { "contact": { "id": "ghl_new", "email": "new@roofing.test" } } },
   "HIGHLEVEL_LOCATION_LOCATIONS_CREATE_CUSTOM_FIELD": { "successful": true, "error": null, "data": { "customField": { "id": "cf_report", "name": "Prepwon Report", "fieldKey": "contact.prepwon_report", "dataType": "LARGE_TEXT" } } },
   "HIGHLEVEL_LOCATION_CONTACTS_UPDATE_CONTACT": { "successful": true, "error": null, "data": { "succeded": true, "contact": { "id": "ghl_c1" } } },
-  "HIGHLEVEL_LOCATION_CONTACTS_CREATE_NOTE": { "successful": true, "error": null, "data": { "note": { "id": "note_1", "body": "…" } } }
+  "HIGHLEVEL_LOCATION_CONTACTS_CREATE_NOTE": { "successful": true, "error": null, "data": { "note": { "id": "note_1", "body": "…" } } },
+  "SALESFORCE_RUN_SOQL_QUERY_CONTACT": { "successful": true, "error": null, "data": { "totalSize": 1, "done": true, "records": [ { "attributes": { "type": "Contact", "url": "/services/data/v67.0/sobjects/Contact/003000000000001AAA" }, "Id": "003000000000001AAA", "Email": "dana@roofing.test", "FirstName": "Dana", "LastName": "Reyes" } ] } },
+  "SALESFORCE_RUN_SOQL_QUERY_LEAD": { "successful": true, "error": null, "data": { "totalSize": 1, "done": true, "records": [ { "attributes": { "type": "Lead", "url": "/services/data/v67.0/sobjects/Lead/00Q000000000001AAA" }, "Id": "00Q000000000001AAA", "Email": "dana@roofing.test", "FirstName": "Dana", "LastName": "Reyes" } ] } },
+  "SALESFORCE_RUN_SOQL_QUERY_EMPTY": { "successful": true, "error": null, "data": { "totalSize": 0, "done": true, "records": [] } },
+  "SALESFORCE_CREATE_LEAD": { "successful": true, "error": null, "data": { "id": "00Q000000000077AAA", "success": true, "errors": [] } },
+  "SALESFORCE_CREATE_TASK": { "successful": true, "error": null, "data": { "id": "00T000000000001AAA", "success": true, "errors": [] } }
 }

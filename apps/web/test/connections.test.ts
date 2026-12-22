@@ -103,6 +103,24 @@ describe("crmStates", () => {
   });
 });
 
+describe("Salesforce", () => {
+  const SF_ENV = { ...ENV, COMPOSIO_AUTH_CONFIG_SALESFORCE: "ac_sf" };
+
+  it("connects under <orgId>:crm once the server has its auth config", async () => {
+    const fake = fakeAccounts();
+    const setup = composioFromEnv(SF_ENV, () => fake.accounts);
+    expect((await crmStates(setup, "org1")).states[2]).toEqual({ provider: "salesforce", state: "not-connected" });
+    expect(await connectLink(setup, "org1", "salesforce", "https://app.example.com/app/connections")).toBe("https://connect.example/ac_sf");
+    expect(fake.calls.at(-1)).toEqual(["link", "org1:crm", "ac_sf", { callbackUrl: "https://app.example.com/app/connections" }]);
+  });
+
+  it.each(["EXPIRED", "REVOKED", "FAILED", "INACTIVE"])("asks for a reconnect when the sign-in is %s", async (status) => {
+    const fake = fakeAccounts([account("org1", "ac_sf", status)]);
+    const { states } = await crmStates(composioFromEnv(SF_ENV, () => fake.accounts), "org1");
+    expect(states[2]).toMatchObject({ provider: "salesforce", state: "needs-attention", status });
+  });
+});
+
 describe("connectLink", () => {
   it("makes a Connect Link for <orgId>:crm with the callback", async () => {
     const fake = fakeAccounts();

@@ -143,7 +143,7 @@ export const mastra = createMastra(handlers, {
     publicUrl: config.publicUrl,
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
     usage,
-    // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
+    // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
     crmFor: crmFromEnv(process.env) ?? undefined,
   }),
   afterCallWorkflow: recall

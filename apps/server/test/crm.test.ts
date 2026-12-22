@@ -1,5 +1,5 @@
 /** Finding the org's connected CRM in Composio. */
-import { HighLevelCrm, HubSpotCrm } from '@prepwon/crm';
+import { HighLevelCrm, HubSpotCrm, SalesforceCrm } from '@prepwon/crm';
 import { describe, expect, it } from 'vitest';
 
 import { type ComposioAccounts, crmFromComposio, crmUserId } from '../src/crm.ts';
@@ -33,6 +33,10 @@ describe('crmFromComposio', () => {
 
     const ghl = fakeComposio([{ id: 'ca_ghl', status: 'ACTIVE', authConfig: { id: 'ac_ghl' } }]);
     expect(await crmFromComposio(ghl.composio, { hubspot: 'ac_hubspot', gohighlevel: 'ac_ghl' })('org1')).toBeInstanceOf(HighLevelCrm);
+
+    const sf = fakeComposio([{ id: 'ca_sf', status: 'ACTIVE', authConfig: { id: 'ac_sf' } }]);
+    expect(await crmFromComposio(sf.composio, { hubspot: 'ac_hubspot', salesforce: 'ac_sf' })('org1')).toBeInstanceOf(SalesforceCrm);
+    expect(sf.queries).toEqual([{ userIds: ['org1:crm'], authConfigIds: ['ac_hubspot', 'ac_sf'], statuses: ['ACTIVE'] }]);
   });
 
   it('finds nothing without a connected account or a set-up CRM', async () => {
