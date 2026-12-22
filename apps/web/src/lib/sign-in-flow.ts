@@ -28,3 +28,41 @@ export function signInErrorMessage(error: { code?: string; status?: number; mess
   if (error.status === 429) return "Too many tries. Wait a minute, then try again.";
   return "We couldn't do that just now. Try again in a minute.";
 }
+
+/** True when sign-in refused a new email because prepwon is a closed beta. */
+export function isWaitlistRefusal(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "BETA_WAITLIST";
+}
+
+/** Places each friend who joins with your link moves you up (matches the server's SPOTS_PER_FRIEND). */
+export const SPOTS_PER_FRIEND = 5;
+
+/** Where someone stands on the waitlist, when the server said. */
+export type WaitlistPlace = { place: number; friends: number; shareUrl: string };
+
+export type JoinResult = ({ ok: true } & Partial<WaitlistPlace>) | { ok: false; error: string };
+
+/** Puts the email on the beta waitlist through /api/waitlist; `ref` is a friend's share code. */
+export async function joinWaitlist(
+  email: string,
+  website: string,
+  fetcher: typeof fetch = fetch,
+  ref = "",
+): Promise<JoinResult> {
+  try {
+    const res = await fetcher("/api/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(ref ? { email, website, ref } : { email, website }),
+    });
+    if (res.ok) {
+      const body = (await res.json().catch(() => ({}))) as Partial<WaitlistPlace>;
+      const known = typeof body.place === "number" && typeof body.shareUrl === "string";
+      return known ? { ok: true, place: body.place, friends: body.friends ?? 0, shareUrl: body.shareUrl } : { ok: true };
+    }
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: body.error || "We couldn't add you just now. Try again in a minute." };
+  } catch {
+    return { ok: false, error: "We couldn't add you just now. Try again in a minute." };
+  }
+}

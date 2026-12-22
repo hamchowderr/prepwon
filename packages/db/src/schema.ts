@@ -72,6 +72,19 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     model_tokens INTEGER,
     updated_at TEXT NOT NULL
   )`,
+  // The closed beta's waitlist: one row per email, waiting until an admin approves or declines it.
+  `CREATE TABLE beta_signups (
+    email TEXT PRIMARY KEY,
+    website TEXT,
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'approved', 'declined')),
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT
+  )`,
+  // Each waitlist row's share code, and the code of the friend whose link it joined through.
+  `ALTER TABLE beta_signups ADD COLUMN referral_code TEXT`,
+  `ALTER TABLE beta_signups ADD COLUMN referred_by TEXT`,
+  `CREATE UNIQUE INDEX beta_signups_referral_code ON beta_signups (referral_code)`,
 ];
 
 /** Each organisation's own database. */

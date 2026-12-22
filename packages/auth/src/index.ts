@@ -1,6 +1,8 @@
 /**
  * Sign-in for Prepwon: emailed 6-digit codes on Better Auth, no passwords.
- * Anyone can sign up with an email code; there is no card and no allow-list.
+ * Existing accounts always sign in. A new email makes an account only when
+ * `canSignIn` lets it (Prepwon is a closed beta); otherwise the code request
+ * is refused with `BETA_WAITLIST` and no code is sent.
  *
  * The caller supplies the database (a Better Auth `database` option: a Kysely
  * dialect for Turso, or `node:sqlite` in tests) and the function that sends a
@@ -11,6 +13,7 @@
  * so the answer takes the same time whether or not the address has an account.
  */
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { getMigrations } from 'better-auth/db/migration';
 import { emailOTP } from 'better-auth/plugins';
 
@@ -26,7 +29,18 @@ export interface AuthOptions {
   sendCode: SendCode;
   /** Called when a code could not be sent; the request has already answered. */
   onSendError?: (error: unknown, email: string) => void;
+  /**
+   * Whether an email with no account yet may make one. Left out, anyone may.
+   * Emails reach it trimmed and lower-cased.
+   */
+  canSignIn?: (email: string) => Promise<boolean>;
 }
+
+/** The error code a refused new email gets, so the sign-in page can offer the waitlist. */
+export const BETA_WAITLIST = 'BETA_WAITLIST';
+const REFUSED_MESSAGE = 'prepwon is in a closed beta. Join the waitlist and we will email you when your spot opens.';
+
+const refused = () => APIError.from('FORBIDDEN', { code: BETA_WAITLIST, message: REFUSED_MESSAGE });
 
 export const CODE_LENGTH = 6;
 export const CODE_TTL_SECONDS = 10 * 60;
@@ -37,6 +51,7 @@ function authConfig(options: AuthOptions) {
   if (options.secret.length < 32) throw new Error('The auth secret must be at least 32 characters.');
   const onSendError =
     options.onSendError ?? ((error, email) => console.error(`[AUTH] Sign-in code to ${email} was not sent`, error));
+  const { canSignIn } = options;
   return {
     appName: 'Prepwon',
     baseURL: options.baseURL,
@@ -48,6 +63,27 @@ function authConfig(options: AuthOptions) {
     verification: { modelName: 'auth_verification' },
     emailAndPassword: { enabled: false },
     telemetry: { enabled: false },
+    hooks: {
+      // Runs before a code is made, so a refused email is never sent one.
+      before: createAuthMiddleware(async (ctx) => {
+        if (!canSignIn || ctx.path !== '/email-otp/send-verification-otp') return;
+        const body = ctx.body as { email?: unknown; type?: unknown } | undefined;
+        if (body?.type !== 'sign-in' || typeof body.email !== 'string') return;
+        const email = body.email.trim().toLowerCase();
+        if (await ctx.context.internalAdapter.findUserByEmail(email)) return;
+        if (!(await canSignIn(email))) throw refused();
+      }),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // A second lock: no account is made for a refused email, whatever the route.
+          async before(user) {
+            if (canSignIn && !(await canSignIn(user.email.trim().toLowerCase()))) throw refused();
+          },
+        },
+      },
+    },
     plugins: [
       emailOTP({
         otpLength: CODE_LENGTH,
@@ -90,6 +126,7 @@ export async function signedInUser(auth: Auth, headers: Headers): Promise<Signed
 }
 
 export {
+  betaApprovedEmail,
   codeEmail,
   inviteEmail,
   mailerFromEnv,
