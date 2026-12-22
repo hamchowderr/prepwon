@@ -39,10 +39,10 @@ jobs:
       cancel-in-progress: true
     env:
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-      # The API server, then the web app.
-      APPS: xifzhkru7ww62y4cli2jfpon,rg4d9bzzqgsstll4cdqlny6o
+      # The API server, the web app, then the practice call voice worker.
+      APPS: xifzhkru7ww62y4cli2jfpon,rg4d9bzzqgsstll4cdqlny6o,rl1nt5lhfo07ohceltldqpvz
     steps:
-      - name: Deploy web and API on Coolify
+      - name: Deploy API, web and voice on Coolify
         run: |
           if [ -z "$COOLIFY_TOKEN" ]; then
             echo "::warning::COOLIFY_TOKEN is not set, so main was not deployed."
