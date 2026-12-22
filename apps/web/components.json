@@ -19,6 +19,7 @@
   },
   "iconLibrary": "lucide",
   "registries": {
+    "@agents-ui": "https://livekit.io/ui/r/{name}.json",
     "@calendarcn": "https://calendarcn.xyz/r/{name}.json",
     "@react-bits": "https://reactbits.dev/r/{name}.json"
   }

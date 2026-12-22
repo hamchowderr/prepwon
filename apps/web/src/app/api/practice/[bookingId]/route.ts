@@ -3,7 +3,7 @@ import { requestOrg } from "@/lib/server/request-org";
 
 export const dynamic = "force-dynamic";
 
-/** Starts a practice call for a booking: ThunderPhone's browser key and a one-time code. */
+/** Starts a practice call for a booking: a LiveKit room and the token that joins it. */
 export async function POST(request: Request, { params }: { params: Promise<{ bookingId: string }> }): Promise<Response> {
   const { bookingId } = await params;
   if (!safeId(bookingId)) return Response.json({ error: "not_found" }, { status: 404 });

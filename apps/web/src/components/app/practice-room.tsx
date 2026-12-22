@@ -1,18 +1,21 @@
 "use client";
 
-import { type MicIssue, useThunderPhone } from "@thunderphone/widget";
-import { Mic, MicOff, Phone, PhoneOff } from "lucide-react";
+import { Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { AgentAudioVisualizerRadial } from "@/components/agents-ui/agent-audio-visualizer-radial";
+import { AgentChatTranscript } from "@/components/agents-ui/agent-chat-transcript";
+import { AgentDisconnectButton } from "@/components/agents-ui/agent-disconnect-button";
+import { AgentSessionProvider } from "@/components/agents-ui/agent-session-provider";
+import { AgentTrackControl } from "@/components/agents-ui/agent-track-control";
+import { StartAudioButton } from "@/components/agents-ui/start-audio-button";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { clock } from "@/lib/practice";
-import { cn } from "@/lib/utils";
+import { useVoiceCall, type VoiceRoom } from "@/lib/voice-call";
 
-type Session = { id: string; code: string; publishableKey: string };
+type Session = VoiceRoom & { id: string };
 type Phase = { at: "before"; problem?: string } | { at: "starting" } | { at: "call"; session: Session } | { at: "ended"; id: string; seconds: number };
 
-/** A secondary button on the call's dark panel. */
-const onDark = "border-[#c3c1d3] text-[#fbf6ee] hover:bg-white/10";
 const NOT_STARTED = "The practice call could not start. Try again in a moment.";
 const NOT_CONNECTED = "The call did not connect. Check your internet connection, then try again.";
 
@@ -45,17 +48,17 @@ export function PracticeRoom({
 
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-[#1e2033] px-5 py-3 text-[#f2eee6]">
-        <Link href={back} className="text-sm text-[#c3c1d3] underline">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-pw-line bg-pw-surface px-5 py-3 text-pw-ink">
+        <Link href={back} className="text-sm text-pw-ink2 underline">
           ← Back To The Report
         </Link>
         <span className="font-bold">Practice Call</span>
       </header>
       <main id="main" className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <section className="flex min-w-0 flex-col items-center gap-5 rounded-pw-14 bg-[#3b426d] px-5 py-8 text-center text-[#fbf6ee] lg:min-h-[32rem] lg:justify-center">
+        <Panel className="flex min-w-0 flex-col items-center gap-4 px-5 py-6 text-center text-pw-ink lg:min-h-[32rem] lg:justify-center">
           <div className="flex max-w-full flex-col gap-1">
             <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium break-words">{owner}</h1>
-            {business && <p className="m-0 break-words text-[#e9e2f2]">{business}</p>}
+            {business && <p className="m-0 break-words text-pw-ink2">{business}</p>}
           </div>
           {phase.at === "call" ? (
             <ActiveCall
@@ -73,7 +76,7 @@ export function PracticeRoom({
                   Call ended after {clock(phase.seconds)}.
                 </p>
               ) : (
-                <p className="m-0 max-w-md text-[0.9375rem] text-[#e9e2f2]">
+                <p className="m-0 max-w-md text-[0.9375rem] text-pw-ink2">
                   You talk to an AI playing the owner. The call is recorded and written down, and it ends at 15 minutes.
                 </p>
               )}
@@ -92,7 +95,7 @@ export function PracticeRoom({
                   type="button"
                   onClick={start}
                   disabled={phase.at === "starting"}
-                  className={phase.at === "ended" ? cn(secondaryAction, onDark) : primaryAction}
+                  className={phase.at === "ended" ? secondaryAction : primaryAction}
                 >
                   <Phone className="size-4" aria-hidden="true" />
                   {phase.at === "ended" ? "Practice Again" : phase.at === "starting" ? "Starting…" : "Start The Call"}
@@ -100,7 +103,7 @@ export function PracticeRoom({
               </div>
             </>
           )}
-        </section>
+        </Panel>
 
         <Panel className="min-w-0 self-start">
           <PanelHead title="Questions From The Report" />
@@ -131,16 +134,15 @@ function Questions({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function Face({ initial, className, ref }: { initial: string; className?: string; ref?: React.Ref<HTMLSpanElement> }) {
+function Face({ initial }: { initial: string }) {
   return (
-    <span className="relative flex size-28 items-center justify-center" aria-hidden="true">
-      <span ref={ref} className={cn("absolute inset-0 rounded-full bg-white/15", className)} />
-      <span className="relative flex size-24 items-center justify-center rounded-full bg-[#fbf6ee] font-serif text-4xl text-[#1e2033]">{initial}</span>
+    <span className="flex size-24 items-center justify-center rounded-full bg-pw-accent font-serif text-4xl text-pw-on-accent" aria-hidden="true">
+      {initial}
     </span>
   );
 }
 
-/** One connection to ThunderPhone. Its code works once, so a new attempt is a new session and a new mount. */
+/** One call in one LiveKit room. Its token works once, so a new attempt is a new session and a new mount. */
 function ActiveCall({
   session,
   initial,
@@ -153,19 +155,18 @@ function ActiveCall({
   /** The call never connected: the rep hung up while it rang, or it failed and `problem` says so. */
   onStop: (problem?: string) => void;
 }) {
-  const phone = useThunderPhone({ publishableKey: session.publishableKey, context: session.code, ringtone: true });
-  const { state, connect, audioLevelRef } = phone;
+  const call = useVoiceCall(session);
+  const { state, start, mic } = call;
   const asked = useRef(false);
   const hungUp = useRef(false);
   const since = useRef<number | null>(null);
   const [seconds, setSeconds] = useState(0);
-  const halo = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    connect();
-  }, [connect]);
+    start();
+  }, [start]);
 
   useEffect(() => {
     if (state === "connected") {
@@ -174,70 +175,62 @@ function ActiveCall({
       const tick = setInterval(() => setSeconds(Math.floor((Date.now() - from) / 1000)), 500);
       return () => clearInterval(tick);
     }
-    if (state !== "disconnected" && state !== "error") return;
     // A call that drops after it connected has ended; one that never connected has failed.
-    if (since.current === null) onStop(hungUp.current ? undefined : NOT_CONNECTED);
-    else onEnd(Math.round((Date.now() - since.current) / 1000));
+    if (state === "failed") onStop(hungUp.current ? undefined : NOT_CONNECTED);
+    if (state === "ended") onEnd(Math.round((Date.now() - (since.current ?? Date.now())) / 1000));
   }, [state, onEnd, onStop]);
-
-  // The halo grows with whoever is speaking, drawn outside React so the page does not re-render each frame.
-  useEffect(() => {
-    if (state !== "connected") return;
-    let frame = 0;
-    const draw = () => {
-      if (halo.current) halo.current.style.transform = `scale(${1 + Math.min(1, audioLevelRef.current ?? 0) * 0.5})`;
-      frame = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(frame);
-  }, [state, audioLevelRef]);
-
-  function hangUp() {
-    hungUp.current = true;
-    phone.disconnect();
-  }
 
   const live = state === "connected";
   return (
-    <>
-      <Face ref={halo} initial={initial} className={live ? undefined : "motion-safe:animate-ping"} />
+    <AgentSessionProvider session={call.session}>
+      <div className="relative flex items-center justify-center" aria-hidden="true">
+        <AgentAudioVisualizerRadial size="lg" className="h-40" state={call.owner.state} audioTrack={call.owner.track} />
+        <span className="absolute font-serif text-4xl">{initial}</span>
+      </div>
       <p role="status" className="m-0 font-bold">
-        {live ? (phone.isMuted ? "You Are Muted" : "On The Call") : "Ringing…"}
+        {!live ? "Ringing…" : mic.on || mic.pending ? "On The Call" : "You Are Muted"}
       </p>
       <p role="timer" className="m-0 font-mono text-2xl tabular-nums">
         {clock(seconds)}
       </p>
-      {phone.micIssue && <MicProblem issue={phone.micIssue} onRetry={phone.retryMic} />}
-      <div className="flex flex-wrap justify-center gap-3">
-        <button
-          type="button"
-          onClick={phone.toggleMute}
-          disabled={!live}
-          aria-pressed={phone.isMuted}
-          className={cn(secondaryAction, onDark)}
-        >
-          {phone.isMuted ? <MicOff className="size-4" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
-          {phone.isMuted ? "Unmute" : "Mute"}
-        </button>
-        <button type="button" onClick={hangUp} className={cn(primaryAction, "bg-[#c93a3f] text-white")}>
-          <PhoneOff className="size-4" aria-hidden="true" />
-          End Call
-        </button>
-      </div>
-      {phone.audio}
-    </>
-  );
-}
-
-function MicProblem({ issue, onRetry }: { issue: MicIssue; onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex max-w-md flex-col items-center gap-2 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm text-pw-warn">
-      <p className="m-0">{issue.message}</p>
-      {issue.kind !== "unsupported" && (
-        <button type="button" onClick={onRetry} className="cursor-pointer border-0 bg-transparent font-bold text-pw-warn underline">
-          Try The Microphone Again
-        </button>
+      {mic.problem && (
+        <div role="alert" className="flex max-w-md flex-col items-center gap-2 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm text-pw-warn">
+          <p className="m-0">{mic.problem}</p>
+          <button type="button" onClick={() => mic.set(true)} className="cursor-pointer border-0 bg-transparent font-bold text-pw-warn underline">
+            Try The Microphone Again
+          </button>
+        </div>
       )}
-    </div>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <div role="group" aria-label="Microphone">
+          <AgentTrackControl
+            kind="audioinput"
+            source="microphone"
+            variant="outline"
+            pressed={mic.on}
+            pending={mic.pending}
+            audioTrack={mic.track}
+            onPressedChange={mic.set}
+            onMediaDeviceError={mic.failed}
+          />
+        </div>
+        <AgentDisconnectButton
+          onClick={() => {
+            hungUp.current = true;
+          }}
+        >
+          End Call
+        </AgentDisconnectButton>
+        {/* Shown only when the browser holds back sound until a click. */}
+        <StartAudioButton label="Turn On Sound" variant="outline" />
+      </div>
+      <div className="flex h-64 w-full min-w-0 flex-col border-t border-pw-line pt-4 text-left text-[0.9375rem]">
+        {call.messages.length ? (
+          <AgentChatTranscript messages={call.messages} />
+        ) : (
+          <p className="m-0 text-center text-sm text-pw-ink3">What you both say appears here.</p>
+        )}
+      </div>
+    </AgentSessionProvider>
   );
 }

@@ -10,8 +10,8 @@ const config: NextConfig = {
   outputFileTracingRoot: root,
   turbopack: {
     root,
-    // Browser tests run with a stand-in voice session: no microphone, ThunderPhone or LiveKit (e2e/global-setup.ts).
-    resolveAlias: process.env.PREPWON_FAKE_VOICE ? { "@thunderphone/widget": "./e2e/fake-voice.ts" } : undefined,
+    // Browser tests run with a stand-in voice session: no LiveKit server or owner (e2e/global-setup.ts).
+    resolveAlias: process.env.PREPWON_FAKE_VOICE ? { "@/lib/voice-call": "./e2e/fake-voice.ts" } : undefined,
   },
   transpilePackages: ["@prepwon/auth", "@prepwon/crm", "@prepwon/db", "@prepwon/domain", "@prepwon/models"],
   // libSQL loads a native binding at runtime; keep it out of the server bundle.

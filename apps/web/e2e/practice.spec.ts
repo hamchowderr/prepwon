@@ -24,9 +24,22 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await page.getByRole("button", { name: "Start The Call" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
   await expect(page.getByRole("timer")).toHaveText("0:01");
-  await page.getByRole("button", { name: "Mute" }).click();
+
+  // Both sides' words show up as they are spoken.
+  await expect(page.getByText("Hello, Dana speaking.")).toBeVisible();
+  await expect(page.getByText("Hi Dana, how many enquiries do you get in a month?")).toBeVisible();
+  await expect(page.getByText("About sixty, I think.")).toBeVisible();
+
+  const mic = page.getByRole("group", { name: "Microphone" });
+  await mic.getByRole("button").click();
   await expect(page.getByRole("status")).toHaveText("You Are Muted");
-  await page.getByRole("button", { name: "Unmute" }).click();
+  await mic.getByRole("button").click();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await mic.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Fake Audio Input 2" }).click();
+  await mic.getByRole("combobox").click();
+  await expect(page.getByRole("option", { name: "Fake Audio Input 2" })).toHaveAttribute("data-state", "checked");
+  await page.keyboard.press("Escape");
 
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
