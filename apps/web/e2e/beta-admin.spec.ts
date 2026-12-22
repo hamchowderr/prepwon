@@ -7,8 +7,9 @@ test("an admin approves a waitlist sign-up, who gets the sign-in email", async (
   const waiting = `wait-${stamp}@agency.example`;
   const declined = `no-${stamp}@agency.example`;
   const direct = `direct-${stamp}@agency.example`;
+  const answers = { builds: "automation-agency", calls: "21+", crm: "hubspot" };
   for (const email of [waiting, declined]) {
-    expect((await request.post(`${base()}/api/waitlist`, { data: { email, website: "agency.example" } })).ok()).toBe(true);
+    expect((await request.post(`${base()}/api/waitlist`, { data: { email, website: "agency.example", ...answers } })).ok()).toBe(true);
   }
 
   await signUp(page, "beta-admin@agency.example", `Beta Admin ${stamp}`);
@@ -19,6 +20,10 @@ test("an admin approves a waitlist sign-up, who gets the sign-in email", async (
 
   const list = page.getByRole("list", { name: "Waiting" });
   await expect(list).toContainText(waiting);
+  // The beta form's answers show beside each person.
+  await expect(list.locator("li", { hasText: waiting }).getByTestId("beta-answers")).toHaveText(
+    "Automation Agency · 21+ Calls a Month · HubSpot",
+  );
   // People are listed by place in line, with the next batch one click away.
   // (Pressing it here would let in other tests' sign-ups; letInNext has unit tests.)
   await expect(list.getByLabel("Place 1")).toHaveText("#1");

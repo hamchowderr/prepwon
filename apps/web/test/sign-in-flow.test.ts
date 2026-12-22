@@ -60,6 +60,16 @@ describe("the closed beta", () => {
     expect(sent).toEqual({ email: "rep@sample.example", website: "", ref: "abc23456" });
   });
 
+  it("sends the beta form's answers and leaves out empty ones", async () => {
+    let sent: unknown;
+    const fake = (async (_url: string, init?: RequestInit) => {
+      sent = JSON.parse(String(init!.body));
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+    await joinWaitlist("rep@sample.example", "sample.example", fake, "", { builds: "solo-builder", calls: "", crm: "none" });
+    expect(sent).toEqual({ email: "rep@sample.example", website: "sample.example", builds: "solo-builder", crm: "none" });
+  });
+
   it("passes on the server's message, or says to try again", async () => {
     const refusing = (async () => Response.json({ error: "Enter an email address." }, { status: 400 })) as typeof fetch;
     expect(await joinWaitlist("x", "", refusing)).toEqual({ ok: false, error: "Enter an email address." });

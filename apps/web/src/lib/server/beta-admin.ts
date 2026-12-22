@@ -1,5 +1,5 @@
 import { betaApprovedEmail, type SendMail } from "@prepwon/auth";
-import { BetaError, type BetaPlace, type BetaSignup, type BetaStore } from "@prepwon/db";
+import { BETA_QUESTIONS, BetaError, type BetaPlace, type BetaSignup, type BetaStore } from "@prepwon/db";
 import { NEXT_BATCH } from "@/lib/beta-waitlist";
 
 /**
@@ -24,11 +24,29 @@ export interface WaitlistView {
   waiting: BetaPlace[];
   approved: BetaSignup[];
   declined: BetaSignup[];
+  /** Each email's beta form answers as one line, for people who gave any. */
+  answers: Record<string, string>;
+}
+
+/** A sign-up's answers as one line, like "Automation Agency · 6–20 Calls a Month · HubSpot"; empty when none. */
+export function answersLine(signup: Pick<BetaSignup, "builds" | "calls" | "crm">): string {
+  return [
+    signup.builds && BETA_QUESTIONS.builds[signup.builds],
+    signup.calls && `${BETA_QUESTIONS.calls[signup.calls]} Calls a Month`,
+    signup.crm && (signup.crm === "none" ? "No CRM" : BETA_QUESTIONS.crm[signup.crm]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export async function waitlistView(beta: BetaStore): Promise<WaitlistView> {
   const [waiting, approved, declined] = await Promise.all([beta.queue(), beta.list("approved"), beta.list("declined")]);
-  return { waiting, approved, declined };
+  const answers: Record<string, string> = {};
+  for (const signup of [...waiting.map((w) => w.signup), ...approved, ...declined]) {
+    const line = answersLine(signup);
+    if (line) answers[signup.email] = line;
+  }
+  return { waiting, approved, declined, answers };
 }
 
 async function guarded(deps: BetaAdminDeps, admin: string, run: () => Promise<AdminResult>): Promise<AdminResult> {

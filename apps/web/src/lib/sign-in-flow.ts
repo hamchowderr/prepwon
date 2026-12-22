@@ -42,18 +42,26 @@ export type WaitlistPlace = { place: number; friends: number; shareUrl: string }
 
 export type JoinResult = ({ ok: true } & Partial<WaitlistPlace>) | { ok: false; error: string };
 
-/** Puts the email on the beta waitlist through /api/waitlist; `ref` is a friend's share code. */
+/** The beta form's answers as they arrive in the link from prepwon.com: choice keys, checked by the server. */
+export type WaitlistAnswers = { builds?: string; calls?: string; crm?: string };
+
+/**
+ * Puts the email on the beta waitlist through /api/waitlist; `ref` is a friend's
+ * share code and `answers` the beta form's answers. Empty values are left out.
+ */
 export async function joinWaitlist(
   email: string,
   website: string,
   fetcher: typeof fetch = fetch,
   ref = "",
+  answers: WaitlistAnswers = {},
 ): Promise<JoinResult> {
+  const given = Object.fromEntries(Object.entries(answers).filter(([, value]) => value));
   try {
     const res = await fetcher("/api/waitlist", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(ref ? { email, website, ref } : { email, website }),
+      body: JSON.stringify({ email, website, ...(ref ? { ref } : {}), ...given }),
     });
     if (res.ok) {
       const body = (await res.json().catch(() => ({}))) as Partial<WaitlistPlace>;

@@ -18,12 +18,17 @@ export { orgDbOptionsFromEnv, type TursoDatabases, type TursoOptions, tursoDbNam
 export { CONTROL_MIGRATIONS, ORG_MIGRATIONS } from './schema.ts';
 export {
   adminEmailsFromEnv,
+  type BetaAnswers,
+  type BetaChoice,
   BetaError,
+  type BetaQuestion,
+  BETA_QUESTIONS,
   type BetaPlace,
   type BetaSignup,
   type BetaStatus,
   type BetaStore,
   betaStore,
+  cleanBetaAnswers,
   rankWaiting,
   SPOTS_PER_FRIEND,
 } from './beta.ts';
