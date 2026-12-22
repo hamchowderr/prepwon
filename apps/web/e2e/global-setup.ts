@@ -35,7 +35,9 @@ async function waitForServer(url: string, timeoutMs: number): Promise<void> {
 
 export default async function globalSetup() {
   if (!process.env.E2E_SKIP_BUILD) {
-    const build = spawnSync("npx", ["next", "build"], { cwd: APP, stdio: "inherit" });
+    // Run Next's own CLI with this Node: "npx" is a .cmd file on Windows, which spawnSync cannot start without a shell.
+    const next = join(APP, "../../node_modules/next/dist/bin/next");
+    const build = spawnSync(process.execPath, [next, "build"], { cwd: APP, stdio: "inherit" });
     if (build.status !== 0) throw new Error("next build failed");
   }
   if (!existsSync(join(STANDALONE, "server.js"))) throw new Error("No standalone build: run next build first");
