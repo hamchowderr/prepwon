@@ -1,0 +1,18 @@
+{
+  "uid": "prepwon_app",
+  "type": "app",
+  "config": {
+    "name": "Prepwon",
+    "description": "Adds each booked call's report to the matching HubSpot contact.",
+    "distribution": "marketplace",
+    "isUserLevel": false,
+    "auth": {
+      "type": "oauth",
+      "redirectUrls": ["https://backend.composio.dev/api/v1/auth-apps/add"],
+      "requiredScopes": ["oauth", "crm.objects.contacts.read", "crm.objects.contacts.write", "crm.schemas.contacts.read", "crm.schemas.contacts.write"],
+      "optionalScopes": [],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": { "fetch": [], "iframe": [], "img": [] }
+  }
+}

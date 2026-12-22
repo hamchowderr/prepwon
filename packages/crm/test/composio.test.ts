@@ -50,9 +50,9 @@ describe('HubSpot through Composio', () => {
     expect(created.map((x) => x.args)).toEqual([
       { objectType: 'contacts', name: 'prepwon_report', label: 'Prepwon Report', type: 'string', fieldType: 'textarea', groupName: 'contactinformation', description: 'Written by Prepwon.' },
     ]);
-    expect(c.calls.filter((x) => x.slug === 'HUBSPOT_PARTIALLY_UPDATE_CONTACT_USING_CONTACT_ID').map((x) => x.args)).toEqual([
-      { contactId: '77', properties: { prepwon_focus: 'Conversion', prepwon_report: 'Ready' } },
-      { contactId: '77', properties: { prepwon_report: 'Ready again' } },
+    expect(c.calls.filter((x) => x.slug === 'HUBSPOT_UPDATE_CONTACT').map((x) => x.args)).toEqual([
+      { contactId: '77', custom_properties: { prepwon_focus: 'Conversion', prepwon_report: 'Ready' } },
+      { contactId: '77', custom_properties: { prepwon_report: 'Ready again' } },
     ]);
 
     await crm.addNote('77', { title: 'Prepwon Report', html: '<p>Focus: Conversion</p>', kind: 'note' });
@@ -64,7 +64,7 @@ describe('HubSpot through Composio', () => {
           hs_timestamp: '2026-12-16T12:00:00.000Z',
           hs_note_body: '<p><strong>Prepwon Report</strong></p><p>Focus: Conversion</p>',
         },
-        associations: [{ to__id: '77', types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
+        associations: [{ to: { id: '77' }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
       },
     });
   });
@@ -191,8 +191,9 @@ describe('Salesforce through Composio', () => {
 /**
  * Composio's published input schemas for every tool the adapters call (the tool's
  * `input_parameters`, trimmed to types and keys). A renamed tool or argument fails here
- * before it fails in a user's CRM. Refresh from GET /api/v3/tools/<slug> when a toolkit
- * version is bumped.
+ * before it fails in a user's CRM. When a toolkit version is bumped, set it in
+ * composio-tools.live.test.ts, run that file with COMPOSIO_LIVE=1, and refresh what it
+ * names from GET /api/v3/tools/<slug>?version=<version>.
  */
 type Schema = { type?: string; required?: string[]; properties?: Record<string, Schema>; items?: Schema; additionalProperties?: boolean | Schema; enum?: unknown[]; anyOf?: Schema[] };
 const inputSchemas = schemas as unknown as Record<string, Schema>;
