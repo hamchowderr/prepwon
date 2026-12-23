@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { bookingBot } from '../bookings/bot.ts';
 import { buildReport, type FindPlaybook, type Report } from './build.ts';
 import type { ReportResearch } from './checklist.ts';
+import { endBrokenRun, failedReason, keepsEarlier, type ReportRun, RESEARCH_FAILED, savedReport } from './keep.ts';
 import { reportFields, reportNote } from './note.ts';
 import { type Problem, problemsPrompt, problemsSchema, verifyProblems } from './problems.ts';
 import { type Research, runReportResearch } from './research.ts';
@@ -127,7 +128,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
       } catch (error) {
         console.warn(`[BOOKING] research failed for ${inputData.bookingId}: ${errorText(error)}`);
         if (isCapReached(error)) return { ...inputData, research: null, notes: [error.message] };
-        return { ...inputData, research: null, notes: ['The research did not finish, so this report has no findings yet.'] };
+        return { ...inputData, research: null, notes: [RESEARCH_FAILED] };
       }
     },
   });
@@ -168,11 +169,15 @@ export function createBookingWorkflow(deps: BookingDeps) {
       const report: Report = buildReport({ prospect: booking.prospect, research: r, problems, playbook, services, industry: matchIndustry(industry, siteText), notes });
       const status: 'ready' | 'incomplete' = r && !problemsFailed ? 'ready' : 'incomplete';
       const db = await deps.control.openOrgDb(booking.orgId);
+      // A run that found less than the saved report leaves it in place and says why.
+      const earlier = await savedReport(db, booking.bookingId);
+      const kept = earlier && keepsEarlier(earlier.content, report, problemsFailed) ? earlier : null;
+      const saved = kept ? { status: kept.status, content: kept.content, run: { failed: failedReason(report) } satisfies ReportRun } : { status, content: report, run: null };
       const { rows } = await db.execute({
-        sql: `UPDATE reports SET status = ?, content = ?, updated_at = ? WHERE booking_id = ? RETURNING id`,
-        args: [status, JSON.stringify(report), now().toISOString(), booking.bookingId],
+        sql: `UPDATE reports SET status = ?, content = ?, run = ?, updated_at = ? WHERE booking_id = ? RETURNING id`,
+        args: [saved.status, JSON.stringify(saved.content), saved.run && JSON.stringify(saved.run), now().toISOString(), booking.bookingId],
       });
-      return { ...booking, reportId: String(rows[0]!.id), status };
+      return { ...booking, reportId: String(rows[0]!.id), status: saved.status };
     },
   });
 
@@ -247,18 +252,13 @@ export function createBookingWorkflow(deps: BookingDeps) {
 /**
  * Starts the booking workflow for a stored booking and resolves when it ends.
  * A run that does not succeed leaves no report stuck in 'researching': it is
- * marked incomplete with a note, and the failure is thrown for the caller to log.
+ * marked incomplete with a note, or the earlier report comes back, and the
+ * failure is thrown for the caller to log.
  */
 export async function runBooking(mastra: Mastra, control: ControlDb, orgId: string, bookingId: string) {
   const run = await mastra.getWorkflow('booking').createRun({ resourceId: orgId });
   const result = await run.start({ inputData: { orgId, bookingId } });
   if (result.status === 'success') return result.result as z.infer<typeof Done>;
-  const db = await control.openOrgDb(orgId);
-  await db.execute({
-    sql: `UPDATE reports SET status = 'incomplete', updated_at = ?,
-            content = json_object('version', 1, 'notes', json_array('The report could not be finished. Try the booking again.'))
-          WHERE booking_id = ? AND status = 'researching'`,
-    args: [new Date().toISOString(), bookingId],
-  });
+  await endBrokenRun(await control.openOrgDb(orgId), bookingId);
   throw new Error(`Booking workflow ${result.status}: ${result.status === 'failed' ? errorText(result.error) : ''}`);
 }

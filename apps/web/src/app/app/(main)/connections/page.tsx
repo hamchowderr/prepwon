@@ -181,7 +181,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const owner = org.role === "owner";
   const calendars = loadedCalendars && "view" in loadedCalendars ? loadedCalendars.view : null;
   const chat = loadedChat && "view" in loadedChat ? loadedChat.view : null;
-  const crmList = [...crm.states, fluentcrm];
+  const crmList = [fluentcrm, ...crm.states];
   const states = [...crmList, ...payments.states];
   const groups = directory({ crm: crmList, payments: payments.states, calendars, chat });
   const card = openCard(params, groups);

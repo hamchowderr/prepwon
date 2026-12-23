@@ -5,7 +5,7 @@ import type { ConnectionState, Provider } from "@/lib/server/connections";
 const off = (provider: Provider): ConnectionState => ({ provider, state: "not-connected" });
 const on = (provider: Provider): ConnectionState => ({ provider, state: "connected", accountId: "ca", since: "2026-12-20T00:00:00Z", status: "ACTIVE" });
 const full: DirectoryInput = {
-  crm: [off("gohighlevel"), on("hubspot"), off("salesforce"), off("fluentcrm")],
+  crm: [off("fluentcrm"), off("gohighlevel"), on("hubspot"), off("salesforce")],
   payments: [off("stripe")],
   calendars: { platforms: ["google_calendar", "microsoft_outlook"], calendars: [] },
   chat: { platforms: ["slack", "teams", "telegram"], channels: [] },

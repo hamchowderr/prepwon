@@ -145,6 +145,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.goto(`${base()}/app/connections`);
   const cards = (group: string) => page.getByRole("region", { name: new RegExp(`^${group}`) }).getByRole("link");
   for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 4], ["Channels", 3]] as const) await expect(cards(group)).toHaveCount(count);
+  await expect(cards("CRM")).toHaveText([/^FluentCRM/, /^GoHighLevel/, /^HubSpot/, /^Salesforce/]);
   await expect(page.locator("main")).not.toContainText(/Coming Next|Not set up|own calendar|Booking Tool|Calendly/);
   // Every tool shows its logo, an SVG wherever the maker publishes one.
   for (const img of await page.locator("main img, #main img").all()) {

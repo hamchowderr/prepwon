@@ -14,6 +14,7 @@ import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
 import { insertBooking } from '../src/bookings/intake.ts';
 import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
 import type { ReportResearch } from '../src/report/checklist.ts';
+import { keepsEarlier } from '../src/report/keep.ts';
 import { REPORT_CHECKLIST } from '../src/report/plan.ts';
 import { problemsPrompt, verifyProblems } from '../src/report/problems.ts';
 import { runReportResearch } from '../src/report/research.ts';
@@ -398,7 +399,9 @@ describe('booking workflow', () => {
     expect(t.failures).toEqual([expect.stringContaining('Booking workflow failed')]);
     const { status, content } = await t.report(bookingId);
     expect(status).toBe('incomplete');
-    expect(content.notes).toEqual(['The report could not be finished. Try the booking again.']);
+    expect(content.notes).toEqual(['The report could not be finished. Try running it again.']);
+    // A whole report, so the app can draw it.
+    expect(content).toMatchObject({ prospect: { name: 'Ada Lee' }, facts: [], problems: [] });
   });
 
   it('skips research for a booking with no website and asks for it on the call', async () => {
@@ -577,6 +580,81 @@ describe('running a report again', () => {
     expect(requests).toHaveLength(bots);
     expect(crm.log).toHaveLength(notes);
     expect(t.failures).toEqual([]);
+  });
+
+  it('keeps the earlier report when the new run finds nothing, and says why', async () => {
+    const good = recorded;
+    let next: () => ReportResearch = () => good;
+    const t = await setup({ research: async () => next() });
+    const bookingId = await t.post();
+    const before = await t.report(bookingId);
+    expect(before.status).toBe('ready');
+    expect(before.content.problems.length).toBeGreaterThan(0);
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    const again = async () => {
+      expect((await rerun(t, bookingId, rep.cookie)).status).toBe(202);
+      await Promise.all(t.pending.splice(0));
+      return (await t.db.execute({ sql: 'SELECT run FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]!.run;
+    };
+
+    next = () => {
+      throw new Error('Firecrawl 429');
+    };
+    expect(await again()).toBe(JSON.stringify({ failed: 'The research did not finish.' }));
+    expect(await t.report(bookingId)).toEqual(before);
+
+    next = () => ({ ...good, enrichments: {} });
+    expect(await again()).toBe(JSON.stringify({ failed: 'The research found nothing this time.' }));
+    expect(await t.report(bookingId)).toEqual(before);
+
+    // A run that works clears the reason.
+    next = () => good;
+    expect(await again()).toBeNull();
+    expect(await t.report(bookingId)).toEqual(before);
+  });
+
+  it('keeps the earlier report when the month has no research left', async () => {
+    const t = await setup({ limits: { bot_minutes: null, research_runs: 1, model_tokens: null, practice_minutes: null } });
+    const bookingId = await t.post();
+    const before = await t.report(bookingId);
+    expect(before.status).toBe('ready');
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    await rerun(t, bookingId, rep.cookie);
+    await Promise.all(t.pending.splice(0));
+    expect(await t.report(bookingId)).toEqual(before);
+    const { run } = (await t.db.execute({ sql: 'SELECT run FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]!;
+    expect(JSON.parse(String(run)).failed).toMatch(/research/i);
+  });
+
+  it('brings the earlier report back when the run breaks', async () => {
+    let breaks = false;
+    const t = await setup({
+      findPlaybook: async () => {
+        if (breaks) throw new Error('library down');
+        return { playbook: PLAYBOOK, services: [] };
+      },
+    });
+    const bookingId = await t.post();
+    const before = await t.report(bookingId);
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    breaks = true;
+    await rerun(t, bookingId, rep.cookie);
+    await Promise.all(t.pending.splice(0));
+    expect(t.failures).toHaveLength(1);
+    expect(await t.report(bookingId)).toEqual(before);
+  });
+
+  it('never keeps findings from another website, or hides that the first run lost the problems', () => {
+    const build = (website: string, research: ReportResearch | null) => buildReport({ prospect: { name: 'A', email: 'a@b.co', website }, research, problems: [], playbook: null, notes: [] });
+    expect(keepsEarlier(build('https://b.co', recorded), build('https://b.co', null), false)).toBe(true);
+    expect(keepsEarlier(build('https://b.co', recorded), build('https://c.co', null), false)).toBe(false);
+    expect(keepsEarlier(null, build('https://b.co', null), false)).toBe(false);
+    expect(keepsEarlier({ version: 1, notes: ['x'] } as unknown as Report, build('https://b.co', null), false)).toBe(false);
+    // The earlier one had no problems either, so the new facts are the better report.
+    expect(keepsEarlier(build('https://b.co', recorded), build('https://b.co', recorded), true)).toBe(false);
   });
 
   it('researches the website a rep types for a guest who gave none, and changes nothing for a bad one', async () => {
