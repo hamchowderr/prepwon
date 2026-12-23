@@ -10,9 +10,9 @@ export function TypedNotesForm({ bookingId, typed }: { bookingId: string; typed:
   const id = useId();
   const [state, action, pending] = useActionState(writeFromNotes, { error: null, text: typed ?? "" });
   return (
-    <Panel aria-labelledby={`${id}-title`}>
+    <Panel className="flex flex-col" aria-labelledby={`${id}-title`}>
       <PanelHead id={`${id}-title`} title="What Was Said On The Call" />
-      <form action={action} noValidate className="flex flex-col gap-3 px-5 pb-5">
+      <form action={action} noValidate className="flex grow flex-col gap-3 px-5 pb-5">
         <input type="hidden" name="bookingId" value={bookingId} />
         <p id={`${id}-help`} className="m-0 text-sm text-pw-ink2">
           There is no recording to write from. Type what you remember: what they want, what is in the way, any numbers they gave and what you agreed.
@@ -32,7 +32,7 @@ export function TypedNotesForm({ bookingId, typed }: { bookingId: string; typed:
             {state.error}
           </p>
         )}
-        <button type="submit" disabled={pending} className={cn(primaryAction, "min-h-11 self-start")}>
+        <button type="submit" disabled={pending} className={cn(primaryAction, "mt-auto min-h-11 self-start")}>
           {pending ? "Saving…" : "Write The Notes And The Page"}
         </button>
       </form>

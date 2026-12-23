@@ -655,6 +655,37 @@ describe('running a report again', () => {
     expect(changed(report('4.3 from 87 reviews', 'Roofs', 'All work'), report('4.4 from 90 reviews', 'Roofs', '1 broken'))).toEqual(['rating', 'site_links']);
   });
 
+  it('keeps every run that found something, and uses the newest', async () => {
+    let next: () => ReportResearch = () => recorded;
+    const t = await setup({ research: async () => next() });
+    const bookingId = await t.post();
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    const again = async () => {
+      await rerun(t, bookingId, rep.cookie);
+      await Promise.all(t.pending.splice(0));
+    };
+    const versions = async () => (await t.db.execute('SELECT id, status, content FROM report_versions ORDER BY rowid')).rows;
+    const used = async () => (await t.db.execute('SELECT version_id FROM reports')).rows[0]!.version_id;
+    expect(await used()).toBe((await versions())[0]!.id);
+
+    const { services: _services, ...rest } = recorded.enrichments;
+    next = () => ({ ...recorded, enrichments: rest });
+    await again();
+    const two = await versions();
+    expect(two).toHaveLength(2);
+    expect(await used()).toBe(two[1]!.id);
+    expect(JSON.parse(String(two[1]!.content))).toEqual((await t.report(bookingId)).content);
+
+    // A run that found nothing is not one to go back to.
+    next = () => {
+      throw new Error('down');
+    };
+    await again();
+    expect(await versions()).toHaveLength(2);
+    expect(await used()).toBe(two[1]!.id);
+  });
+
   it('starts again a run a server restart cut off, once it has stood still', async () => {
     const t = await setup();
     const bookingId = await t.post();
