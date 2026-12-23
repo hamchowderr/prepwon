@@ -54,11 +54,17 @@ test("an invited teammate joins as a member, sees the company, and cannot change
   await expect(sam.getByRole("list", { name: "Team Members" })).toContainText(`owner-${stamp}@agency.example`);
   await expect(sam.getByRole("list", { name: "Team Members" })).toContainText(`${teammate} (You)`);
 
-  await sam.goto(`${base()}/app/connections`);
-  await expect(sam.getByText("Only an owner of your company can connect or disconnect tools.")).toBeVisible();
-  await sam.getByRole("button", { name: "Another Tool" }).click();
-  await expect(sam.getByRole("button", { name: "Make Webhook Address" })).toBeDisabled();
-  await expect(sam.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  // A member sees the company's tools without changing them, and connects their own calendar.
+  await sam.goto(`${base()}/app/connections?open=hubspot`);
+  await expect(sam.getByText("Only an owner of your company can connect or disconnect HubSpot.")).toBeVisible();
+  await expect(sam.getByRole("button", { name: "Connect HubSpot" })).toBeDisabled();
+  await sam.goto(`${base()}/app/connections?open=google_calendar`);
+  await expect(sam.getByRole("button", { name: "Connect Google Calendar" })).toBeEnabled();
+  await expect(sam.getByRole("list", { name: "Team Calendars" })).toHaveCount(0);
+  // The owner sees who has connected a calendar.
+  await page.goto(`${base()}/app/connections?open=google_calendar`);
+  await expect(page.getByRole("list", { name: "Team Calendars" }).getByRole("listitem").filter({ hasText: teammate })).toContainText("Not Connected");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/connection-team.png` });
 
   await sam.getByRole("button", { name: "Switch company" }).click();
   await sam.getByRole("menuitem", { name: new RegExp(companyB) }).click();

@@ -18,7 +18,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await page.getByLabel("Headline").fill("Every call answered");
   await page.getByLabel("Review Requests").check();
   // Stripe is not connected: the rep pastes their own pay link.
-  await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?section=payments");
+  await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?open=stripe");
   await page.getByLabel("Pay Link").fill("http://pay.example.com/acme");
   await page.getByRole("button", { name: "Make The Link Live" }).click();
   await expect(page.getByText("The pay link must start with https://")).toBeVisible();

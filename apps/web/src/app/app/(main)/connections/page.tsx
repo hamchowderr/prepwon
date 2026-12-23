@@ -1,353 +1,213 @@
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
-import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
-import { bookingToolName } from "@prepwon/domain";
-import { TOOLS, type Tool } from "@/lib/integrations";
-import { bookingsArrive, openTool, signedInTools } from "@/lib/booking-setup";
-import { connectedLabel, openSection } from "@/lib/connection-sections";
-import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
 import { headers } from "next/headers";
-import { apiBase } from "@/lib/server/api";
-import { loadHook } from "@/lib/server/booking-hook";
+import Link from "next/link";
+import { CalendarAccounts, TeamCalendars } from "@/components/app/calendar-accounts";
+import { ChatAccount } from "@/components/app/chat-accounts";
+import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { isPlatform } from "@/lib/calendars";
+import { directory, openCard, PROVIDER_TOOLS } from "@/lib/connection-directory";
 import { loadCalendars } from "@/lib/server/calendars";
-import { CalendarAccounts } from "@/components/app/calendar-accounts";
-import { ChatAccounts } from "@/components/app/chat-accounts";
-import { loadChatChannels } from "@/lib/server/notice-channels";
+import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
+import { isChatPlatform, loadChatChannels } from "@/lib/server/notice-channels";
+import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
+import { teamView } from "@/lib/server/team";
+import { cn } from "@/lib/utils";
 import { connectTool, disconnectTool } from "./actions";
-import { BookingTools } from "./booking-tools";
-import { ConnectionSections } from "./connection-sections";
+import { Directory } from "./directory";
 
 export const metadata: Metadata = { title: "Connections" };
 export const dynamic = "force-dynamic";
 
-const INFO: Record<Provider, { tool: Tool; does: string; lost: string }> = {
+/** What each sign-in does for the company, what its sign-in page asks for, and what stops when it expires. */
+const INFO: Record<Provider, { does: string; asks?: string; lost: string }> = {
   gohighlevel: {
-    tool: TOOLS.gohighlevel,
-    does: "Reads contacts, opportunities and booking answers. Writes notes and stages you allow.",
+    does: "Reads contacts and opportunities. Writes notes and stages you allow.",
+    asks: "GoHighLevel asks for a Location ID only if your agency has several sub-accounts.",
     lost: "Reconnect to keep notes flowing.",
   },
-  hubspot: {
-    tool: TOOLS.hubspot,
-    does: "Contacts, notes, deals and meetings. Calls booked through your HubSpot Meetings links get reports too.",
-    lost: "Reconnect to keep notes flowing.",
-  },
-  salesforce: { tool: TOOLS.salesforce, does: "Adds each report and your call notes to the matching contact or lead, and a new lead when there is none.", lost: "Reconnect to keep notes flowing." },
-  stripe: {
-    tool: TOOLS.stripe,
-    does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.",
-    lost: "Reconnect so new follow-up pages get a pay link.",
-  },
-  acuity_scheduling: {
-    tool: TOOLS.acuity,
-    does: "Reads new, moved and cancelled appointments every 10 minutes, with the intake form answers. Changes nothing in Acuity.",
-    lost: "Reconnect so new appointments keep getting reports.",
-  },
-  zoho_bookings: {
-    tool: TOOLS.zohoBookings,
-    does: "Reads new, moved and cancelled appointments every 10 minutes, with the booking form answers. Changes nothing in Zoho.",
-    lost: "Reconnect so new appointments keep getting reports.",
-  },
+  hubspot: { does: "Adds each report and your call notes to the matching contact, and a new contact when there is none.", lost: "Reconnect to keep notes flowing." },
+  salesforce: { does: "Adds each report and your call notes to the matching contact or lead, and a new lead when there is none.", lost: "Reconnect to keep notes flowing." },
+  stripe: { does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.", lost: "Reconnect so new follow-up pages get a pay link." },
 };
 
 type Notice = { tone: "good" | "warn"; text: string };
 /** Where Slack's sign-in comes back: `?slack=` from the API server. */
 const SLACK_RESULT: Record<string, Notice> = {
   connected: { tone: "good", text: "Slack is connected. Your notices come to you there now." },
-  no_member: { tone: "warn", text: "That didn't work: nobody in that Slack workspace uses your sign-in email. Connect the workspace where you use it." },
   expired: { tone: "warn", text: "That didn't work: the Slack sign-in took too long or was already used. Choose Connect Slack again." },
   unavailable: { tone: "warn", text: "Slack is not set up on this server yet." },
   failed: { tone: "warn", text: "That didn't work: the Slack sign-in did not finish. Try again in a moment." },
 };
-const CHAT_REMOVED: Notice = { tone: "good", text: "Disconnected. Your notices stay in the app." };
-const CHAT_FAILED: Notice = { tone: "warn", text: "That chat app could not be disconnected. Try again in a moment." };
+const CHAT_RESULT: Record<string, Notice> = {
+  removed: { tone: "good", text: "Disconnected. Your notices stay in the app." },
+  failed: { tone: "warn", text: "That chat app could not be disconnected. Try again in a moment." },
+};
+const CALENDAR_RESULT: Record<string, Notice> = {
+  removed: { tone: "good", text: "The calendar is disconnected. Its meetings no longer get a bot." },
+  "not-removed": { tone: "warn", text: "That calendar could not be disconnected. Try again in a moment." },
+  failed: { tone: "warn", text: "That didn't work: the calendar sign-in did not start. Try again in a moment." },
+};
+const PROVIDER_FAILED: Notice = {
+  tone: "warn",
+  text: "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact.",
+};
 
-const NOT_SET_UP = "Not set up on this server yet";
+/** What a sign-in or a change that just came back did, in words. */
+function noticeFor(params: Record<string, string | string[] | undefined>, states: ConnectionState[]): Notice | null {
+  const one = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : "");
+  if (one("slack")) return SLACK_RESULT[one("slack")] ?? SLACK_RESULT.failed!;
+  if (one("chat")) return CHAT_RESULT[one("chat")] ?? null;
+  if (one("calendar")) return CALENDAR_RESULT[one("calendar")] ?? null;
+  // A member's refused change needs no notice: the page already says only owners connect tools.
+  if (one("error")) return one("error") === "owner" ? null : PROVIDER_FAILED;
+  const back = states.find((s) => s.provider === one("back"));
+  if (!back) return null;
+  const { name } = PROVIDER_TOOLS[back.provider];
+  return back.state === "connected" ? { tone: "good", text: `${name} is connected.` } : { tone: "warn", text: `The ${name} sign-in did not finish. Try again.` };
+}
 
-type Search = Promise<Record<string, string | string[] | undefined>>;
-
-function Row({
-  tool,
-  chip,
-  does,
-  account,
-  actions,
-}: {
-  tool: Tool;
-  chip: React.ReactNode;
-  does: string;
-  account?: string;
-  actions: React.ReactNode;
-}) {
+function Banner({ tone, children }: { tone: Notice["tone"] | "plain"; children: React.ReactNode }) {
+  const look = { good: "bg-pw-good-bg text-pw-good", warn: "bg-pw-warn-bg text-pw-warn", plain: "bg-pw-panel text-pw-ink2" }[tone];
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-pw-line px-5 py-4 first:border-t-0">
-      <Logo src={tool.logo} alt="" />
+    <p role={tone === "warn" ? "alert" : "status"} className={cn("m-0 rounded-pw-10 px-4 py-3 text-sm font-semibold", look)}>
+      {children}
+    </p>
+  );
+}
+
+/** A tool the company signs in to once: what it does, and its button. */
+function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
+  const { does, asks, lost } = INFO[state.provider];
+  const { name } = PROVIDER_TOOLS[state.provider];
+  const connected = state.state === "connected";
+  const linked = connected || state.state === "needs-attention";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-pw-line px-4 py-4 sm:px-5">
       <div className="min-w-[14rem] flex-1 leading-snug">
-        <p className="m-0 flex flex-wrap items-center gap-2">
-          <span className="font-bold text-pw-ink">{tool.name}</span>
-          {chip}
-        </p>
         <p className="m-0 text-sm text-pw-ink2">{does}</p>
-        {account && <p className="m-0 text-xs text-pw-ink3">{account}</p>}
+        {!linked && asks && <p className="m-0 mt-1 text-sm text-pw-ink2">{asks}</p>}
+        {linked && (
+          <p className={cn("m-0 mt-1 text-sm", connected ? "text-pw-ink3" : "font-semibold text-pw-warn")}>
+            {connected
+              ? `Connected ${new Date(state.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+              : `The sign-in stopped working. ${lost}`}
+          </p>
+        )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">{actions}</div>
-    </li>
-  );
-}
-
-function ComingNext({ tool, does }: { tool: Tool; does: string }) {
-  return (
-    <Row
-      tool={tool}
-      chip={<Chip>Not Connected</Chip>}
-      does={does}
-      actions={
-        <button type="button" disabled className={secondaryAction}>
-          Coming Next
-        </button>
-      }
-    />
-  );
-}
-
-function ConnectionRow({ state, owner }: { state: ConnectionState; owner: boolean }) {
-  const { tool, does, lost } = INFO[state.provider];
-  const signIn = `Sign in with ${tool.name}`;
-  if (state.state === "unavailable") {
-    return (
-      <Row
-        tool={tool}
-        chip={<Chip>Not Connected</Chip>}
-        does={does}
-        actions={
-          <span className="flex flex-col items-end gap-1">
-            <button type="button" disabled className={secondaryAction}>
-              {signIn}
-            </button>
-            <span className="text-xs text-pw-ink3">{NOT_SET_UP}</span>
-          </span>
-        }
-      />
-    );
-  }
-  const provider = <input type="hidden" name="provider" value={state.provider} />;
-  if (state.state === "not-connected") {
-    return (
-      <Row
-        tool={tool}
-        chip={<Chip>Not Connected</Chip>}
-        does={does}
-        account={`Sign in with your ${tool.name} account. You can disconnect any time.`}
-        actions={
+      <div className="flex flex-wrap items-center gap-2">
+        {!connected && (
           <form action={connectTool}>
-            {provider}
+            <input type="hidden" name="provider" value={state.provider} />
             <button type="submit" className={primaryAction} disabled={!owner}>
-              {signIn}
+              {linked ? "Reconnect" : `Connect ${name}`}
             </button>
           </form>
-        }
-      />
-    );
-  }
-  const since = new Date(state.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const connected = state.state === "connected";
-  return (
-    <Row
-      tool={tool}
-      chip={connected ? <Chip tone="good">Connected</Chip> : <Chip tone="warn">Needs Attention</Chip>}
-      does={does}
-      account={
-        connected
-          ? `Connected for your whole company since ${since}.`
-          : `The sign-in stopped working (${state.status.toLowerCase()}). ${lost}`
-      }
-      actions={
-        <>
-          {!connected && (
-            <form action={connectTool}>
-              {provider}
-              <button type="submit" className={primaryAction} disabled={!owner}>
-                Reconnect
-              </button>
-            </form>
-          )}
+        )}
+        {linked && (
           <form action={disconnectTool}>
-            {provider}
+            <input type="hidden" name="provider" value={state.provider} />
             <button type="submit" className={secondaryAction} disabled={!owner}>
               Disconnect
             </button>
           </form>
-        </>
-      }
-    />
+        )}
+      </div>
+    </div>
   );
 }
 
-/** A booking tool's sign-in, under that tool's own heading. */
-function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
-  return (
-    <ul className="m-0 list-none border-t border-pw-line p-0">
-      <ConnectionRow state={state} owner={owner} />
-    </ul>
-  );
-}
+type Search = Promise<Record<string, string | string[] | undefined>>;
 
-/** What Prepwon connects to, and which of them this company has connected (Crm.html, LaunchBot.html). */
+/** Every tool the company can connect; `?open=` shows one of them, with its own way to connect. */
 export default async function ConnectionsPage({ searchParams }: { searchParams: Search }) {
-  const { org } = await requireOrg();
+  const { org, user } = await requireOrg();
   const params = await searchParams;
   const setup = composioFromEnv();
-  const ready = apiBase() !== null;
   const cookie = (await headers()).get("cookie");
-  const [{ states, error }, payments, scheduling, hook, calendars, chat] = await Promise.all([
+  const [crm, payments, loadedCalendars, loadedChat] = await Promise.all([
     crmStates(setup, org.id),
     connectionStates(setup, org.id, "payments"),
-    connectionStates(setup, org.id, "scheduling"),
-    ready ? loadHook(org.id, cookie) : Promise.resolve(null),
     loadCalendars(org.id, cookie),
     loadChatChannels(org.id, cookie),
   ]);
-  const connectedCount = states.filter((s) => s.state === "connected").length;
-  const hookView = hook && "view" in hook ? hook.view : null;
-  const signedIn = signedInTools(scheduling.states.filter((s) => s.state === "connected").map((s) => s.provider));
-  const bookingInUse = [...new Set([...(hookView?.tool ? [hookView.tool] : []), ...signedIn])];
-  const hubspot = states.find((s) => s.provider === "hubspot");
-  const calendarView = calendars && "view" in calendars ? calendars.view : null;
-  const calendarCount = calendarView?.calendars.filter((c) => c.status === "connected").length ?? 0;
-  const chatView = chat && "view" in chat ? chat.view : null;
-  const failed = typeof params.error === "string" ? params.error : "";
-  const back = typeof params.back === "string" ? params.back : "";
   const owner = org.role === "owner";
-  const signInRow = (provider: Provider) => {
-    const state = scheduling.states.find((s) => s.provider === provider);
-    return state && <SignIn state={state} owner={owner} />;
-  };
-  const chatNotice =
-    typeof params.slack === "string" ? (SLACK_RESULT[params.slack] ?? SLACK_RESULT.failed!) : params.chat === "removed" ? CHAT_REMOVED : params.chat === "failed" ? CHAT_FAILED : null;
+  const calendars = loadedCalendars && "view" in loadedCalendars ? loadedCalendars.view : null;
+  const chat = loadedChat && "view" in loadedChat ? loadedChat.view : null;
+  const states = [...crm.states, ...payments.states];
+  const groups = directory({ crm: crm.states, payments: payments.states, calendars, chat });
+  const card = openCard(params, groups);
+  const errors = [
+    crm.error ?? payments.error,
+    loadedCalendars && "error" in loadedCalendars ? loadedCalendars.error : null,
+    loadedChat && "error" in loadedChat ? loadedChat.error : null,
+  ].filter(Boolean);
+  const notice = noticeFor(params, states);
+  const banners = (
+    <>
+      {errors.map((e) => (
+        <Banner key={e} tone="warn">
+          {e}
+        </Banner>
+      ))}
+      {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
+    </>
+  );
+  const frame = "flex flex-col gap-4 p-4 sm:px-5";
 
+  if (!card) {
+    return (
+      <div className={frame}>
+        <PageTitle title="Connections" lede="Connect the tools your team already uses." />
+        {banners}
+        {groups.length === 0 && errors.length === 0 && <Banner tone="plain">Connections are not set up on this server yet.</Banner>}
+        <Directory groups={groups} />
+      </div>
+    );
+  }
+
+  const state = states.find((s) => s.provider === card.id);
+  // Calendars and chat apps are a person's own; the rest belongs to the company, so only owners change it.
+  const companyWide = !isPlatform(card.id) && !isChatPlatform(card.id);
+  const team = owner && calendars && isPlatform(card.id) ? (await teamView((await services()).control, org.id)).members : [];
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
-      <PageTitle
-        title="Connections"
-        lede="Connect the tools your team already uses."
-      />
-      {!owner && (
-        <p role="status" className="m-0 rounded-pw-10 bg-pw-panel px-4 py-3 text-sm font-semibold text-pw-ink2">
-          Only an owner of your company can connect or disconnect tools. You can see what is connected.
-        </p>
+    <div className={frame}>
+      <Link href="/app/connections" className="inline-flex min-h-10 w-fit items-center gap-1.5 text-sm font-semibold text-pw-ink2 no-underline hover:text-pw-ink">
+        <ArrowLeft size={16} aria-hidden />
+        All Connections
+      </Link>
+      {banners}
+      {!owner && companyWide && <Banner tone="plain">Only an owner of your company can connect or disconnect {card.name}.</Banner>}
+      <Panel aria-labelledby="card-title">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-5">
+          <Logo src={card.logo} alt="" />
+          <h1 id="card-title" className="m-0 text-xl font-extrabold text-pw-ink">
+            {card.name}
+          </h1>
+          <Chip tone={card.status.tone}>{card.status.label}</Chip>
+        </div>
+        {state ? (
+          <SignIn state={state} owner={owner} />
+        ) : isPlatform(card.id) ? (
+          <div className="border-t border-pw-line">
+            <CalendarAccounts view={calendars} from="connections" platform={card.id} />
+          </div>
+        ) : (
+          isChatPlatform(card.id) &&
+          chat && (
+            <div className="border-t border-pw-line">
+              <ChatAccount platform={card.id} view={chat} />
+            </div>
+          )
+        )}
+      </Panel>
+      {calendars && team.some((m) => m.userId !== user.id) && (
+        <Panel aria-labelledby="team-calendars">
+          <PanelHead id="team-calendars" title="Team Calendars" />
+          <TeamCalendars members={team} view={calendars} />
+        </Panel>
       )}
-      {(error || payments.error || scheduling.error || (failed && failed !== "owner")) && (
-        <p role="alert" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
-          {error ?? payments.error ?? scheduling.error ??
-            "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact."}
-        </p>
-      )}
-      {params.calendar === "failed" && (
-        <p role="alert" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm font-semibold text-pw-warn">
-          That didn&apos;t work: the calendar sign-in did not start. Try again in a moment.
-        </p>
-      )}
-      {chatNotice && (
-        <p
-          role={chatNotice.tone === "good" ? "status" : "alert"}
-          className={`m-0 rounded-pw-10 px-4 py-3 text-sm font-semibold ${chatNotice.tone === "good" ? "bg-pw-good-bg text-pw-good" : "bg-pw-warn-bg text-pw-warn"}`}
-        >
-          {chatNotice.text}
-        </p>
-      )}
-      {back && !failed && (
-        <p role="status" className="m-0 rounded-pw-10 bg-pw-good-bg px-4 py-3 text-sm font-semibold text-pw-good">
-          You&apos;re back from signing in. The list below shows what is connected now.
-        </p>
-      )}
-
-      <ConnectionSections
-        initial={openSection(params)}
-        sections={[
-          {
-            id: "booking",
-            title: "Booking Tools",
-            status: bookingInUse.length === 1 ? (bookingToolName(bookingInUse[0]) ?? connectedLabel(1)) : connectedLabel(bookingInUse.length),
-            attention: scheduling.states.some((s) => s.state === "needs-attention"),
-            content: (
-              <BookingTools
-                owner={owner}
-                ready={ready}
-                view={hookView}
-                error={hook && "error" in hook ? hook.error : null}
-                connected={[
-                  ...signedIn,
-                  ...(hookView?.tool && bookingsArrive(hookView.deliveries) ? [hookView.tool] : []),
-                  ...(hubspot?.state === "connected" ? ["hubspot"] : []),
-                ]}
-                initial={openTool(back || failed, bookingInUse)}
-                signIns={{
-                  acuity: signInRow("acuity_scheduling"),
-                  zoho: signInRow("zoho_bookings"),
-                  hubspot: hubspot && <SignIn state={hubspot} owner={owner} />,
-                }}
-              />
-            ),
-          },
-          {
-            id: "crm",
-            title: "CRM",
-            status: connectedLabel(connectedCount),
-            attention: states.some((s) => s.state === "needs-attention"),
-            content: (
-              <Panel aria-labelledby="crm-title">
-                <PanelHead id="crm-title" title="CRM" aside="One sign-in for the whole company" />
-                <ul className="m-0 list-none p-0">
-                  {states.map((s) => (
-                    <ConnectionRow key={s.provider} state={s} owner={owner} />
-                  ))}
-                  <ComingNext
-                    tool={TOOLS.fluentcrm}
-                    does="Contacts, tags, notes and form answers. Asks for your WordPress site address and an application password."
-                  />
-                </ul>
-              </Panel>
-            ),
-          },
-          {
-            id: "calendar",
-            title: "Calendar",
-            status: connectedLabel(calendarCount),
-            content: (
-              <Panel aria-labelledby="cal-title">
-                <PanelHead id="cal-title" title="Calendar" aside="Each rep connects their own" />
-                <CalendarAccounts view={calendarView} from="connections" />
-              </Panel>
-            ),
-          },
-          {
-            id: "channels",
-            title: "Channels",
-            status: connectedLabel(chatView?.channels.length ?? 0),
-            content: (
-              <Panel aria-labelledby="msg-title">
-                <PanelHead id="msg-title" title="Channels" aside="Each rep connects their own" />
-                <ChatAccounts view={chatView} />
-              </Panel>
-            ),
-          },
-          {
-            id: "payments",
-            title: "Payments",
-            status: connectedLabel(payments.states.filter((s) => s.state === "connected").length),
-            attention: payments.states.some((s) => s.state === "needs-attention"),
-            content: (
-              <Panel aria-labelledby="pay-title">
-                <PanelHead id="pay-title" title="Payments" aside="One sign-in for the whole company" />
-                <ul className="m-0 list-none p-0">
-                  {payments.states.map((s) => (
-                    <ConnectionRow key={s.provider} state={s} owner={owner} />
-                  ))}
-                </ul>
-              </Panel>
-            ),
-          },
-        ]}
-      />
     </div>
   );
 }

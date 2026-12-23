@@ -5,7 +5,7 @@ import { loadCalendars, loadEvents, removeCalendar, setSales, setSkip, startConn
 const env = { PREPWON_API_URL: "https://api.example" };
 const view = {
   platforms: ["google_calendar"],
-  calendars: [{ id: "cal_1", userId: "u1", platform: "google_calendar", email: "rep@agency.example", status: "connected" }],
+  calendars: [{ id: "cal_1", userId: "u1", mine: true, platform: "google_calendar", email: "rep@agency.example", status: "connected" }],
 };
 
 describe("reading a rep's calendars", () => {
