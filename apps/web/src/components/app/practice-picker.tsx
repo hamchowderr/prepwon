@@ -1,7 +1,7 @@
 "use client";
 
 import { PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeIndustry, type PracticeManner } from "@prepwon/domain";
-import { Building2, MessageCircle, Phone, Shuffle, ThumbsDown, Timer, type LucideIcon } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, MessageCircle, Phone, Shuffle, ThumbsDown, Timer, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -9,6 +9,7 @@ import { useAppearance } from "@/components/app/appearance";
 import { INDUSTRY_ICONS } from "@/components/app/industry-icons";
 import { LocalTime } from "@/components/app/local-time";
 import { Panel, PanelHead, primaryAction } from "@/components/app/parts";
+import { pageOf } from "@/lib/paging";
 import { startOnArrival } from "@/lib/practice-start";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,9 @@ const groupTitle = "m-0 px-4 pb-2 text-xs font-bold text-pw-ink3 sm:px-5";
 const tile =
   "relative flex min-w-0 cursor-pointer border border-pw-line text-pw-ink2 transition-colors hover:bg-pw-panel has-checked:border-pw-accent has-checked:bg-pw-hl has-checked:text-pw-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-pw-accent";
 
+/** One height for every prospect, with room for a two-line name. */
+const prospectTile = "h-[5.5rem] sm:h-[4.5rem]";
+
 /** A prospect on the calendar whose report is ready. */
 export interface PracticeProspect {
   bookingId: string;
@@ -40,8 +44,11 @@ export interface PracticeProspect {
 /** A prospect, any of the industries, or one picked for the rep. */
 type Pick = PracticeIndustry | "surprise" | { bookingId: string };
 
-/** Prospects shown before the rest are asked for. */
-const FIRST_PROSPECTS = 6;
+/** Prospects shown at a time: even rows of two or three. */
+const PROSPECTS_A_PAGE = 6;
+
+const arrow =
+  "inline-flex size-10 cursor-pointer items-center justify-center rounded-pw-6 border border-pw-line bg-transparent text-pw-ink transition-colors hover:bg-pw-hl disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
 
 /** Who to call: the prospects coming up and every industry on one side, and the owner about to pick up on the other. */
 export function PracticePicker({
@@ -61,11 +68,12 @@ export function PracticePicker({
   const { appearance } = useAppearance();
   const [pick, setPick] = useState<Pick>(prospects[0] ? { bookingId: prospects[0].bookingId } : industry);
   const [mood, setMood] = useState<PracticeManner>(lastMood);
-  const [all, showAll] = useState(false);
+  const [asked, showPage] = useState(1);
   const [going, go] = useTransition();
   // A start that never reached its call must not start a later one.
   useEffect(() => startOnArrival(null), []);
 
+  const shown = pageOf(prospects, String(asked), PROSPECTS_A_PAGE);
   const prospect = typeof pick === "object" ? prospects.find((p) => p.bookingId === pick.bookingId) : undefined;
   const picked = PRACTICE_INDUSTRIES.find((i) => i.id === pick);
   const Icon = prospect ? iconOf(prospect) : picked ? INDUSTRY_ICONS[picked.id] : Shuffle;
@@ -83,18 +91,33 @@ export function PracticePicker({
         <div role="radiogroup" aria-labelledby="industry-title">
           {prospects.length > 0 && (
             <>
-              <h3 id="prospects-title" className={groupTitle}>
-                Your Next Calls
-              </h3>
+              <div className="flex min-h-10 items-center justify-between gap-3 px-4 pb-2 sm:px-5">
+                <h3 id="prospects-title" className="m-0 text-xs font-bold text-pw-ink3">
+                  Your Next Calls
+                </h3>
+                {shown.pages > 1 && (
+                  <nav aria-label="Your Next Calls Pages" className="flex items-center gap-2">
+                    <span role="status" className="text-xs text-pw-ink2 tabular-nums">
+                      {shown.from} to {shown.to} of {shown.total}
+                    </span>
+                    <button type="button" aria-label="Previous Calls" disabled={shown.page === 1} onClick={() => showPage(shown.page - 1)} className={arrow}>
+                      <ChevronLeft className="size-4" aria-hidden="true" />
+                    </button>
+                    <button type="button" aria-label="Next Calls" disabled={shown.page === shown.pages} onClick={() => showPage(shown.page + 1)} className={arrow}>
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </button>
+                  </nav>
+                )}
+              </div>
               <div role="group" aria-labelledby="prospects-title" className="grid grid-cols-2 gap-2 px-3 pb-4 sm:px-5 xl:grid-cols-3">
-                {(all ? prospects : prospects.slice(0, FIRST_PROSPECTS)).map((p) => {
+                {shown.rows.map((p) => {
                   const TileIcon = iconOf(p);
                   return (
-                    <label key={p.bookingId} className={cn(tile, "min-h-16 items-center gap-2.5 rounded-pw-10 px-3 py-2")}>
+                    <label key={p.bookingId} className={cn(tile, prospectTile, "items-center gap-2.5 rounded-pw-10 px-3")}>
                       <input type="radio" name="who" value={p.bookingId} checked={p === prospect} onChange={() => setPick({ bookingId: p.bookingId })} className="sr-only" />
                       <TileIcon className="size-5 shrink-0" aria-hidden="true" />
                       <span className="flex min-w-0 flex-col">
-                        <span className="text-sm leading-snug font-bold break-words text-pw-ink">{p.business}</span>
+                        <span className="line-clamp-2 text-sm leading-tight font-bold break-words text-pw-ink">{p.business}</span>
                         <span className="text-xs text-pw-ink3">
                           <LocalTime iso={p.startsAt} />
                         </span>
@@ -102,11 +125,8 @@ export function PracticePicker({
                     </label>
                   );
                 })}
-                {!all && prospects.length > FIRST_PROSPECTS && (
-                  <button type="button" onClick={() => showAll(true)} className="cursor-pointer justify-self-start text-sm font-bold text-pw-ink underline">
-                    Show {prospects.length - FIRST_PROSPECTS} More
-                  </button>
-                )}
+                {/* A short last page keeps its height, so nothing below moves when the page turns. */}
+                {shown.pages > 1 && Array.from({ length: PROSPECTS_A_PAGE - shown.rows.length }, (_, i) => <span key={i} className={prospectTile} aria-hidden="true" />)}
               </div>
               <h3 id="any-title" className={groupTitle}>
                 Any Industry

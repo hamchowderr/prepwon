@@ -222,7 +222,7 @@ test("a rep practices with an owner from any industry", async ({ page }) => {
 
 test("a rep practices with a prospect on the calendar", async ({ page }) => {
   const company = await ready(page);
-  await seedProspects(company, 8);
+  await seedProspects(company, 14);
   await page.goto(`${base()}/app/practice`);
   const next = page.getByRole("group", { name: "Your Next Calls" });
   // The next call is picked, and a prospect with no report yet is not offered.
@@ -237,9 +237,28 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
     expect(await page.evaluate(noSideScroll), `prospects at ${width}px`).toBe(true);
     if (shots) await page.screenshot({ path: `${shots}/prospects-${width}.png`, fullPage: true });
   }
-  await next.getByRole("button", { name: "Show 3 More" }).click();
-  await expect(next.getByRole("radio")).toHaveCount(9);
-  await expect(page.getByText("Prospect 9")).toHaveCount(0);
+  // Fifteen prospects, six at a time. Turning the page moves nothing below it, and the pick stays.
+  const pages = page.getByRole("navigation", { name: "Your Next Calls Pages" });
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const before = await height();
+    await expect(pages.getByText("1 to 6 of 15")).toBeVisible();
+    await expect(pages.getByRole("button", { name: "Previous Calls" })).toBeDisabled();
+    await pages.getByRole("button", { name: "Next Calls" }).click();
+    await expect(next.getByRole("radio")).toHaveCount(6);
+    expect(await height()).toBe(before);
+    await pages.getByRole("button", { name: "Next Calls" }).click();
+    await expect(pages.getByText("13 to 15 of 15")).toBeVisible();
+    await expect(next.getByRole("radio")).toHaveCount(3);
+    await expect(pages.getByRole("button", { name: "Next Calls" })).toBeDisabled();
+    expect(await height()).toBe(before);
+    if (shots) await page.screenshot({ path: `${shots}/prospects-last-${width}.png`, fullPage: true });
+    await expect(card.getByText("Prepwon plays Dana Ortiz")).toBeVisible();
+    await pages.getByRole("button", { name: "Previous Calls" }).click();
+    await pages.getByRole("button", { name: "Previous Calls" }).click();
+  }
+  await expect(page.getByText("Prospect 15")).toHaveCount(0);
   // An industry still has its moods.
   await page.getByRole("group", { name: "Any Industry" }).getByText("Trucking").click();
   await expect(page.getByRole("radiogroup", { name: "Owner's Mood" })).toBeVisible();

@@ -89,7 +89,7 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
 }
 
 /** Coming-up calls whose report is made, soonest first: the prospects a rep can practice with. */
-export async function callsToPractice(db: Client, now: Date = new Date(), limit = 30): Promise<BookedCall[]> {
+export async function callsToPractice(db: Client, now: Date = new Date(), limit = 100): Promise<BookedCall[]> {
   const { rows } = await db.execute({
     sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? AND NOT ${RECORDED} AND r.content IS NOT NULL ORDER BY b.starts_at ASC LIMIT ?`,
     args: [upcomingCutoff(now), limit],
