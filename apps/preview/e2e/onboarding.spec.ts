@@ -12,6 +12,8 @@ test('a new user goes from sign-up to a first report', async ({ page }, info) =>
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Start As A New User' }).click();
+  // Over a real network the form can be typed into before it is ready, which clears it.
+  await page.waitForLoadState('networkidle');
   await page.getByLabel('Work email').fill(email);
   await page.getByRole('button', { name: 'Email me a sign-in code' }).click();
   await page.getByRole('button', { name: 'Join the Waitlist' }).click();

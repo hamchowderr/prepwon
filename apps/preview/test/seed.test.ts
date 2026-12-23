@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +33,19 @@ beforeAll(async () => {
 afterAll(() => {
   api.control.close();
   rmSync(dataDir, { recursive: true, force: true });
+});
+
+it('knows a person by the cookie the web app gave them, though the preview is on https', async () => {
+  const user = (await api.control.client.execute('SELECT id FROM auth_user LIMIT 1')).rows[0]!.id as string;
+  const now = new Date().toISOString();
+  await api.control.client.execute({
+    sql: 'INSERT INTO auth_session (id, token, userId, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+    args: ['s1', 'token-1', user, new Date(Date.now() + 86_400_000).toISOString(), now, now],
+  });
+  const signed = encodeURIComponent(`token-1.${createHmac('sha256', 'x'.repeat(32)).update('token-1').digest('base64')}`);
+  const calendars = (cookie: string) => api.app.request(`/orgs/${orgId}/calendars`, { headers: { cookie } });
+  expect((await calendars(`better-auth.session_token=${signed}`)).status).toBe(200);
+  expect((await calendars('better-auth.session_token=token-1.wrong')).status).toBe(401);
 });
 
 it('gives every call a report whose problems and industry were found', async () => {
