@@ -51,6 +51,31 @@ describe('migrate', () => {
     expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'kept', note: null }]);
   });
 
+  it('keeps every chat link when Discord joins the chat apps, and takes Discord after', async () => {
+    const before = (list: readonly string[], table: string) => list.slice(0, list.findIndex((s) => s.startsWith(`CREATE TABLE ${table}_next`)));
+    const dir = tempDir();
+    const control = open(dir, 'control.db');
+    await migrate(control, before(CONTROL_MIGRATIONS, 'notice_links'));
+    const link = (hash: string, platform: string) => ({ sql: 'INSERT INTO notice_links (code_hash, org_id, user_id, platform, expires_at) VALUES (?, ?, ?, ?, ?)', args: [hash, 'o', 'u', platform, 'later'] });
+    await control.execute(link('h1', 'teams'));
+    await expect(control.execute(link('h2', 'discord'))).rejects.toThrow(/CHECK/);
+    await migrate(control, CONTROL_MIGRATIONS);
+    await control.execute(link('h2', 'discord'));
+    expect((await control.execute('SELECT code_hash, platform FROM notice_links ORDER BY code_hash')).rows.map((r) => [r.code_hash, r.platform])).toEqual([['h1', 'teams'], ['h2', 'discord']]);
+
+    const org = open(dir, 'org.db');
+    await migrate(org, before(ORG_MIGRATIONS, 'notice_channels'));
+    const channel = (platform: string) => ({ sql: "INSERT INTO notice_channels (user_id, platform, destination, install, label, created_at) VALUES ('u', ?, 'd', 'T1', 'Sam', 'now')", args: [platform] });
+    await org.execute(channel('slack'));
+    await migrate(org, ORG_MIGRATIONS);
+    await org.execute(channel('discord'));
+    // One link per person and app still holds.
+    await expect(org.execute(channel('slack'))).rejects.toThrow(/UNIQUE/);
+    expect((await org.execute('SELECT * FROM notice_channels ORDER BY platform')).rows.map((r) => ({ ...r }))).toEqual(
+      ['discord', 'slack'].map((platform) => ({ user_id: 'u', platform, destination: 'd', install: 'T1', label: 'Sam', created_at: 'now' })),
+    );
+  });
+
   it('refuses a list whose applied statements were edited or removed', async () => {
     const client = open(tempDir());
     await migrate(client, ['CREATE TABLE t (id TEXT)', 'CREATE TABLE u (id TEXT)']);
