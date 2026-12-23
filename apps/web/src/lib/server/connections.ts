@@ -1,4 +1,5 @@
 import { Composio } from "@composio/core";
+import { highLevelAccess, type HighLevelAccess, type HighLevelTools, type SubAccount } from "@prepwon/crm";
 
 /**
  * The Connections page. CRMs (GoHighLevel, HubSpot, Salesforce) and payments
@@ -58,7 +59,7 @@ export interface ComposioAccounts {
   list(query: { userIds: string[]; authConfigIds: string[] }): Promise<{
     items: { id: string; status: string; authConfig: { id: string }; createdAt: string }[];
   }>;
-  link(userId: string, authConfigId: string, options: { callbackUrl: string }): Promise<{ redirectUrl?: string | null }>;
+  link(userId: string, authConfigId: string, options: { callbackUrl: string; allowMultiple?: boolean }): Promise<{ redirectUrl?: string | null }>;
   delete(id: string): Promise<unknown>;
 }
 
@@ -66,6 +67,8 @@ type Env = Record<string, string | undefined>;
 
 export interface ComposioSetup {
   accounts: ComposioAccounts | null;
+  /** Runs GoHighLevel's check; set with `accounts`. */
+  tools?: HighLevelTools;
   /** Auth config id per provider that this server has set up. */
   authConfigs: Partial<Record<Provider, string>>;
 }
@@ -78,16 +81,26 @@ export function composioFromEnv(env: Env = process.env, make?: (apiKey: string) 
   }
   const apiKey = env.COMPOSIO_API_KEY?.trim();
   if (!apiKey) return { accounts: null, authConfigs };
-  const accounts = make
-    ? make(apiKey)
-    : (new Composio({ apiKey, allowTracking: false }).connectedAccounts as unknown as ComposioAccounts);
-  return { accounts, authConfigs };
+  if (make) return { accounts: make(apiKey), authConfigs };
+  const composio = new Composio({ apiKey, allowTracking: false });
+  return { accounts: composio.connectedAccounts as unknown as ComposioAccounts, tools: composio.tools as unknown as HighLevelTools, authConfigs };
 }
 
 export type ConnectionState<P extends Provider = Provider> =
   | { provider: P; state: "unavailable" }
   | { provider: P; state: "not-connected" }
-  | { provider: P; state: "connected" | "needs-attention"; accountId: string; since: string; status: string };
+  | {
+      provider: P;
+      state: "connected" | "needs-attention";
+      accountId: string;
+      since: string;
+      status: string;
+      /** Why a finished sign-in can't be used: several sub-accounts and none picked, an agency GoHighLevel calls inactive, or a read that failed. */
+      problem?: "choose" | "inactive" | "failed";
+      /** The GoHighLevel sub-account it works on, and every one it could when there are several. */
+      subAccount?: SubAccount;
+      choices?: SubAccount[];
+    };
 export type CrmState = ConnectionState<CrmProvider>;
 
 export interface ConnectionStates<P extends Provider = Provider> {
@@ -124,7 +137,9 @@ export async function connectionStates(setup: ComposioSetup, orgId: string, grou
   const states = providers.map((p): ConnectionState => {
     const configId = setup.authConfigs[p.id];
     if (!setup.accounts || !configId) return unavailable(p.id);
-    const mine = items.filter((a) => a.authConfig.id === configId && a.status !== "INITIATED");
+    const mine = items
+      .filter((a) => a.authConfig.id === configId && a.status !== "INITIATED")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const active = mine.find((a) => a.status === "ACTIVE");
     const account = active ?? mine.find((a) => NEEDS_ATTENTION.has(a.status));
     if (!account) return { provider: p.id, state: "not-connected" };
@@ -139,11 +154,41 @@ export async function connectionStates(setup: ComposioSetup, orgId: string, grou
   return { states, error };
 }
 
+/** How long the page waits for GoHighLevel before saying it didn't answer. */
+const CHECK_MS = 12_000;
+
+/** Reads GoHighLevel for real when it is signed in: only an answer makes it connected. `chosen` gives the owner's saved sub-account. */
+export async function checkHighLevel(
+  setup: ComposioSetup,
+  orgId: string,
+  states: CrmState[],
+  chosen: (accountId: string) => Promise<string | null>,
+  waitMs = CHECK_MS,
+): Promise<CrmState[]> {
+  const { tools } = setup;
+  return Promise.all(
+    states.map(async (s): Promise<CrmState> => {
+      if (s.provider !== "gohighlevel" || s.state !== "connected" || !tools) return s;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<HighLevelAccess>((resolve) => {
+        timer = setTimeout(() => resolve({ state: "failed" }), waitMs);
+      });
+      const access = await Promise.race([highLevelAccess(tools, crmUserId(orgId), s.accountId, await chosen(s.accountId)), late]).finally(() => clearTimeout(timer));
+      if (access.state === "ready") return { ...s, subAccount: access.subAccount, choices: access.choices };
+      return { ...s, state: "needs-attention", problem: access.state, choices: access.state === "choose" ? access.choices : [] };
+    }),
+  );
+}
+
 /** Starts a sign-in: returns the Composio Connect Link to send the person to. */
 export async function connectLink(setup: ComposioSetup, orgId: string, provider: Provider, callbackUrl: string): Promise<string> {
   const configId = setup.authConfigs[provider];
   if (!setup.accounts || !configId) throw new Error("This connection is not set up on this server yet.");
-  const request = await setup.accounts.link(userIdFor(groupOf(provider), orgId), configId, { callbackUrl });
+  const request = await setup.accounts.link(userIdFor(groupOf(provider), orgId), configId, {
+    callbackUrl,
+    // An agency that turned inactive still holds a finished sign-in; Reconnect adds the new one beside it.
+    ...(provider === "gohighlevel" ? { allowMultiple: true } : {}),
+  });
   if (!request.redirectUrl) throw new Error("The connection service did not return a sign-in page.");
   return request.redirectUrl;
 }

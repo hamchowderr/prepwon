@@ -9,3 +9,4 @@
 export { FluentCrm, type FluentCrmOptions } from './fluentcrm.ts';
 export * from './types.ts';
 export { composioCrm, type ComposioCrmProvider, type ComposioTools, composioRunner, fieldLabel, HighLevelCrm, HubSpotCrm, SalesforceCrm, type ToolRunner } from './composio.ts';
+export { type HighLevelAccess, highLevelAccess, type HighLevelTools, installedSubAccounts, type SubAccount } from './highlevel-access.ts';
