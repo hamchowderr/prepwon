@@ -44,6 +44,15 @@
       "response": {
         "content": "not json"
       }
+    },
+    {
+      "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): How many roofs can your crews do in a week",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [{\"lever\": \"room\", \"value\": 5, \"quote\": \"five roofs a week\"}, {\"lever\": \"empty\", \"value\": 2, \"quote\": \"two of those are open\"}, {\"lever\": \"worth\", \"value\": 9000, \"quote\": \"nine grand each\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"step\": 2, \"askNext\": {\"question\": \"What does one roof bring in?\", \"reason\": \"Their room is known; hear what one is worth.\", \"alternates\": []}}"
+      }
     }
   ]
 }

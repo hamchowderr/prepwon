@@ -19,6 +19,8 @@ describe('industry talk', () => {
     expect(new Set(talk.problems.map((p) => p.id)).size).toBe(talk.problems.length)
     expect(talk.words.length).toBeGreaterThanOrEqual(5)
     expect(talk.putsOff.length).toBeGreaterThanOrEqual(2)
+    expect(talk.unit.one).toMatch(/^[a-z]+$/)
+    expect(talk.unit.many).not.toBe(talk.unit.one)
     expect(talk.limit.ask).toMatch(/[?.]$/)
     const kinds = PLAYBOOK_TEMPLATES.find((p) => p.id === id)!.variants?.map((v) => v.id) ?? []
     for (const p of talk.problems) {

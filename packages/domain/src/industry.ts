@@ -3,6 +3,7 @@
  * the question that checks each one, the words owners use and what puts them off.
  * The text lives in `industry-talk.ts`, by playbook id. Browser-safe.
  */
+import type { CapacityUnit } from './capacity.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
 import type { FixStage, Lever } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
@@ -26,6 +27,8 @@ export type UsualProblem = {
 export type IndustryTalk = {
   /** The question that shows whether staff or capacity is the limit, asked before any about more enquiries. */
   limit: { ask: string; why: string }
+  /** What the owner counts their room for more work in. */
+  unit: CapacityUnit
   /** The most common first. */
   problems: UsualProblem[]
   words: { word: string; means: string }[]

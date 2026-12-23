@@ -4,6 +4,7 @@
  * kept, what the rep sees, and what the prospect's screen may show.
  * Browser-safe: no Node imports.
  */
+import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 
@@ -27,6 +28,10 @@ export type CallState = {
   prospect: string | null
   transcript: Line[]
   said: Partial<Record<NumberKey, Said>>
+  /** Their room for more work, in `unit`. Calls saved before it was heard have neither. */
+  capacity?: Partial<Record<CapacityKey, Said>>
+  /** What the prospect's industry counts its room in; null when the industry is not known. */
+  unit?: CapacityUnit | null
   goal: { amount: number | null; why: string | null } | null
   /** The weakest lever, once the prospect describes a concrete problem with it. */
   gap: { lever: Lever; evidence: string } | null
@@ -44,8 +49,8 @@ export type CallState = {
   error: string | null
 }
 
-/** What the model may report: the numbers, or the share of customers leaving each month, which code turns into the yearly share who stay. */
-export const HEARD_KEYS = [...NUMBER_KEYS, 'leaveMonthly'] as const
+/** What the model may report: the numbers, their room for more work, or the share of customers leaving each month, which code turns into the yearly share who stay. */
+export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, 'leaveMonthly'] as const
 export type HeardKey = (typeof HEARD_KEYS)[number]
 
 /** What one pass of the model found in the newest lines. */
@@ -58,12 +63,14 @@ export type Extraction = {
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
     transcript: [],
     said: {},
+    capacity: {},
+    unit: input.unit ?? null,
     goal: null,
     gap: null,
     step: 0,
@@ -93,24 +100,35 @@ export const SAID_RANGE: Record<HeardKey, [number, number]> = {
   margin: [0.001, 0.95],
   existing: [0, 10_000_000],
   stay: [0, 1],
+  room: [1, 1_000_000],
+  empty: [0, 1_000_000],
+  worth: [1, 10_000_000],
   leaveMonthly: [0, 1],
 }
+
+const isCapacity = (k: HeardKey): k is CapacityKey => (CAPACITY_KEYS as readonly string[]).includes(k)
 
 /** The state after one pass that read the lines up to `to`. */
 export function applyExtraction(s: CallState, x: Extraction, to: number): CallState {
   const at = s.transcript[to - 1]?.at ?? 0
   const said = { ...s.said }
+  const capacity = { ...s.capacity }
+  const theirs = s.transcript.slice(0, to).filter((l) => !l.rep).map((l) => l.text)
   for (const n of x.numbers) {
     if (!HEARD_KEYS.includes(n.lever)) continue
     const [lo, hi] = SAID_RANGE[n.lever]
     if (!(n.value >= lo && n.value <= hi)) continue
     if (n.lever === 'leaveMonthly') said.stay = { value: stayFromMonthlyLoss(n.value), quote: n.quote, at }
-    else said[n.lever] = { value: n.value, quote: n.quote, at }
+    // These go on a page the prospect reads, so their quote must be in the transcript.
+    else if (isCapacity(n.lever)) {
+      if (wasSaid(n.quote, theirs)) capacity[n.lever] = { value: n.value, quote: n.quote, at }
+    } else said[n.lever] = { value: n.value, quote: n.quote, at }
   }
   const goal = x.goal && (x.goal.amount || x.goal.why) ? { amount: x.goal.amount ?? s.goal?.amount ?? null, why: x.goal.why ?? s.goal?.why ?? null } : s.goal
   return {
     ...s,
     said,
+    capacity,
     goal,
     gap: x.gap && LEVERS.includes(x.gap.lever) ? x.gap : s.gap,
     // The conversation moves forward; a stray earlier step never sends it back.
@@ -126,6 +144,11 @@ export function saidValues(s: CallState): Partial<Values> {
   const out: Partial<Values> = {}
   for (const l of NUMBER_KEYS) if (s.said[l]) out[l] = s.said[l]!.value
   return out
+}
+
+/** The capacity numbers the prospect said. */
+export function saidCapacity(s: CallState): Partial<Record<CapacityKey, number>> {
+  return Object.fromEntries(CAPACITY_KEYS.flatMap((k) => (s.capacity?.[k] ? [[k, s.capacity[k].value]] : [])))
 }
 
 /** The talk record after one speech event; a repeated on or off changes nothing. */
@@ -161,7 +184,9 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
-  const { extractedTo: _read, ...rest } = s
+  const room = saidCapacity(s)
+  const unit = s.unit ?? DEFAULT_UNIT
+  const { extractedTo: _read, unit: _unit, ...rest } = s
   return {
     ...rest,
     steps: CALL_STEPS,
@@ -173,6 +198,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
     base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],
+    /** Their room for more work: shown once the industry is known or one is said. Never estimated. */
+    capacity: s.unit || Object.keys(room).length ? { unit, rows: CAPACITY_KEYS.map((key) => ({ key, value: room[key] ?? null })), sums: capacitySums(room, unit) } : null,
     estimated: !numbersSaid(said, used),
   }
 }
