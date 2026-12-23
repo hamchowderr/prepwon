@@ -79,7 +79,7 @@ export {
   type GatherOptions,
   type Gathered,
 } from './fixed/gather.ts';
-export { firecrawlSources, pageSpeedMobile, probeLink, type LinkResult, type Page, type PhoneSpeed, type SearchOptions, type Sources } from './fixed/sources.ts';
+export { firecrawlSources, freshSources, pageSpeedMobile, probeLink, type LinkResult, type Page, type PhoneSpeed, type SearchOptions, type Sources } from './fixed/sources.ts';
 export { ADS_ASK, adCount, adsLines, googleAds, type AdsResult } from './fixed/google-ads.ts';
 export { bestFor, rankedKeywords, searchRankings, type RankedKeyword, type RankingsResult } from './fixed/search-rankings.ts';
 export { checkSite, linkState, pickActionLinks, type ActionLink, type Measured, type SiteCheck } from './fixed/site-check.ts';
