@@ -6,11 +6,15 @@ import { subAccountStore } from "@prepwon/db";
 import { CalendarAccounts, TeamCalendars } from "@/components/app/calendar-accounts";
 import { ChatAccount } from "@/components/app/chat-accounts";
 import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { FluentCrmForm } from "@/components/app/fluentcrm-form";
 import { SubAccountPicker } from "@/components/app/sub-account-picker";
 import { isPlatform } from "@/lib/calendars";
 import { directory, openCard, PROVIDER_TOOLS } from "@/lib/connection-directory";
+import { fluentCrmFailed } from "@/lib/fluentcrm-words";
 import { loadCalendars } from "@/lib/server/calendars";
 import { checkHighLevel, type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
+import { fluentCrmState } from "@/lib/server/fluentcrm";
+import { fluentCrmSetup } from "@/lib/server/fluentcrm-setup";
 import { isChatPlatform, loadChatChannels } from "@/lib/server/notice-channels";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
@@ -31,6 +35,11 @@ const INFO: Record<Provider, { does: string; asks?: string; lost: string }> = {
   },
   hubspot: { does: "Adds each report and your call notes to the matching contact, and a new contact when there is none.", lost: "Reconnect to keep notes flowing." },
   salesforce: { does: "Adds each report and your call notes to the matching contact or lead, and a new lead when there is none.", lost: "Reconnect to keep notes flowing." },
+  fluentcrm: {
+    does: "Adds each report and your call notes to the matching contact, and a new contact when there is none.",
+    asks: "Enter the address of the WordPress site it's on, then approve Prepwon there as an administrator.",
+    lost: "Reconnect to keep notes flowing.",
+  },
   stripe: { does: "Makes a pay link for the services on each follow-up page. Payments go straight to your Stripe account.", lost: "Reconnect so new follow-up pages get a pay link." },
 };
 
@@ -63,6 +72,7 @@ function noticeFor(params: Record<string, string | string[] | undefined>, states
   if (one("chat")) return CHAT_RESULT[one("chat")] ?? null;
   if (one("calendar")) return CALENDAR_RESULT[one("calendar")] ?? null;
   // A member's refused change needs no notice: the page already says only owners connect tools.
+  if (one("error") === "fluentcrm") return { tone: "warn", text: fluentCrmFailed(one("why")) };
   if (one("error")) return one("error") === "owner" ? null : PROVIDER_FAILED;
   const back = states.find((s) => s.provider === one("back"));
   if (!back) return null;
@@ -86,6 +96,7 @@ const PROBLEM = {
   choose: "You're signed in. Choose the sub-account Prepwon should use.",
   inactive: "GoHighLevel says this agency is not active. Reconnect and sign in to the agency you use now.",
   failed: "GoHighLevel did not answer. Reload the page to check again, or reconnect.",
+  "no-answer": "Your site did not answer. Reload the page to check again.",
 };
 
 /** A tool the company signs in to once: what it does, and its button. */
@@ -110,6 +121,11 @@ function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
                 : `The sign-in stopped working. ${lost}`}
           </p>
         )}
+        {linked && state.site && (
+          <p className="m-0 mt-1 text-sm text-pw-ink2">
+            Site: <strong className="break-all text-pw-ink">{state.site.replace("https://", "")}</strong>
+          </p>
+        )}
         {linked && state.subAccount && (
           <p className="m-0 mt-1 text-sm text-pw-ink2">
             Sub-Account: <strong className="text-pw-ink">{state.subAccount.name}</strong>
@@ -122,7 +138,10 @@ function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {!connected && problem !== "choose" && (
+        {state.provider === "fluentcrm"
+          ? !connected && <FluentCrmForm site={linked ? state.site : undefined} disabled={!owner} />
+          : !connected &&
+            problem !== "choose" && (
           <form action={connectTool}>
             <input type="hidden" name="provider" value={state.provider} />
             <button type="submit" className={primaryAction} disabled={!owner}>
@@ -152,8 +171,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const setup = composioFromEnv();
   const cookie = (await headers()).get("cookie");
   const chosen = async (accountId: string) => subAccountStore(await (await services()).control.openOrgDb(org.id)).get(accountId);
-  const [crm, payments, loadedCalendars, loadedChat] = await Promise.all([
+  const [crm, fluentcrm, payments, loadedCalendars, loadedChat] = await Promise.all([
     crmStates(setup, org.id).then(async (loaded) => ({ ...loaded, states: await checkHighLevel(setup, org.id, loaded.states, chosen) })),
+    fluentCrmSetup(org.id, user.id).then(fluentCrmState),
     connectionStates(setup, org.id, "payments"),
     loadCalendars(org.id, cookie),
     loadChatChannels(org.id, cookie),
@@ -161,8 +181,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const owner = org.role === "owner";
   const calendars = loadedCalendars && "view" in loadedCalendars ? loadedCalendars.view : null;
   const chat = loadedChat && "view" in loadedChat ? loadedChat.view : null;
-  const states = [...crm.states, ...payments.states];
-  const groups = directory({ crm: crm.states, payments: payments.states, calendars, chat });
+  const crmList = [...crm.states, fluentcrm];
+  const states = [...crmList, ...payments.states];
+  const groups = directory({ crm: crmList, payments: payments.states, calendars, chat });
   const card = openCard(params, groups);
   const errors = [
     crm.error ?? payments.error,
@@ -198,7 +219,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const companyWide = !isPlatform(card.id) && !isChatPlatform(card.id);
   const team = owner && calendars && isPlatform(card.id) ? (await teamView((await services()).control, org.id)).members : [];
   return (
-    <div className={frame}>
+    <div className={cn(frame, "max-w-2xl")}>
       <Link href="/app/connections" className="inline-flex min-h-10 w-fit items-center gap-1.5 text-sm font-semibold text-pw-ink2 no-underline hover:text-pw-ink">
         <ArrowLeft size={16} aria-hidden />
         All Connections

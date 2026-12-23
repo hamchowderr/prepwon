@@ -32,6 +32,7 @@ export const PROVIDER_TOOLS: Record<Provider, Tool> = {
   gohighlevel: TOOLS.gohighlevel,
   hubspot: TOOLS.hubspot,
   salesforce: TOOLS.salesforce,
+  fluentcrm: TOOLS.fluentcrm,
   stripe: TOOLS.stripe,
 };
 

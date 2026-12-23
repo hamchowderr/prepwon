@@ -410,4 +410,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE deals ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
   // What the page's Stripe link charges every month, beside pay_amount. NULL on a link made before it could.
   'ALTER TABLE follow_ups ADD COLUMN pay_monthly REAL',
+  // The company's own FluentCRM, one row. `access` is its WordPress sign-in, encrypted for this company only.
+  `CREATE TABLE fluentcrm_connection (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    site TEXT NOT NULL,
+    access TEXT NOT NULL,
+    connected_at TEXT NOT NULL
+  )`,
 ];
