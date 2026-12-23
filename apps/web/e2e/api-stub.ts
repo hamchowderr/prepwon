@@ -1,4 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { stubAddBot } from "./helpers";
 import {
   applyExtraction,
   type CallState,
@@ -167,6 +171,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       req.on("data", (c) => (b += c));
       req.on("end", () => r(b));
     });
+    // Gravatar knows Dana, and nobody has a site icon.
+    if (url.pathname.startsWith("/avatar/") || url.pathname === "/favicons") {
+      if (!url.pathname.endsWith(createHash("sha256").update("dana@ridgeroofing.example").digest("hex"))) return send(404, {});
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(readFileSync(join(import.meta.dirname, "guest.png")));
+    }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
@@ -246,6 +256,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       else set.delete(key);
       skips.set(calendarId, set);
       return send(200, { ok: true });
+    }
+    // Adding a bot writes the call's row, as the server does. A call with no link gets none.
+    const bot = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/bot$/);
+    if (bot && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(...(await stubAddBot(bot[1]!, bot[2]!)));
     }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {

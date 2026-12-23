@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookedCall, bookedCalls, bookingOwners, hasBookings, nextCall, platformName, rerunReport } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, nextCall, platformName, rerunReport, rowBot } from "@/lib/server/calls";
+import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -118,5 +119,58 @@ describe("running a report again", () => {
     expect(await rerunReport("org_1", "bk1", null, env, cancelled)).toEqual({ error: "This meeting was cancelled." });
     const broken = vi.fn(async () => new Response("oops", { status: 500 }));
     expect(await rerunReport("org_1", "bk1", null, env, broken)).toEqual({ error: "The report could not be started again. Try again in a moment." });
+  });
+});
+
+describe("every call, for the Calls page", () => {
+  it("lists them in the same order as bookedCalls, past its limit, with the company the report found", async () => {
+    const { db, book } = await orgDb();
+    const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString();
+    for (let i = 1; i <= 105; i++) await book(`old${i}`, at(-24 * i), "Old");
+    await book("later", at(48), "Later");
+    await book("soon", at(24), "Soon");
+    await book("off", at(30), "Off");
+    await db.execute({ sql: "UPDATE bookings SET cancelled_at = ? WHERE id = 'off'", args: [NOW.toISOString()] });
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'soon', 'ready', ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Ridge Roofing" } })] });
+    const { upcoming, past } = await allCalls(db, NOW);
+    expect(upcoming.map((c) => [c.bookingId, c.company, c.report?.status])).toEqual([["soon", "Ridge Roofing", "ready"], ["later", null, undefined]]);
+    expect(past).toHaveLength(106);
+    expect(past.slice(0, 2).map((c) => c.bookingId)).toEqual(["off", "old1"]);
+  });
+});
+
+describe("pages of calls", () => {
+  it("holds as many cards as the list asks for", () => {
+    const cards = Array.from({ length: 26 }, (_, i) => i + 1);
+    expect(pageOf(cards, "2", 12)).toMatchObject({ page: 2, pages: 3, from: 13, to: 24, total: 26 });
+    expect(pageOf(cards, "3", 12).rows).toEqual([25, 26]);
+  });
+});
+
+describe("adding a bot", () => {
+  const env = { PREPWON_API_URL: "https://api.example" };
+  const answer = (body: object, status = 200) => vi.fn(async () => Response.json(body, { status }));
+
+  it("asks the API server with the rep's cookie", async () => {
+    const ok = answer({ status: "scheduled", note: null });
+    expect(await addBot("org_1", "bk 1", "c=1", env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(
+      "https://api.example/orgs/org_1/bookings/bk%201/bot",
+      expect.objectContaining({ method: "POST", headers: { cookie: "c=1" } }),
+    );
+  });
+
+  it("says why no bot was added", async () => {
+    expect(await addBot("o", "b", null, env, answer({ error: "no_link", message: "No link." }, 409))).toEqual({ error: "No link." });
+    expect(await addBot("o", "b", null, env, answer({ status: "no_bot", note: "Minutes used up." }))).toEqual({ error: "Minutes used up." });
+    expect(await addBot("o", "b", null, env, answer({ error: "over", message: "This meeting is over." }, 409))).toEqual({ error: "This meeting is over." });
+    expect(await addBot("o", "b", null, env, answer({ error: "x", message: "internal detail" }, 500))).toEqual({ error: "The bot could not be added. Try again in a moment." });
+  });
+
+  it("draws each bot state", () => {
+    const call = (status?: "pending" | "scheduled" | "no_bot" | "failed") =>
+      rowBot({ bot: status ? { callId: "c", status, joinAt: "2026-12-17T12:00:00Z", note: null } : null } as never);
+    expect([call(), call("no_bot"), call("pending"), call("failed")].map((b) => b.state)).toEqual(["none", "none", "setup", "failed"]);
+    expect(call("scheduled")).toEqual({ state: "on", joinAt: "2026-12-17T12:00:00Z" });
   });
 });

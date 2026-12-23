@@ -18,7 +18,7 @@ import {
 } from '@prepwon/domain';
 import { z } from 'zod';
 
-import { verifyRecallWebhook } from '@prepwon/meetings';
+import { isMeetingLink, verifyRecallWebhook } from '@prepwon/meetings';
 import { type ModelMeter, withModelMeter } from '@prepwon/models';
 
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
@@ -27,6 +27,7 @@ import { NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NA
 import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
+import type { BotResult } from './bookings/bot.ts';
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
@@ -53,6 +54,9 @@ import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
 import { siteUrl } from './site.ts';
 import type { UsageMeter } from './usage/caps.ts';
 
+/** A bot can still be added this long after a meeting starts: calls run late. */
+const BOT_LATE_MS = 60 * 60_000;
+
 export interface ServerDeps {
   control: ControlDb;
   auth: Auth;
@@ -63,6 +67,8 @@ export interface ServerDeps {
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
   /** Called, without waiting, when the booking tool moves or cancels a stored booking. */
   onBookingChange?: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => Promise<unknown>;
+  /** Adds a bot to a booked call that has none. Without it, that route answers 503. */
+  addBot?: (orgId: string, bookingId: string) => Promise<BotResult>;
   /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
   draftCompany?: (website: string) => Promise<CompanyDraft>;
   /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
@@ -128,6 +134,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
   rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  /** Adds a meeting bot to a call that has none. */
+  addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
@@ -196,6 +204,7 @@ export function createHandlers({
   auth,
   onBooking,
   onBookingChange,
+  addBot,
   draftCompany,
   calendars,
   recallWebhookSecret,
@@ -529,6 +538,24 @@ export function createHandlers({
       return json({ status: 'researching' }, 202);
     },
 
+    async addBot(request, orgId, bookingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!addBot) return json({ error: 'unavailable', message: 'Meeting bots are not set up on this server' }, 503);
+      const db = await control.openOrgDb(orgId);
+      const row = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
+      if (!row) return json({ error: 'not_found' }, 404);
+      if (row.cancelled_at != null) return json({ error: 'cancelled', message: 'This meeting was cancelled.' }, 409);
+      const startsAt = Date.parse(String(row.starts_at));
+      if (!(startsAt > Date.now() - BOT_LATE_MS)) return json({ error: 'over', message: 'This meeting is over.' }, 409);
+      if (!isMeetingLink(String(row.meeting_url ?? ''))) {
+        return json({ error: 'no_link', message: 'This meeting has no Zoom, Google Meet or Teams link. Add one to it on your calendar.' }, 409);
+      }
+      const { status, note } = await addBot(orgId, bookingId);
+      return json({ status, note });
+    },
+
     async recallWebhook(request) {
       const payload = await request.text();
       const headers = Object.fromEntries(request.headers);
@@ -695,6 +722,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/bot', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.addBot(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute('/orgs/:orgId/bookings/:bookingId/practice', {
       method: 'ALL',

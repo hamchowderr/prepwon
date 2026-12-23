@@ -1,5 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import type { Report } from "@prepwon/domain";
+import type { RowBot } from "@/lib/call-name";
 import { forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -55,10 +56,11 @@ function toCall(r: Row): BookedCall {
   };
 }
 
-const SELECT = `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
-  r.status AS report_status, r.content AS report_content,
+const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
+  r.status AS report_status, ${content},
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
   FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;
+const SELECT = select("r.content AS report_content");
 
 /** A call counts as coming up until an hour after it starts. */
 export const UPCOMING_GRACE_MS = 60 * 60 * 1000;
@@ -71,6 +73,18 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
     db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NOT NULL OR b.starts_at IS NULL OR b.starts_at < ? ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
   ]);
   return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
+}
+
+/** A call for a list: the company its report found, without the report itself. */
+export type ListedCall = BookedCall & { company: string | null };
+
+/** Every call, in `bookedCalls` order. The reports' text stays in the database, so a long history loads quickly. */
+export async function allCalls(db: Client, now: Date = new Date()): Promise<{ upcoming: ListedCall[]; past: ListedCall[] }> {
+  const cutoff = new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
+  const { rows } = await db.execute(`${select("json_extract(r.content, '$.company.name') AS company")} ORDER BY b.starts_at DESC`);
+  const calls = rows.map((r) => ({ ...toCall(r as Row), company: str(r.company) }));
+  const isUpcoming = (c: ListedCall) => !c.cancelledAt && c.startsAt !== null && c.startsAt >= cutoff;
+  return { upcoming: calls.filter(isUpcoming).reverse(), past: calls.filter((c) => !isUpcoming(c)) };
 }
 
 /** Whose calendar each booking's meeting is on: booking id to user ids. */
@@ -133,4 +147,30 @@ export async function rerunReport(
     return { error: body.error === "cancelled" ? "This meeting was cancelled." : "This report is being made right now." };
   }
   return { error: "The report could not be started again. Try again in a moment." };
+}
+
+export type AddedBot = { ok: true } | { error: string };
+
+const BOT_FAILED = "The bot could not be added. Try again in a moment.";
+
+/** Asks the API server to add a bot to a call that has none. */
+export async function addBot(
+  orgId: string,
+  bookingId: string,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<AddedBot> {
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/bot`, { method: "POST", cookie }, env, fetcher);
+  const body = (await res.json().catch(() => ({}))) as { status?: BotStatus; note?: string | null; error?: string; message?: string };
+  if (res.ok) return body.status === "scheduled" || body.status === "pending" ? { ok: true } : { error: body.note ?? BOT_FAILED };
+  return { error: res.status === 409 && body.message ? body.message : BOT_FAILED };
+}
+
+/** The bot as a Calls row draws it. */
+export function rowBot(call: BookedCall): RowBot {
+  const bot = call.bot;
+  if (!bot || bot.status === "no_bot") return { state: "none", joinAt: null };
+  if (bot.status === "scheduled") return { state: "on", joinAt: bot.joinAt };
+  return { state: bot.status === "failed" ? "failed" : "setup", joinAt: null };
 }
