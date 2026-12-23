@@ -5,18 +5,18 @@ import { cn } from "@/lib/utils";
 import { Pager } from "./pager";
 import { Panel, PanelHead } from "./parts";
 
-/** One bar for each of the five numbers, the problem and the next step: side by side on a wide screen, in rows on a narrow one. */
-function Counts({ progress: p }: { progress: PracticeProgress }) {
+/** One bar for each of the five numbers, the problem and the next step, in rows. `wide` puts them side by side where the screen has room. */
+function Counts({ progress: p, wide = false }: { progress: PracticeProgress; wide?: boolean }) {
   const rows = [
     ...p.numbers.map((n) => ({ name: LEVER_NAMES[n.lever], found: n.found, weak: n.lever === p.weakest })),
     { name: "The Problem", found: p.problem, weak: false },
     { name: "Next Step", found: p.nextStep, weak: false },
   ];
   return (
-    <ul className="m-0 grid list-none gap-x-4 gap-y-3 p-0 lg:grid-cols-7">
+    <ul className={cn("m-0 grid list-none gap-x-4 gap-y-3 p-0", wide && "lg:grid-cols-7")}>
       {rows.map((r) => (
         <li key={r.name} className="flex flex-col justify-between gap-1.5">
-          <span className="flex items-baseline justify-between gap-3 text-sm lg:h-full lg:flex-col lg:justify-between lg:gap-1">
+          <span className={cn("flex items-baseline justify-between gap-3 text-sm", wide && "lg:h-full lg:flex-col lg:justify-between lg:gap-1")}>
             <span className={cn("font-semibold", r.weak ? "text-pw-ink" : "text-pw-ink2")}>
               {r.name}
               {r.weak && <span className="text-pw-warn"> · Most Missed</span>}
@@ -49,11 +49,18 @@ const lastCalls = (p: PracticeProgress) => (p.calls === 1 ? "Last Reviewed Call"
 /** What the user gets and misses in practice. */
 export function PracticeProgressPanel({ progress }: { progress: PracticeProgress | undefined }) {
   const p = progress ?? practiceProgress([]);
+  // One line is not worth a box.
+  if (p.calls === 0)
+    return (
+      <section aria-label="Your Progress">
+        <p className="m-0 text-sm text-pw-ink2">{advice(p)}</p>
+      </section>
+    );
   return (
     <Panel aria-labelledby="progress-title">
-      <PanelHead id="progress-title" title="Your Progress" aside={p.calls > 0 && lastCalls(p)} />
+      <PanelHead id="progress-title" title="Your Progress" aside={lastCalls(p)} />
       <div className="flex flex-col gap-4 px-4 pb-5 sm:px-5">
-        {p.calls > 0 && <Counts progress={p} />}
+        <Counts progress={p} />
         <p className="m-0 text-[0.9375rem] text-pw-ink2">{advice(p)}</p>
       </div>
     </Panel>
@@ -79,7 +86,7 @@ export function TeamProgressPanel({
               <h3 className="m-0 min-w-0 text-sm font-bold break-words text-pw-ink">{name}</h3>
               <span className="text-sm text-pw-ink2">{p ? lastCalls(p) : "No Reviewed Calls Yet"}</span>
             </div>
-            {p && <Counts progress={p} />}
+            {p && <Counts progress={p} wide />}
           </li>
         ))}
       </ul>

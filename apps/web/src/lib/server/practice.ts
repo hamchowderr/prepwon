@@ -40,7 +40,7 @@ export interface PracticeCall {
   id: string;
   bookingId: string | null;
   /** Who the owner was; null parts on a call saved without them. */
-  owner: { name: string | null; industry: string | null; manner: string | null };
+  owner: { name: string | null; business: string | null; industry: string | null; manner: string | null };
   userId: string;
   startedAt: string;
   seconds: number | null;
@@ -67,7 +67,7 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
   return {
     id: String(r.id),
     bookingId: r.booking_id === null ? null : String(r.booking_id),
-    owner: { name: text(r.owner_name), industry: text(r.owner_industry), manner: text(r.owner_manner) },
+    owner: { name: text(r.owner_name), business: text(r.owner_business), industry: text(r.owner_industry), manner: text(r.owner_manner) },
     userId: String(r.user_id),
     startedAt: String(r.started_at ?? r.created_at),
     seconds: typeof r.seconds === "number" ? r.seconds : null,
@@ -77,7 +77,7 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
 }
 
 const COLUMNS =
-  "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
+  "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.business') AS owner_business, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
 
 /** One practice call the viewer may see, with everything said on it, or null. */
 export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[] }) | null> {
@@ -85,11 +85,11 @@ export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Dat
   return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]) } : null;
 }
 
-/** A booking's practice calls that connected, newest first. A null booking gives the calls made from an industry. */
+/** Practice calls that connected, newest first: one booking's, or every one with no booking given. */
 export async function practiceCalls(db: Db, bookingId: string | null, viewer: Viewer, now = Date.now()): Promise<PracticeCall[]> {
   const { rows } = await db.execute({
-    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id IS ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC`,
-    args: [bookingId, viewer.owner, viewer.userId],
+    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE (? IS NULL OR booking_id = ?) AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC`,
+    args: [bookingId, bookingId, viewer.owner, viewer.userId],
   });
   return rows.map((r) => toPracticeCall(r, now));
 }

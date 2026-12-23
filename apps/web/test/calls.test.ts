@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -87,6 +87,8 @@ describe("booked calls", () => {
     expect(upcoming[1]).toMatchObject({ report: { status: "researching", content: null }, bot: null });
     expect(past[0]!.report).toBeNull();
 
+    // Only a finished report gives Prepwon an owner to play.
+    expect((await callsToPractice(db, NOW)).map((c) => c.bookingId)).toEqual(["soon"]);
     expect((await nextCall(db, NOW))!.bookingId).toBe("soon");
     expect((await nextCall(db, new Date("2027-01-01T00:00:00Z")))!.bookingId).toBe("later");
     expect((await bookedCall(db, "old"))!.prospect.name).toBe("Olive Old");

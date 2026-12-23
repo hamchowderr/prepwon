@@ -120,6 +120,15 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
   return { upcoming: up.rows.map((r) => toCall(r as Row, now)), past: past.rows.map((r) => toCall(r as Row, now)) };
 }
 
+/** Coming-up calls whose report is made, soonest first: the prospects a rep can practice with. */
+export async function callsToPractice(db: Client, now: Date = new Date(), limit = 100): Promise<BookedCall[]> {
+  const { rows } = await db.execute({
+    sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? AND NOT ${RECORDED} AND r.content IS NOT NULL ORDER BY b.starts_at ASC LIMIT ?`,
+    args: [upcomingCutoff(now), limit],
+  });
+  return rows.map((r) => toCall(r as Row, now));
+}
+
 /** A call for a list: the company its report found, without the report itself. */
 export type ListedCall = BookedCall & { company: string | null };
 

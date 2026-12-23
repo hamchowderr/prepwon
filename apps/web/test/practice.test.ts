@@ -193,16 +193,19 @@ describe("past practice calls", () => {
     expect(all.get("other")).toMatchObject({ calls: 1, weakest: null });
   });
 
-  it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {
+  it("lists every call with who the owner was, or one booking's", async () => {
     const { db, add } = await orgDb();
     await add("booked", "rep", 50, "ready");
     await db.execute({
       sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at) VALUES ('open', NULL, 'rep', 'live', ?, ?, ?)",
-      args: [JSON.stringify({ name: "Avery Example", industry: "Roofing", manner: "busy" }), ago(5), ago(5)],
+      args: [JSON.stringify({ name: "Avery Example", business: "Example Roofing", industry: "Roofing", manner: "busy" }), ago(5), ago(5)],
     });
     const viewer = { userId: "rep", owner: false };
-    expect((await practiceCalls(db, null, viewer, NOW)).map((c) => [c.id, c.bookingId, c.owner])).toEqual([["open", null, { name: "Avery Example", industry: "Roofing", manner: "busy" }]]);
-    expect((await practiceCalls(db, "bk1", viewer, NOW)).map((c) => [c.id, c.owner])).toEqual([["booked", { name: null, industry: null, manner: null }]]);
+    expect((await practiceCalls(db, null, viewer, NOW)).map((c) => [c.id, c.bookingId, c.owner])).toEqual([
+      ["open", null, { name: "Avery Example", business: "Example Roofing", industry: "Roofing", manner: "busy" }],
+      ["booked", "bk1", { name: null, business: null, industry: null, manner: null }],
+    ]);
+    expect((await practiceCalls(db, "bk1", viewer, NOW)).map((c) => [c.id, c.owner])).toEqual([["booked", { name: null, business: null, industry: null, manner: null }]]);
   });
 
   it("says where each review stands", async () => {

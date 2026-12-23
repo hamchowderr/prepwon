@@ -159,7 +159,10 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
   failed: "Review Failed",
 };
 
-/** The practice calls made from an industry. `names` holds the reps' names when an owner sees everyone's. */
+/** A prospect's business, or the industry of a made-up owner. */
+const who = (c: PracticeCall) => (c.bookingId === null ? c.owner.industry : c.owner.business);
+
+/** The company's practice calls, on the Practice page. `names` holds other people's names, when an owner sees theirs. */
 export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
   const { rows, ...page } = pageOf(calls, query.calls);
   return (
@@ -169,7 +172,7 @@ export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCal
         {rows.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0">
             <Link href={`/app/practice/${c.bookingId ?? "industry"}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
-              {c.bookingId === null && c.owner.industry && <>{c.owner.industry} · </>}
+              {who(c) && <>{who(c)} · </>}
               <LocalTime iso={c.startedAt} />
               {names[c.userId] && <> · {names[c.userId]}</>}
               {c.seconds !== null && <> · {clock(c.seconds)}</>}

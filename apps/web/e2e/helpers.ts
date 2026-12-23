@@ -282,6 +282,33 @@ export async function seedManyCalls(company: string, count: number) {
   }
 }
 
+/** `count` upcoming calls after `seedBooking`'s, each with a finished report, and one more still being researched. */
+export async function seedProspects(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const report = JSON.parse(String((await db.execute("SELECT content FROM reports WHERE booking_id = 'bk1'")).rows[0]!.content));
+    for (let i = 1; i <= count + 1; i++) {
+      const name = `Prospect ${i}`;
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, starts_at) VALUES (?, ?, ?, ?, '', ?)",
+        args: [`pr${i}`, at, JSON.stringify({ prospectName: name }), `owner@prospect${i}.example`, new Date(Date.now() + (24 + i) * 3_600_000).toISOString()],
+      });
+      const done = i <= count;
+      const content = { ...report, prospect: { ...report.prospect, name }, company: { ...report.company, name: `${name} Dental Care` }, industry: "Dental" };
+      await db.execute({
+        sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        args: [`rep-pr${i}`, `pr${i}`, done ? "ready" : "researching", done ? JSON.stringify(content) : null, at, at],
+      });
+    }
+  } finally {
+    control.close();
+  }
+}
+
 /** `count` more cancelled calls. */
 export async function seedCancelledCalls(company: string, count: number) {
   const data = process.env.PREPWON_E2E_DATA!;
