@@ -84,6 +84,18 @@ export function amountsText({ price, monthly }: { price: number | null; monthly?
   return parts.filter(Boolean).join(' + ') || none
 }
 
+/** What a pay link charges: `once` at payment, `monthly` at payment and every month after. 0 when it charges none. */
+export type Charge = { once: number; monthly: number }
+
+/** What a page's prices come to, for its pay link. */
+export const chargeOf = ({ total, monthly }: Pick<FollowUpPage, 'total' | 'monthly'>): Charge => ({ once: total ?? 0, monthly: monthly ?? 0 })
+
+/** A charge in words, to the cent because it is about to be paid. The two amounts are never summed. */
+export function chargeText({ once, monthly }: Charge): string {
+  const exact = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)
+  return [once > 0 ? `${exact(once)} once` : null, monthly > 0 ? `${exact(monthly)} a month` : null].filter(Boolean).join(' and ')
+}
+
 /** The page with only the lines the prospect kept. Null when they kept none of the ones on offer. */
 export function keepLines(page: FollowUpPage, serviceIds: string[]): FollowUpPage | null {
   const lines = page.lines.filter((l) => serviceIds.includes(l.serviceId))

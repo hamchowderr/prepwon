@@ -408,4 +408,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   // Charged every month, apart from the one-time price and value.
   'ALTER TABLE services ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
   'ALTER TABLE deals ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
+  // What the page's Stripe link charges every month, beside pay_amount. NULL on a link made before it could.
+  'ALTER TABLE follow_ups ADD COLUMN pay_monthly REAL',
 ];

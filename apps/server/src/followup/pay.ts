@@ -42,11 +42,17 @@ function pick(data: Obj, key: string): unknown {
 /** Stripe wants whole cents; prices are kept in dollars. */
 export const cents = (dollars: number) => Math.round(dollars * 100);
 
-/** One line item per one-time price. A payment link charges once, so monthly prices are left off it. */
+/**
+ * One line item per price, so a service with both prices gets two. Stripe puts
+ * the one-time prices on the first invoice only and starts the monthly ones at
+ * payment.
+ */
 export function lineItems(lines: PriceLine[]) {
-  return lines
-    .filter((l): l is PriceLine & { price: number } => l.price !== null && l.price > 0)
-    .map((l) => ({ quantity: 1, price_data: { currency: 'usd', unit_amount: cents(l.price), product_data: { name: l.name.slice(0, 250) } } }));
+  const item = (name: string, dollars: number, recurring?: { interval: 'month' }) => ({
+    quantity: 1,
+    price_data: { currency: 'usd', unit_amount: cents(dollars), product_data: { name: name.slice(0, 250) }, ...(recurring && { recurring }) },
+  });
+  return lines.flatMap((l) => [...(l.price ? [item(l.name, l.price)] : []), ...(l.monthly ? [item(l.name, l.monthly, { interval: 'month' })] : [])]);
 }
 
 export function stripePayLinks(run: ToolRunner): PayLinkMaker {
@@ -54,7 +60,13 @@ export function stripePayLinks(run: ToolRunner): PayLinkMaker {
     async create({ lines, bookingId }) {
       const items = lineItems(lines);
       if (!items.length) throw new Error('No priced services to pay for');
-      const data = await run.execute('STRIPE_CREATE_PAYMENT_LINK', { line_items: items, metadata: { prepwon_booking: bookingId } });
+      const metadata = { prepwon_booking: bookingId };
+      const data = await run.execute('STRIPE_CREATE_PAYMENT_LINK', {
+        line_items: items,
+        metadata,
+        // On the subscription too, so each month's payment can be matched to the call.
+        ...(lines.some((l) => l.monthly) && { subscription_data: { metadata } }),
+      });
       const id = pick(data, 'id');
       const url = pick(data, 'url');
       if (typeof id !== 'string' || typeof url !== 'string' || !url.startsWith('https://')) throw new Error('Stripe did not return a pay link');

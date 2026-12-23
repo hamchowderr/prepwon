@@ -12,6 +12,7 @@ import {
   type Extraction,
   type FollowUpPage,
   forProspect,
+  chargeOf,
   keepLines,
   liftGain,
   newCall,
@@ -111,7 +112,7 @@ type StubFollowUp = {
   lastOpenedAt: string | null;
   acceptedAt: string | null;
   acceptedName: string | null;
-  pay: { url: string; source: "rep"; linkId: null; amount: null } | null;
+  pay: { url: string; source: "rep" | "stripe"; linkId: string | null; amount: number | null; monthly: number | null } | null;
   email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
 };
 
@@ -184,13 +185,19 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   };
   // By organisation and booking: tests running side by side each have a bk1.
   const followUps = new Map<string, StubFollowUp>();
+  const payments = (org: string) => accounts.some((a) => a.user === `${org}:payments`);
+  /** A live page's Stripe link, named after what it charges. */
+  const stripeLink = (org: string, f: StubFollowUp) => {
+    if (f.status !== "published" || f.pay?.source === "rep" || !payments(org)) return;
+    const { once, monthly } = chargeOf(f.page);
+    f.pay = { url: `https://buy.stripe.example/${once}-${monthly}`, source: "stripe", linkId: "plink", amount: once, monthly: monthly || null };
+  };
   const forRep = (org: string, bookingId: string) => {
     const f = followUps.get(`${org}/${bookingId}`);
     return {
       followUp: f ? { bookingId, publishedAt: null, ...f } : null,
       url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
-      // Stripe is not connected here: the rep pastes a pay link.
-      stripe: "not-connected",
+      stripe: payments(org) ? "connected" : "not-connected",
       sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [],
     };
   };
@@ -531,7 +538,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         };
         if (edit.payUrl !== undefined && edit.payUrl && !edit.payUrl.startsWith("https://"))
           return send(400, { error: "invalid", message: "The pay link must start with https://" });
-        if (edit.payUrl !== undefined) f.pay = edit.payUrl ? { url: edit.payUrl, source: "rep", linkId: null, amount: null } : null;
+        if (edit.payUrl !== undefined) f.pay = edit.payUrl ? { url: edit.payUrl, source: "rep", linkId: null, amount: null, monthly: null } : null;
         f.page = {
           ...f.page,
           headline: edit.headline,
@@ -542,6 +549,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         };
         if (edit.email && f.email) f.email = { ...f.email, ...edit.email };
       }
+      stripeLink(org, f);
       return send(200, forRep(org, bookingId));
     }
     const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
@@ -556,12 +564,13 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         if (serviceIds && !kept) return send(400, { error: "invalid", message: "Keep at least one part of the plan to accept it" });
         if (!f.acceptedName && kept) f.page = kept;
         f.acceptedName ??= name;
+        stripeLink(pub[1]!.split("/")[0]!, f);
       } else if (url.searchParams.get("preview") !== "1" && !/better-auth/.test(req.headers.cookie ?? "")) {
         f.opens += 1;
         f.lastOpenedAt = new Date().toISOString();
       }
       const { blocks, hidden, ...rest } = f.page;
-      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered ? null : (f.pay?.url ?? null) });
+      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

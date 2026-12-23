@@ -1,6 +1,6 @@
 "use client";
 
-import { type BlockKey, type PricedService, amountsText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { type BlockKey, type PricedService, amountsText, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
@@ -12,8 +12,6 @@ import { cn } from "@/lib/utils";
 
 const field =
   "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
-
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
 type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null };
 
@@ -36,16 +34,16 @@ function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) 
   if (f.pay?.source === "stripe")
     return (
       <p className={text}>
-        Stripe pay link for {f.pay.amount === null ? "the chosen services" : money(f.pay.amount)}:{" "}
+        Stripe pay link for {f.pay.amount === null ? "the chosen services" : chargeText({ once: f.pay.amount, monthly: f.pay.monthly ?? 0 })}:{" "}
         <a href={f.pay.url} target="_blank" rel="noreferrer noopener" className="break-all text-pw-accent underline">
           {f.pay.url}
         </a>
-        . {f.page.monthly ? "It covers the one-time price only, not the monthly one. " : ""}It is remade when the price changes. Paste a link below to use your own instead.
+        . {f.pay.monthly ? "The first month is due when they pay. " : ""}It is remade when a price changes. Paste a link below to use your own instead.
       </p>
     );
   if (f.pay?.source === "rep") return <p className={text}>The page&apos;s Pay Now button opens this link. Clear it to stop.</p>;
   if (stripe === "connected")
-    return <p className={text}>When the page goes live, Prepwon makes a pay link in your Stripe for the one-time prices. Or paste your own below.</p>;
+    return <p className={text}>When the page goes live, Prepwon makes a pay link in your Stripe for the one-time and monthly prices. Or paste your own below.</p>;
   if (stripe === "unavailable") return <p className={text}>Paste a link where the prospect can pay, such as a Stripe or PayPal link.</p>;
   return (
     <p className={text}>

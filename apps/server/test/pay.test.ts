@@ -9,9 +9,13 @@ const lines = [
 ];
 
 describe('pay links', () => {
-  it('charges each priced service in cents and leaves monthly and unpriced ones off', () => {
+  it('charges each one-time price once and each monthly price every month, in cents', () => {
     expect(cents(19.99)).toBe(1999);
-    expect(lineItems(lines)).toEqual([{ quantity: 1, price_data: { currency: 'usd', unit_amount: 150050, product_data: { name: 'Missed-Call Text Back' } } }]);
+    expect(lineItems(lines)).toEqual([
+      { quantity: 1, price_data: { currency: 'usd', unit_amount: 150050, product_data: { name: 'Missed-Call Text Back' } } },
+      { quantity: 1, price_data: { currency: 'usd', unit_amount: 49700, product_data: { name: 'Missed-Call Text Back' }, recurring: { interval: 'month' } } },
+      { quantity: 1, price_data: { currency: 'usd', unit_amount: 9900, product_data: { name: 'Review Requests' }, recurring: { interval: 'month' } } },
+    ]);
   });
 
   it("makes and switches off Stripe links with Composio's Stripe tools", async () => {
@@ -23,16 +27,19 @@ describe('pay links', () => {
       },
     });
     expect(await maker.create({ lines, bookingId: 'bk1' })).toEqual({ id: 'plink_1', url: 'https://buy.stripe.com/abc' });
+    await maker.create({ lines: [{ ...lines[0]!, monthly: null }], bookingId: 'bk2' });
     await maker.deactivate('plink_1');
     expect(calls).toEqual([
-      ['STRIPE_CREATE_PAYMENT_LINK', { line_items: lineItems(lines), metadata: { prepwon_booking: 'bk1' } }],
+      ['STRIPE_CREATE_PAYMENT_LINK', { line_items: lineItems(lines), metadata: { prepwon_booking: 'bk1' }, subscription_data: { metadata: { prepwon_booking: 'bk1' } } }],
+      // Nothing monthly: a plain one-time link, with no subscription settings Stripe would refuse.
+      ['STRIPE_CREATE_PAYMENT_LINK', { line_items: lineItems([{ ...lines[0]!, monthly: null }]), metadata: { prepwon_booking: 'bk2' } }],
       ['STRIPE_UPDATE_PAYMENT_LINK', { payment_link: 'plink_1', active: false }],
     ]);
   });
 
   it('refuses a page with nothing priced, and an answer without a link', async () => {
     const maker = stripePayLinks({ execute: async () => ({ id: 'plink_1' }) });
-    await expect(maker.create({ lines: [lines[1]!], bookingId: 'bk1' })).rejects.toThrow(/No priced services/);
+    await expect(maker.create({ lines: [lines[2]!], bookingId: 'bk1' })).rejects.toThrow(/No priced services/);
     await expect(maker.create({ lines, bookingId: 'bk1' })).rejects.toThrow(/did not return a pay link/);
   });
 

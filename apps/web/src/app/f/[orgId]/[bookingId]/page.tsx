@@ -54,8 +54,8 @@ export default async function FollowUpPublicPage({ params, searchParams }: Props
   const { token } = await searchParams;
   const followUp = await loadFollowUp(orgId, bookingId, token);
   if (!followUp || !token) notFound();
-  const { page, look = null, acceptedName, payUrl } = followUp;
-  const accept = { action: `/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`, acceptedName, payUrl: payUrl ?? null };
+  const { page, look = null, acceptedName, payUrl, charge } = followUp;
+  const accept = { action: `/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`, acceptedName, payUrl: payUrl ?? null, charge };
   if (page.blocks)
     return (
       <div className={`plan-page ${font.variable}`} style={lookStyle(look)}>
