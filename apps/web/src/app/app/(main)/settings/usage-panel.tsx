@@ -17,7 +17,7 @@ export function UsagePanel({ usage }: { usage: UsageView }) {
   return (
     <Panel>
       <PanelHead title="This Month's Use" aside={`Resets ${usage.resetsOn}`} />
-      <ul aria-label="This Month's Use" className="m-0 flex list-none flex-col gap-4 px-5 pb-5">
+      <ul aria-label="This Month's Use" className="m-0 flex list-none flex-col gap-4 px-4 pb-5 sm:px-5">
         {usage.items.map((item, index) => {
           const line = usageLine(item);
           const label = USAGE_LABELS[item.kind];

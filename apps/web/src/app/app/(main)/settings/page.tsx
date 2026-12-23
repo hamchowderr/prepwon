@@ -7,10 +7,13 @@ import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
 import { loadLook } from "@/lib/server/look";
+import { pageOf } from "@/lib/paging";
 import { openTab } from "@/lib/settings-tabs";
+import { cn } from "@/lib/utils";
 import { loadUsage } from "@/lib/server/usage";
-import { AppearanceSettings, SignOutButton } from "./settings-view";
+import { AppearanceSettings } from "./appearance-settings";
 import { PageLookPanel } from "./page-look-panel";
+import { SignOutButton } from "./sign-out-button";
 import { TeamPanel } from "./team-panel";
 import { UsagePanel } from "./usage-panel";
 import { SettingsTabs } from "./settings-tabs";
@@ -20,6 +23,8 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user, org } = await requireOrg();
+  const query = await searchParams;
+  const asked = (name: string) => (typeof query[name] === "string" ? query[name] : undefined);
   const { control } = await services();
   const cookie = (await headers()).get("cookie");
   const [{ members, invites }, usage, look] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie)]);
@@ -27,12 +32,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     { label: "Email", value: user.email },
     { label: "Company", value: org.name },
     { label: "Website", value: org.website ?? "Not set" },
-    { label: "Your role", value: org.role === "owner" ? "Owner" : "Member" },
+    { label: "Your Role", value: org.role === "owner" ? "Owner" : "Member" },
   ];
   const account = (
     <Panel>
       <PanelHead title="Account" />
-      <dl className="m-0 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 px-5 pb-4 text-sm">
+      <dl className="m-0 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 px-4 pb-4 sm:px-5 text-sm">
         {rows.map((r) => (
           <div key={r.label} className="contents">
             <dt className="text-pw-ink3">{r.label}</dt>
@@ -40,7 +45,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap gap-3 border-t border-pw-line px-5 py-4">
+      <div className="flex flex-wrap gap-3 border-t border-pw-line px-4 py-4 sm:px-5">
         {org.role === "owner" && org.website && canReadWebsite() && (
           <Link href="/app/setup/services" className={secondaryAction}>
             Read Your Website Again
@@ -54,8 +59,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <TeamPanel
       me={user.id}
       owner={org.role === "owner"}
-      members={members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role }))}
-      invites={invites.map((i) => ({ id: i.id, email: i.email, role: i.role }))}
+      members={pageOf(members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role })), asked("members"))}
+      invites={pageOf(invites.map((i) => ({ id: i.id, email: i.email, role: i.role })), asked("invites"))}
     />
   );
   const use = usage ? <UsagePanel usage={usage} /> : <p className="m-0 text-sm text-pw-ink2">This month&apos;s use can&apos;t be loaded right now. Try again in a moment.</p>;
@@ -65,9 +70,22 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <p className="m-0 text-sm text-pw-ink2">Your prospect page&apos;s look can&apos;t be loaded right now. Try again in a moment.</p>
   );
   return (
-    <div className={pageFrame}>
+    <div className={cn(pageFrame, "flex-1")}>
       <PageTitle title="Settings" lede="Your account, your team, the page your prospects get, this month's use and how the app looks on this device." />
-      <SettingsTabs initial={openTab((await searchParams).tab)} panels={{ account: <div className="grid items-start gap-4 lg:grid-cols-2">{account}{use}</div>, team, page, appearance: <AppearanceSettings /> }} />
+      <SettingsTabs initial={openTab(query.tab)} panels={{
+          account: (
+            // Each block is as tall as what is in it: two short ones beside the team.
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-4">
+                {account}
+                {use}
+              </div>
+              {team}
+            </div>
+          ),
+          page,
+          appearance: <AppearanceSettings />,
+        }} />
     </div>
   );
 }
