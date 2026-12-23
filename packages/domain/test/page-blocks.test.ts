@@ -39,7 +39,7 @@ const all: ProposedBlocks = {
   goalQuote: 'I want the two chairs I have full first',
   leak: { quote: LEAVES, share: 0.25, what: 'finish a cleaning and leave without the next one booked' },
   comparisons: [{ id: 'rebooked', share: 0.75, quote: LEAVES }],
-  people: [{ role: 'office', who: 'Front Desk', quote: 'my front desk spends the day on phone tag', stops: 'Phone tag', starts: 'One short list' }],
+  people: [{ role: 'office', scene: 'pile', who: 'Front Desk', quote: 'my front desk spends the day on phone tag', stops: 'Phone tag', starts: 'One short list' }],
   leftOut: [
     { name: 'An AI On Your Phones', why: 'Your desk already does this well.', putsOff: null, quote: 'No robots on my phones' },
     { name: 'More Ads', why: 'Keep the people you have first.', putsOff: 0, quote: null },

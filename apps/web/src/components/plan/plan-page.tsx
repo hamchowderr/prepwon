@@ -1,0 +1,246 @@
+"use client";
+
+import { filledMonthly, type SectionKind } from "@prepwon/domain";
+import { UserRound } from "lucide-react";
+import { useState } from "react";
+import { AcceptForm } from "@/components/accept-form";
+import { CapacityPicture } from "@/components/plan/capacity";
+import { Choose } from "@/components/plan/choose";
+import { Compare } from "@/components/plan/compare";
+import { Band, H, usd } from "@/components/plan/parts";
+import { People } from "@/components/plan/people";
+import CountUp from "@/components/react-bits/count-up";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Slider } from "@/components/ui/slider";
+import type { ProspectPage } from "@/lib/follow-up";
+
+/** The most figures that can still be counted at a glance. */
+const FIGURES = 48;
+
+/**
+ * The page a prospect gets after the call, in the order an owner thinks: what
+ * they want, what is in the way, how they compare, what changes, what was left
+ * out, the price, their questions and what happens after yes. A part the call
+ * gave nothing for is not there.
+ */
+export function PlanPage({ page, action, acceptedName, payUrl }: { page: ProspectPage; action: string; acceptedName: string | null; payUrl: string | null }) {
+  const { goal, capacity = null, leak, compare, people, leftOut, questions, steps } = page.blocks ?? {};
+  const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
+  const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
+  const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
+
+  const monthly = capacity && capacity.empty > 0 ? filledMonthly(capacity, filled) : null;
+  const unit = capacity?.unit;
+  // Without their room, the first screen shows the one number they did give.
+  const plain = !capacity && leak ? leak : null;
+  const people_ = people?.length ? people : null;
+  const chosen = page.lines.filter((l) => on.includes(l.serviceId));
+
+  // Two tinted bands never touch, whichever of them are there.
+  const tint = "bg-tint";
+  const compareTint = people_ ? "" : tint;
+  const chooseTint = leftOut?.length || !(people_ || (compare?.length && compareTint)) ? tint : "";
+
+  return (
+    <main id="main">
+      <header className="bg-brand px-5 pt-5 pb-10 text-primary-foreground sm:px-8 md:pb-12">
+        <div className="mx-auto max-w-5xl">
+          <span className="flex items-center gap-3 text-lg font-bold">
+            <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-lg bg-white font-extrabold text-brand">
+              {page.from.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="min-w-0 break-words">{page.from}</span>
+          </span>
+          <div className={`mt-7 grid gap-8 md:mt-9 md:items-center md:gap-12 ${capacity || plain ? "md:grid-cols-2" : "max-w-3xl"}`}>
+            <div className="min-w-0">
+              <h1 className="m-0 text-[2.7rem] leading-[1.02] font-extrabold tracking-tight text-balance break-words md:text-[3.6rem]">{page.headline}</h1>
+              {page.intro && <p className="mt-6 mb-0 max-w-[32rem] text-lg text-white/90">{page.intro}</p>}
+              {goal && (
+                <blockquote className="mt-6 mb-0 border-l-4 border-hot pl-4">
+                  <p className="m-0 text-lg font-semibold">“{goal.quote}”</p>
+                  <footer className="text-white/85">You, on our call</footer>
+                </blockquote>
+              )}
+            </div>
+            {capacity && <CapacityPicture capacity={capacity} filled={monthly === null ? 0 : filled} />}
+            {plain && (
+              <p className="m-0 text-xl">
+                <strong className="block text-8xl leading-none font-extrabold tracking-tight text-hot tabular-nums md:text-9xl">{Math.round(plain.share * 100)}%</strong>
+                <span className="mt-3 block">{plain.what}</span>
+              </p>
+            )}
+          </div>
+          {capacity && monthly !== null && (
+            <div className="mt-8 grid gap-5 rounded-3xl bg-white p-6 text-foreground md:grid-cols-[1.3fr_1fr] md:items-center md:gap-12 md:px-8 md:py-6">
+              <div>
+                <p id="fill" className="m-0 text-xl font-bold">
+                  Fill {filled} of the {capacity.empty} empty {capacity.empty === 1 ? unit!.one : unit!.many}
+                </p>
+                <Slider
+                  aria-labelledby="fill"
+                  value={[filled]}
+                  onValueChange={([v]) => setFilled(v!)}
+                  min={1}
+                  max={Math.max(2, capacity.empty)}
+                  disabled={capacity.empty === 1}
+                  step={1}
+                  className="mt-6 [&_[data-slot=slider-thumb]]:size-8 [&_[data-slot=slider-track]]:h-3"
+                />
+              </div>
+              <div className="md:text-right">
+                <strong className="block text-5xl font-extrabold tracking-tight text-brand tabular-nums">
+                  <CountUp from={monthly} to={monthly} duration={0.35} separator="," prefix="$" />
+                </strong>
+                <span className="text-muted-foreground">
+                  more in work a month, at your {usd(capacity.worth!)} for each {unit!.one}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {(leak || words("gap")) && (
+        <Band>
+          <div className={`grid gap-x-12 gap-y-5 md:items-start ${leak ? "md:grid-cols-2" : ""}`}>
+            <H>What Is In The Way</H>
+            {leak && (
+              <blockquote className="m-0 border-0 p-0">
+                <p className="m-0 text-xl leading-snug font-semibold md:text-2xl">“{leak.quote}”</p>
+                <footer className="mt-1.5 text-muted-foreground">You, on our call</footer>
+              </blockquote>
+            )}
+          </div>
+          {words("gap") && <p className="mt-5 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("gap")}</p>}
+          {leak?.count && leak.count <= FIGURES && capacity ? (
+            <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
+              <figure className="m-0">
+                <div aria-hidden="true" className="grid grid-cols-8 gap-1.5">
+                  {Array.from({ length: leak.count }, (_, i) => (
+                    <UserRound key={i} className="h-auto w-full max-w-11 fill-brand text-brand" strokeWidth={1.75} />
+                  ))}
+                </div>
+                <figcaption className="mt-4 text-lg">
+                  <strong>About {leak.count} a week</strong> {leak.what}.
+                </figcaption>
+              </figure>
+              {capacity.empty > 0 && capacity.empty <= FIGURES && (
+                <figure className="m-0">
+                  <div aria-hidden="true" className="grid grid-cols-8 gap-1.5">
+                    {Array.from({ length: capacity.empty }, (_, i) => (
+                      <span key={i} className="aspect-square w-full max-w-11 rounded-lg border-3 border-dashed border-hot" />
+                    ))}
+                  </div>
+                  <figcaption className="mt-4 text-lg">
+                    <strong>
+                      {capacity.empty} {capacity.empty === 1 ? unit!.one : unit!.many} a week
+                    </strong>{" "}
+                    {capacity.empty === 1 ? "sits" : "sit"} empty.
+                  </figcaption>
+                </figure>
+              )}
+            </div>
+          ) : leak && capacity ? (
+            <p className="mt-5 mb-0 text-lg">
+              <strong>{leak.count ? `About ${leak.count} a week` : `${Math.round(leak.share * 100)}%`}</strong> {leak.what}.
+            </p>
+          ) : null}
+        </Band>
+      )}
+
+      {compare && compare.length > 0 && (
+        // Two white bands in a row read as one: the second adds no space of its own above.
+        <Band className={compareTint || (leak || words("gap") ? "pt-0 md:pt-0" : "")}>
+          <H>How You Compare</H>
+          <Compare rows={compare} />
+        </Band>
+      )}
+
+      {people_ && (
+        <Band className={tint}>
+          <People people={people_} capacity={capacity} filled={monthly === null ? 0 : filled} />
+        </Band>
+      )}
+
+      {leftOut && leftOut.length > 0 && (
+        <Band>
+          <H>What We Left Out</H>
+          <div className={`mt-6 grid gap-6 md:gap-10 ${["", "max-w-xl", "md:grid-cols-2", "md:grid-cols-3"][leftOut.length]}`}>
+            {leftOut.map((x) => (
+              <div key={x.name}>
+                <h3 className="m-0 text-xl font-bold">{x.name}</h3>
+                <p className="mt-1 mb-0 text-muted-foreground">{x.why}</p>
+              </div>
+            ))}
+          </div>
+        </Band>
+      )}
+
+      {(page.lines.length > 0 || words("plan")) && (
+        <Band className={chooseTint}>
+          {page.lines.length > 0 ? (
+            <Choose lines={page.lines} on={on} setOn={setOn} intro={words("plan")} capacity={capacity} filled={filled} done={acceptedName !== null} />
+          ) : (
+            <>
+              <H>What We Will Build</H>
+              <p className="mt-4 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("plan")}</p>
+            </>
+          )}
+        </Band>
+      )}
+
+      {questions && questions.length > 0 && (
+        <Band>
+          <div className="grid gap-6 md:grid-cols-[1fr_1.7fr] md:gap-12">
+            <div>
+              <H>What You May Be Wondering</H>
+              <p className="mt-4 mb-0 text-lg text-muted-foreground">Something else on your mind? Ask {page.from} before you decide.</p>
+            </div>
+            <Accordion type="single" collapsible defaultValue="0" className="border-t-2">
+              {questions.map((q, i) => (
+                <AccordionItem key={q.question} value={String(i)} className="border-b-2 last:border-b-2">
+                  <AccordionTrigger className="py-4 text-xl font-bold hover:no-underline">{q.question}</AccordionTrigger>
+                  <AccordionContent className="text-lg whitespace-pre-line text-muted-foreground">
+                    {q.answer ?? "We did not have a full answer for this on the call. We will bring you one before anything is built."}
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </div>
+        </Band>
+      )}
+
+      <section id="accept" className="bg-brand px-5 py-10 text-primary-foreground sm:px-8 md:py-14">
+        <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-[1.25fr_1fr] md:gap-12">
+          <div className="min-w-0">
+            <H>When You Say Yes</H>
+            {steps && steps.length > 0 ? (
+              <ol className="mt-6 mb-0 grid list-none gap-5 p-0 text-lg">
+                {steps.map((s) => (
+                  <li key={s.title}>
+                    <strong className="block text-xl">{s.title}</strong>
+                    <span className="text-white/85">
+                      {s.when && <span className="font-semibold text-white">{s.when.charAt(0).toUpperCase() + s.when.slice(1)}. </span>}
+                      {s.detail}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              words("next") && <p className="mt-6 mb-0 text-lg whitespace-pre-line text-white/90">{words("next")}</p>
+            )}
+          </div>
+          <div className="self-start">
+            {page.lines.length > 0 && (
+              <p className="mt-0 mb-4 text-lg">
+                {chosen.some((l) => l.price !== null) && <strong className="block text-3xl font-bold tabular-nums">{usd(chosen.reduce((t, l) => t + (l.price ?? 0), 0))}</strong>}
+                {chosen.map((l) => l.name).join(", ") || "Nothing chosen yet"}
+              </p>
+            )}
+            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} serviceIds={page.lines.length ? on : undefined} />
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}

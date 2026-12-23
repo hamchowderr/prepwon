@@ -15,6 +15,7 @@ import {
   type Report,
   reportComparisons,
   saidCapacity,
+  SCENES,
   SECTION_HEADINGS,
   SECTION_KINDS,
   withoutAmounts,
@@ -53,6 +54,7 @@ export const followUpSchema = z.object({
     .array(
       z.object({
         role: z.enum(PERSON_ROLES).describe('owner: the person on the call. office: whoever answers and books. crew: whoever does the work'),
+        scene: z.enum(SCENES).describe('Their day as the owner tells it. pile: callbacks and slips. gaps: empty hours. number: guessing at how it is going. phone: calls nobody can pick up'),
         who: z.string().describe('"You", or the person or team as the owner named them'),
         quote,
         stops: z.string().describe('What they stop doing, a few words'),

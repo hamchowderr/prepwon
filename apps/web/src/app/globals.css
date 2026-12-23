@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 /* shadcn and calendar dark styles follow the night theme (the default), not the OS setting. */
-@custom-variant dark (&:is(.dark *, :root:not([data-pw-mode="light"]) *));
+@custom-variant dark (&:is(.dark *, :root:not([data-pw-mode="light"]) *):not(.plan-page *));
 
 /* Focus outlines are for people moving with the keyboard. Browsers also match
    :focus-visible after a click when a key was pressed earlier or a menu hands
@@ -621,6 +621,75 @@
   .pw-app a {
     color: inherit;
   }
+}
+
+/* A prospect's page (/f): light, in the agency's colour, never the rep's own theme. */
+@theme inline {
+  --color-brand: var(--brand);
+  --color-hot: var(--hot);
+  --color-tint: var(--tint);
+}
+.plan-page {
+  color-scheme: light;
+  --brand: #0b5563;
+  --brand-ink: #fff;
+  --hot: #ffb84d;
+  --tint: color-mix(in srgb, var(--brand) 7%, #fff);
+  --background: #fff;
+  --foreground: #16211f;
+  --card: #fff;
+  --card-foreground: #16211f;
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-ink);
+  --secondary: #eef1f0;
+  --secondary-foreground: #16211f;
+  --muted: #eef1f0;
+  --muted-foreground: #51605d;
+  --accent: #eef1f0;
+  --accent-foreground: #16211f;
+  --border: #d9dfdd;
+  --input: #8b9996;
+  --ring: var(--brand);
+  --pw-bg: #fff;
+  --pw-surface: #fff;
+  --pw-ink: #16211f;
+  --pw-ink2: #51605d;
+  --pw-ink3: #8b9996;
+  --pw-accent: var(--hot);
+  --pw-on-accent: #16211f;
+  --pw-good: #1c7c4a;
+  --pw-good-bg: #fff;
+  --pw-warn: #a3281f;
+  background: #fff;
+  color: var(--foreground);
+  font-family: var(--font-plan), system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-x: clip;
+}
+html:has(.plan-page) {
+  background: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.plan-page) {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-page * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.plan-page :focus-visible {
+  outline: none;
+}
+[data-pw-keys] .plan-page :focus-visible {
+  outline: 3px solid var(--hot);
+  outline-offset: 2px;
+}
+.plan-page :is(input, textarea):focus {
+  border-color: var(--brand);
 }
 
 /* The field being typed in shows by its own border, after a click too. */

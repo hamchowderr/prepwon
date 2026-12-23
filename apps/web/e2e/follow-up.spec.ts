@@ -35,7 +35,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await page.getByRole("button", { name: "Make The Link Live" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
-  expect(link).toMatch(/\/f\/org\/bk1\?token=/);
+  expect(link).toMatch(/\/f\/[^/]+\/bk1\?token=/);
 
   // Neither the rep checking the page nor a chat app's link preview is the prospect opening it.
   const own = await context.newPage();
@@ -49,7 +49,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // The follow-up email: the page link and the prospect by name, opened in the rep's own mail app.
   await page.getByRole("button", { name: "Write The Email" }).click();
   await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, Dana");
-  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(/^Hi Dana,[\s\S]*\/f\/org\/bk1\?token=/);
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(/^Hi Dana,[\s\S]*\/f\/[^/]+\/bk1\?token=/);
   await expect(page.getByText("To dana@ridgeroofing.example")).toBeVisible();
   await page.getByLabel("Subject").fill("Your plan, Dana");
   const mailto = await page.getByRole("link", { name: "Open In Email" }).getAttribute("href");
@@ -60,7 +60,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await prospect.setViewportSize({ width: 390, height: 844 });
   await prospect.goto(link!);
   await expect(prospect.getByRole("heading", { level: 1 })).toHaveText("Every call answered");
-  await expect(prospect.getByText("$2,400")).toBeVisible();
+  await expect(prospect.getByText("$2,400").first()).toBeVisible();
   // The link's preview, as a social site reads it: the agency's name, never prepwon's own pitch.
   await expect(prospect).toHaveTitle("Your Plan From Deals Agency");
   await expect(prospect.locator('meta[property="og:title"]')).toHaveAttribute("content", "Your Plan From Deals Agency");

@@ -1,9 +1,9 @@
-import type { FollowUpPage } from "@prepwon/domain";
+import type { ProspectPage } from "@/lib/follow-up";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
-/** The follow-up page's content: the same for the prospect and for the rep's preview. */
-export function FollowUpView({ page, children }: { page: FollowUpPage; children?: React.ReactNode }) {
+/** A follow-up page saved before pages had parts (`page.blocks`): its words and its prices. */
+export function FollowUpView({ page, children }: { page: ProspectPage; children?: React.ReactNode }) {
   return (
     <article className="flex flex-col gap-5">
       <header className="flex flex-col gap-3">
