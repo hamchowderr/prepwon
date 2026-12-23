@@ -384,6 +384,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
     WHERE template_id = 'medspa' AND (json_extract(sources, '$.margin') IS NOT NULL OR updated_at = created_at)`,
   `UPDATE playbooks SET numbers = json_set(numbers, '$.margin', 0.3), sources = json_set(sources, '$.margin', 'https://eyeonhousing.org/2026/04/remodelers-saw-profit-margin-gains-in-2024/')
     WHERE template_id = 'contractor' AND (json_extract(sources, '$.margin') IS NOT NULL OR updated_at = created_at)`,
+  // A real call's review against the five numbers and its report's problems. `lines` is the transcript with each side
+  // marked, null on calls from before this. `skipped`: the two sides could not be told apart. `reviewed_at` is the last change of status.
+  "ALTER TABLE call_notes ADD COLUMN lines TEXT CHECK (lines IS NULL OR json_valid(lines))",
+  "ALTER TABLE call_notes ADD COLUMN review_status TEXT CHECK (review_status IN ('writing', 'ready', 'failed', 'skipped'))",
+  'ALTER TABLE call_notes ADD COLUMN review TEXT CHECK (review IS NULL OR json_valid(review))',
+  'ALTER TABLE call_notes ADD COLUMN reviewed_at TEXT',
   // What the rep typed about a call with no usable recording. Kept apart from `transcript`, so nothing in it is quoted as the owner's words.
   'ALTER TABLE call_notes ADD COLUMN typed TEXT',
 ];

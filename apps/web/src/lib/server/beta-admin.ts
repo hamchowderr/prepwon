@@ -28,7 +28,7 @@ export interface WaitlistView {
   answers: Record<string, string>;
 }
 
-/** A sign-up's answers as one line, like "Automation Agency · 6–20 Calls a Month · HubSpot"; empty when none. */
+/** A sign-up's answers as one line, like "Automation & AI Agency · 6–20 Calls a Month · HubSpot"; empty when none. */
 export function answersLine(signup: Pick<BetaSignup, "builds" | "calls" | "crm">): string {
   return [
     signup.builds && BETA_QUESTIONS.builds[signup.builds],
