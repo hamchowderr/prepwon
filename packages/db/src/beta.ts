@@ -29,8 +29,7 @@ export interface BetaSignup {
 /** The beta form's three questions: each choice's key (sent in links and stored) and its label. */
 export const BETA_QUESTIONS = {
   builds: {
-    'automation-agency': 'Automation Agency',
-    'ai-automation-agency': 'AI Automation Agency',
+    'automation-ai-agency': 'Automation & AI Agency',
     'voice-ai-agency': 'Voice AI Agency',
     'solo-builder': 'Solo Builder',
     'agency-sales-team': 'Agency Sales Team',
@@ -43,10 +42,17 @@ export type BetaQuestion = keyof typeof BETA_QUESTIONS;
 export type BetaChoice<Q extends BetaQuestion> = keyof (typeof BETA_QUESTIONS)[Q] & string;
 export type BetaAnswers = { [Q in BetaQuestion]: BetaChoice<Q> | null };
 
-/** Keeps each answer only when it is one of that question's choices. */
+/** Two former choices that are one kind of business; saved sign-ups and older links still send them. */
+const FORMER_BUILDS: Record<string, BetaChoice<'builds'>> = {
+  'automation-agency': 'automation-ai-agency',
+  'ai-automation-agency': 'automation-ai-agency',
+};
+
+/** Keeps each answer only when it is one of that question's choices; a former choice becomes its current one. */
 export function cleanBetaAnswers(raw: Partial<Record<BetaQuestion, unknown>> = {}): BetaAnswers {
   const pick = <Q extends BetaQuestion>(q: Q): BetaChoice<Q> | null => {
-    const value = raw[q];
+    const given = raw[q];
+    const value = q === 'builds' && typeof given === 'string' && Object.hasOwn(FORMER_BUILDS, given) ? FORMER_BUILDS[given] : given;
     return typeof value === 'string' && Object.hasOwn(BETA_QUESTIONS[q], value) ? (value as BetaChoice<Q>) : null;
   };
   return { builds: pick('builds'), calls: pick('calls'), crm: pick('crm') };

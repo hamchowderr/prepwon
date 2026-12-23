@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { orgLibrary } from '@prepwon/db';
-import { MAX_PRACTICE_SECONDS, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
+import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
 import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +63,11 @@ async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null
 
   const start = (cookie = rep.cookie, orgId = org.id, booking = bookingId, method = 'POST') =>
     server.handlers.practice(new Request(`${PUBLIC_URL}/orgs/${orgId}/bookings/${booking}/practice`, { method, headers: { cookie } }), orgId, booking);
+  const startIndustry = (body: unknown, cookie = rep.cookie, method = 'POST') =>
+    server.handlers.practiceIndustry(
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/practice`, { method, headers: { cookie }, ...(method === 'POST' && { body: JSON.stringify(body) }) }),
+      org.id,
+    );
   const look = (cookie = rep.cookie) => start(cookie, org.id, bookingId, 'GET');
   const send = async (step: 'begin' | 'finish', data: unknown, { secret = PRACTICE.apiSecret, token = '', signed = JSON.stringify(data) } = {}) => {
     const worker = new AccessToken(PRACTICE.apiKey, secret, { ttl: 60 });
@@ -78,12 +83,12 @@ async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null
     server.handlers.rerunPracticeReview(new Request(`${PUBLIC_URL}/orgs/${org.id}/practice/${id}/review`, { method: 'POST', headers: { cookie } }), org.id, id);
   const calls = async () => (await db.execute('SELECT * FROM practice_calls')).rows;
   const minutes = async () => Number((await server.control.client.execute('SELECT practice_minutes FROM org_usage')).rows[0]?.practice_minutes ?? 0);
-  return { server, org, rep, db, bookingId, start, look, send, rerun, calls, minutes };
+  return { server, org, rep, db, bookingId, start, startIndustry, look, send, rerun, calls, minutes };
 }
 
 /** Starts a call and reads the room out of its token, as LiveKit does. */
-const begin = async (t: Awaited<ReturnType<typeof setup>>) => {
-  const { id, token } = (await (await t.start()).json()) as { id: string; token: string };
+const begin = async (t: Awaited<ReturnType<typeof setup>>, started = t.start()) => {
+  const { id, token } = (await (await started).json()) as { id: string; token: string };
   const claims = await new TokenVerifier(PRACTICE.apiKey, PRACTICE.apiSecret).verify(token);
   return { id, token, claims, room: claims.video!.room! };
 };
@@ -160,6 +165,84 @@ describe('starting a practice call', () => {
     expect(practiceFromEnv({})).toBeNull();
     expect(practiceFromEnv({ LIVEKIT_URL: 'wss://x', LIVEKIT_API_KEY: 'k', LIVEKIT_API_SECRET: ' ' })).toBeNull();
     expect(practiceFromEnv({ LIVEKIT_URL: 'wss://x', LIVEKIT_API_KEY: 'k', LIVEKIT_API_SECRET: 's' })).toEqual({ url: 'wss://x', apiKey: 'k', apiSecret: 's' });
+  });
+});
+
+describe('practice with no booking', () => {
+  it.each(PRACTICE_INDUSTRIES)('starts a call with an owner in $name', async ({ id, name }) => {
+    const t = await setup();
+    const res = await t.startIndustry({ industry: id, manner: 'burned' });
+    expect(res.status).toBe(201);
+    const body = (await res.clone().json()) as { id: string; owner: { name: string; business: string } };
+    expect(Object.keys(body).sort()).toEqual(['id', 'owner', 'serverUrl', 'token']);
+    const [call] = await t.calls();
+    expect(call).toMatchObject({ id: body.id, booking_id: null, user_id: t.rep.userId, status: 'waiting' });
+    const owner = JSON.parse(String(call!.owner)) as PracticeOwner;
+    // The browser learns who it is calling, and nothing about what they hide.
+    expect(body.owner).toEqual({ name: owner.name, business: owner.business });
+    expect(owner).toMatchObject({ industry: name, manner: 'burned' });
+    expect(INDUSTRY_TALK[id]!.problems.map((p) => p.problem)).toContain(owner.problem.text);
+    const { room } = await begin(t, Promise.resolve(res));
+    const { prompt, opening } = (await (await t.send('begin', { room })).json()) as { prompt: string; opening: string };
+    expect(opening).toBe(`Hello, ${owner.name} speaking.`);
+    expect(prompt).toContain(owner.problem.text);
+  });
+
+  it("gives another problem on a rep's next call in the same industry", async () => {
+    const t = await setup();
+    for (let i = 0; i < 12; i++) await t.startIndustry({ industry: 'salon', manner: 'vague' });
+    const problems = (await t.calls()).map((c) => (JSON.parse(String(c.owner)) as PracticeOwner).problem.text);
+    for (let i = 1; i < problems.length; i++) expect(problems[i]).not.toBe(problems[i - 1]);
+  });
+
+  it("has the owner hold back the number the rep misses most, once three of the rep's calls are reviewed", async () => {
+    const t = await setup();
+    const found = (levers: string[]) => JSON.stringify({ repPercent: 50, numbers: ['leads', 'conv', 'tx', 'sale', 'margin'].map((lever) => ({ lever, question: '', found: levers.includes(lever) ? { rep: 'Q', owner: 'A' } : null })), problem: { found: null }, nextStep: null });
+    const add = (id: string, userId: string, levers: string[]) =>
+      t.db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review) VALUES (?, NULL, ?, 'done', '{}', ?, ?, 'ready', ?)",
+        args: [id, userId, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', found(levers)],
+      });
+    const guarded = async (res: Response) => {
+      const { id } = (await res.json()) as { id: string };
+      return (JSON.parse(String((await t.calls()).find((c) => c.id === id)!.owner)) as PracticeOwner).guarded;
+    };
+    for (const id of ['a', 'b']) await add(id, t.rep.userId, ['leads', 'conv', 'tx', 'margin']);
+    for (const id of ['x', 'y', 'z']) await add(id, 'someone-else', []);
+    expect(await guarded(await t.startIndustry({ industry: 'hvac', manner: 'busy' }))).toBeUndefined();
+    await add('c', t.rep.userId, ['leads', 'conv', 'tx', 'margin']);
+    expect(await guarded(await t.startIndustry({ industry: 'hvac', manner: 'busy' }))).toBe('sale');
+    // The same for a booked call.
+    const { room, id } = await begin(t);
+    expect((JSON.parse(String((await t.calls()).find((c) => c.id === id)!.owner)) as PracticeOwner).guarded).toBe('sale');
+    expect(((await (await t.send('begin', { room })).json()) as { prompt: string }).prompt).toContain('Hold back most on what a typical sale comes to');
+  });
+
+  it("uses the company's own numbers for the industry", async () => {
+    const t = await setup();
+    await t.db.execute("UPDATE playbooks SET numbers = json_set(numbers, '$.sale', 900000)");
+    await t.startIndustry({ industry: 'roofing', manner: 'busy' });
+    expect((JSON.parse(String((await t.calls())[0]!.owner)) as PracticeOwner).numbers!.sale).toBeGreaterThan(400_000);
+  });
+
+  it('refuses an unknown industry or mood, a stranger, and a company at its cap', async () => {
+    const t = await setup({ cap: 1 });
+    const stranger = await signIn(t.server, 'someone@other.test');
+    const ok = { industry: 'roofing', manner: 'busy' };
+    expect((await t.startIndustry({ ...ok, industry: 'mortgage' })).status).toBe(400);
+    expect((await t.startIndustry({ ...ok, manner: 'angry' })).status).toBe(400);
+    expect((await t.startIndustry(ok, '')).status).toBe(401);
+    expect((await t.startIndustry(ok, stranger.cookie)).status).toBe(404);
+    expect(await t.calls()).toEqual([]);
+    const { room } = await begin(t);
+    await t.send('begin', { room });
+    await t.send('finish', ended(room));
+    expect((await t.startIndustry(ok)).status).toBe(429);
+  });
+
+  it('says whether practice is on', async () => {
+    expect(await (await (await setup()).startIndustry(null, undefined, 'GET')).json()).toEqual({ ready: true });
+    expect((await (await setup({ practice: null })).startIndustry(null, undefined, 'GET')).status).toBe(503);
   });
 });
 
@@ -260,6 +343,19 @@ describe('the review after a practice call', () => {
     expect(review.problem).toMatchObject({ text: PROBLEM, found: { rep: said[3]![1], owner: said[4]![1] } });
     expect(review.problem.question).toBeTruthy();
     expect(review.nextStep).toEqual({ rep: said[6]![1], owner: said[5]![1] });
+  });
+
+  it('works the same for a call with no booking', async () => {
+    const t = await setup();
+    const { room } = await begin(t, t.startIndustry({ industry: 'hvac', manner: 'busy' }));
+    await t.send('begin', { room });
+    await t.send('finish', { room, seconds: 240, endReason: null, lines: said.map(([rep, text], i) => ({ rep, text, at: i * 9 })) });
+    await settled(t, 'ready');
+    const [call] = await t.calls();
+    const owner = JSON.parse(String(call!.owner)) as PracticeOwner;
+    const review = JSON.parse(String(call!.review)) as PracticeReview;
+    expect(review.numbers[0]).toMatchObject({ lever: 'leads', found: { rep: said[1]![1], owner: said[2]![1] } });
+    expect(review.problem).toMatchObject({ lever: owner.problem.lever, text: owner.problem.text, question: owner.problem.ask });
   });
 
   it('does not review a call under a minute', async () => {
