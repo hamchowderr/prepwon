@@ -138,3 +138,59 @@ test("a failed review can be written again, and a short call says so", async ({ 
   await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
   expect((await page.goto(`${base()}/app/practice/bk1/pc-none`))?.status()).toBe(404);
 });
+
+test("a rep practices with an owner from any industry", async ({ page }) => {
+  await signUp(page, `practice-${Date.now()}-${Math.floor(Math.random() * 1e6)}@agency.example`, `Open Agency ${Date.now()}`);
+  await page.goto(`${base()}/app`);
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Practice", level: 1 })).toBeVisible();
+  await page.getByRole("combobox", { name: "Industry" }).click();
+  await expect(page.getByRole("option")).toHaveCount(17);
+  await page.getByRole("option", { name: "Dental" }).click();
+  await page.getByText("Doubtful").click();
+  await expect(page.getByRole("radio", { name: "Doubtful" })).toBeChecked();
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `picker at ${width}px`).toBe(true);
+  }
+  await page.getByRole("button", { name: "Go To The Call" }).click();
+  await page.waitForURL(/\/app\/practice\/industry\?industry=dental&mood=burned$/);
+
+  // The industry's questions are there before the call. Who answers is not known until it starts.
+  await expect(page.getByRole("heading", { name: "Dental", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Questions For Dental" })).toBeVisible();
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await expect(page.getByRole("heading", { name: "Robin Example" })).toBeVisible();
+  await expect(page.getByText("Example Dental")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.evaluate(noSideScroll)).toBe(true);
+  await page.getByRole("button", { name: "End Call" }).click();
+  await expect(page.getByRole("link", { name: "See The Review" })).toHaveAttribute("href", /\/app\/practice\/industry\/pc_\d+$/);
+});
+
+test("an address with an industry we do not have goes to the picker", async ({ page }) => {
+  await ready(page);
+  await page.goto(`${base()}/app/practice/industry?industry=nothing&mood=busy`);
+  await page.waitForURL(/\/app\/practice$/);
+});
+
+test("past calls with no booking are listed, reviewed and practiced again", async ({ page }) => {
+  await seedPracticeCalls(await ready(page, "Regular Agency"), null);
+  await page.goto(`${base()}/app/practice`);
+  await expect(page.getByRole("combobox", { name: "Industry" })).toContainText("Dental");
+  const list = page.getByRole("region", { name: "Practice Calls" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("listitem").first()).toContainText("Dental");
+  await list.getByRole("link").first().click();
+  await page.waitForURL(/\/app\/practice\/industry\/pc-ready$/);
+  await expect(page.getByText("Robin Example · Dental")).toBeVisible();
+  await expect(page.getByRole("region", { name: "The Five Numbers" })).toContainText("You asked for 1 of 5");
+  await expect(page.getByRole("link", { name: "Practice Again" })).toHaveAttribute("href", "/app/practice/industry?industry=dental&mood=burned");
+  await page.goto(`${base()}/app/practice/industry/pc-failed`);
+  await page.getByRole("button", { name: "Write The Review Again" }).click();
+  await page.waitForURL(/\/app\/practice\/industry\/pc-failed/);
+  await expect(page.getByText("It could not be started.")).toHaveCount(0);
+  // A booking's calls stay on its own report.
+  expect((await page.goto(`${base()}/app/practice/bk1/pc-ready`))?.status()).toBe(404);
+});

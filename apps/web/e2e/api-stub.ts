@@ -320,6 +320,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (req.method === "GET") return send(200, { ready: true });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
     }
+    // Practice with no booking: the server makes the owner up and answers who they are.
+    if (/^\/orgs\/[^/]+\/practice$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "GET") return send(200, { ready: true });
+      const { industry, manner } = JSON.parse(body) as { industry?: string; manner?: string };
+      if (industry !== "dental" || manner !== "burned") return send(400, { error: "invalid" });
+      return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token", owner: { name: "Robin Example", business: "Example Dental" } });
+    }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(202, { ok: true });

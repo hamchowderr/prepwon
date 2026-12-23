@@ -13,34 +13,46 @@ import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/a
 import { clock } from "@/lib/practice";
 import { useVoiceCall, type VoiceRoom } from "@/lib/voice-call";
 
-type Session = VoiceRoom & { id: string };
+/** `owner` comes with a call that has no booking: they are made up when it starts. */
+type Session = VoiceRoom & { id: string; owner?: { name: string; business: string } };
 type Phase = { at: "before"; problem?: string } | { at: "starting" } | { at: "call"; session: Session } | { at: "ended"; id: string; seconds: number };
 
 const NOT_STARTED = "The practice call could not start. Try again in a moment.";
 const NOT_CONNECTED = "The call did not connect. Check your internet connection, then try again.";
 
-/** The rep's screen for a practice call: the AI owner on one side, the report's questions on the other. */
+/** The rep's screen for a practice call: the AI owner on one side, questions to ask on the other. */
 export function PracticeRoom({
-  bookingId,
-  owner,
-  business,
-  problems,
-  numbers,
+  start: { url, body: choice },
+  back,
+  reviews,
+  owner: expected,
+  business: expectedBusiness,
+  questions,
 }: {
-  bookingId: string;
+  /** Where a call is started, and what is sent there. */
+  start: { url: string; body?: unknown };
+  back: { href: string; label: string };
+  /** The address reviews sit under. */
+  reviews: string;
+  /** Who the rep calls, or what is known of them before the call. */
   owner: string;
   business: string | null;
-  problems: string[];
-  numbers: string[];
+  questions: { title: string; problemsTitle: string; problems: string[]; numbers: string[] };
 }) {
   const [phase, setPhase] = useState<Phase>({ at: "before" });
-  const back = `/app/report/${bookingId}`;
+  const [met, setMet] = useState<Session["owner"]>();
+  const owner = met?.name ?? expected;
+  const business = met?.business ?? expectedBusiness;
 
   async function start() {
     setPhase({ at: "starting" });
-    const res = await fetch(`/api/practice/${bookingId}`, { method: "POST" }).catch(() => null);
+    const sent = choice === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(choice) };
+    const res = await fetch(url, { method: "POST", ...sent }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as (Session & { message?: string }) | null;
-    if (res?.ok && body) return setPhase({ at: "call", session: body });
+    if (res?.ok && body) {
+      setMet(body.owner);
+      return setPhase({ at: "call", session: body });
+    }
     // The server's own words for a reached cap or a missing report; anything else gets the general line.
     const known = res?.status === 429 || res?.status === 409;
     setPhase({ at: "before", problem: (known && body?.message) || NOT_STARTED });
@@ -49,8 +61,8 @@ export function PracticeRoom({
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-pw-line bg-pw-surface px-5 py-3 text-pw-ink">
-        <Link href={back} className="text-sm text-pw-ink2 underline">
-          ← Back To The Report
+        <Link href={back.href} className="text-sm text-pw-ink2 underline">
+          ← {back.label}
         </Link>
         <span className="font-bold">Practice Call</span>
       </header>
@@ -87,7 +99,7 @@ export function PracticeRoom({
               )}
               <div className="flex flex-wrap justify-center gap-3">
                 {phase.at === "ended" && (
-                  <Link href={`/app/practice/${bookingId}/${phase.id}`} className={primaryAction}>
+                  <Link href={`${reviews}/${phase.id}`} className={primaryAction}>
                     See The Review
                   </Link>
                 )}
@@ -106,10 +118,10 @@ export function PracticeRoom({
         </Panel>
 
         <Panel className="min-w-0 self-start">
-          <PanelHead title="Questions From The Report" />
-          <Questions title="Problems To Confirm" items={problems} />
-          <Questions title="Numbers To Ask" items={numbers} />
-          {problems.length + numbers.length === 0 && (
+          <PanelHead title={questions.title} />
+          <Questions title={questions.problemsTitle} items={questions.problems} />
+          <Questions title="Numbers To Ask" items={questions.numbers} />
+          {questions.problems.length + questions.numbers.length === 0 && (
             <p className="m-0 px-4 pb-4 text-sm sm:px-5 text-pw-ink2">The report has no questions. Ask about their enquiries, and what happens to each one.</p>
           )}
         </Panel>

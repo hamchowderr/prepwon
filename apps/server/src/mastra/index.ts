@@ -40,6 +40,7 @@ import { withModelMeter } from '@prepwon/models';
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a room token for the rep's browser (POST)
+ * - /orgs/:orgId/practice   whether practice is on (GET); starts a call with an owner made up from an industry, no booking needed (POST)
  * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
  * - POST /practice/voice/begin, /practice/voice/finish   the voice worker (apps/voice) asks who to play, and sends the finished call for its review
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps

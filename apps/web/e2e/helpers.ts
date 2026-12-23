@@ -230,8 +230,8 @@ export async function moveCall(company: string, minutes: number) {
   }
 }
 
-/** Practice calls the owner made for bk1: one reviewed, one whose review failed, one too short. */
-export async function seedPracticeCalls(company: string) {
+/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short. */
+export async function seedPracticeCalls(company: string, bookingId: string | null = "bk1") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
@@ -260,8 +260,8 @@ export async function seedPracticeCalls(company: string) {
     for (const [i, [id, seconds, status, content]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, 'bk1', ?, 'done', '{}', '[]', ?, ?, ?, ?, ?, ?, ?)",
-        args: [id, userId, seconds, at, at, at, status, content, at],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, '[]', ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), seconds, at, at, at, status, content, at],
       });
     }
   } finally {
