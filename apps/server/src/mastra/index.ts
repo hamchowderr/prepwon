@@ -22,6 +22,7 @@ import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels
 import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
+import { callReviewAgent } from '../aftercall/review.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
 import { type UsageMeter, usageLimitsFromEnv, usageMeter } from '../usage/caps.ts';
 import { withModelMeter } from '@prepwon/models';
@@ -40,6 +41,7 @@ import { withModelMeter } from '@prepwon/models';
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a room token for the rep's browser (POST)
+ * - POST /orgs/:orgId/bookings/:bookingId/call-review   runs a real call's failed review again
  * - /orgs/:orgId/practice   whether practice is on (GET); starts a call with an owner made up from an industry, no booking needed (POST)
  * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
  * - POST /practice/voice/begin, /practice/voice/finish   the voice worker (apps/voice) asks who to play, and sends the finished call for its review
@@ -158,6 +160,7 @@ export const mastra = createMastra(handlers, {
         control,
         recall,
         notesWriter: callNotesAgent,
+        callReader: callReviewAgent,
         notify: notifierFor(control),
         followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
         followUpWriter: followUpAgent,

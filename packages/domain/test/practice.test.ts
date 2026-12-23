@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, practiceOpening, practiceOwner, practicePrompt, practiceReview, type Report } from '../src/index.ts'
+import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, practiceOpening, practiceOwner, practicePrompt, callReview, practiceReview, type Report } from '../src/index.ts'
 
 const report = (over: Partial<Report> = {}): Report => ({
   version: 1,
@@ -122,6 +122,18 @@ describe('the review of a practice call', () => {
       expect([r.numbers[0]!.found, r.problem.found], `${rep} and ${ownerLine}`).toEqual([null, null])
     }
     expect(practiceReview(owner, [], none)).toMatchObject({ repPercent: 0, nextStep: null })
+  })
+
+  it('checks a real call against each problem its report listed', () => {
+    const problems = [{ lever: 'conv', problem: 'Calls go to voicemail.', ask: 'What happens to a missed call?' }, { lever: 'sale', problem: 'Quotes are thin.', ask: '' }] as never
+    const r = callReview(problems, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problems: [{ problem: 0, rep: 3, owner: 4 }, { problem: 1, rep: 4, owner: 3 }, { problem: 9, rep: 3, owner: 4 }], nextStep: null })
+    expect(r.numbers[0]!.found).toEqual({ rep: lines[1]!.text, owner: lines[2]!.text })
+    expect(r.problems).toMatchObject([
+      { text: 'Calls go to voicemail.', question: 'What happens to a missed call?', found: { rep: lines[3]!.text, owner: lines[4]!.text } },
+      { text: 'Quotes are thin.', found: null },
+    ])
+    expect(r.problems[1]!.question).toBeTruthy()
+    expect(callReview([], [], { numbers: [], problems: [], nextStep: null })).toMatchObject({ repPercent: 0, problems: [] })
   })
 })
 

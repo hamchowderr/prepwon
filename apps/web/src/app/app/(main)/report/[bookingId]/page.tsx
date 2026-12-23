@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CallNotesPanel } from "@/components/app/call-notes";
+import { CallReviewPanel } from "@/components/app/call-review";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
@@ -82,10 +83,14 @@ export default async function BookingReportPage({
         {rerun === "failed" && <p className="m-0 text-xs text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
       </div>
     ) : null;
+  // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
+  const reviewed = practiced.filter((c) => c.review);
+  const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
     <>
       {outcome}
       {notes && <CallNotesPanel notes={notes} />}
+      {notes?.review && <CallReviewPanel review={notes.review} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
       {res.status !== 503 && <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />}
     </>
   );

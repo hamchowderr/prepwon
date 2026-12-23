@@ -14,7 +14,7 @@ export function practiceAgain(owner: { industry: string | null; manner: string |
 }
 
 /** How many of the five numbers a review says the rep asked for. */
-export const numbersFound = (r: PracticeReview): number => r.numbers.filter((n) => n.found).length;
+export const numbersFound = (r: Pick<PracticeReview, "numbers">): number => r.numbers.filter((n) => n.found).length;
 
 /** The most numbers found on one call in each industry, from the calls that have a review. */
 export function bestByIndustry(calls: { owner: { industry: string | null }; review: PracticeReview | null }[]): Record<string, number> {

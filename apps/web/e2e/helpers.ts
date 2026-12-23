@@ -68,7 +68,7 @@ export async function seedPastCall(company: string) {
 }
 
 /** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. */
-export async function seedCallNotes(company: string) {
+export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -83,9 +83,25 @@ export async function seedCallNotes(company: string) {
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
     };
+    const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
+    const review = {
+      repPercent: 41,
+      problems: [
+        { ...ask("conv", "When you are on a roof and the phone rings, what happens to that call?", "What happens when the phone rings and you are on a roof?", "Half of them go to voicemail, and most never call back."), text: "Calls during jobs may go to voicemail." },
+        { ...ask("sale", "What does a customer see when you send a quote?"), text: "Quotes may go out as one price with no choices." },
+      ],
+      numbers: [
+        ask("leads", "About how many enquiries do you get in a month?", "How many calls do you get in a month?", "Eighty or so in the busy season."),
+        ask("conv", "Out of ten enquiries, how many become customers?", "And how many of those turn into jobs?", "Maybe three in ten."),
+        ask("tx", "How many times does a customer buy from you in a year?"),
+        ask("sale", "What does a typical sale come to?", "What does a roof usually come to?", "Around twelve thousand."),
+        ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
+      ],
+      nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
+    };
     await db.execute({
-      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
-      args: [JSON.stringify(notes), at, at],
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at, review_status, review, reviewed_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?, ?, ?, ?)",
+      args: [JSON.stringify(notes), at, at, reviewStatus, reviewStatus === "ready" ? JSON.stringify(review) : null, at],
     });
     await db.execute({
       sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES ('n1', NULL, 'notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1', ?)",
