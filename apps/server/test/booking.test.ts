@@ -614,6 +614,22 @@ describe('running a report again', () => {
     expect(await t.report(bookingId)).toEqual(before);
   });
 
+  it('reads the pages again only when a report was made before', async () => {
+    const fresh: unknown[] = [];
+    const t = await setup({
+      research: async (_m, input) => {
+        fresh.push(input.fresh);
+        return recorded;
+      },
+    });
+    const bookingId = await t.post();
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    await rerun(t, bookingId, rep.cookie);
+    await Promise.all(t.pending.splice(0));
+    expect(fresh).toEqual([false, true]);
+  });
+
   it('keeps the earlier report when the month has no research left', async () => {
     const t = await setup({ limits: { bot_minutes: null, research_runs: 1, model_tokens: null, practice_minutes: null } });
     const bookingId = await t.post();

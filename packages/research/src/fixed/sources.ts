@@ -20,6 +20,8 @@ export interface SearchOptions {
   /** Only results from these sites. */
   includeDomains?: string[];
   limit: number;
+  /** Read each result's page again instead of using Firecrawl's stored copy, up to 2 days old. */
+  fresh?: boolean;
 }
 
 /** A link opened once: its final status, or why there was none. */
@@ -46,7 +48,7 @@ export interface Sources {
   /** The site's links, home page first when the site lists it. */
   map(url: string): Promise<string[]>;
   /** The page as markdown, or null when it could not be read. */
-  scrape(url: string): Promise<Page | null>;
+  scrape(url: string, options?: { fresh?: boolean }): Promise<Page | null>;
   /** One Alexandria capability; its `data`, or null when the provider answered with an error. */
   run(provider: string, capability: string, options: Record<string, unknown>): Promise<unknown>;
   /** A web search with each result's page read. */
@@ -120,6 +122,13 @@ export async function pageSpeedMobile(
   };
 }
 
+/** The same sources, reading every page again. A page that cannot be read again comes from the stored copy. */
+export const freshSources = (sources: Sources): Sources => ({
+  ...sources,
+  scrape: async (url) => (await sources.scrape(url, { fresh: true })) ?? sources.scrape(url),
+  search: (query, options) => sources.search(query, { ...options, fresh: true }),
+});
+
 const SCRAPE_TIMEOUT_MS = 30_000;
 
 interface WebItem {
@@ -145,9 +154,9 @@ export function firecrawlSources(): Sources {
       const res = await withFirecrawlRetry(() => firecrawlClient().map(url, { limit: 200 }), { label: `map ${url}` });
       return (res.links ?? []).map((l) => l.url);
     },
-    async scrape(url) {
+    async scrape(url, { fresh } = {}) {
       try {
-        const doc = await withFirecrawlRetry(() => firecrawlClient().scrape(url, { formats: ['markdown'], timeout: SCRAPE_TIMEOUT_MS }), { label: `scrape ${url}` });
+        const doc = await withFirecrawlRetry(() => firecrawlClient().scrape(url, { formats: ['markdown'], timeout: SCRAPE_TIMEOUT_MS, ...(fresh && { maxAge: 0 }) }), { label: `scrape ${url}` });
         if (!doc.markdown) return null;
         return { url: doc.metadata?.sourceURL ?? doc.metadata?.url ?? url, title: String(doc.metadata?.title ?? ''), markdown: doc.markdown };
       } catch (error) {
@@ -162,14 +171,14 @@ export function firecrawlSources(): Sources {
       const first = res.alexandria[0];
       return !first || first.error ? null : first.data;
     },
-    async search(query, { location, includeDomains, limit }) {
+    async search(query, { location, includeDomains, limit, fresh }) {
       const res = await withFirecrawlRetry(
         () =>
           firecrawlClient().search(query, {
             limit,
             ...(location && { location }),
             ...(includeDomains?.length && { includeDomains }),
-            scrapeOptions: { formats: ['markdown'] },
+            scrapeOptions: { formats: ['markdown'], ...(fresh && { maxAge: 0 }) },
           }),
         { label: `search "${query}"` },
       );

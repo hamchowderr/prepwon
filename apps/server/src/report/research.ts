@@ -1,7 +1,7 @@
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from '@prepwon/domain';
-import { firecrawlSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
+import { firecrawlSources, freshSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
 import { z } from 'zod';
 
 import { REPORT_CHECKLIST } from './plan.ts';
@@ -16,8 +16,12 @@ const siteText = (g: Gathered) =>
     .map((d) => `${d.title}\n${d.text.slice(0, 2000)}`)
     .join('\n');
 
-export const ReportResearchInput = z.object({ website: z.string().url() });
-const GatheredOutput = z.object({ gathered: z.custom<Gathered>(), industry: z.string().nullable() });
+export const ReportResearchInput = z.object({
+  website: z.string().url(),
+  /** Read every page again: the report was made before. */
+  fresh: z.boolean().optional(),
+});
+const GatheredOutput = z.object({ gathered: z.custom<Gathered>(), industry: z.string().nullable(), fresh: z.boolean().optional() });
 
 /**
  * The research for one report: fixed steps in code gather the same sources
@@ -25,13 +29,15 @@ const GatheredOutput = z.object({ gathered: z.custom<Gathered>(), industry: z.st
  * {@link MAX_SEARCHES} web searches set to the business's city.
  */
 export function createReportResearchWorkflow(sources: Sources = firecrawlSources()) {
+  const sourcesFor = (fresh: boolean | undefined) => (fresh ? freshSources(sources) : sources);
+
   const gatherStep = createStep({
     id: 'gather-sources',
     inputSchema: ReportResearchInput,
     outputSchema: GatheredOutput,
     execute: async ({ inputData }) => {
-      const gathered = await gather(inputData.website, sources, { directoriesFor: (text) => industryOf(text)?.directories ?? [] });
-      return { gathered, industry: industryOf(siteText(gathered))?.name ?? null };
+      const gathered = await gather(inputData.website, sourcesFor(inputData.fresh), { directoriesFor: (text) => industryOf(text)?.directories ?? [] });
+      return { gathered, industry: industryOf(siteText(gathered))?.name ?? null, fresh: inputData.fresh };
     },
   });
 
@@ -39,10 +45,10 @@ export function createReportResearchWorkflow(sources: Sources = firecrawlSources
     id: 'fill-checklist',
     inputSchema: GatheredOutput,
     outputSchema: z.custom<ReportResearch>(),
-    execute: async ({ inputData: { gathered, industry }, mastra }) => {
+    execute: async ({ inputData: { gathered, industry, fresh }, mastra }) => {
       const docs = [...gathered.docs];
       const res = await mastra.getAgent('reportChecklist').generate(checklistPrompt(gathered, industry), {
-        toolsets: { report: { search: citySearchTool(sources, gathered, docs) } },
+        toolsets: { report: { search: citySearchTool(sourcesFor(fresh), gathered, docs) } },
         structuredOutput: { schema: checklistSchema },
         maxSteps: 6,
       });
