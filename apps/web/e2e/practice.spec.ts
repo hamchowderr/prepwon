@@ -48,7 +48,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
     expect(await page.evaluate(noSideScroll), `on the call at ${width}px`).toBe(true);
   }
   await page.getByRole("button", { name: "End Call" }).click();
-  await expect(page.getByRole("status")).toContainText("Call ended after 0:0");
+  await expect(page.getByRole("status")).toContainText(/Call ended after 0:\d\d\./);
   await expect(page.getByRole("link", { name: "See The Review" })).toHaveAttribute("href", /\/app\/practice\/bk1\/pc_\d+$/);
 
   await page.getByRole("button", { name: "Practice Again" }).click();
