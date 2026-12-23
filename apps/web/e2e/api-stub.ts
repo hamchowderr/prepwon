@@ -16,6 +16,7 @@ import {
   liftGain,
   newCall,
   type Offer,
+  type PageLook,
   priceLines,
   prospectView,
   repView,
@@ -32,6 +33,7 @@ import {
  * cookie on rep routes, the link's token on the prospect's. Follow-up pages
  * are kept in memory; the real server's writing and pricing are tested there.
  */
+const SITE_LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><circle cx="40" cy="40" r="28" fill="#fff"/><rect x="84" y="26" width="200" height="28" rx="6" fill="#fff"/></svg>').toString("base64")}`;
 export const FOLLOW_UP_TOKEN = "follow-up-token-for-tests";
 export const SCREEN_TOKEN = "screen-token-for-tests";
 export const CALL_ID = "call1";
@@ -225,6 +227,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     ].map(withSkip);
   };
 
+  const looks = new Map<string, PageLook>();
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
     const send = (status: number, body: unknown) => {
@@ -424,6 +427,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       return send(200, next);
     }
     // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
+    const look = url.pathname.match(/^\/orgs\/([^/]+)\/company\/look(\/read)?$/);
+    if (look) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      // The agency's own website: a white logo with no background, and two colours.
+      if (look[2]) return send(200, { logo: SITE_LOGO, brand: "#1d4ed8", hot: "#facc15" });
+      if (req.method === "PUT") looks.set(look[1]!, JSON.parse(body) as PageLook);
+      return send(200, { look: looks.get(look[1]!) ?? null });
+    }
     const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);
     if (usage && req.method === "GET") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -535,7 +546,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         f.lastOpenedAt = new Date().toISOString();
       }
       const { blocks, hidden, ...rest } = f.page;
-      return send(200, { page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered ? null : (f.pay?.url ?? null) });
+      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered ? null : (f.pay?.url ?? null) });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

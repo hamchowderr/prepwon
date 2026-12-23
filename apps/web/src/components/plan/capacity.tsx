@@ -35,12 +35,12 @@ export function CapacityPicture({ capacity, filled }: { capacity: Capacity; fill
         {Array.from({ length: total }, (_, i) => (
           <span
             key={i}
-            className={`rounded-[5px] border-2 transition-colors duration-300 ${cols < 8 ? "h-9 sm:h-11" : "h-6 sm:h-7"} ${now.has(i) ? "border-hot bg-hot" : isOpen.has(i) ? "border-dashed border-hot" : "border-transparent bg-white/22"}`}
+            className={`rounded-[5px] border-2 transition-colors duration-300 ${cols < 8 ? "h-9 sm:h-11" : "h-6 sm:h-7"} ${now.has(i) ? "border-hot bg-hot" : isOpen.has(i) ? "border-dashed border-hot" : "border-transparent bg-primary-foreground/22"}`}
           />
         ))}
       </div>
-      <figcaption className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-white/85">
-        <span className="font-semibold text-white">
+      <figcaption className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-brand-soft">
+        <span className="font-semibold text-primary-foreground">
           {empty} of {room} {unit.many} {unit.per === "week" ? "a week " : ""}sit empty
         </span>
         {each > 1 && <span>Each square is {each}</span>}

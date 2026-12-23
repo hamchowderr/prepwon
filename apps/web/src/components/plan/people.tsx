@@ -36,13 +36,13 @@ function NumberScene({ plan, capacity, filled }: SceneProps) {
         <strong className="block text-4xl leading-none font-bold">Monday</strong>
       </span>
       <div className="rounded-2xl bg-brand p-4 text-primary-foreground">
-        <span className="flex items-center gap-2 text-sm text-white/85">
+        <span className="flex items-center gap-2 text-sm text-brand-soft">
           <MessageSquareText className="size-4" />
           Last week
         </span>
         <strong className="mt-1 block text-2xl leading-tight tabular-nums">{capacity ? `${taken} of ${capacity.room}` : "One number"}</strong>
         <span className="text-sm">{capacity ? `${capacity.unit.many} filled` : "How the week really went"}</span>
-        <span className="mt-2.5 block h-2.5 overflow-hidden rounded-full bg-white/25">
+        <span className="mt-2.5 block h-2.5 overflow-hidden rounded-full bg-primary-foreground/25">
           <span className="block h-full rounded-full bg-hot transition-[width] duration-500" style={{ width: `${capacity ? (taken! / capacity.room) * 100 : 80}%` }} />
         </span>
       </div>
@@ -63,11 +63,11 @@ const ShortList = ({ done, left }: { done: string; left: string }) => (
   <ul key="p" className="m-0 flex h-full list-none flex-col justify-center gap-2 p-0">
     {[0, 1, 2].map((i) => (
       <li key={i} style={{ animationDelay: `${i * 90}ms` }} className="flex animate-in items-center gap-3 rounded-lg fill-mode-both px-3 py-1.5 text-muted-foreground duration-400 fade-in slide-in-from-left-3">
-        <Check className="size-5 text-brand" />
+        <Check className="size-5 text-brand-text" />
         {done}
       </li>
     ))}
-    <li className="mt-1 flex animate-in items-center gap-3 rounded-xl bg-hot fill-mode-both px-3 py-3 text-lg font-bold delay-300 duration-400 fade-in slide-in-from-left-3">
+    <li className="mt-1 flex animate-in items-center gap-3 rounded-xl bg-hot fill-mode-both px-3 py-3 text-hot-ink text-lg font-bold delay-300 duration-400 fade-in slide-in-from-left-3">
       <Phone className="size-5" />
       {left}
     </li>
@@ -99,7 +99,7 @@ function GapsScene({ plan }: SceneProps) {
         {HOURS.map((h, i) => {
           const gap = i === 2 || i === 6;
           return (
-            <span key={h} className={`grid h-14 place-content-center rounded-lg border-2 transition-colors duration-500 ${gap ? (plan ? "border-hot bg-hot" : "border-dashed border-hot") : "border-transparent bg-brand/20"}`}>
+            <span key={h} className={`grid h-14 place-content-center rounded-lg border-2 transition-colors duration-500 ${gap ? (plan ? "border-hot bg-hot text-hot-ink" : "border-dashed border-hot") : "border-transparent bg-brand/20"}`}>
               {h}
               {gap && <span className="text-[13px] font-medium">{plan ? "Taken" : "Empty"}</span>}
             </span>
@@ -194,7 +194,7 @@ export function People({ people, capacity, filled }: { people: Person[]; capacit
                 {p.stops}
               </p>
               <p className={`mt-1 mb-0 transition-colors duration-500 ${plan ? "font-medium" : "text-muted-foreground"}`}>
-                <span className="font-bold text-brand">Starts: </span>
+                <span className="font-bold text-brand-text">Starts: </span>
                 {p.starts}
               </p>
             </div>

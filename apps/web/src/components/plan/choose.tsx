@@ -55,7 +55,7 @@ export function Choose({
                     {l.does && <span className="mt-1 block text-muted-foreground">{l.does}</span>}
                     {l.fixes && (
                       <span className="mt-2 flex items-start gap-2 font-medium">
-                        <CircleCheck className="mt-0.5 size-5 flex-none text-brand" />
+                        <CircleCheck className="mt-0.5 size-5 flex-none text-brand-text" />
                         {l.fixes}
                       </span>
                     )}
@@ -79,7 +79,7 @@ export function Choose({
               <strong>
                 {filled} more {filled === 1 ? capacity.unit.one : capacity.unit.many} a week
               </strong>
-              , that work adds up to this price in <strong className="text-brand">week {week}</strong>.
+              , that work adds up to this price in <strong className="text-brand-text">week {week}</strong>.
             </>
           ) : null}
         </p>

@@ -32,7 +32,7 @@ function Scale({ row }: { row: Row }) {
       <div aria-hidden="true" className="relative mt-11 mb-11 h-3 rounded-full bg-border">
         <span className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${at(row.theirs)}%` }} />
         <span className="absolute bottom-6 h-0" style={{ left: `${at(row.theirs)}%` }}>
-          <span className={`absolute bottom-0 text-lg font-bold whitespace-nowrap text-brand ${toward(row.theirs)}`}>You, {pct(row.theirs)}</span>
+          <span className={`absolute bottom-0 text-lg font-bold whitespace-nowrap text-brand-text ${toward(row.theirs)}`}>You, {pct(row.theirs)}</span>
         </span>
         <span className="absolute top-1/2 size-6 -translate-1/2 rounded-full border-4 border-white bg-brand shadow" style={{ left: `${at(row.theirs)}%` }} />
         {marks.map(([name, n], i) => (

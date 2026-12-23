@@ -5,6 +5,7 @@ import type { ControlDb } from '@prepwon/db';
 import { BLOCK_KEYS, blockSources, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
+import { lookStore } from '../company/look.ts';
 import type { Notify } from '../notices/store.ts';
 import { draftFollowUp } from './draft.ts';
 import type { PayLinksFor } from './pay.ts';
@@ -242,7 +243,8 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
       const token = params.get('token') ?? '';
       if (!secret || !files || !sameToken(token, followUpToken(secret, orgId, bookingId))) return json({ error: 'not_found' }, 404);
       if (!(await control.getOrg(orgId))) return json({ error: 'not_found' }, 404);
-      const store = followUpStore(await control.openOrgDb(orgId), files, orgId);
+      const db = await control.openOrgDb(orgId);
+      const store = followUpStore(db, files, orgId);
       const f = await store.read(bookingId);
       if (!f) return json({ error: 'not_found' }, 404);
       // Before the rep makes it live, only someone at the agency can look at it.
@@ -253,7 +255,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         // A chat app fetching the link's preview, or someone at the agency checking the page, is not the prospect.
         const prospect = params.get('preview') !== '1' && 'error' in (await access(request, orgId));
         if (prospect && (await store.opened(bookingId))) tell(orgId, store, f, 'page_opened');
-        return json({ page: publicPage(f.page), acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: payUrlFor(f) });
+        return json({ page: publicPage(f.page), look: await lookStore(db).get(), acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: payUrlFor(f) });
       }
       if (request.method.toUpperCase() !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const parsed = acceptInput.safeParse(await readJson(request));

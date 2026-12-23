@@ -16,7 +16,7 @@ export function SettingsTabs({ initial, panels }: { initial: SettingsTab; panels
   };
   return (
     <Tabs value={open} onValueChange={choose} className="flex flex-col gap-4">
-      <TabsList aria-label="Settings" className="grid w-full grid-cols-3 gap-1 group-data-[orientation=horizontal]/tabs:h-auto rounded-pw-14 bg-pw-panel p-1.5 sm:flex sm:w-fit">
+      <TabsList aria-label="Settings" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto rounded-pw-14 bg-pw-panel p-1.5 sm:flex sm:w-fit">
         {SETTINGS_TABS.map((t) => (
           <TabsTrigger
             key={t.id}

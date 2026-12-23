@@ -6,9 +6,11 @@ import { canReadWebsite } from "@/lib/server/company";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
+import { loadLook } from "@/lib/server/look";
 import { openTab } from "@/lib/settings-tabs";
 import { loadUsage } from "@/lib/server/usage";
 import { AppearanceSettings, SignOutButton } from "./settings-view";
+import { PageLookPanel } from "./page-look-panel";
 import { TeamPanel } from "./team-panel";
 import { UsagePanel } from "./usage-panel";
 import { SettingsTabs } from "./settings-tabs";
@@ -20,7 +22,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { user, org } = await requireOrg();
   const { control } = await services();
   const cookie = (await headers()).get("cookie");
-  const [{ members, invites }, usage] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie)]);
+  const [{ members, invites }, usage, look] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie)]);
   const rows = [
     { label: "Email", value: user.email },
     { label: "Company", value: org.name },
@@ -57,10 +59,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     />
   );
   const use = usage ? <UsagePanel usage={usage} /> : <p className="m-0 text-sm text-pw-ink2">This month&apos;s use can&apos;t be loaded right now. Try again in a moment.</p>;
+  const page = look ? (
+    <PageLookPanel company={org.name} website={org.website} owner={org.role === "owner"} saved={look.look} me={{ name: user.name || null, email: user.email }} />
+  ) : (
+    <p className="m-0 text-sm text-pw-ink2">Your prospect page&apos;s look can&apos;t be loaded right now. Try again in a moment.</p>
+  );
   return (
     <div className={pageFrame}>
-      <PageTitle title="Settings" lede="Your account, your team, this month's use and how the app looks on this device." />
-      <SettingsTabs initial={openTab((await searchParams).tab)} panels={{ account: <div className="grid items-start gap-4 lg:grid-cols-2">{account}{use}</div>, team, appearance: <AppearanceSettings /> }} />
+      <PageTitle title="Settings" lede="Your account, your team, the page your prospects get, this month's use and how the app looks on this device." />
+      <SettingsTabs initial={openTab((await searchParams).tab)} panels={{ account: <div className="grid items-start gap-4 lg:grid-cols-2">{account}{use}</div>, team, page, appearance: <AppearanceSettings /> }} />
     </div>
   );
 }
