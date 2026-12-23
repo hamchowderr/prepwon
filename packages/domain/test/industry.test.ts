@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INDUSTRY_TALK, LEVERS, matchIndustry, pickQuestions, PLAYBOOK_TEMPLATES, type Problem } from '../src/index.ts'
+import { INDUSTRY_TALK, LEVERS, matchIndustry, pickQuestions, PLAYBOOK_TEMPLATES, type Problem, unitOf } from '../src/index.ts'
 
 const talks = Object.entries(INDUSTRY_TALK)
 const found = (over: Partial<Problem> = {}): Problem => ({
@@ -28,7 +28,7 @@ describe('industry talk', () => {
       // What can happen in the industry, never what this business does or what it costs them.
       expect(p.problem).toMatch(/\b(can|may)\b/)
       expect(p.problem).not.toMatch(/[%$]|\b(los(e|es|ing|t|s)|leak|wast|money|revenue|profit|half|percent)/i)
-      for (const k of p.kinds ?? []) expect(kinds, p.id).toContain(k)
+      for (const k of [...(p.kinds ?? []), ...(p.except ?? []), ...Object.keys(talk.limits ?? {}), ...Object.keys(talk.units ?? {})]) expect(kinds, p.id).toContain(k)
     }
   })
 
@@ -47,8 +47,65 @@ describe('matchIndustry', () => {
     expect(matchIndustry('dental practice')).toMatchObject({ kind: null, mix: null })
   })
 
+  it("counts room for more work in this kind of business's own unit", () => {
+    for (const [industry, many] of [['hotel', 'room nights'], ['restaurant', 'tables'], ['electrician', 'jobs'], ['general contractor', 'projects']] as const)
+      expect(unitOf(matchIndustry(industry)!).many, industry).toBe(many)
+  })
+
   it('is null for an industry the library has no talk for', () => {
-    for (const industry of [null, 'landscaping', 'mortgage broker']) expect(matchIndustry(industry)).toBeNull()
+    for (const industry of [null, 'bank', 'mortgage broker']) expect(matchIndustry(industry)).toBeNull()
+  })
+})
+
+/** What people call the businesses in each industry, with the kind it should find after a bar. */
+const COMMON: Record<string, string[]> = {
+  dental: ['dentist', 'orthodontist', 'pediatric dentist', 'oral surgeon', 'endodontist'],
+  hvac: ['HVAC company', 'heating and air conditioning contractor', 'furnace repair|service', 'HVAC and electrical'],
+  plumbing: ['plumber', 'plumbing and electrical services', 'drain cleaning'],
+  pest: ['pest control', 'exterminator'],
+  contractor: ['general contractor', 'kitchen remodeling', 'home renovation company', 'home remodeling and painting', 'electrician|trade', 'electrical contractor|trade', 'landscaping|trade', 'landscaper|trade', 'flooring|trade', 'painting contractor|trade', 'house painter|trade', 'handyman|trade', 'fence company|trade', 'concrete contractor|trade', 'carpenter|trade'],
+  law: ['family law firm|family', 'divorce lawyer|family', 'estate planning attorney|estate', 'immigration lawyer'],
+  injury: ['personal injury law firm', 'car accident lawyer'],
+  medspa: ['med spa', 'medical spa', 'botox clinic'],
+  roofing: ['roofing company', 'commercial roofing|commercial'],
+  property: ['property management company', 'HOA management'],
+  moving: ['moving company', 'local movers|local'],
+  gym: ['gym', 'yoga studio|coached', 'pilates studio|coached', 'martial arts school|coached', 'crossfit gym|coached', 'personal trainer|coached', 'fitness center'],
+  detailing: ['auto detailing', 'ceramic coating shop|coating'],
+  trucking: ['trucking company', 'freight carrier'],
+  cleaning: ['cleaning service', 'maid service|home', 'janitorial company|commercial'],
+  roadside: ['towing company', 'roadside assistance'],
+  salon: ['hair salon|hair', 'barber shop|barber', 'nail salon|nails', 'massage therapist|spa', 'day spa|spa'],
+  restaurant: ['restaurant|meals', 'cafe|meals', 'coffee shop|meals', 'bakery|meals', 'pizzeria|meals', 'caterer|events', 'hotel|hotel', 'bed and breakfast|hotel'],
+  pt: ['physical therapist'],
+  clinic: ['primary care clinic', 'chiropractor|chiro', 'chiropractic clinic|chiro', 'veterinary clinic|vet', 'veterinarian|vet', 'animal hospital|vet', 'functional medicine|specialty'],
+  online: ['marketing agency|agency', 'web design agency|agency', 'online course creator|course', 'ecommerce store|store', 'SaaS|software', 'software company|software'],
+}
+
+describe('common business names', () => {
+  const names = Object.entries(COMMON).flatMap(([id, all]) => all.map((n) => [n.split('|')[0]!, id, n.split('|')[1] ?? null] as const))
+
+  it.each(names)('%s is in %s, kind %s', (name, id, kind) => {
+    const m = matchIndustry(name)!
+    expect(m.talk).toBe(INDUSTRY_TALK[id])
+    expect(m.kind).toBe(kind)
+    expect(pickQuestions(m, [])).toHaveLength(5)
+  })
+
+  it('asks a business of its own in its own words, and never offers it as part of a mix', () => {
+    const asks = (industry: string) => pickQuestions(matchIndustry(industry)!, []).map((q) => q.ask).join(' ')
+    expect(asks('hotel')).toContain('rooms')
+    expect(asks('hotel')).not.toMatch(/kitchen|menu|food/)
+    expect(asks('veterinary clinic')).not.toContain('patient fill in')
+    expect(asks('electrician')).toContain('three good jobs')
+    expect(matchIndustry('medical clinic')!.mix).not.toMatch(/vet|chiro/i)
+    expect(matchIndustry('general contractor')!.mix).toBeNull()
+  })
+
+  it('does not take a business for another kind its website mentions', () => {
+    expect(matchIndustry('dining', 'Hotel guests welcome.')).toBeNull()
+    expect(matchIndustry('medical clinic', 'chiropractor chiropractor chiropractor')).toMatchObject({ kind: null })
+    expect(matchIndustry('general contractor', 'Flooring, painting, landscaping, fencing.')).toMatchObject({ kind: null })
   })
 })
 
