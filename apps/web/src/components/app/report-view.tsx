@@ -1,11 +1,13 @@
-import { amountsText, fmt, type Report } from "@prepwon/domain";
-import { Building2, ChevronDown, ChevronRight, CircleHelp, ExternalLink, Hash, type LucideIcon, MessageCircle, MousePointerClick, Search, Star, ThumbsDown, Wrench } from "lucide-react";
+import { amountsText, fmt, type LastCall, type Report } from "@prepwon/domain";
+import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, Mic, MousePointerClick, Search, Star, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
+import { LastCallDetails } from "@/components/app/last-call";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { ReportRunStatus } from "@/components/app/report-run";
 import { LocalTime } from "@/components/app/local-time";
+import { SidePanel } from "@/components/app/side-panel";
 import { type BookedCall, platformName } from "@/lib/server/calls";
 import { NEXT_STEP_QUESTION, type PracticeMisses } from "@/lib/practice";
 import { type FactGroup, type FactGroupId, factGroups } from "@/lib/fact-groups";
@@ -13,7 +15,7 @@ import { CATEGORY_COLORS, categoryOf, LEVER_NAMES, NUMBER_NAMES } from "@/lib/le
 import { hostOf, sourceHref, websiteHref } from "@/lib/source-link";
 import { type TalkingPoint, talkingPoints } from "@/lib/talking-points";
 import { cn } from "@/lib/utils";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
@@ -86,30 +88,44 @@ const MISSED_CHIP = <Chip tone="warn">Missed In Practice</Chip>;
 const missedFirst = <T,>(list: T[], missed: (item: T) => boolean): T[] => [...list.filter(missed), ...list.filter((i) => !missed(i))];
 
 /** What the signed-in user did not get in practice, with the question to ask for each. Nobody else sees it. */
-function MissedPanel({ missed: m }: { missed: PracticeMisses }) {
-  const rows = [
+function missedRows(m: PracticeMisses): { name: string; question: string }[] {
+  return [
     ...(m.problem ? [{ name: "Their Problem", question: m.problem }] : []),
     ...m.numbers.map((n) => ({ name: LEVER_NAMES[n.lever], question: n.question })),
     ...(m.nextStep ? [{ name: "Next Step", question: NEXT_STEP_QUESTION }] : []),
   ];
+}
+
+/** A part of the report that opens beside the page: its icon, its name and what is in it in a line or two. */
+function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; badge: string; title: string; line: React.ReactNode; children: React.ReactNode }) {
+  const Icon = icon;
   return (
-    <Panel aria-labelledby="missed-title">
-      <PanelHead
-        id="missed-title"
-        title="Missed In Practice"
-        aside={m.from === "booking" ? "From your last practice of this call" : m.from === 1 ? "From your last practice call in this industry" : `From your last ${m.from} practice calls in this industry`}
-      />
-      <ul className="m-0 list-none gap-x-8 px-4 pb-2 sm:px-5 lg:columns-2">
-        {rows.map((r) => (
-          <li key={r.name} className="flex break-inside-avoid flex-col pb-2">
-            <span className="text-sm font-bold text-pw-ink">{r.name}</span>
-            <span className="text-[0.9375rem] text-pw-ink2">“{r.question}”</span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+    <SidePanel
+      title={
+        <IconTitle icon={icon} badge={badge}>
+          {title}
+        </IconTitle>
+      }
+      trigger={
+        <button type="button" className="group/part flex min-w-0 cursor-pointer items-center gap-3 rounded-pw-14 border border-pw-line bg-pw-surface px-4 py-3 text-left transition-colors hover:border-pw-ink3">
+          <span className={cn("inline-flex size-9 flex-none items-center justify-center rounded-pw-8", badge)}>
+            <Icon className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 grow flex-col">
+            <span className="text-[0.9375rem] font-bold text-pw-ink">{title}</span>
+            <span className="truncate text-sm text-pw-ink2">{line}</span>
+          </span>
+          <ChevronRight className="size-4 flex-none text-pw-ink3 transition-transform group-hover/part:translate-x-0.5" aria-hidden="true" />
+        </button>
+      }
+    >
+      {children}
+    </SidePanel>
   );
 }
+
+/** Tiles in one even row, or in even rows on a narrower screen. */
+const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4"];
 
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
@@ -126,7 +142,7 @@ export function ReportView({
   missed = null,
   website: askWebsite,
   afterCall,
-  lastCall,
+  last,
 }: {
   call: BookedCall;
   practice?: boolean;
@@ -136,8 +152,8 @@ export function ReportView({
   /** Asks for the business's website, when the report needs one. */
   website?: React.ReactNode;
   afterCall?: React.ReactNode;
-  /** What the last call with this prospect settled; the report opens with it. */
-  lastCall?: React.ReactNode;
+  /** What the last call with this prospect settled. */
+  last?: LastCall | null;
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
@@ -145,7 +161,7 @@ export function ReportView({
   const title = report?.company.name || call.prospect.name;
   const joinable = !!call.meetingUrl && !call.over && !call.cancelledAt;
   const ahead = call.cancelledAt || call.over ? null : missed;
-  const body = report ? <ReportBody report={report} missed={ahead} /> : <NoReport call={call} />;
+  const body = report ? <ReportBody report={report} missed={ahead} last={last ?? null} /> : <NoReport call={call} />;
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
@@ -226,147 +242,199 @@ export function ReportView({
             {buttons}
           </div>
           <TabsContent value="report" className="flex flex-col gap-4">
-            {lastCall}
             {body}
           </TabsContent>
           <TabsContent value="after">{afterCall}</TabsContent>
         </Tabs>
       ) : (
-        <>
-          {lastCall}
-          {body}
-        </>
+        body
       )}
     </div>
   );
 }
 
-/** The report's parts, most used first: where to start, what to ask how they talk, then what the research read. */
-function ReportBody({ report, missed }: { report: Report; missed: PracticeMisses | null }) {
+/**
+ * What a rep needs on the call fits one screen: where to start, what to ask, which numbers to get. Why to ask something and
+ * where it was read open on a tap; who they are, how they talk and what came before open beside the page.
+ */
+function ReportBody({ report, missed, last }: { report: Report; missed: PracticeMisses | null; last: LastCall | null }) {
   const points = talkingPoints(report);
-  const groups = factGroups(report);
-  const about = report.facts.find((f) => f.field === "company_description");
-  const industry = report.facts.find((f) => f.field === "industry");
   const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
   const missedNumber = (n: { lever: string }) => !!missed?.numbers.some((m) => m.lever === n.lever);
-  const [firstPoints, morePoints] = fold(points, 5);
+  const [firstPoints, morePoints] = fold(missedFirst(points, missedPoint), 5);
+  const toGet = missed ? missedRows(missed) : [];
+  const tiles = [
+    last && (
+      <PartTile key="last" icon={History} badge="bg-amber-500/15 text-amber-800 dark:text-amber-300" title="Last Call" line={last.goal ?? last.agreed[0] ?? "What was settled"}>
+        <LastCallDetails last={last} />
+      </PartTile>
+    ),
+    <PartTile key="business" icon={Building2} badge="bg-sky-500/15 text-sky-800 dark:text-sky-300" title="The Business" line={report.company.description || report.industry || "What the research found"}>
+      <Business report={report} />
+    </PartTile>,
+    report.talk && (
+      <PartTile key="talk" icon={MessageCircle} badge="bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" title="How They Talk" line="Words they use and what puts them off">
+        <Talk talk={report.talk} />
+      </PartTile>
+    ),
+    missed && (
+      <PartTile key="missed" icon={Mic} badge="bg-pw-warn-bg text-pw-warn" title="Missed In Practice" line={`${toGet.length} ${toGet.length === 1 ? "thing" : "things"} to get this time`}>
+        <p className="m-0 text-sm text-pw-ink2">
+          {missed.from === "booking" ? "From your last practice of this call." : missed.from === 1 ? "From your last practice call in this industry." : `From your last ${missed.from} practice calls in this industry.`}
+        </p>
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          {toGet.map((r) => (
+            <li key={r.name} className="flex flex-col">
+              <span className="text-sm font-bold text-pw-ink">{r.name}</span>
+              <span className="text-[0.9375rem] text-pw-ink2">“{r.question}”</span>
+            </li>
+          ))}
+        </ul>
+      </PartTile>
+    ),
+  ].filter(Boolean);
   return (
     <div className="flex flex-col gap-4">
-      {missed && <MissedPanel missed={missed} />}
+      <div className={cn("grid gap-3", TILE_COLUMNS[tiles.length - 1])}>{tiles}</div>
       {report.focus && <WhereToStart report={report} focus={report.focus} />}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
         <Panel aria-labelledby="ask-title" className="flex min-w-0 flex-col">
-          <PanelHead id="ask-title" title={<IconTitle icon={CircleHelp} badge="bg-pw-panel text-pw-ink2">Questions To Ask</IconTitle>} aside={points.length > 0 ? "In this order" : undefined} />
+          <PanelHead id="ask-title" title={<IconTitle icon={CircleHelp} badge="bg-pw-panel text-pw-ink2">Questions To Ask</IconTitle>} aside={points.length > 0 ? "Tap one to see why" : undefined} />
           {points.length === 0 ? (
             <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">The research did not point to a problem. Ask the numbers and listen for one.</p>
           ) : (
-            <ol aria-label="Questions To Ask" className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
-              {firstPoints.map((t) => (
-                <Point key={t.ask} point={t} missed={missedPoint(t)} />
-              ))}
-            </ol>
-          )}
-          {morePoints.length > 0 && (
-            <More label={`${morePoints.length} More Questions`}>
-              <ol aria-label="More Questions" className="m-0 list-none p-0">
-                {morePoints.map((t) => (
+            <Accordion type="single" collapsible asChild>
+              <ol aria-label="Questions To Ask" className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
+                {firstPoints.map((t) => (
                   <Point key={t.ask} point={t} missed={missedPoint(t)} />
                 ))}
               </ol>
-            </More>
+            </Accordion>
+          )}
+          {morePoints.length > 0 && (
+            <SidePanel
+              title="More Questions"
+              trigger={
+                <button type="button" className="mx-4 flex min-h-11 cursor-pointer items-center gap-1.5 border-t border-pw-line text-sm font-bold text-pw-ink hover:underline sm:mx-5">
+                  {morePoints.length} More Questions
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
+              }
+            >
+              <ol aria-label="More Questions" className="m-0 flex list-none flex-col gap-4 p-0">
+                {morePoints.map((t) => (
+                  <li key={t.ask} className="flex flex-col gap-1.5 border-t border-pw-line pt-4 first:border-t-0 first:pt-0">
+                    <p className="m-0 font-serif text-lg leading-snug text-pw-ink">“{t.ask}”</p>
+                    <PointWhy point={t} />
+                  </li>
+                ))}
+              </ol>
+            </SidePanel>
           )}
         </Panel>
 
         <Panel aria-labelledby="numbers-title" className="flex min-w-0 flex-col">
           <PanelHead id="numbers-title" title={<IconTitle icon={Hash} badge="bg-pw-panel text-pw-ink2">Numbers To Ask For</IconTitle>} />
-          <ul className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
-            {report.numbersToAsk.length === 0 && <li className="py-2.5 text-sm text-pw-ink2">They gave you every number on an earlier call.</li>}
-            {missedFirst(report.numbersToAsk, missedNumber).map((n) => (
-              <li key={n.lever} className="grow border-t border-pw-line py-2.5 first:border-t-0">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-bold text-pw-ink">
-                    <span className={cn("mr-2 inline-block size-2.5 rounded-full", CATEGORY_COLORS[categoryOf(n.lever)].fill)} aria-hidden="true" />
-                    {NUMBER_NAMES[n.lever]}
-                  </span>
-                  {n.usual !== undefined && (
-                    <span className="text-sm whitespace-nowrap text-pw-ink3">
-                      {n.usual === null ? (
-                        "Ask"
-                      ) : (
-                        <Sourced source={n.usualSource} showHost={false}>
-                          Usual {fmt(n.lever, n.usual)}
-                        </Sourced>
+          {report.numbersToAsk.length === 0 && <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">They gave you every number on an earlier call.</p>}
+          <Accordion type="single" collapsible asChild>
+            <ul aria-label="Numbers To Ask For" className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
+              {missedFirst(report.numbersToAsk, missedNumber).map((n) => (
+                <AccordionItem key={n.lever} value={n.lever} asChild>
+                  <li className={row}>
+                    <AccordionTrigger className={cn(rowTrigger, "py-2.5")}>
+                      <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-pw-ink">
+                        <span className={cn("size-2.5 flex-none rounded-full", CATEGORY_COLORS[categoryOf(n.lever)].fill)} aria-hidden="true" />
+                        {NUMBER_NAMES[n.lever]}
+                        {missedNumber(n) && <Chip tone="warn">Missed</Chip>}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="flex flex-col gap-1 pb-3 text-pw-ink2">
+                      <p className="m-0">“{n.question}”</p>
+                      {n.usual !== undefined && (
+                        <p className="m-0 text-pw-ink3">
+                          {n.usual === null ? (
+                            "Nobody publishes a usual number."
+                          ) : (
+                            <Sourced source={n.usualSource} showHost={false}>
+                              Usual {fmt(n.lever, n.usual)}
+                            </Sourced>
+                          )}
+                        </p>
                       )}
-                    </span>
-                  )}
-                </div>
-                <p className="m-0 text-sm text-pw-ink2">
-                  {missedNumber(n) && <span className="mr-2">{MISSED_CHIP}</span>}
-                  {n.question}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
-
-      {report.talk && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <Panel aria-labelledby="words-title">
-            <PanelHead id="words-title" title={<IconTitle icon={MessageCircle} badge="bg-pw-panel text-pw-ink2">Words They Use</IconTitle>} />
-            <dl className="m-0 gap-x-6 px-4 pb-3 text-sm sm:columns-2 sm:px-5">
-              {report.talk.words.map((w) => (
-                <div key={w.word} className="break-inside-avoid pb-1">
-                  <dt className="inline font-bold text-pw-ink">{w.word}:</dt> <dd className="m-0 inline text-pw-ink2">{w.means}</dd>
-                </div>
-              ))}
-            </dl>
-          </Panel>
-          <Panel aria-labelledby="off-title">
-            <PanelHead id="off-title" title={<IconTitle icon={ThumbsDown} badge="bg-red-500/15 text-red-800 dark:text-red-300">What Puts Them Off</IconTitle>} />
-            <ul className="m-0 flex list-disc flex-col gap-1 pr-4 pb-4 pl-9 text-sm text-pw-ink2 sm:pr-5">
-              {report.talk.putsOff.map((t) => (
-                <li key={t}>{t}</li>
+                    </AccordionContent>
+                  </li>
+                </AccordionItem>
               ))}
             </ul>
-          </Panel>
-        </div>
-      )}
-
-      <Panel aria-labelledby="business-title">
-        <PanelHead id="business-title" title="The Business"
-          aside={
-            report.industry && (
-              <Sourced source={industry?.source} quote={industry?.quote}>
-                {report.industry}
-              </Sourced>
-            )
-          }
-        />
-        <div className="flex flex-col gap-3 px-4 pb-4 sm:px-5">
-          {report.company.description && (
-            <p className="m-0 text-sm text-pw-ink2">
-              <Sourced source={about?.source} quote={about?.quote}>
-                {report.company.description}
-              </Sourced>
-            </p>
-          )}
-          {groups.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-              {groups.map((g, i) => (
-                <FactBox key={g.id} group={g} questions={report.openQuestions} className={boxSpan(i, groups.length)} />
-              ))}
-            </div>
-          )}
-          {report.notes.map((n) => (
-            <p key={n} className="m-0 text-sm text-pw-ink2">
-              {n}
-            </p>
-          ))}
-        </div>
-      </Panel>
+          </Accordion>
+        </Panel>
+      </div>
     </div>
+  );
+}
+
+const row = "flex grow flex-col justify-center border-t border-b-0 border-pw-line first:border-t-0";
+const rowTrigger = "cursor-pointer items-center rounded-none hover:no-underline";
+
+/** What the research read about the business, by category, each fact opening the page it came from. */
+function Business({ report }: { report: Report }) {
+  const about = report.facts.find((f) => f.field === "company_description");
+  const industry = report.facts.find((f) => f.field === "industry");
+  return (
+    <>
+      {report.industry && (
+        <p className="m-0 text-sm font-bold text-pw-ink">
+          <Sourced source={industry?.source} quote={industry?.quote}>
+            {report.industry}
+          </Sourced>
+        </p>
+      )}
+      {report.company.description && (
+        <p className="m-0 text-sm text-pw-ink2">
+          <Sourced source={about?.source} quote={about?.quote}>
+            {report.company.description}
+          </Sourced>
+        </p>
+      )}
+      {factGroups(report).map((g) => (
+        <FactBox key={g.id} group={g} questions={report.openQuestions} />
+      ))}
+      {report.notes.map((n) => (
+        <p key={n} className="m-0 text-sm text-pw-ink2">
+          {n}
+        </p>
+      ))}
+    </>
+  );
+}
+
+function Talk({ talk }: { talk: NonNullable<Report["talk"]> }) {
+  return (
+    <>
+      <section aria-labelledby="words-title">
+        <h3 id="words-title" className="m-0 mb-2 text-sm font-extrabold text-pw-ink">
+          Words They Use
+        </h3>
+        <dl className="m-0 flex flex-col gap-1.5 text-sm">
+          {talk.words.map((w) => (
+            <div key={w.word}>
+              <dt className="inline font-bold text-pw-ink">{w.word}:</dt> <dd className="m-0 inline text-pw-ink2">{w.means}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section aria-labelledby="off-title" className="border-t border-pw-line pt-4">
+        <h3 id="off-title" className="m-0 mb-2 text-sm font-extrabold text-pw-ink">
+          What Puts Them Off
+        </h3>
+        <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-sm text-pw-ink2">
+          {talk.putsOff.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }
 
@@ -375,39 +443,43 @@ function fold<T>(items: T[], n: number): [T[], T[]] {
   return items.length <= n + 1 ? [items, []] : [items.slice(0, n), items.slice(n)];
 }
 
-/** The rest of a long list, closed until asked for. */
-function More({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+/** One question; why to ask it and what it rests on open under it. */
+function Point({ point: t, missed }: { point: TalkingPoint; missed: boolean }) {
   return (
-    <details className={cn("group px-4 pb-3 sm:px-5", className)}>
-      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 border-t border-pw-line pt-2 text-sm font-bold text-pw-ink [&::-webkit-details-marker]:hidden">
-        <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-        {label}
-      </summary>
-      {children}
-    </details>
+    <AccordionItem value={t.ask} asChild>
+      <li className={row}>
+        <AccordionTrigger className={cn(rowTrigger, "py-3")}>
+          <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <span className="font-serif text-lg leading-snug font-normal text-pw-ink">“{t.ask}”</span>
+            {missed && MISSED_CHIP}
+          </span>
+        </AccordionTrigger>
+        <AccordionContent className="flex flex-col gap-1.5 pb-3">
+          <PointWhy point={t} />
+        </AccordionContent>
+      </li>
+    </AccordionItem>
   );
 }
 
-function Point({ point: t, missed }: { point: TalkingPoint; missed: boolean }) {
+function PointWhy({ point: t }: { point: TalkingPoint }) {
   return (
-    <li className="grow border-t border-pw-line py-3 first:border-t-0">
-      <p className="m-0 font-serif text-lg leading-snug text-pw-ink">“{t.ask}”</p>
-      <p className="m-0 mt-1 text-sm text-pw-ink2">
+    <>
+      <p className="m-0 text-sm text-pw-ink2">
         <Chip tone={POINT_CHIPS[t.from].tone} className="mr-2">
           {POINT_CHIPS[t.from].label}
         </Chip>
-        {missed && <span className="mr-2">{MISSED_CHIP}</span>}
         {t.proof && <CategoryTag of={t.proof.lever} className="mr-2" />}
         {t.why}
       </p>
       {t.proof && (
-        <p className="m-0 mt-1 text-xs break-words text-pw-ink3">
+        <p className="m-0 text-xs break-words text-pw-ink3">
           <Sourced source={t.proof.source} quote={t.proof.quote}>
             “{t.proof.quote}”
           </Sourced>
         </p>
       )}
-    </li>
+    </>
   );
 }
 
@@ -420,57 +492,28 @@ const BOXES: Record<FactGroupId, { icon: LucideIcon; badge: string; box: string 
   tools: { icon: Wrench, badge: "bg-teal-500/15 text-teal-800 dark:text-teal-300", box: "border-teal-500/50 bg-teal-500/8" },
 };
 
-/** Widths that fill every row: two a row on a tablet, three on a desktop, and the last row shared out evenly. */
-function boxSpan(i: number, count: number): string {
-  const tablet = count % 2 === 1 && i === 0 ? "sm:col-span-2" : "";
-  const perRow = count === 4 ? 2 : i < 3 ? Math.min(count, 3) : count - 3;
-  return cn(tablet, { 1: "xl:col-span-6", 2: "xl:col-span-3", 3: "xl:col-span-2" }[perRow]);
-}
-
-/** One category of what the research read, each fact opening the page it came from. The rest open beside the page, which stays as it is. */
-function FactBox({ group: g, questions = [], className }: { group: FactGroup; questions?: Report["openQuestions"]; className?: string }) {
+/** One category of what the research read, and what to ask for the parts it did not find. */
+function FactBox({ group: g, questions = [] }: { group: FactGroup; questions?: Report["openQuestions"] }) {
   const { icon, badge, box } = BOXES[g.id];
-  const [first, more] = fold(g.facts, 2);
   return (
-    <section aria-labelledby={`facts-${g.id}`} className={cn("min-w-0 rounded-pw-10 border px-4 py-3", box, className)}>
-      <h3 id={`facts-${g.id}`} className="m-0 mb-2 text-sm font-extrabold text-pw-ink">
+    <section aria-labelledby={`facts-${g.id}`} className={cn("flex min-w-0 flex-col gap-2 rounded-pw-10 border px-4 py-3", box)}>
+      <h3 id={`facts-${g.id}`} className="m-0 text-sm font-extrabold text-pw-ink">
         <IconTitle icon={icon} badge={badge}>
           {g.title}
         </IconTitle>
       </h3>
-      <Facts facts={first} />
-      {more.length > 0 && (
-        <Sheet>
-          <SheetTrigger className="mt-1 flex min-h-10 w-fit cursor-pointer items-center gap-1.5 text-sm font-bold text-pw-ink hover:underline">
-            {more.length} More
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </SheetTrigger>
-          <SheetContent aria-describedby={undefined} className="scrollbar-hide w-full gap-4 overflow-y-auto border-pw-line bg-pw-surface p-5 text-pw-ink sm:max-w-[28rem]">
-            <SheetTitle className="pr-8 text-pw-ink">
-              <IconTitle icon={icon} badge={badge}>
-                {g.title}
-              </IconTitle>
-            </SheetTitle>
-            <Facts facts={g.facts} className="gap-3" />
-            {g.missing.length > 0 && (
-              <div className="border-t border-pw-line pt-4 text-sm">
-                <h3 className="m-0 font-bold text-pw-ink">Not Found, So Ask</h3>
-                <ul className="m-0 mt-1 list-none p-0 text-pw-ink2">
-                  {g.missing.map((label) => (
-                    <li key={label} className="py-1">
-                      <b className="text-pw-ink">{label}:</b> {questions.find((q) => q.label === label)?.question ?? "Ask on the call."}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </SheetContent>
-        </Sheet>
-      )}
+      {g.facts.length > 0 && <Facts facts={g.facts} />}
       {g.missing.length > 0 && (
-        <p className="m-0 mt-1 text-sm text-pw-ink2">
-          <b className="text-pw-ink">Not Found:</b> {g.missing.join(", ")}. Ask on the call.
-        </p>
+        <div className="text-sm">
+          <h4 className="m-0 font-bold text-pw-ink">Not Found, So Ask</h4>
+          <ul className="m-0 list-none p-0 text-pw-ink2">
+            {g.missing.map((label) => (
+              <li key={label} className="pt-1">
+                <b className="text-pw-ink">{label}:</b> {questions.find((q) => q.label === label)?.question ?? "Ask on the call."}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
