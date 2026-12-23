@@ -410,4 +410,9 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE deals ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
   // What the page's Stripe link charges every month, beside pay_amount. NULL on a link made before it could.
   'ALTER TABLE follow_ups ADD COLUMN pay_monthly REAL',
+  // A practice call's sound, null when none was recorded. `audio_id` is LiveKit's recording; `audio_offset` is how many
+  // seconds into the call it began. The file's place follows from the org and the call.
+  "ALTER TABLE practice_calls ADD COLUMN audio_status TEXT CHECK (audio_status IN ('recording', 'ready', 'failed', 'deleted'))",
+  'ALTER TABLE practice_calls ADD COLUMN audio_id TEXT',
+  'ALTER TABLE practice_calls ADD COLUMN audio_offset REAL',
 ];

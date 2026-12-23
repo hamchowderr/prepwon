@@ -35,6 +35,7 @@ import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers, readJson } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
+import type { PracticeAudio } from './practice/audio.ts';
 import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
@@ -109,6 +110,8 @@ export interface ServerDeps {
   notify?: Notify;
   /** Practice calls through LiveKit. Without it, those routes answer 503. */
   practice?: PracticeConfig | null;
+  /** Records practice calls. */
+  practiceAudio?: PracticeAudio | null;
   /** Finds the lines practice reviews are built from. Default: the practice review agent. */
   practiceReader?: PracticeReader;
   /** Reads a real call for its review. Default: the call review agent. */
@@ -255,6 +258,7 @@ export function createHandlers({
   noticeChannels,
   notify,
   practice,
+  practiceAudio,
   practiceReader,
   callReader,
   usage,
@@ -316,7 +320,7 @@ export function createHandlers({
     }),
     // Reps start their own practice calls, so members may write there.
     ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
-    ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage, reader: practiceReader ?? practiceReviewAgent }),
+    ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, audio: practiceAudio, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
 
     async bookings(request, orgId) {
@@ -833,6 +837,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       handler: (c) => handlers.rerunCallReview(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute('/orgs/:orgId/practice', { method: 'ALL', ...open, handler: (c) => handlers.practiceIndustry(c.req.raw, c.req.param('orgId')) }),
+    registerApiRoute('/orgs/:orgId/practice/:practiceId/audio', {
+      method: 'ALL',
+      ...open,
+      handler: (c) => handlers.practiceAudio(c.req.raw, c.req.param('orgId'), c.req.param('practiceId')),
+    }),
     registerApiRoute('/orgs/:orgId/practice/:practiceId/review', {
       method: 'POST',
       ...open,

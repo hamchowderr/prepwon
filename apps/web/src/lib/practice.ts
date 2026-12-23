@@ -13,6 +13,10 @@ export function practiceAgain(owner: { industry: string | null; manner: string |
   return industry && owner.manner ? `/app/practice/industry?industry=${industry.id}&mood=${owner.manner}` : "/app/practice";
 }
 
+/** What a rep is told before a practice call. `audio`: the server also keeps its sound. */
+export const practiceNotice = (audio: boolean) =>
+  `You talk to an AI playing the owner. ${audio ? "The sound and the words are saved" : "What you both say is saved as text, with no audio"}, and the call ends at 15 minutes.`;
+
 /** How many of the five numbers a review says the rep asked for. */
 export const numbersFound = (r: Pick<PracticeReview, "numbers">): number => r.numbers.filter((n) => n.found).length;
 

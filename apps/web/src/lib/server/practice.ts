@@ -1,5 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import { type Line, matchPlaybook, MIN_REVIEW_SECONDS, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
+import type { SoundState } from "@/components/app/call-conversation";
 import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 
@@ -8,17 +9,18 @@ type Env = Record<string, string | undefined>;
 /** `ready`: a practice call can start. `waiting`: the report is not made yet. `off`: practice calls are not set up. */
 export type PracticeState = "ready" | "waiting" | "off";
 
-/** Asks the API server whether a rep can practice this booking's call, or an industry's with a null booking. */
+/** Asks the API server whether a rep can practice this booking's call, or an industry's with a null booking, and whether calls keep their sound. */
 export async function practiceState(
   orgId: string,
   bookingId: string | null,
   cookie: string | null,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
-): Promise<PracticeState> {
+): Promise<{ state: PracticeState; audio: boolean }> {
   const res = await forward(`/orgs/${orgId}${bookingId === null ? "" : `/bookings/${encodeURIComponent(bookingId)}`}/practice`, { cookie }, env, fetcher);
-  if (!res.ok) return "off";
-  return ((await res.json()) as { ready: boolean }).ready ? "ready" : "waiting";
+  if (!res.ok) return { state: "off", audio: false };
+  const { ready, audio } = (await res.json()) as { ready: boolean; audio?: boolean };
+  return { state: ready ? "ready" : "waiting", audio: audio === true };
 }
 
 type Db = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
@@ -79,10 +81,10 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
 const COLUMNS =
   "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.business') AS owner_business, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
 
-/** One practice call the viewer may see, with everything said on it, or null. */
-export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[] }) | null> {
-  const r = (await db.execute({ sql: `SELECT ${COLUMNS}, transcript FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
-  return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]) } : null;
+/** One practice call the viewer may see, with everything said on it and where its sound stands, or null. */
+export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[]; sound: SoundState | null }) | null> {
+  const r = (await db.execute({ sql: `SELECT ${COLUMNS}, transcript, audio_status FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
+  return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]), sound: r.audio_status as SoundState | null } : null;
 }
 
 /** Practice calls that connected, newest first: one booking's, or every one with no booking given. */

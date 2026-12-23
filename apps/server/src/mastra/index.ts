@@ -9,6 +9,7 @@ import { calendarService } from '../calendar/service.ts';
 import { firecrawlBrandReader, readSiteLook } from '../company/look.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
+import { practiceAudioFromEnv } from '../practice/audio.ts';
 import { practiceFromEnv } from '../practice/handlers.ts';
 import { applyIntake } from '../bookings/intake.ts';
 import { schedulingFromEnv, startSchedulingSync } from '../bookings/scheduling.ts';
@@ -124,6 +125,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   startAfterCall,
   // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),
+  // PRACTICE_AUDIO_R2_*: their sound, recorded by LiveKit into Cloudflare R2.
+  practiceAudio: practiceAudioFromEnv(process.env, practiceFromEnv(process.env)),
   noticeChannels: (control) =>
     (channels = noticeChannels({
       control,

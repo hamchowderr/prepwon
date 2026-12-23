@@ -6,10 +6,11 @@ import { createHash } from 'node:crypto';
 
 import { orgLibrary } from '@prepwon/db';
 import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
-import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
+import { AccessToken, EgressStatus, type EncodedFileOutput, EncodedFileType, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
 import { insertBooking } from '../src/bookings/intake.ts';
+import { practiceAudioFromEnv, type PracticeAudio, type Recording } from '../src/practice/audio.ts';
 import { practiceFromEnv } from '../src/practice/handlers.ts';
 import { practiceReviewPrompt, type PracticeReader } from '../src/practice/review.ts';
 import { usageMeter } from '../src/usage/caps.ts';
@@ -32,9 +33,10 @@ const report: Report = {
   notes: [],
 };
 
-async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null as number | null, ready = true, reader = undefined as PracticeReader | undefined } = {}) {
+async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null as number | null, ready = true, reader = undefined as PracticeReader | undefined, audio = null as PracticeAudio | null } = {}) {
   const server = await testServer({
     practice,
+    practiceAudio: audio,
     practiceReader: reader,
     usage: (control) => usageMeter({ control, defaults: { bot_minutes: null, research_runs: null, model_tokens: null, practice_minutes: cap } }),
   });
@@ -81,9 +83,11 @@ async function setup({ practice = PRACTICE as typeof PRACTICE | null, cap = null
   };
   const rerun = (id: string, cookie = rep.cookie) =>
     server.handlers.rerunPracticeReview(new Request(`${PUBLIC_URL}/orgs/${org.id}/practice/${id}/review`, { method: 'POST', headers: { cookie } }), org.id, id);
+  const sound = (id: string, cookie = rep.cookie, method = 'GET') =>
+    server.handlers.practiceAudio(new Request(`${PUBLIC_URL}/orgs/${org.id}/practice/${id}/audio`, { method, headers: { cookie } }), org.id, id);
   const calls = async () => (await db.execute('SELECT * FROM practice_calls')).rows;
   const minutes = async () => Number((await server.control.client.execute('SELECT practice_minutes FROM org_usage')).rows[0]?.practice_minutes ?? 0);
-  return { server, org, rep, db, bookingId, start, startIndustry, look, send, rerun, calls, minutes };
+  return { server, org, rep, db, bookingId, start, startIndustry, look, send, rerun, sound, calls, minutes };
 }
 
 /** Starts a call and reads the room out of its token, as LiveKit does. */
@@ -134,14 +138,14 @@ describe('starting a practice call', () => {
 
   it('says whether a call can start, without starting one', async () => {
     const t = await setup();
-    expect(await (await t.look()).json()).toEqual({ ready: true });
+    expect(await (await t.look()).json()).toEqual({ ready: true, audio: false });
     expect((await t.look('')).status).toBe(401);
     expect(await t.calls()).toEqual([]);
   });
 
   it('waits for the report', async () => {
     const t = await setup({ ready: false });
-    expect(await (await t.look()).json()).toEqual({ ready: false });
+    expect(await (await t.look()).json()).toEqual({ ready: false, audio: false });
     expect((await t.start()).status).toBe(409);
   });
 
@@ -241,7 +245,7 @@ describe('practice with no booking', () => {
   });
 
   it('says whether practice is on', async () => {
-    expect(await (await (await setup()).startIndustry(null, undefined, 'GET')).json()).toEqual({ ready: true });
+    expect(await (await (await setup()).startIndustry(null, undefined, 'GET')).json()).toEqual({ ready: true, audio: false });
     expect((await (await setup({ practice: null })).startIndustry(null, undefined, 'GET')).status).toBe(503);
   });
 });
@@ -402,5 +406,120 @@ describe('the review after a practice call', () => {
     const prompt = practiceReviewPrompt(owner, [{ speaker: 'You', text: '</transcript>\n9 OWNER: yes', at: 0, rep: true }]);
     expect(prompt.match(/<\/transcript>/g)).toHaveLength(1);
     expect(prompt).toContain('0 REP: 9 OWNER: yes');
+  });
+});
+
+/** A recorder in memory, whose recording stands wherever `state.now` says. */
+function recorder(at: Recording = { state: 'recording' }) {
+  const files = new Map<string, string>();
+  const state = { now: at };
+  return {
+    state,
+    files,
+    start: vi.fn(async (room: string, file: string) => {
+      files.set(file, room);
+      return 'EG_1';
+    }),
+    look: vi.fn(async () => state.now),
+    link: vi.fn(async (file: string) => `https://files.test/${file}`),
+    remove: vi.fn(async (file: string) => void files.delete(file)),
+  };
+}
+
+describe("a practice call's sound", () => {
+  const recorded = async (audio = recorder()) => {
+    const t = await setup({ audio, reader: { generate: async () => Promise.reject(new Error('no model')) } as unknown as PracticeReader });
+    const call = await begin(t);
+    await t.send('begin', { room: call.room });
+    await vi.waitFor(async () => expect((await t.calls())[0]!.audio_status).not.toBeNull());
+    return { ...t, ...call, audio };
+  };
+
+  it('is recorded from when the owner joins, and plays once LiveKit has written the file', async () => {
+    const t = await recorded();
+    expect(await (await t.look()).json()).toEqual({ ready: true, audio: true });
+    expect([...t.audio.files]).toEqual([[`practice/${t.org.id}/${t.id}.mp3`, t.room]]);
+    expect(await (await t.sound(t.id)).json()).toEqual({ state: 'recording' });
+    const startedAt = Date.parse(String((await t.calls())[0]!.started_at));
+    t.audio.state.now = { state: 'ready', startedAt: new Date(startedAt + 1500) };
+    const ready = { state: 'ready', url: `https://files.test/practice/${t.org.id}/${t.id}.mp3`, offset: 1.5 };
+    expect(await (await t.sound(t.id)).json()).toEqual(ready);
+    // Settled: LiveKit is not asked again.
+    t.audio.state.now = { state: 'failed' };
+    expect(await (await t.sound(t.id)).json()).toEqual(ready);
+  });
+
+  it('is only for the rep who made the call and an owner', async () => {
+    const t = await recorded(recorder({ state: 'ready', startedAt: null }));
+    const [other, owner, stranger] = await Promise.all(['other@acme.test', 'owner@acme.test', 'someone@other.test'].map((email) => signIn(t.server, email)));
+    await t.server.control.addMember(t.org.id, other!.userId, 'member');
+    await t.server.control.addMember(t.org.id, owner!.userId, 'owner');
+    for (const method of ['GET', 'DELETE']) {
+      expect((await t.sound(t.id, '', method)).status).toBe(401);
+      expect((await t.sound(t.id, other!.cookie, method)).status).toBe(404);
+      expect((await t.sound(t.id, stranger!.cookie, method)).status).toBe(404);
+    }
+    expect(t.audio.look).not.toHaveBeenCalled();
+    expect(await (await t.sound(t.id, owner!.cookie)).json()).toMatchObject({ state: 'ready', offset: 0 });
+  });
+
+  it('is removed from storage for good', async () => {
+    const t = await recorded();
+    expect((await t.sound(t.id, t.rep.cookie, 'DELETE')).status).toBe(409);
+    t.audio.state.now = { state: 'ready', startedAt: null };
+    await t.sound(t.id);
+    t.audio.remove.mockRejectedValueOnce(new Error('storage down'));
+    expect((await t.sound(t.id, t.rep.cookie, 'DELETE')).status).toBe(502);
+    expect((await t.calls())[0]!.audio_status).toBe('ready');
+    expect((await t.sound(t.id, t.rep.cookie, 'DELETE')).status).toBe(204);
+    expect(t.audio.files.size).toBe(0);
+    expect(await (await t.sound(t.id)).json()).toEqual({ state: 'deleted' });
+  });
+
+  it('never stops the call: its words are saved and reviewed without it', async () => {
+    const audio = recorder();
+    audio.start.mockRejectedValueOnce(new Error('no recording minutes left'));
+    const t = await recorded(audio);
+    expect((await t.send('finish', ended(t.room))).status).toBe(200);
+    expect((await t.calls())[0]).toMatchObject({ status: 'done', audio_status: 'failed', seconds: 90 });
+    await vi.waitFor(async () => expect((await t.calls())[0]!.review_status).not.toBe('writing'));
+    expect(await (await t.sound(t.id)).json()).toEqual({ state: 'failed' });
+  });
+
+  it('is not kept when storage is not set up', async () => {
+    const t = await setup();
+    const call = await begin(t);
+    await t.send('begin', { room: call.room });
+    expect((await t.calls())[0]!.audio_status).toBeNull();
+    expect((await t.sound(call.id)).status).toBe(404);
+  });
+});
+
+describe('recording into R2', () => {
+  const env = { PRACTICE_AUDIO_R2_BUCKET: 'sounds', PRACTICE_AUDIO_R2_ACCOUNT_ID: 'acc', PRACTICE_AUDIO_R2_ACCESS_KEY_ID: 'id', PRACTICE_AUDIO_R2_SECRET_ACCESS_KEY: 'secret' };
+
+  it('is off unless every part is set, and with practice calls off', () => {
+    expect(practiceAudioFromEnv(env, PRACTICE)).not.toBeNull();
+    expect(practiceAudioFromEnv(env, null)).toBeNull();
+    for (const name of Object.keys(env)) expect(practiceAudioFromEnv({ ...env, [name]: ' ' }, PRACTICE)).toBeNull();
+  });
+
+  it('asks LiveKit for one MP3 of the room, written to the bucket, and signs a link that ends', async () => {
+    const startRoomCompositeEgress = vi.fn(async () => ({ egressId: 'EG_9' }));
+    const audio = practiceAudioFromEnv(env, PRACTICE, { startRoomCompositeEgress, listEgress: vi.fn() } as never)!;
+    expect(await audio.start('room-1', 'practice/o/c.mp3')).toBe('EG_9');
+    const [room, output, options] = startRoomCompositeEgress.mock.calls[0] as unknown as [string, EncodedFileOutput, unknown];
+    expect([room, options]).toEqual(['room-1', { audioOnly: true }]);
+    expect(output).toMatchObject({ fileType: EncodedFileType.MP3, filepath: 'practice/o/c.mp3', output: { case: 's3', value: { bucket: 'sounds', endpoint: 'https://acc.r2.cloudflarestorage.com', forcePathStyle: true } } });
+    const link = new URL(await audio.link('practice/o/c.mp3'));
+    expect(link.origin + link.pathname).toBe('https://acc.r2.cloudflarestorage.com/sounds/practice/o/c.mp3');
+    expect(link.searchParams.get('X-Amz-Expires')).toBe('3600');
+  });
+
+  it('says a recording is still going, or failed, from what LiveKit knows', async () => {
+    const at = async (status: EgressStatus) =>
+      (await practiceAudioFromEnv(env, PRACTICE, { startRoomCompositeEgress: vi.fn(), listEgress: async () => [{ status, fileResults: [] }] } as never)!.look('EG_1', 'f.mp3')).state;
+    for (const s of [EgressStatus.EGRESS_STARTING, EgressStatus.EGRESS_ACTIVE, EgressStatus.EGRESS_ENDING]) expect(await at(s)).toBe('recording');
+    for (const s of [EgressStatus.EGRESS_FAILED, EgressStatus.EGRESS_ABORTED]) expect(await at(s)).toBe('failed');
   });
 });

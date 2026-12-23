@@ -17,7 +17,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Dana Ortiz" })).toBeVisible();
 
   // The notice comes before the call, and the report's questions sit beside it.
-  await expect(page.getByText("You talk to an AI playing the owner. What you both say is saved as text, with no audio")).toBeVisible();
+  await expect(page.getByText("You talk to an AI playing the owner. The sound and the words are saved")).toBeVisible();
   await expect(page.getByText("When you are on a roof and the phone rings, what happens to that call?")).toBeVisible();
   await expect(page.getByText("About how many enquiries do you get in a month?")).toBeVisible();
 
@@ -253,6 +253,42 @@ test("a prospect's practice calls are on the Practice page too, by business", as
   await page.goto(`${base()}/app/practice`);
   const list = page.getByRole("region", { name: "Practice Calls" });
   await expect(list.getByRole("link").first()).toHaveAttribute("href", /\/app\/practice\/bk1\/pc-/);
+});
+
+test("a practice call plays back, from any line, and its sound can be deleted", async ({ page }) => {
+  await seedPracticeCalls(await ready(page));
+  await page.goto(`${base()}/app/practice/bk1/pc-ready`);
+  const talk = page.getByRole("region", { name: "The Full Conversation" });
+  const sound = talk.getByLabel("The Call's Sound");
+  await expect(sound).toBeVisible();
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.duration)).toBe(10);
+  // The recording began two seconds into the call, so the line at 0:04 is two seconds in.
+  await talk.getByRole("button", { name: "Play From 0:04" }).click();
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(2);
+  expect(await sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeLessThan(5);
+  await sound.evaluate((a: HTMLAudioElement) => a.pause());
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `sound at ${width}px`).toBe(true);
+    // Sized to a player, not to the panel.
+    expect((await sound.boundingBox())!.width).toBeLessThanOrEqual(384);
+    if (shots) await page.screenshot({ path: `${shots}/sound-${width}.png`, fullPage: true });
+  }
+  await talk.getByRole("button", { name: "Delete Sound" }).click();
+  await talk.getByRole("button", { name: "Keep It" }).click();
+  await talk.getByRole("button", { name: "Delete Sound" }).click();
+  await talk.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(talk.getByRole("status")).toContainText("The sound of this call was deleted.");
+  await expect(sound).toHaveCount(0);
+  await expect(talk.getByText("Thanks for taking my call.")).toBeVisible();
+
+  await page.goto(`${base()}/app/practice/bk1/pc-failed`);
+  await expect(page.getByText("The sound of this call was not saved. Its words are below.")).toBeVisible();
+  // A call from before sound was kept says nothing about it.
+  await page.goto(`${base()}/app/practice/bk1/pc-short`);
+  await expect(page.getByRole("region", { name: "The Full Conversation" })).toBeVisible();
+  await expect(page.getByLabel("The Call's Sound")).toHaveCount(0);
 });
 
 test("Surprise Me calls one of the industries", async ({ page }) => {
