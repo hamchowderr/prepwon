@@ -8,6 +8,8 @@ export type CalendarPlatform = "google_calendar" | "microsoft_outlook";
 export interface ConnectedCalendar {
   id: string;
   userId: string;
+  /** Whether it belongs to the signed-in person; an owner also sees the team's. */
+  mine: boolean;
   platform: CalendarPlatform;
   email: string | null;
   /** The meeting-bot service's word for it: connected or disconnected. */

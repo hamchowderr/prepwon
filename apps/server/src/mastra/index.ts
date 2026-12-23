@@ -96,6 +96,8 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
   // COMPOSIO_API_KEY and COMPOSIO_AUTH_CONFIG_STRIPE: pay links in the org's own Stripe.
   payLinks: payLinksFromEnv(process.env),
+  // The prospect's first open and their accept, in the app and the rep's chat apps.
+  notify: notifierFor,
   // A finished recording becomes a transcript, then notes, a follow-up draft and a CRM note.
   afterCall: recall
     ? (control) =>
