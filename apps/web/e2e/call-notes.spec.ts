@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
 
-test("notes written after a call show on its report, and the notice links there from Home", async ({ page }) => {
+test("notes written after a call show on its report, and the notice links there", async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -13,8 +13,8 @@ test("notes written after a call show on its report, and the notice links there 
   await seedPracticeCalls(company);
 
   await page.goto(`${base()}/app`);
-  const notices = page.getByRole("region", { name: "Notices" });
-  await notices.getByRole("link", { name: /Notes from your call are ready/ }).click();
+  await page.getByRole("button", { name: "Notices, 1 new" }).click();
+  await page.getByRole("dialog", { name: "Notices" }).getByRole("link", { name: /Notes from your call are ready/ }).click();
   await page.waitForURL(/\/app\/report\/bk1/);
 
   const notes = page.getByRole("region", { name: "Call Notes" });

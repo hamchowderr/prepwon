@@ -475,4 +475,9 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE practice_calls ADD COLUMN audio_offset REAL',
   // When an owner deleted a real call's recording from Recall. Its words, notes and review stay.
   'ALTER TABLE call_notes ADD COLUMN recording_deleted_at TEXT',
+  // The newest notice each member has read; anything newer counts as new to them.
+  `CREATE TABLE notices_seen (
+    user_id TEXT PRIMARY KEY,
+    seen_at TEXT NOT NULL
+  )`,
 ];

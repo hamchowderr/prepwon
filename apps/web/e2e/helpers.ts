@@ -603,3 +603,21 @@ export async function seedCalendar(company: string) {
     control.close();
   }
 }
+
+/** Notices for the whole company, one a minute, the first the newest. */
+export async function seedNotices(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    for (let i = 1; i <= count; i++) {
+      await db.execute({
+        sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES (?, NULL, 'page_opened', ?, '/app/report/bk1', ?)",
+        args: [`seen-${i}`, `Prospect ${i} opened their follow-up page.`, new Date(Date.now() - i * 60_000).toISOString()],
+      });
+    }
+  } finally {
+    control.close();
+  }
+}
