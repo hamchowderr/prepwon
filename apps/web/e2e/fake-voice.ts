@@ -1,6 +1,6 @@
 import { type UseSessionReturn } from "@livekit/components-react";
 import { ConnectionState, MediaDeviceFailure, Room } from "livekit-client";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { VoiceCall, VoiceRoom } from "@/lib/voice-call";
 
 /**
@@ -15,6 +15,8 @@ export function useVoiceCall({ token }: VoiceRoom): VoiceCall {
   const [on, setOn] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [said, setSaid] = useState<[owner: boolean, text: string][]>([]);
+  // One function for the whole call, like the real one: the device menu is built again when it changes.
+  const micFailed = useCallback(() => setProblem(MediaDeviceFailure.Other), []);
   const mode = () => new URLSearchParams(window.location.search).get("voice");
   const session = {
     room,
@@ -44,7 +46,7 @@ export function useVoiceCall({ token }: VoiceRoom): VoiceCall {
         setProblem(undefined);
         setOn(next);
       },
-      failed: () => setProblem(MediaDeviceFailure.Other),
+      failed: micFailed,
     },
     start: () => {
       if (mode() === "ringing") return;
