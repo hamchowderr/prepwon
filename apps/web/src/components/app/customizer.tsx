@@ -26,10 +26,11 @@ import {
 } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
+/** The label sits beside its choices, or above them in a narrow `@container`. */
 function Control({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      <span id={id} className="w-28 shrink-0 text-[0.8125rem] font-semibold whitespace-nowrap text-pw-ink2">
+    <div className={cn("flex min-w-0 items-center gap-3 @max-xs:flex-col @max-xs:items-stretch @max-xs:gap-1.5", className)}>
+      <span id={id} className="w-28 shrink-0 @max-xs:w-auto text-[0.8125rem] font-semibold whitespace-nowrap text-pw-ink2">
         {label}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
@@ -39,7 +40,7 @@ function Control({ id, label, className, children }: { id: string; label: string
 
 const trigger = "w-full data-[size=default]:h-10 sm:data-[size=default]:h-8 border-pw-line bg-pw-surface text-pw-ink dark:bg-pw-surface dark:hover:bg-pw-panel";
 const item = cn(
-  "h-10 flex-auto cursor-pointer border-pw-line px-1.5 text-xs text-pw-ink2 sm:h-8",
+  "h-10 cursor-pointer border-pw-line px-0.5 text-xs text-pw-ink2 sm:h-8",
   "data-[state=on]:bg-pw-hl data-[state=on]:font-bold data-[state=on]:text-pw-ink",
 );
 
@@ -60,7 +61,7 @@ function Toggles({
 }) {
   return (
     <Control id={id} label={label} className={className}>
-      <ToggleGroup type="single" variant="outline" value={value} onValueChange={onChange} aria-labelledby={id} className="w-full">
+      <ToggleGroup type="single" variant="outline" value={value} onValueChange={onChange} aria-labelledby={id} className="grid w-full auto-cols-fr grid-flow-col">
         {list.map((o) => (
           <ToggleGroupItem key={o.id} value={o.id} aria-label={o.name} className={item}>
             {o.label}

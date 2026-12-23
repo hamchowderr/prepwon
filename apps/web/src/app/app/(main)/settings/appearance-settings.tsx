@@ -49,7 +49,7 @@ function Choices({
         // Pressing the chosen one again keeps it.
         onValueChange={(next) => next && onChange(next)}
         aria-labelledby={id}
-        className={cn("grid w-full flex-1 items-stretch", grid)}
+        className={cn("grid w-full flex-1 auto-rows-fr items-stretch", grid)}
       >
         {children}
       </ToggleGroup>
@@ -101,15 +101,15 @@ function Colors({ id, label, value, preset, onChange }: { id: string; label: str
   );
 }
 
-/** Each font written in itself. `spans` keeps every row full. */
-function Fonts({ id, label, value, list, spans, onChange }: { id: string; label: string; value: string; list: readonly { id: string; label: string }[]; spans: (index: number) => string; onChange: (value: string) => void }) {
+/** Each font written in itself. Eight with Default, so every row is full. */
+function Fonts({ id, label, value, list, onChange }: { id: string; label: string; value: string; list: readonly { id: string; label: string }[]; onChange: (value: string) => void }) {
   return (
-    <Choices id={id} label={label} value={value} onChange={onChange} className="flex-1" grid="grid-cols-6 sm:grid-cols-12 lg:max-xl:grid-cols-6">
-      {[{ id: "default", label: "Default" }, ...list].map((f, i) => (
+    <Choices id={id} label={label} value={value} onChange={onChange} className="flex-1" grid="grid-cols-2 sm:grid-cols-4 lg:max-xl:grid-cols-2">
+      {[{ id: "default", label: "Default" }, ...list].map((f) => (
         <ToggleGroupItem
           key={f.id}
           value={f.id}
-          className={cn(tile, "min-h-11 px-1 text-center text-[0.8125rem] leading-tight whitespace-normal", spans(i))}
+          className={cn(tile, "min-h-11 px-1 text-center text-[0.8125rem] leading-tight whitespace-normal")}
           style={f.id === "default" ? undefined : { fontFamily: `var(--font-${f.id})` }}
         >
           {f.label}
@@ -124,12 +124,14 @@ export function AppearanceSettings() {
   const { appearance, update, replace } = useAppearance();
   const own = defaultColors(appearance);
   return (
-    <div className="grid flex-1 gap-4 lg:max-h-[46rem] lg:grid-cols-2">
+    <div data-ends-together className="grid flex-1 gap-4 lg:grid-cols-2 xl:max-h-[46rem]">
       <Panel className="flex min-w-0 flex-col">
         <PanelHead title="Colors" />
         <div className="flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5">
-          <ColorMode />
-          <Choices id="look-preset" label="Theme Preset" value={appearance.preset} onChange={(id) => replace(fromPreset(appearance, id))} className="flex-1" grid="grid-cols-2 sm:grid-cols-4">
+          <div className="@container">
+            <ColorMode />
+          </div>
+          <Choices id="look-preset" label="Theme Preset" value={appearance.preset} onChange={(id) => replace(fromPreset(appearance, id))} className="flex-1" grid="grid-cols-2 sm:grid-cols-4 lg:max-xl:grid-cols-2">
             {PRESETS.map((p) => (
               <ToggleGroupItem key={p.id} value={p.id} className={cn(tile, "flex-col gap-1.5 text-xs")}>
                 <MiniApp vars={look({ ...fromPreset(appearance, p.id) }).vars} />
@@ -144,13 +146,11 @@ export function AppearanceSettings() {
       <Panel className="flex min-w-0 flex-col">
         <PanelHead title="Text And Layout" aside="Saved On This Device" />
         <div className="flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5">
-          {/* Seven: four then three on a wide screen, two, two and three on a phone. */}
           <Fonts
             id="look-font"
             label="Font"
             value={appearance.font}
             list={FONTS}
-            spans={(i) => cn(i < 4 ? "col-span-3" : "col-span-2 sm:col-span-4 lg:max-xl:col-span-2")}
             onChange={(font) => update({ font: font as Appearance["font"] })}
           />
           <Fonts
@@ -158,12 +158,13 @@ export function AppearanceSettings() {
             label="Display Font"
             value={appearance.displayFont}
             list={DISPLAY_FONTS}
-            spans={() => "col-span-3"}
             onChange={(displayFont) => update({ displayFont: displayFont as Appearance["displayFont"] })}
           />
-          <div className="grid gap-2.5">
-            <ScaleAndRadius />
-            <PageLayout />
+          <div className="@container">
+            <div className="grid gap-2.5">
+              <ScaleAndRadius />
+              <PageLayout />
+            </div>
           </div>
           <LookActions />
         </div>

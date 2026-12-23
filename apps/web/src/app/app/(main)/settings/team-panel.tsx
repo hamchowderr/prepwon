@@ -55,14 +55,14 @@ export function TeamPanel({ me, owner, members, invites }: { me: string; owner: 
     invites: invites.page > 1 ? String(invites.page) : undefined,
   };
   return (
-    <Panel className="min-w-0">
+    <Panel className="flex min-w-0 flex-col">
       <PanelHead title="Team" aside={owner ? undefined : "Only Owners Change The Team"} />
       {result && (
         <p role="status" className={cn("m-0 px-4 pb-2 text-sm font-semibold sm:px-5", result.ok ? "text-pw-ink" : "text-pw-warn")}>
           {result.ok ? (result.message ?? "Saved.") : result.error}
         </p>
       )}
-      <div className="flex flex-col gap-4 px-4 pb-5 sm:px-5">
+      <div className="flex flex-1 flex-col gap-4 px-4 pb-5 sm:px-5">
         <div className="flex min-w-0 flex-col gap-4">
           <div>
             <ul aria-label="Team Members" className="m-0 flex list-none flex-col divide-y divide-pw-line p-0">
@@ -136,7 +136,7 @@ export function TeamPanel({ me, owner, members, invites }: { me: string; owner: 
           )}
         </div>
         {owner && (
-          <form action={action} aria-label="Invite A Teammate" className="flex min-w-0 flex-col gap-4 border-t border-pw-line pt-4">
+          <form action={action} aria-label="Invite A Teammate" className="flex min-w-0 flex-1 flex-col justify-between gap-4 border-t border-pw-line pt-4">
             <input type="hidden" name="intent" value="invite" />
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="invite-email" className="text-sm font-bold text-pw-ink">
@@ -159,11 +159,11 @@ export function TeamPanel({ me, owner, members, invites }: { me: string; owner: 
                 </label>
               ))}
             </fieldset>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="grid items-center gap-2 sm:grid-cols-2">
               <button type="submit" className={primaryAction} disabled={pending}>
                 {pending ? "Sending…" : "Send Invite"}
               </button>
-              <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-pw-ink2">They get an email and join when they sign in with that address.</p>
+              <p className="m-0 text-xs text-pw-ink2 sm:px-3">They get an email and join when they sign in with that address.</p>
             </div>
           </form>
         )}

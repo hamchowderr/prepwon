@@ -31,6 +31,23 @@ const cramped = (page: Page) =>
     return found;
   });
 
+/** Boxes that sit together but differ in size, and blocks side by side that do not end on one line. */
+const uneven = (page: Page) =>
+  page.evaluate(() => {
+    const tab = document.querySelector('[role="tabpanel"][data-state="active"]')!;
+    const differ = (sizes: number[]) => Math.max(...sizes) - Math.min(...sizes) > 1;
+    const boxes = (list: Element[]) => list.map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+    const groups = [...tab.querySelectorAll('[role="radiogroup"], fieldset:has(> label), [data-even]')].filter((g) => {
+      const parts = boxes([...g.children].filter((e) => e.matches("[role=radio], label, a, button")));
+      return parts.length > 1 && (differ(parts.map((b) => b.width)) || differ(parts.map((b) => b.height)));
+    });
+    const ends = [...tab.querySelectorAll("[data-ends-together]")].filter((g) => {
+      const blocks = boxes([...g.children]);
+      return !differ(blocks.map((b) => b.top)) && differ(blocks.map((b) => b.bottom));
+    });
+    return [...groups, ...ends].map((g) => g.textContent?.slice(0, 60));
+  });
+
 test("Settings opens one tab at a time, each fits and fills the screen, and the open tab survives a reload", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -64,6 +81,7 @@ test("Settings opens one tab at a time, each fits and fills the screen, and the 
         empty: window.innerHeight - Math.max(...panels.map((p) => p.getBoundingClientRect().bottom)),
       };
     });
+    expect(await uneven(page), `${name}, uneven at 1440px`).toEqual([]);
     expect(over, `${name} tab scrolls the page`).toBeLessThanOrEqual(0);
     expect(empty, `empty space under the ${name} tab`).toBeLessThanOrEqual(left);
     await shot(page, name.toLowerCase().replaceAll(" ", "-"));
@@ -86,6 +104,7 @@ test("Settings opens one tab at a time, each fits and fills the screen, and the 
           return [...document.querySelectorAll("main *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth).map((e) => `${e.tagName} ${e.textContent?.slice(0, 40)}`);
         });
       await expect.poll(past, { message: `${name} runs past the side at ${width}px`, timeout: 2000 }).toEqual([]);
+      expect(await uneven(page), `${name}, uneven at ${width}px`).toEqual([]);
       expect(await cramped(page), `${name}, no room at ${width}px`).toEqual([]);
       if (width !== 360) await shot(page, `${name.toLowerCase().replaceAll(" ", "-")}-${width}`, true);
     }

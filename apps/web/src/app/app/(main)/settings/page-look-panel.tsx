@@ -80,16 +80,16 @@ export function PageLookPanel({ company, website, owner, saved, me }: {
   return (
     <Panel>
       <PanelHead title="Prospect Page" aside={owner ? undefined : "Only Owners Change This"} />
-      <div className="grid grid-cols-1 items-start gap-6 px-4 pb-5 sm:px-5 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
-        <form onSubmit={save} noValidate aria-label="Prospect Page Look" className="min-w-0">
-          <fieldset disabled={!owner || saving} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
-            {owner && website && (
-              <button type="button" onClick={read} disabled={reading} className={cn(secondaryAction, "self-start")}>
-                <Globe aria-hidden="true" className="size-4" />
-                {reading ? "Reading Your Website…" : "Use My Website's Logo And Colors"}
-              </button>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
+      <div data-ends-together className="grid grid-cols-1 gap-6 px-4 pb-5 sm:px-5 xl:grid-cols-[20rem_minmax(0,1fr)] xl:gap-8">
+        <form onSubmit={save} noValidate aria-label="Prospect Page Look" className="flex min-w-0 flex-col">
+          <fieldset disabled={!owner || saving} className="m-0 flex min-w-0 flex-1 flex-col justify-between gap-5 border-0 p-0">
+            <div data-even className="grid auto-rows-fr gap-2 sm:grid-cols-2 sm:gap-x-4 sm:max-xl:has-[>button:nth-of-type(3)]:grid-cols-3 xl:grid-cols-1">
+              {owner && website && (
+                <button type="button" onClick={read} disabled={reading} className={cn(secondaryAction, "px-2")}>
+                  <Globe aria-hidden="true" className="size-4" />
+                  {reading ? "Reading Your Website…" : "Use My Website's Logo And Colors"}
+                </button>
+              )}
               <button type="button" onClick={() => file.current?.click()} className={secondaryAction}>
                 <ImageUp aria-hidden="true" className="size-4" />
                 {look.logo ? "Change Logo" : "Add A Logo"}
@@ -112,7 +112,8 @@ export function PageLookPanel({ company, website, owner, saved, me }: {
                 }}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+            {/* Beside the preview each field is a row of the form, so the space between rows is even. */}
+            <div className="grid gap-4 sm:grid-cols-2 xl:contents">
               {colors.map(({ key, label }) => (
                 <div key={key} className="grid min-w-0 gap-1.5">
                   <Label htmlFor={`${id}-${key}`} className="text-sm font-bold text-pw-ink">
@@ -144,7 +145,7 @@ export function PageLookPanel({ company, website, owner, saved, me }: {
               </div>
             </div>
             {owner && (
-              <button type="submit" className={cn(primaryAction, "self-start")}>
+              <button type="submit" className={cn(primaryAction, "sm:w-[calc(50%-0.5rem)] xl:w-full")}>
                 {saving ? "Saving…" : "Save"}
               </button>
             )}
@@ -169,7 +170,7 @@ const PRICES = [
 /** The page a prospect gets, in small and in the chosen look: who it is from, their room, what gets built and the price. */
 function Preview({ company, look }: { company: string; look: PageLook }) {
   return (
-    <figure aria-label="Preview" className="plan-page @container m-0 min-w-0 overflow-hidden rounded-pw-14 border border-pw-line" data-preview style={lookStyle(look)}>
+    <figure aria-label="Preview" className="plan-page @container m-0 flex min-w-0 flex-col overflow-hidden rounded-pw-14 border border-pw-line" data-preview style={lookStyle(look)}>
       <div className="flex flex-col gap-8 bg-brand p-5 text-primary-foreground @lg:p-8">
         <AgencyBar name={company} look={{ ...look, contactName: look.contactName?.trim() || null, contactEmail: look.contactEmail?.trim() || null }} />
         <div className="grid items-center gap-6 @lg:grid-cols-2">
@@ -180,7 +181,7 @@ function Preview({ company, look }: { company: string; look: PageLook }) {
           <CapacityPicture capacity={WEEK} filled={2} />
         </div>
       </div>
-      <div className="grid items-center gap-6 bg-tint p-5 text-foreground @lg:grid-cols-2 @lg:p-8">
+      <div className="grid flex-1 items-center gap-6 bg-tint p-5 text-foreground @lg:grid-cols-2 @lg:p-8">
         <div>
           <p className="m-0 text-xl font-bold tracking-tight">What We Will Build</p>
           <ul className="m-0 mt-2 list-none divide-y divide-border p-0">

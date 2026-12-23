@@ -35,7 +35,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     { label: "Your Role", value: org.role === "owner" ? "Owner" : "Member" },
   ];
   const account = (
-    <Panel>
+    <Panel className="flex flex-col">
       <PanelHead title="Account" />
       <dl className="m-0 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 px-4 pb-4 sm:px-5 text-sm">
         {rows.map((r) => (
@@ -45,7 +45,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap gap-3 border-t border-pw-line px-4 py-4 sm:px-5">
+      <div data-even className="mt-auto grid gap-3 border-t border-pw-line px-4 py-4 sm:grid-cols-2 sm:px-5">
         {org.role === "owner" && org.website && canReadWebsite() && (
           <Link href="/app/setup/services" className={secondaryAction}>
             Read Your Website Again
@@ -74,9 +74,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <PageTitle title="Settings" lede="Your account, your team, the page your prospects get, this month's use and how the app looks on this device." />
       <SettingsTabs initial={openTab(query.tab)} panels={{
           account: (
-            // Each block is as tall as what is in it: two short ones beside the team.
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-4">
+            // Two blocks of one height beside the team, all ending on one line.
+            <div data-ends-together className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="grid min-w-0 gap-4 lg:auto-rows-fr">
                 {account}
                 {use}
               </div>
