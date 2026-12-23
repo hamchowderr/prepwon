@@ -140,28 +140,15 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
   }
 
-  // Connections: one section at a time; no operator keys on this server, so sign-ins are off and say why.
+  // Connections: every tool this server can connect, grouped, each with its state and its own page.
   await page.goto(`${base()}/app/connections`);
-  const sections = page.getByRole("tablist", { name: "Connection Sections" });
-  await expect(sections.getByRole("tab")).toHaveText([/^Booking Tools/, /^CRM/, /^Calendar/, /^Notices/, /^Payments/, /^Meetings/]);
-  await expect(sections.getByRole("tab", { name: /^Booking Tools/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Booking Tools That Work" })).toBeVisible();
+  const cards = (group: string) => page.getByRole("region", { name: new RegExp(`^${group}`) }).getByRole("link");
+  for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 3], ["Channels", 3]] as const) await expect(cards(group)).toHaveCount(count);
+  await expect(page.locator("main")).not.toContainText(/Coming Next|Not set up|own calendar|Booking Tool|Calendly/);
   // Every tool shows its logo, an SVG wherever the maker publishes one.
   for (const img of await page.locator("main img, #main img").all()) {
     expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);
   }
-  await sections.getByRole("tab", { name: /^CRM/ }).click();
-  await expect(page).toHaveURL(/section=crm$/);
-  const hubspot = page.getByRole("button", { name: "Sign in with HubSpot" });
-  await expect(hubspot).toBeDisabled();
-  await expect(page.getByText("Not set up on this server yet").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toHaveCount(0);
-  await sections.getByRole("tab", { name: /^Payments/ }).click();
-  await expect(page.getByRole("button", { name: "Sign in with Stripe" })).toBeDisabled();
-  await page.reload();
-  await expect(sections.getByRole("tab", { name: /^Payments/ })).toHaveAttribute("aria-selected", "true");
   for (const width of [390, 768]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `connections at ${width}`).toBeLessThanOrEqual(0);
@@ -169,6 +156,20 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   if (shots) await shot(page, `${shots}/connections-1440.png`);
+  // Each sign-in opens the tool's own page, comes back connected, and can be undone there.
+  for (const [group, name] of [["CRM", "HubSpot"], ["Payments", "Stripe"]] as const) {
+    await cards(group).filter({ hasText: name }).click();
+    const panel = page.getByRole("region", { name });
+    await panel.getByRole("button", { name: `Connect ${name}` }).click();
+    await expect(page.getByRole("status").filter({ hasText: `${name} is connected.` })).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/connection-${name}.png` });
+    await page.getByRole("link", { name: "All Connections" }).click();
+    await expect(cards(group).filter({ hasText: name })).toHaveText(`${name}Connected`);
+    await cards(group).filter({ hasText: name }).click();
+    await panel.getByRole("button", { name: "Disconnect" }).click();
+    await expect(panel.getByText("Not Connected")).toBeVisible();
+    await page.getByRole("link", { name: "All Connections" }).click();
+  }
 
   // Settings: every Customize option applies at once, across the app, and sticks across a reload.
   await page.goto(`${base()}/app/settings?tab=appearance`);

@@ -18,7 +18,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await page.getByLabel("Headline").fill("Every call answered");
   await page.getByLabel("Review Requests").check();
   // Stripe is not connected: the rep pastes their own pay link.
-  await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?section=payments");
+  await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?open=stripe");
   await page.getByLabel("Pay Link").fill("http://pay.example.com/acme");
   await page.getByRole("button", { name: "Make The Link Live" }).click();
   await expect(page.getByText("The pay link must start with https://")).toBeVisible();
@@ -27,6 +27,15 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
   expect(link).toMatch(/\/f\/org\/bk1\?token=/);
+
+  // Neither the rep checking the page nor a chat app's link preview is the prospect opening it.
+  const own = await context.newPage();
+  await own.goto(link!);
+  await expect(own.getByRole("heading", { level: 1 })).toHaveText("Every call answered");
+  await own.close();
+  expect((await page.request.get(link!, { headers: { "user-agent": "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)", cookie: "" } })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
 
   // The follow-up email: the page link and the prospect by name, opened in the rep's own mail app.
   await page.getByRole("button", { name: "Write The Email" }).click();

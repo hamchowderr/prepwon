@@ -8,12 +8,12 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   const stamp = Date.now();
   await signUp(page, `cal-${stamp}@agency.example`, `Cal Agency ${stamp}`);
 
-  // No calendar yet: a card to connect one, and Google can be connected while Outlook is not set up here.
+  // No calendar yet: a card to connect one, for Google or Outlook.
   await page.goto(`${base()}/app/calendar`);
   await expect(page.getByRole("heading", { name: "Connect Your Calendar" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Meetings" })).toHaveCount(0);
   const accounts = page.getByRole("list", { name: "Your Calendars" });
-  await expect(accounts.getByRole("button", { name: "Coming Next" })).toHaveCount(1);
+  await expect(accounts.getByRole("listitem")).toHaveCount(2);
   await accounts.getByRole("button", { name: "Connect Google Calendar" }).click();
 
   // Back from the sign-in: the real meetings on a calendar, coloured by bot and report.
@@ -40,6 +40,13 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await page.keyboard.press("Escape");
   details = await open("Team standup");
   await expect(details.getByText("No Bot · Only your team")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A phone call has no link for a bot, and still gets its report.
+  details = await open("Phone call · Cool Air");
+  await expect(details.getByText("No Bot · No meeting link")).toBeVisible();
+  await expect(details.getByText("Report", { exact: true })).toBeVisible();
+  await expect(details.getByRole("button", { name: "Not A Sales Call: Phone call · Cool Air" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Reports: the weekly coaching is not a sales call until the rep marks it, and back.
@@ -74,7 +81,7 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(cal.getByRole("button", { name: /^Intro call · Ridge Roofing, / })).toHaveCount(1);
 
   // Connections shows the same calendar.
-  await page.goto(`${base()}/app/connections?section=calendar`);
+  await page.goto(`${base()}/app/connections?open=google_calendar`);
   await expect(page.getByRole("list", { name: "Your Calendars" }).getByText("rep@agency.example")).toBeVisible();
 
   // Phones: one day at a time, and nothing scrolls sideways.
@@ -88,7 +95,7 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/calendar-1440.png` });
 
   // Calendars are managed on Connections; disconnecting the last one brings back the connect card.
-  await page.goto(`${base()}/app/connections?section=calendar`);
+  await page.goto(`${base()}/app/connections?open=google_calendar`);
   await page.getByRole("list", { name: "Your Calendars" }).getByRole("button", { name: "Disconnect" }).click();
   // Leaving before the server answers would cancel the disconnect.
   await expect(page).toHaveURL(/[?&]calendar=removed$/);
