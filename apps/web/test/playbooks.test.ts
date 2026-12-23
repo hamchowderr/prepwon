@@ -1,6 +1,6 @@
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from "@prepwon/domain";
 import { describe, expect, it } from "vitest";
-import { kindsLine, libraryLeft, numbersLine, priceLabel } from "@/lib/playbooks";
+import { fillLastRow, improvesLine, kindsLine, libraryLeft, priceLabel, usualNumbers } from "@/lib/playbooks";
 
 describe("playbooks page helpers", () => {
   it("shows a price or asks for one", () => {
@@ -9,8 +9,25 @@ describe("playbooks page helpers", () => {
     expect(priceLabel(null)).toBe("Set A Price");
   });
 
-  it("puts an industry's usual numbers on one line", () => {
-    expect(numbersLine({ leads: 1080, conv: 0.228, tx: 1, sale: 16500, margin: 0.3 })).toBe("1,080 Leads · 23% Close · $16,500 Sale");
+  it("labels an industry's usual numbers", () => {
+    expect(usualNumbers({ leads: 1080, conv: 0.228, tx: 1, sale: 16500, margin: 0.3 })).toEqual([
+      { label: "Leads A Year", value: "1,080" },
+      { label: "Close Rate", value: "23%" },
+      { label: "Average Sale", value: "$16,500" },
+    ]);
+  });
+
+  it("says what a service improves", () => {
+    expect(improvesLine("conv")).toBe("Improves Conversion");
+    expect(improvesLine("margin")).toBe("Keeps More Of Each Sale");
+  });
+
+  it("fills the last row of the industries grid", () => {
+    expect(fillLastRow(0, 21)).toBe("");
+    expect(fillLastRow(20, 21)).toBe("col-span-2 sm:col-span-4");
+    expect(fillLastRow(21, 22)).toBe("sm:col-span-3");
+    expect(fillLastRow(22, 23)).toBe("col-span-2 sm:col-span-2");
+    expect(fillLastRow(19, 20)).toBe("sm:col-span-1");
   });
 
   it("lists the kinds of business an industry covers", () => {
