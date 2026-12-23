@@ -6,8 +6,9 @@ export interface MeetingItem extends CalendarItem {
   meeting: CalendarEvent;
 }
 
-/** What a meeting's colour says: a report and a bot, a bot only, a failed bot, or no bot. */
+/** What a meeting's colour says: a report and a bot, a report only, a bot only, a failed bot, or neither. */
 export function meetingColor(ev: CalendarEvent): EventColor {
+  if (!ev.skipped && !ev.decision.record && ev.salesCall) return "purple";
   if (ev.skipped || !ev.decision.record) return "gray";
   if (ev.bot === "failed") return "red";
   return ev.salesCall ? "green" : "blue";

@@ -8,7 +8,7 @@ import type { EventColor, EventDetailsRenderProps, ViewType } from "@/components
 import { Chip, PageTitle, Panel, PanelHead } from "@/components/app/parts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { botsScheduled, type MeetingItem, toItems } from "@/lib/calendar-items";
-import { type CalendarEvent, SKIP_LABEL } from "@/lib/calendars";
+import { type CalendarEvent, happens, SKIP_LABEL } from "@/lib/calendars";
 import { cn } from "@/lib/utils";
 import { markSalesCall, skipMeeting } from "./actions";
 
@@ -16,13 +16,15 @@ type Notice = { tone: "good" | "warn"; text: string };
 
 const LEGEND: { color: EventColor; label: string }[] = [
   { color: "green", label: "Bot And Report" },
+  { color: "purple", label: "Report Only" },
   { color: "blue", label: "Bot Only" },
-  { color: "gray", label: "No Bot" },
+  { color: "gray", label: "No Bot Or Report" },
   { color: "red", label: "Bot Failed" },
 ];
 
 const SWATCH: Record<string, string> = {
   green: "bg-event-green",
+  purple: "bg-event-purple",
   blue: "bg-event-blue",
   gray: "bg-event-gray",
   red: "bg-event-red",
@@ -73,8 +75,7 @@ function ConnectFirst({ accounts }: { accounts: React.ReactNode }) {
     <Panel aria-labelledby="connect-title" className="max-w-2xl">
       <PanelHead id="connect-title" title="Connect Your Calendar" />
       <p className="m-0 px-5 pb-3 text-sm text-pw-ink2">
-        Your meetings show here once a calendar is connected. Each rep connects their own; bookings from your booking tool land
-        on it, so bots find them.
+        Your meetings show here once your calendar is connected. Sales calls get a report and a notetaker.
       </p>
       {accounts}
     </Panel>
@@ -116,7 +117,7 @@ function MeetingCalendar({ events }: { events: CalendarEvent[] }) {
             <PopoverContent className="w-80 text-sm text-pw-ink2">
               A bot joins meetings with a meeting link and at least one guest from outside your company. Meetings with only your
               team, and meetings you declined, are skipped. A report is written only for sales calls: one to three guests from one
-              company, not a repeating meeting. Click a meeting to skip it or mark it either way.
+              company, not a repeating meeting. Phone and in-person calls get a report and no bot. Click a meeting to skip it or mark it either way.
             </PopoverContent>
           </Popover>
           <Link href="/app/connections" className="text-xs font-semibold whitespace-nowrap text-pw-ink2 underline hover:text-pw-ink">
@@ -224,7 +225,7 @@ function MeetingDetails({ event }: EventDetailsRenderProps<MeetingItem>) {
       </ul>
       <div className="flex flex-wrap gap-2">
         {botChip(ev)}
-        {ev.decision.record && !ev.skipped && <Chip tone={ev.salesCall ? "good" : undefined}>{ev.salesCall ? "Report" : "No Report"}</Chip>}
+        {happens(ev) && !ev.skipped && <Chip tone={ev.salesCall ? "good" : undefined}>{ev.salesCall ? "Report" : "No Report"}</Chip>}
       </div>
       {canAct && (
         <div className="flex flex-wrap gap-2 border-t border-pw-line pt-3">
@@ -232,7 +233,7 @@ function MeetingDetails({ event }: EventDetailsRenderProps<MeetingItem>) {
             <SkipButton ev={ev} scope={ev.skipped} undo>
               Undo
             </SkipButton>
-          ) : ev.decision.record ? (
+          ) : happens(ev) ? (
             <>
               <SalesButton ev={ev} />
               <SkipButton ev={ev} scope="event">

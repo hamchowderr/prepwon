@@ -3,10 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { providerSection } from "@/lib/connection-sections";
-import { BOOKING_FIELD_LABELS } from "@prepwon/domain";
-import { apiBase } from "@/lib/server/api";
-import { hookFromForm, saveHook, webhookAddress } from "@/lib/server/booking-hook";
 import { type ChatStep, isChatPlatform, removeChatChannel, startChatConnect } from "@/lib/server/notice-channels";
 import { composioFromEnv, connectLink, disconnect, isProvider } from "@/lib/server/connections";
 import { services } from "@/lib/server/services";
@@ -40,40 +36,7 @@ export async function disconnectTool(form: FormData): Promise<void> {
     console.error(`[connections] Disconnect ${provider} failed`, error);
     redirect(`/app/connections?error=${provider}`);
   }
-  redirect(`/app/connections?section=${providerSection(provider)}`);
-}
-
-export type BookingAddressState = { address: string | null; error: string | null };
-
-/**
- * Makes a new webhook address for the company's booking tool, replacing any
- * earlier one (which stops working). Returned once to the owner who made it.
- */
-export async function makeBookingAddress(_prev: BookingAddressState, _form: FormData): Promise<BookingAddressState> {
-  const { org } = await requireOrg();
-  if (org.role !== "owner") return { address: null, error: "Only an owner of your company can make the webhook address." };
-  if (!apiBase()) return { address: null, error: "Booking webhooks are not set up on this server yet." };
-  const { control } = await services();
-  const secret = await control.setBookingsSecret(org.id);
-  return { address: webhookAddress(org.id, secret), error: null };
-}
-
-export type BookingHookState = { ok: boolean | null; message: string | null };
-
-/** Saves which booking tool the company uses and how its delivery maps onto a booking. */
-export async function saveBookingHook(_prev: BookingHookState, form: FormData): Promise<BookingHookState> {
-  const { org } = await requireOrg();
-  if (org.role !== "owner") return { ok: false, message: "Only an owner of your company can change the booking webhook." };
-  const hook = hookFromForm(form);
-  if ("error" in hook) return { ok: false, message: hook.error };
-  const saved = await saveHook(org.id, (await headers()).get("cookie"), hook);
-  if ("error" in saved) return { ok: false, message: saved.error };
-  revalidatePath("/app/connections");
-  const newest = saved.view.deliveries[0];
-  if (newest?.status === "incomplete") return { ok: true, message: `Saved. The test booking still misses: ${newest.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(", ")}.` };
-  if (newest?.status === "booked" || newest?.status === "repeated")
-    return { ok: true, message: "Saved. The test booking is now a booking, and new bookings will be read the same way." };
-  return { ok: true, message: newest ? "Saved." : "Saved. Send a test booking from your tool to check it." };
+  redirect(`/app/connections?open=${provider}`);
 }
 
 export type ChatConnectState = { step: ChatStep | null; error: string | null };
@@ -96,5 +59,5 @@ export async function disconnectChat(form: FormData): Promise<void> {
   if (!isChatPlatform(platform)) redirect("/app/connections?chat=failed");
   const done = await removeChatChannel(org.id, platform, (await headers()).get("cookie"));
   revalidatePath("/app/connections");
-  redirect(`/app/connections?chat=${"error" in done ? "failed" : "removed"}`);
+  redirect(`/app/connections?open=${platform}&chat=${"error" in done ? "failed" : "removed"}`);
 }
