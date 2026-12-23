@@ -29,6 +29,10 @@ type Sourced = { source: string }
 export const PERSON_ROLES = ['owner', 'office', 'crew'] as const
 export type PersonRole = (typeof PERSON_ROLES)[number]
 
+/** The picture that shows a person's day change: a pile of callbacks, empty hours, not knowing a number, or a phone nobody can pick up. */
+export const SCENES = ['pile', 'gaps', 'number', 'phone'] as const
+export type Scene = (typeof SCENES)[number]
+
 export type PageBlocks = {
   /** What they want, in their words. */
   goal?: Sourced & { quote: string }
@@ -37,7 +41,7 @@ export type PageBlocks = {
   /** Where customers slip away. `count` is how many a week, when their room gives one to work it out from. */
   leak?: Sourced & { quote: string; share: number; what: string; count: number | null; unit: CapacityUnit | null }
   compare?: (Sourced & { id: string; name: string; theirs: number; usual: number; top: number | null; better: Comparison['better']; standing: Standing; who: string; year: number })[]
-  people?: (Sourced & { role: PersonRole; who: string; stops: string; starts: string })[]
+  people?: (Sourced & { role: PersonRole; scene: Scene; who: string; stops: string; starts: string })[]
   leftOut?: (Sourced & { name: string; why: string })[]
   /** `answer` is null when nobody has one yet. */
   questions?: (Sourced & { question: string; answer: string | null })[]
@@ -49,7 +53,7 @@ export type ProposedBlocks = {
   goalQuote: string | null
   leak: { quote: string; share: number; what: string } | null
   comparisons: { id: string; share: number; quote: string }[]
-  people: { role: PersonRole; who: string; quote: string; stops: string; starts: string }[]
+  people: { role: PersonRole; scene: Scene; who: string; quote: string; stops: string; starts: string }[]
   leftOut: { name: string; why: string; putsOff: number | null; quote: string | null }[]
   questions: { question: string; answer: string | null; quote: string | null; open: number | null }[]
   steps: { next: number; title: string; detail: string }[]
@@ -191,7 +195,7 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
     const [who, stops, starts] = [text(x.who, 60), text(x.stops, 160), text(x.starts, 160)]
     if (!from || !who || !stops || !starts || roles.has(x.role)) return []
     roles.add(x.role)
-    return [{ role: x.role, who, stops, starts, source: from }]
+    return [{ role: x.role, scene: x.scene, who, stops, starts, source: from }]
   })
   if (people.length) out.people = people
 
@@ -222,15 +226,19 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
   return out
 }
 
+type Unsourced<T> = T extends (infer U)[] ? Omit<U, 'source'>[] : Omit<T, 'source'>
+/** The parts as the prospect gets them. */
+export type ProspectBlocks = { [K in BlockKey]?: Unsourced<NonNullable<PageBlocks[K]>> }
+
 /** The parts a prospect may see: the hidden ones gone, and no word on where any came from. */
-export function forProspect(blocks: PageBlocks, hidden: BlockKey[] = []): Partial<Record<BlockKey, unknown>> {
+export function forProspect(blocks: PageBlocks, hidden: BlockKey[] = []): ProspectBlocks {
   const strip = ({ source: _source, ...rest }: Sourced) => rest
   return Object.fromEntries(
     BLOCK_KEYS.flatMap((k) => {
       const b = blocks[k]
       return b && !hidden.includes(k) ? [[k, Array.isArray(b) ? b.map(strip) : strip(b)]] : []
     }),
-  )
+  ) as ProspectBlocks
 }
 
 /** Where each part came from, for the rep. */

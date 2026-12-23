@@ -1,0 +1,109 @@
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { base, seedPastCall, signUp } from "./helpers";
+
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/plan-${name}.png`, fullPage: true });
+};
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+/** A live page and its link, made by the rep. `off` are the parts the rep switches off first. */
+async function livePage(page: Page, off: string[] = []): Promise<string> {
+  const company = `Plan Agency ${Date.now()}`;
+  await signUp(page, `plan-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByLabel("Review Requests").check();
+  await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
+  for (const name of off) await page.getByRole("switch", { name }).click();
+  await page.getByRole("button", { name: "Make The Link Live" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  return (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+}
+
+async function visit(browser: Browser, link: string, width: number, still = false): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: still ? "reduce" : "no-preference" });
+  await page.goto(link);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  return page;
+}
+
+test("the prospect fills their empty room, picks the parts they want and accepts those", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const link = await livePage(page);
+  const p = await visit(browser, link, 1440);
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+
+  // Six of twenty empty; two filled at $450 each is $3,900 a month.
+  await expect(p.getByRole("img", { name: /room for 20 jobs, 4 of them empty/ })).toBeVisible();
+  await expect(p.getByText("$3,900")).toBeVisible();
+  await p.getByRole("slider").focus();
+  await p.keyboard.press("ArrowRight");
+  await expect(p.getByText("Fill 3 of the 6 empty jobs")).toBeVisible();
+  await expect(p.getByText("$5,850")).toBeVisible();
+  await expect(p.getByText("week 2", { exact: true })).toBeVisible();
+
+  // The people turn by themselves once, and stay where the prospect puts them.
+  await p.getByRole("heading", { name: "What Changes For Each Person" }).scrollIntoViewIfNeeded();
+  await p.getByRole("tab", { name: "Today" }).click();
+  await shot(p, "1440");
+  await p.waitForTimeout(2600);
+  await expect(p.getByRole("tab", { name: "Today" })).toHaveAttribute("data-state", "active");
+  await p.getByRole("tab", { name: "With This Plan" }).click();
+  await expect(p.getByText("Needs a real call")).toBeVisible();
+
+  // Nothing says where a part came from.
+  expect(await p.content()).not.toMatch(/Call \d\d:\d\d|call notes|puts owners/);
+
+  // Fewer parts: a lower price, an earlier week, and none at all cannot be accepted.
+  await p.getByRole("switch", { name: "Missed-Call Text Back" }).click();
+  await expect(p.getByText("week 1", { exact: true })).toBeVisible();
+  await p.getByRole("switch", { name: "Review Requests" }).click();
+  await expect(p.getByRole("button", { name: "Accept The Plan" })).toBeDisabled();
+  await p.getByRole("switch", { name: "Review Requests" }).click();
+  await p.getByLabel("Your Name").fill("Dana Ortiz");
+  await p.getByRole("button", { name: "Accept The Plan" }).click();
+  await expect(p.getByRole("status").filter({ hasText: "Accepted by Dana Ortiz" })).toBeVisible();
+  // The rep's own link asks for the whole plan, so it is gone.
+  await p.reload();
+  await expect(p.getByRole("link", { name: "Pay Now" })).toHaveCount(0);
+  await expect(p.getByText("Missed-Call Text Back")).toHaveCount(0);
+  await expect(p.getByRole("switch")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await p.context().close();
+});
+
+test("it fits a phone, reads with motion off, and shows one plain number without their room", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const link = await livePage(page);
+  const phone = await visit(browser, link, 390);
+  await shot(phone, "390");
+  for (const width of [360, 390, 768, 1440]) {
+    await phone.setViewportSize({ width, height: 900 });
+    expect(await sideways(phone), `${width}px`).toBeLessThanOrEqual(0);
+  }
+  // A tap leaves no ring on what was tapped.
+  await phone.getByRole("tab", { name: "With This Plan" }).click();
+  expect(await phone.getByRole("tab", { name: "With This Plan" }).evaluate((e) => getComputedStyle(e).outlineStyle)).toBe("none");
+  await phone.context().close();
+
+  const still = await visit(browser, link, 390, true);
+  for (const name of ["What Is In The Way", "How You Compare", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
+    const h = still.getByRole("heading", { name });
+    await expect(h).toBeVisible();
+    expect(await h.evaluate((e) => { let o = 1; for (let x: Element | null = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; })).toBe(1);
+  }
+  await expect(still.getByText("$3,900")).toBeVisible();
+  await still.context().close();
+
+  await page.getByRole("switch", { name: "Their Room For More Work" }).click();
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("button", { name: "Update The Page" })).toBeEnabled();
+  const plain = await visit(browser, link, 1440);
+  await expect(plain.getByRole("slider")).toHaveCount(0);
+  await expect(plain.getByText("50%").first()).toBeVisible();
+  await expect(plain.getByText(/sit empty|a week/)).toHaveCount(0);
+  await shot(plain, "plain-1440");
+  await plain.context().close();
+});
