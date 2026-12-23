@@ -375,4 +375,13 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE practice_calls ADD COLUMN reviewed_at TEXT',
   // The different businesses a playbook covers, copied from its template. Null on the org's own playbooks and older copies.
   'ALTER TABLE playbooks ADD COLUMN variants TEXT CHECK (variants IS NULL OR json_valid(variants))',
+  // Margin means what a sale leaves before overhead. Copies still holding the library's old margin take the new one,
+  // null where only net profit or a guess was held. A margin the org set has no source and a later updated_at: it stays.
+  `UPDATE playbooks SET numbers = json_set(numbers, '$.margin', NULL), sources = json_set(sources, '$.margin', NULL)
+    WHERE template_id IN ('injury', 'realestate', 'clinic', 'gym', 'restaurant', 'property', 'moving', 'detailing', 'trucking', 'cleaning', 'roadside', 'salon', 'law', 'online')
+      AND (json_extract(sources, '$.margin') IS NOT NULL OR updated_at = created_at)`,
+  `UPDATE playbooks SET numbers = json_set(numbers, '$.margin', 0.5), sources = json_set(sources, '$.margin', 'https://www.buzzsprout.com/1056367/19315292/transcript')
+    WHERE template_id = 'medspa' AND (json_extract(sources, '$.margin') IS NOT NULL OR updated_at = created_at)`,
+  `UPDATE playbooks SET numbers = json_set(numbers, '$.margin', 0.3), sources = json_set(sources, '$.margin', 'https://eyeonhousing.org/2026/04/remodelers-saw-profit-margin-gains-in-2024/')
+    WHERE template_id = 'contractor' AND (json_extract(sources, '$.margin') IS NOT NULL OR updated_at = created_at)`,
 ];

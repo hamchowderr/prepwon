@@ -100,6 +100,9 @@ describe('numbers nobody publishes', () => {
   it('leaves them out of the published ones', () => {
     expect(publishedValues(usual)).toEqual({ conv: 0.45, tx: 1, sale: 16500 })
     expect(hasFive(publishedValues(usual))).toBe(false)
+    // Margin alone missing is enough to stop the formula.
+    expect(hasFive(publishedValues({ ...usual, leads: 100 }))).toBe(false)
+    expect(hasFive(publishedValues({ ...usual, leads: 100, margin: 0.3 }))).toBe(true)
   })
 
   it('shows the known ones on the call, and no money figure until the rest are said', () => {

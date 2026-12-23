@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, liftGain, money, percent, rankOffers, stayFromMonthlyLoss, weakestLever,
+  calc, fmt, matchPlaybook, PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES, leverBoard, LEVERS, LEVER_INFO, NUMBER_QUESTIONS, liftGain, money, percent, rankOffers, stayFromMonthlyLoss, weakestLever,
   type Offer, type Values,
 } from '../src/index.ts'
 
@@ -123,7 +123,7 @@ describe('library', () => {
     for (const p of PLAYBOOK_TEMPLATES) {
       expect(p.values.conv).toBeGreaterThan(0);
       expect(p.values.conv).toBeLessThanOrEqual(1);
-      expect(p.values.margin).toBeLessThanOrEqual(1);
+      expect(p.values.margin ?? 0.5).toBeLessThanOrEqual(1);
       for (const src of Object.values(p.sources)) if (src) expect(src).toMatch(/^https:\/\//);
     }
     for (const s of SERVICE_TEMPLATES) expect(s).not.toHaveProperty('price');
@@ -132,7 +132,7 @@ describe('library', () => {
   const template = (id: string) => PLAYBOOK_TEMPLATES.find((p) => p.id === id)!
 
   it('counts one case per injury client', () => {
-    expect(calc(template('injury').values).revenue).toBeCloseTo(698_400, 6)
+    expect(calc({ ...template('injury').values, margin: 0.4 }).revenue).toBeCloseTo(698_400, 6)
   })
 
   it.each([
@@ -142,6 +142,29 @@ describe('library', () => {
     ['contractor', { leads: 145, sale: 103_000, margin: 0.3 }],
   ])('holds the corrected numbers for %s', (id, values) => {
     expect(template(id).values).toMatchObject(values)
+  })
+
+  it('holds a margin only where a page gives one before overhead, with net profit in its own field', () => {
+    const all = PLAYBOOK_TEMPLATES.flatMap((p) => [p, ...(p.variants ?? []).map((v) => ({ ...v, id: `${p.id} ${v.id}` }))])
+    for (const p of all) {
+      expect(p.values.margin === null, p.id).toBe(p.sources.margin === null)
+      if (p.net) {
+        expect(p.net.source, p.id).toMatch(/^https:\/\//)
+        expect(p.net.value, p.id).toBeLessThan(p.values.margin ?? 1)
+      }
+    }
+    expect(PLAYBOOK_TEMPLATES.filter((p) => p.values.margin !== null).map((p) => [p.id, p.values.margin])).toEqual([
+      ['roofing', 0.3], ['hvac', 0.5], ['plumbing', 0.45], ['pest', 0.58], ['medspa', 0.5], ['dental', 0.74], ['pt', 0.2], ['mortgage', 0.5], ['contractor', 0.3],
+    ])
+    expect(all.filter((p) => p.net).map((p) => [p.id, p.net!.value])).toEqual([
+      ['hvac', 0.06], ['restaurant meals', 0.028], ['property', 0.11], ['cleaning commercial', 0.019], ['salon', 0.07], ['contractor', 0.063], ['online agency', 0.13], ['online store', 0.106],
+    ])
+  })
+
+  it('names the margin for what it is, and never as profit', () => {
+    expect(LEVER_INFO.margin).toEqual({ name: 'Kept From Each Sale Before Overhead', unit: 'after the labor and materials for the job' })
+    for (const text of [LEVER_INFO.margin.name, LEVER_INFO.margin.unit, NUMBER_QUESTIONS.margin]) expect(text).not.toMatch(/profit|after costs/i)
+    expect(NUMBER_QUESTIONS.margin).toMatch(/labor and materials/)
   })
 
   it('cites a page for every corrected number that comes from one', () => {

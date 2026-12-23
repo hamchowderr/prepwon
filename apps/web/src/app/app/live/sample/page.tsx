@@ -86,7 +86,7 @@ export default async function SampleLiveCallPage() {
           <section>
             <p className="m-0 mb-2 text-xs font-bold tracking-[0.08em] text-pw-ink2 uppercase">Still to hear · 3 left</p>
             <div className="flex flex-wrap gap-2 text-sm">
-              {["Close rate on quotes · using 18% from the report", "Jobs per customer · est 1.1", "Margin · est 38%"].map((t) => (
+              {["Close rate on quotes · using 18% from the report", "Jobs per customer · est 1.1", "Kept from each sale before overhead · est 38%"].map((t) => (
                 <span key={t} className="rounded-pw-8 border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
                   {t}
                 </span>
