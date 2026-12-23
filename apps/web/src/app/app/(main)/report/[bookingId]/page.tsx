@@ -9,6 +9,7 @@ import { runReportAgain } from "./actions";
 import { WebsiteForm } from "./website-form";
 import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
+import { ReportVersions } from "@/components/app/report-versions";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -21,6 +22,7 @@ import { lastCallFor } from "@prepwon/db";
 import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
+import { reportVersions } from "@/lib/server/report-versions";
 import { services } from "@/lib/server/services";
 import { teamView } from "@/lib/server/team";
 import { requireOrg } from "@/lib/server/session";
@@ -47,6 +49,7 @@ export default async function BookingReportPage({
   const last = await lastCallFor(db, bookingId);
   const content = call.report?.content;
   const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
+  const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
   const notes = await callNotesFor(db, bookingId);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
@@ -81,6 +84,7 @@ export default async function BookingReportPage({
   const actions =
     (call.report?.status !== "researching" || call.report.stalled) && !call.cancelledAt ? (
       <>
+        {versions.length > 1 && <ReportVersions bookingId={bookingId} versions={versions} />}
         <form action={runReportAgain}>
           <input type="hidden" name="bookingId" value={bookingId} />
           <button type="submit" className={secondaryAction}>
