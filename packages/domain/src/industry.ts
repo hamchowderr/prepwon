@@ -8,7 +8,7 @@ import { type Comparison, comparisonsFor } from './comparisons.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
 import type { FixStage, Lever } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
-import type { Problem, ReportQuestion } from './report.ts'
+import type { Problem, Report, ReportQuestion } from './report.ts'
 import { mixQuestion, pickVariant } from './variants.ts'
 
 /** Something that often goes wrong in an industry. It says nothing about one business until research or the owner confirms it. */
@@ -56,6 +56,15 @@ export function matchIndustry(industry: string | null, siteText = ''): IndustryM
   const variants = template.variants ?? []
   const kind = pickVariant(variants, industry, siteText)
   return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants), comparisons: comparisonsFor(template.id, kind?.id ?? null) }
+}
+
+/** What a saved report's business can be compared on. Its kind is the one the report found, so no site text is needed. */
+export function reportComparisons(report: Pick<Report, 'industry' | 'variant'>): Comparison[] {
+  const template = matchPlaybook(report.industry, PLAYBOOK_TEMPLATES)
+  if (!template) return []
+  const variants = template.variants ?? []
+  const kind = variants.find((v) => v.name === report.variant) ?? pickVariant(variants, report.industry, '')
+  return comparisonsFor(template.id, kind?.id ?? null)
 }
 
 /** What this business counts its room for more work in. */

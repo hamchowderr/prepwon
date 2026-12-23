@@ -1,10 +1,11 @@
 "use client";
 
-import { type PricedService, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { type BlockKey, type PricedService, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { FollowUpEmail } from "@/components/app/follow-up-email";
 import { LocalTime } from "@/components/app/local-time";
+import { Switch } from "@/components/ui/switch";
 import type { FollowUp, RepFollowUp } from "@/lib/follow-up";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,7 @@ const field =
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
-type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string };
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string; hidden: BlockKey[] };
 
 function toDraft(f: FollowUp): Draft {
   const sections = Object.fromEntries(SECTION_KINDS.map((k) => [k, f.page.sections.find((s) => s.kind === k)?.body ?? ""])) as Record<SectionKind, string>;
@@ -23,6 +24,7 @@ function toDraft(f: FollowUp): Draft {
     sections,
     serviceIds: f.page.lines.map((l) => l.serviceId),
     payUrl: f.pay?.source === "rep" ? f.pay.url : "",
+    hidden: f.page.hidden ?? [],
   };
 }
 
@@ -90,6 +92,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
       sections: SECTION_KINDS.map((kind) => ({ kind, body: draft.sections[kind] })).filter((s) => s.body.trim()),
       serviceIds: draft.serviceIds,
       payUrl: draft.payUrl.trim(),
+      hidden: draft.hidden,
     };
   const save = () => call("save", base, "PUT", edit());
   const publish = async () => (await save()) && call("publish", `${base}/publish`, "POST");
@@ -172,6 +175,30 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                 />
               </div>
             ))}
+            {state && state.sources.length > 0 && (
+              <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+                <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Parts Of The Page</legend>
+                <p className="m-0 mb-1 text-sm text-pw-ink2">Only you see where each part came from. Switch off any you do not want to send.</p>
+                {state.sources.map((b) => (
+                  <label key={b.key} className="flex min-h-11 cursor-pointer items-start gap-3 border-t border-pw-line py-2.5 first-of-type:border-t-0">
+                    <Switch
+                      checked={!draft.hidden.includes(b.key)}
+                      onCheckedChange={(on) => setDraft({ ...draft, hidden: on ? draft.hidden.filter((k) => k !== b.key) : [...draft.hidden, b.key] })}
+                      aria-label={b.name}
+                      className="mt-0.5 flex-none"
+                    />
+                    <span className="min-w-0 text-sm">
+                      <span className="block font-semibold text-pw-ink">{b.name}</span>
+                      {b.sources.map((s) => (
+                        <span key={s} className="mt-0.5 block break-words text-pw-ink2">
+                          {s}
+                        </span>
+                      ))}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
               <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Services And Prices</legend>
               {services.length === 0 && <p className="m-0 text-sm text-pw-ink2">Add your services and prices on the Playbooks screen to list them here.</p>}
