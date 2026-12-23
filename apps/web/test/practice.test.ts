@@ -4,7 +4,7 @@ import type { Line, PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startNow, startOnArrival } from "@/lib/practice-start";
 import { bestByIndustry, clock, practiceAgain, practiceChoice, practiceMisses, quotedAt } from "@/lib/practice";
-import { missedInPractice, practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
+import { missedInPractice, practiceCall, practiceCalls, practiceState, progressByUser, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
 const env = { PREPWON_API_URL: "https://api.test" };
@@ -123,6 +123,12 @@ describe("past practice calls", () => {
     expect((await practiceCall(db, "b", { userId: "boss", owner: true }, NOW))?.review).toEqual({ repPercent: 50 });
   });
 
+  it("keeps every call reachable, however many there are", async () => {
+    const { db, add } = await orgDb();
+    for (let i = 0; i < 23; i++) await add(`n${i}`, "rep", 30 + i, "short");
+    expect(await practiceCalls(db, "bk1", { userId: "rep", owner: false }, NOW)).toHaveLength(23);
+  });
+
   it("gives everything said on one call, and nothing while its words are not in", async () => {
     const { db, add } = await orgDb();
     await add("a", "rep", 50, "short");
@@ -157,6 +163,26 @@ describe("past practice calls", () => {
     expect(await missed()).toEqual(["leads", "conv", "tx", "sale"]);
     await add("rep", "bk1", "Roofing", 40, reviewed(["leads", "conv", "tx", "sale", "margin"], { problem: true, nextStep: true }));
     expect(await missed()).toBeNull();
+  });
+
+  it("counts each person's latest ten reviewed calls, and shows a rep only their own", async () => {
+    const { db, add } = await orgDb();
+    const review = (id: string, found: string[]) => db.execute({ sql: "UPDATE practice_calls SET review = ? WHERE id = ?", args: [JSON.stringify(reviewed(found)), id] });
+    for (let i = 0; i < 12; i++) {
+      await add(`r${i}`, "rep", 10 + i, "ready");
+      // The two oldest found everything, and are left out.
+      await review(`r${i}`, i < 10 ? ["leads"] : ["leads", "conv", "tx", "sale", "margin"]);
+    }
+    await add("short", "rep", 1, "short");
+    await add("o1", "other", 5, "ready");
+    await review("o1", ["margin"]);
+    const mine = await progressByUser(db, { userId: "rep", owner: false });
+    expect([...mine.keys()]).toEqual(["rep"]);
+    expect(mine.get("rep")).toMatchObject({ calls: 10, weakest: "conv", problem: 0, nextStep: 0 });
+    expect(mine.get("rep")!.numbers.map((n) => n.found)).toEqual([10, 0, 0, 0, 0]);
+    const all = await progressByUser(db, { userId: "boss", owner: true });
+    expect([...all.keys()].sort()).toEqual(["other", "rep"]);
+    expect(all.get("other")).toMatchObject({ calls: 1, weakest: null });
   });
 
   it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {

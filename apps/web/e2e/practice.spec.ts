@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedBooking, seedPracticeCalls, signUp } from "./helpers";
+import { base, seedBooking, seedPracticeCalls, seedProgress, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
@@ -245,4 +245,51 @@ test("past calls with no booking are listed, reviewed and practiced again", asyn
   await expect(page.getByText("It could not be started.")).toHaveCount(0);
   // A booking's calls stay on its own report.
   expect((await page.goto(`${base()}/app/practice/bk1/pc-ready`))?.status()).toBe(404);
+});
+
+test("the Practice page asks for more calls first, then shows what is missed most, for the team too", async ({ page }) => {
+  const company = await ready(page, "Progress Agency");
+  await page.goto(`${base()}/app/practice`);
+  const mine = page.getByRole("region", { name: "Your Progress" });
+  await expect(mine.getByText("Finish 3 more reviewed calls to see which number you miss most.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Team Progress" })).toHaveCount(0);
+
+  await seedProgress(company);
+  await page.reload();
+  await expect(mine.getByText("Last 4 Reviewed Calls")).toBeVisible();
+  await expect(mine.getByRole("listitem")).toHaveCount(7);
+  await expect(mine.getByRole("listitem").filter({ hasText: "Most Missed" })).toContainText("1 of 4");
+  await expect(mine.getByText("“Out of every $100 from a sale", { exact: false })).toBeVisible();
+  const team = page.getByRole("region", { name: "Team Progress" });
+  await expect(team.getByRole("heading", { name: "Sam Rivera" })).toBeVisible();
+  await expect(team.getByText("Last 2 Reviewed Calls")).toBeVisible();
+  await expect(team.getByText("Most Missed")).toHaveCount(0);
+  // Six calls: five on the first page, and the oldest on the next, without leaving the list.
+  const list = page.getByRole("region", { name: "Practice Calls" });
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list.getByText("1 to 5 of 6")).toBeVisible();
+  await expect(list.getByRole("link", { name: "Previous Page" })).toHaveCount(0);
+  await list.getByRole("link", { name: "Next Page" }).click();
+  await expect(list.getByText("6 to 6 of 6")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await list.getByRole("link", { name: "Previous Page" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `progress at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/progress-${width}.png`, fullPage: true });
+  }
+});
+
+test("paging a report's practice calls stays on the Practice Calls tab", async ({ page }) => {
+  const company = await ready(page, "Paging Agency");
+  await seedProgress(company, "bk1");
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("tab", { name: "Practice Calls" }).click();
+  const list = page.getByRole("region", { name: "Practice Calls" });
+  await list.getByRole("link", { name: "Next Page" }).click();
+  await expect(list.getByText("6 to 6 of 6")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Practice Calls" })).toHaveAttribute("aria-selected", "true");
 });

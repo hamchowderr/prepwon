@@ -62,6 +62,10 @@ describe('apiRoutes', () => {
         seen.push(`practice ${orgId} ${bookingId}`);
         return new Response(null, { status: 201 });
       },
+      rerunCallReview: async (_req, orgId, bookingId) => {
+        seen.push(`call review ${orgId} ${bookingId}`);
+        return new Response();
+      },
       practiceIndustry: async (_req, orgId) => {
         seen.push(`practice industry ${orgId}`);
         return new Response(null, { status: 201 });
@@ -148,6 +152,7 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/bookings/:bookingId/report', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/bot', false],
       ['ALL', '/orgs/:orgId/bookings/:bookingId/practice', false],
+      ['POST', '/orgs/:orgId/bookings/:bookingId/call-review', false],
       ['ALL', '/orgs/:orgId/practice', false],
       ['POST', '/orgs/:orgId/practice/:practiceId/review', false],
       ['POST', '/practice/voice/begin', false],
@@ -222,6 +227,7 @@ describe('apiRoutes', () => {
       'rerun report o1 b1',
       'add bot o1 b1',
       'practice o1 b1',
+      'call review o1 b1',
       'practice industry o1',
       'practice review o1 p1',
       'notices o1',
