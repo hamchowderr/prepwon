@@ -1,4 +1,4 @@
-import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type Problem, publishedValues, hasFive, type IndustryMatch, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever } from '@prepwon/domain';
+import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type NumberKey, type Problem, publishedValues, hasFive, type IndustryMatch, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -11,6 +11,8 @@ export interface Playbook {
   name: string;
   /** A null number is one nobody publishes. */
   values: UsualValues;
+  /** The page each number was published on. A lever without one is an estimate, a count, or the org's own number. */
+  sources?: Partial<Record<NumberKey, string | null>>;
   /** The kind of business these numbers are for, when the industry covers several. */
   variant?: string | null;
   /** How to ask which kinds the business does, when that is not clear. */
@@ -102,7 +104,11 @@ export function buildReport({ prospect, research, problems, playbook, services =
     fixes: focusLever
       ? services.filter((x) => x.lever === focusLever).sort((a, b) => startsAt(a) - startsAt(b) || a.name.localeCompare(b.name))
       : [],
-    numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], ...(playbook?.variant && { usual: usual?.[lever] ?? null }) })),
+    numbersToAsk: NUMBER_KEYS.map((lever) => {
+      const value = usual?.[lever] ?? null;
+      const page = value === null ? null : playbook?.sources?.[lever];
+      return { lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], ...(playbook?.variant && { usual: value, ...(page && { usualSource: page }) }) };
+    }),
     notes,
   };
 }

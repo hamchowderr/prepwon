@@ -27,7 +27,6 @@ test("a second call's report opens with the last call and asks nothing already a
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/last-call-${width}.png`, fullPage: true });
   }
 
-  await page.getByRole("tab", { name: "Numbers To Ask" }).click();
   await expect(page.getByText("Out of ten enquiries, how many become customers?")).toBeVisible();
   await expect(page.getByText("About how many enquiries do you get in a month?")).toHaveCount(0);
 
