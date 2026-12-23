@@ -105,6 +105,31 @@ const STUB_FOUND = [
   { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
 
+/** Application passwords the stand-in WordPress site accepts, each with its id. */
+const sitePasswords = new Map<string, string>();
+
+function fluentCrmSite(host: string, method: string, path: string, authorization = ""): [number, unknown] {
+  const at = `https://${host}`;
+  if (path === "/") {
+    const endpoints = { authorization: `${at}/wp-admin/authorize-application.php` };
+    return [200, { url: at, home: at, namespaces: ["wp/v2", ...(host.startsWith("crm.") ? ["fluent-crm/v2"] : [])], authentication: { "application-passwords": { endpoints } } }];
+  }
+  const used = Buffer.from(authorization.replace("Basic ", ""), "base64").toString().split(":")[1] ?? "";
+  if (!sitePasswords.has(used)) return [401, { code: "rest_forbidden" }];
+  const own = "/wp/v2/users/me/application-passwords";
+  if (path === `${own}/introspect`) return [200, { uuid: sitePasswords.get(used) }];
+  if (path === own && method === "POST") {
+    const password = `kept-${sitePasswords.size}-${Date.now()}`;
+    sitePasswords.set(password, `id-${password}`);
+    return [201, { password }];
+  }
+  if (method === "DELETE") {
+    sitePasswords.delete(path.split("/").pop()!.replace("id-", ""));
+    return [200, { deleted: true }];
+  }
+  return [200, path.startsWith("/fluent-crm/v2/custom-fields") ? { fields: [] } : { subscribers: { data: [] } }];
+}
+
 type StubFollowUp = {
   status: "draft" | "published";
   page: FollowUpPage;
@@ -307,6 +332,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         }));
       return send(200, { items, next_cursor: null, total_pages: 1 });
     }
+    // A company's own WordPress site (e2e/fake-site-fetch.ts): crm.* runs FluentCRM, anything else is WordPress without it.
+    const site = url.pathname.match(/^\/__site\/([^/]+)\/wp-json(\/.*)$/);
+    if (site) return send(...fluentCrmSite(site[1]!, req.method ?? "GET", site[2]!, req.headers.authorization));
+    // What approving Prepwon on the site does: a password that works. DELETE: the site drops every one it had.
+    if (url.pathname === "/__site-passwords") {
+      const password = url.searchParams.get("password");
+      if (req.method === "DELETE") sitePasswords.clear();
+      else if (password) sitePasswords.set(password, `id-${password}`);
+      return send(200, { kinds: [...sitePasswords.keys()].map((k) => k.split("-")[0]) });
+    }
     // GoHighLevel through Composio: an agency with several sub-accounts answers nothing until one is named.
     if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/proxy$/.test(url.pathname)) {
       const b = JSON.parse(body) as { endpoint: string; body?: { locationId?: string } };
@@ -386,11 +421,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
-    // Chat apps for notices: Slack's sign-in is this stub's own page; Telegram gives a code the bot (POST /__chat-start) redeems.
-    if (url.pathname === "/__slack-signin") {
+    // Chat apps for notices: Slack's and Discord's sign-ins are this stub's own pages; Telegram gives a code the bot (POST /__chat-start) redeems.
+    const signIn = url.pathname.match(/^\/__(slack|discord)-signin$/)?.[1];
+    if (signIn) {
       const orgId = url.searchParams.get("org") ?? "";
-      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== "slack"), { platform: "slack", label: "Agency Workspace", createdAt: new Date().toISOString() }]);
-      res.writeHead(302, { location: `${appUrl}/app/connections?slack=connected` });
+      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== signIn), { platform: signIn, label: signIn === "slack" ? "Agency Workspace" : "Sam", createdAt: new Date().toISOString() }]);
+      res.writeHead(302, { location: `${appUrl}/app/connections?${signIn}=connected` });
       return res.end();
     }
     if (url.pathname === "/__chat-start") {
@@ -400,14 +436,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       chats.set(orgId, [...(chats.get(orgId) ?? []), { platform: "telegram", label: "Sam", createdAt: new Date().toISOString() }]);
       return send(200, { ok: true });
     }
-    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram)(\/connect)?)?$/);
+    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram|discord)(\/connect)?)?$/);
     if (chat) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, orgId, platform, connect] = chat as unknown as [string, string, string | undefined, string | undefined];
       const list = chats.get(orgId) ?? [];
-      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram"], channels: list });
+      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram", "discord"], channels: list });
       if (platform && connect && req.method === "POST") {
-        if (platform === "slack") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__slack-signin?org=${orgId}` });
+        if (platform === "slack" || platform === "discord") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__${platform}-signin?org=${orgId}` });
         if (platform !== "telegram") return send(503, { error: "unavailable" });
         const code = `TG${String(Date.now()).slice(-6)}`;
         chatCodes.set(code, orgId);

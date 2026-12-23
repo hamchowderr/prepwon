@@ -26,7 +26,7 @@ import { type ModelMeter, withModelMeter } from '@prepwon/models';
 
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
 import { callNotesAgent } from './aftercall/notes.ts';
-import { NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NAMES, SLACK_CALLBACK_PATH } from './notices/channels.ts';
+import { DISCORD_CALLBACK_PATH, NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NAMES, SLACK_CALLBACK_PATH } from './notices/channels.ts';
 import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
@@ -106,7 +106,7 @@ export interface ServerDeps {
   afterCall?: AfterCallEvents;
   /** Writes the notes and the page draft of one call. Without it, typed notes answer 503. */
   startAfterCall?: (orgId: string, callId: string) => Promise<unknown>;
-  /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
+  /** Copies of notices in Slack, Teams, Telegram and Discord. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
   /** Tells reps when a prospect opens or accepts a follow-up page. Without it, no one is told. */
   notify?: Notify;
@@ -145,6 +145,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   noticeChannels(request: Request, orgId: string, platform?: string, action?: 'connect'): Promise<Response>;
   /** Slack's answer to installing Prepwon's app. */
   slackCallback(request: Request): Promise<Response>;
+  /** Discord's answer to the sign-in, or to adding Prepwon to a server. */
+  discordCallback(request: Request): Promise<Response>;
   /** The Teams and Telegram bots' webhooks. */
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
@@ -569,6 +571,23 @@ export function createHandlers({
       }
     },
 
+    async discordCallback(request) {
+      const go = (location: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+      const back = (result: string) => {
+        const to = new URL('/app/connections', appUrl ?? new URL(request.url).origin);
+        to.searchParams.set('discord', result);
+        return go(to.toString());
+      };
+      if (!noticeChannels || new URL(request.url).searchParams.get('error')) return back('failed');
+      try {
+        const r = await noticeChannels.discordCallback(request);
+        return r.next ? go(r.next) : back(r.linked ? 'connected' : (r.reason ?? 'failed'));
+      } catch (error) {
+        console.warn(`[NOTICES] Discord sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
+        return back('failed');
+      }
+    },
+
     noticeWebhook(request, platform) {
       if (!noticeChannels) return Promise.resolve(json({ error: 'unavailable' }, 503));
       return noticeChannels.webhook(platform, request);
@@ -894,6 +913,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     }),
     registerApiRoute('/orgs/:orgId/usage', { method: 'GET', ...open, handler: (c) => handlers.usage(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute(SLACK_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.slackCallback(c.req.raw) }),
+    registerApiRoute(DISCORD_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.discordCallback(c.req.raw) }),
     ...(['teams', 'telegram'] as const).map((platform) =>
       registerApiRoute(`/notices/${platform}/webhook`, { method: 'POST', ...open, handler: (c) => handlers.noticeWebhook(c.req.raw, platform) }),
     ),

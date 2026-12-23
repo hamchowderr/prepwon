@@ -1,8 +1,10 @@
 /** Finding the org's connected CRM in Composio. */
-import { HighLevelCrm, HubSpotCrm, SalesforceCrm } from '@prepwon/crm';
+import { FluentCrm, HighLevelCrm, HubSpotCrm, SalesforceCrm, sealAccess } from '@prepwon/crm';
+import { fluentCrmStore, migrate, ORG_MIGRATIONS } from '@prepwon/db';
+import { createClient } from '@libsql/client';
 import { describe, expect, it } from 'vitest';
 
-import { type ComposioAccounts, crmFromComposio, crmUserId } from '../src/crm.ts';
+import { type ComposioAccounts, crmFromComposio, crmUserId, fluentCrmFor, newestCrm } from '../src/crm.ts';
 
 const none = async () => null;
 const NORTH = 'SubAccountNorth00001';
@@ -76,5 +78,41 @@ describe('crmFromComposio', () => {
   it('writes nothing while several sub-accounts wait for a choice', async () => {
     const f = fakeComposio([{ id: 'ca_ghl', status: 'ACTIVE', authConfig: { id: 'ac_ghl' } }], true);
     await expect(crmFromComposio(f.composio, { gohighlevel: 'ac_ghl' }, none)('org1')).rejects.toThrow('not usable (choose)');
+  });
+});
+
+describe('newestCrm', () => {
+  const SECRET = 'server-secret';
+  async function control(access: string | null) {
+    const db = createClient({ url: ':memory:' });
+    await migrate(db, ORG_MIGRATIONS);
+    if (access) await fluentCrmStore(db, () => new Date('2026-12-10T00:00:00Z')).save('https://crm.example.com', access);
+    return { openOrgDb: async () => db };
+  }
+  const hubspot = (createdAt: string) => crmFromComposio(fakeComposio([{ id: 'ca', status: 'ACTIVE', authConfig: { id: 'ac_hubspot' }, createdAt }]).composio, { hubspot: 'ac_hubspot' }, none);
+
+  it("signs in to the company's own FluentCRM with what was saved for it", async () => {
+    const asked: [string, string | null][] = [];
+    const site: typeof fetch = async (url, init) => {
+      asked.push([String(url), new Headers(init?.headers).get('authorization')]);
+      return Response.json({ subscribers: { data: [] } });
+    };
+    const crm = await newestCrm(fluentCrmFor(await control(sealAccess('owner:pass', SECRET, 'org1')), SECRET, site), null)('org1');
+    await crm!.findContact('a@b.test');
+    expect(asked[0]![0]).toMatch('https://crm.example.com/wp-json/fluent-crm/v2/subscribers');
+    expect(asked[0]![1]).toBe(`Basic ${Buffer.from('owner:pass').toString('base64')}`);
+  });
+
+  it('works on the one connected last, and on none without any', async () => {
+    const fluent = fluentCrmFor(await control(sealAccess('owner:pass', SECRET, 'org1')), SECRET);
+    expect(await newestCrm(fluent, hubspot('2026-12-01T00:00:00Z'))('org1')).toBeInstanceOf(FluentCrm);
+    expect(await newestCrm(fluent, hubspot('2026-12-20T00:00:00Z'))('org1')).toBeInstanceOf(HubSpotCrm);
+    const without = fluentCrmFor(await control(null), SECRET);
+    expect(await newestCrm(without, hubspot('2026-12-01T00:00:00Z'))('org1')).toBeInstanceOf(HubSpotCrm);
+    expect(await newestCrm(without, null)('org1')).toBeNull();
+  });
+
+  it("does not open another company's sign-in", async () => {
+    await expect(newestCrm(fluentCrmFor(await control(sealAccess('owner:pass', SECRET, 'org2')), SECRET), null)('org1')).rejects.toThrow('does not open');
   });
 });

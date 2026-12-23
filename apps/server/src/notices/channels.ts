@@ -1,29 +1,31 @@
 import { createHash, randomBytes } from 'node:crypto';
 
+import { createDiscordAdapter, type DiscordAdapter } from '@chat-adapter/discord';
 import { decodeKey, decryptToken, type EncryptedTokenData, encryptToken } from '@chat-adapter/shared';
 import { createSlackAdapter, type SlackAdapter, type SlackInstallation } from '@chat-adapter/slack';
 import { createTeamsAdapter, type TeamsAdapter } from '@chat-adapter/teams';
 import { createTelegramAdapter, type TelegramAdapter } from '@chat-adapter/telegram';
 import { type ControlDb, teamStore } from '@prepwon/db';
 import { WebClient } from '@slack/web-api';
+import { OAuth2Client } from 'arctic';
 import { Actions, type Adapter, type Author, Card, CardText, Chat, LinkButton, type StateAdapter } from 'chat';
 
 import type { NewNotice } from './store.ts';
 
 /**
- * Copies of a rep's notices in Slack, Microsoft Teams and Telegram, through the
- * Chat SDK. One Prepwon app per platform, run with the operator's credentials:
- * a Slack app installed per workspace by OAuth, one multi-tenant Teams bot, one
- * Telegram bot. A rep links their own account; the app stays the home of every
+ * Copies of a rep's notices in Slack, Microsoft Teams, Telegram and Discord,
+ * through the Chat SDK. One Prepwon app per platform, run with the operator's
+ * credentials: a Slack app installed per workspace by OAuth, one multi-tenant
+ * Teams bot, one Telegram bot, one Discord bot added to a server by OAuth. A rep links their own account; the app stays the home of every
  * notice, and a failed copy never loses one.
  *
  * Durable data lives in Prepwon's databases, not the Chat SDK state adapter:
  * Slack bot tokens (encrypted) in the control database, read back through the
  * adapter's `installationProvider`; each rep's destination in their org database.
  */
-export type NoticePlatform = 'slack' | 'teams' | 'telegram';
-export const NOTICE_PLATFORMS: readonly NoticePlatform[] = ['slack', 'teams', 'telegram'];
-export const PLATFORM_NAMES: Record<NoticePlatform, string> = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' };
+export type NoticePlatform = 'slack' | 'teams' | 'telegram' | 'discord';
+export const NOTICE_PLATFORMS: readonly NoticePlatform[] = ['slack', 'teams', 'telegram', 'discord'];
+export const PLATFORM_NAMES: Record<NoticePlatform, string> = { slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram', discord: 'Discord' };
 
 export interface NoticeChannelsConfig {
   slack?: { clientId: string; clientSecret: string; signingSecret: string; encryptionKey: string; apiUrl?: string };
@@ -32,6 +34,7 @@ export interface NoticeChannelsConfig {
     webhookVerifier?: (request: Request, body: string) => unknown;
   };
   telegram?: { botToken: string; secretToken: string; userName: string; apiUrl?: string };
+  discord?: { clientId: string; clientSecret: string; botToken: string; apiUrl?: string };
 }
 
 /** Each platform whose credentials are all set. */
@@ -44,12 +47,22 @@ export function noticeChannelsConfigFromEnv(env: NodeJS.ProcessEnv): NoticeChann
   if (appId && appPassword && installUrl) config.teams = { appId, appPassword, tenantId: v('TEAMS_APP_TENANT_ID'), installUrl };
   const [botToken, secretToken, userName] = [v('TELEGRAM_BOT_TOKEN'), v('TELEGRAM_WEBHOOK_SECRET_TOKEN'), v('TELEGRAM_BOT_USERNAME')];
   if (botToken && secretToken && userName) config.telegram = { botToken, secretToken, userName };
+  const [discordId, discordSecret, discordToken] = [v('DISCORD_CLIENT_ID'), v('DISCORD_CLIENT_SECRET'), v('DISCORD_BOT_TOKEN')];
+  if (discordId && discordSecret && discordToken) config.discord = { clientId: discordId, clientSecret: discordSecret, botToken: discordToken };
   return config;
 }
 
 /** Slack scopes: post to a rep's DM with the app. Who the rep is comes with the sign-in; the adapter reads names with users:read. */
 export const SLACK_SCOPES = ['chat:write', 'im:write', 'users:read'];
 export const SLACK_CALLBACK_PATH = '/notices/slack/callback';
+export const DISCORD_CALLBACK_PATH = '/notices/discord/callback';
+const DISCORD_API = 'https://discord.com/api/v10';
+/** Discord refuses a bot's message to someone it shares no server with. */
+const NO_SHARED_SERVER = 50278;
+/** Discord refuses it too when the person takes no messages from the server's members. */
+const MESSAGES_OFF = 50007;
+/** Discord's own number for why it refused a call, from the adapter's error. */
+const discordCode = (error: unknown): unknown => ((error as { originalError?: { code?: unknown } } | null)?.originalError ?? {}).code;
 /** A link code works for 30 minutes. */
 export const LINK_TTL_MS = 30 * 60_000;
 
@@ -101,7 +114,7 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
     };
   }
 
-  const adapters: Partial<{ slack: SlackAdapter; teams: TeamsAdapter; telegram: TelegramAdapter }> = {};
+  const adapters: Partial<{ slack: SlackAdapter; teams: TeamsAdapter; telegram: TelegramAdapter; discord: DiscordAdapter }> = {};
   if (config.slack) {
     adapters.slack = createSlackAdapter({
       clientId: config.slack.clientId,
@@ -132,6 +145,17 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
       persistThreadHistory: false,
     });
   }
+  const discordApi = config.discord?.apiUrl ?? DISCORD_API;
+  const discordSignIn = config.discord && new OAuth2Client(config.discord.clientId, config.discord.clientSecret, `${deps.publicUrl}${DISCORD_CALLBACK_PATH}`);
+  if (config.discord) {
+    adapters.discord = createDiscordAdapter({
+      applicationId: config.discord.clientId,
+      botToken: config.discord.botToken,
+      apiUrl: discordApi,
+      // The bot only sends: no route takes Discord's webhooks, and any that came would be refused.
+      webhookVerifier: () => false,
+    });
+  }
   const platforms = NOTICE_PLATFORMS.filter((p) => adapters[p]);
   const chat = platforms.length ? new Chat({ userName: 'prepwon', adapters: adapters as Record<string, Adapter>, state: deps.state, logger: 'warn' }) : null;
 
@@ -143,6 +167,19 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
       args: [userId, platform, destination, install, label, now().toISOString()],
     });
   }
+
+  /** A one-time code that links a platform to this rep. */
+  async function newCode(orgId: string, userId: string, platform: NoticePlatform): Promise<string> {
+    const code = linkCode();
+    await control.client.execute({
+      sql: 'INSERT INTO notice_links (code_hash, org_id, user_id, platform, expires_at) VALUES (?, ?, ?, ?, ?)',
+      args: [sha256(code), orgId, userId, platform, new Date(now().getTime() + LINK_TTL_MS).toISOString()],
+    });
+    return code;
+  }
+
+  /** Discord's sign-in: `identify` says who the person is; `bot` also adds Prepwon to a server they manage. */
+  const discordUrl = (state: string, scopes: string[]) => discordSignIn!.createAuthorizationURL('https://discord.com/oauth2/authorize', state, scopes).toString();
 
   /** Uses a link code once: who it was made for, or null when unknown, used or expired. */
   async function redeem(code: string, platform: NoticePlatform): Promise<{ orgId: string; userId: string } | null> {
@@ -185,11 +222,8 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
     /** Starts linking a platform for a rep. */
     async connect(orgId: string, userId: string, platform: NoticePlatform): Promise<ConnectStep> {
       if (!adapters[platform]) throw new Error(`${PLATFORM_NAMES[platform]} is not set up on this server`);
-      const code = linkCode();
-      await control.client.execute({
-        sql: 'INSERT INTO notice_links (code_hash, org_id, user_id, platform, expires_at) VALUES (?, ?, ?, ?, ?)',
-        args: [sha256(code), orgId, userId, platform, new Date(now().getTime() + LINK_TTL_MS).toISOString()],
-      });
+      const code = await newCode(orgId, userId, platform);
+      if (platform === 'discord') return { kind: 'redirect', url: discordUrl(code, ['identify']) };
       if (platform === 'slack') {
         const url = new URL('https://slack.com/oauth/v2/authorize');
         url.searchParams.set('client_id', config.slack!.clientId);
@@ -238,6 +272,38 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
       const dm = await slack.withBotToken(botToken, () => chat!.openDM(person), { installationId: teamId, botUserId });
       await save(who.orgId, who.userId, 'slack', dm.channelId, teamId, teamName);
       return { linked: true };
+    },
+
+    /**
+     * Discord's answer to the sign-in: sends the person a first direct message
+     * and links it. Discord lets the bot write only to someone it shares a
+     * server with, so a person it shares none with goes on (`next`) to add
+     * Prepwon to one of theirs, and comes back here.
+     */
+    async discordCallback(request: Request): Promise<{ linked: boolean; reason?: string; next?: string }> {
+      const discord = adapters.discord;
+      const params = new URL(request.url).searchParams;
+      const state = params.get('state') ?? '';
+      if (!discord || !discordSignIn) return { linked: false, reason: 'unavailable' };
+      const who = state ? await redeem(state, 'discord') : null;
+      if (!who) return { linked: false, reason: 'expired' };
+      const tokens = await discordSignIn.validateAuthorizationCode(`${discordApi}/oauth2/token`, params.get('code') ?? '', null);
+      const res = await fetch(`${discordApi}/users/@me`, { headers: { authorization: `Bearer ${tokens.accessToken()}` } });
+      if (!res.ok) throw new Error(`Discord did not say who signed in (${res.status})`);
+      const person = (await res.json()) as { id: string; username: string; global_name?: string | null };
+      await chat!.initialize();
+      try {
+        const dm = await discord.openDM(person.id);
+        await chat!.channel(dm).post('Connected. Your Prepwon notices come here now.');
+        await save(who.orgId, who.userId, 'discord', dm, null, person.global_name || person.username);
+        return { linked: true };
+      } catch (error) {
+        const code = discordCode(error);
+        if (code === MESSAGES_OFF) return { linked: false, reason: 'blocked' };
+        // `guild_id`: they just added Prepwon to a server, so asking again would go round in circles.
+        if (code !== NO_SHARED_SERVER || params.has('guild_id')) throw error;
+        return { linked: false, next: discordUrl(await newCode(who.orgId, who.userId, 'discord'), ['identify', 'bot']) };
+      }
     },
 
     /** Telegram's and Teams' webhooks: the bots read link codes. */

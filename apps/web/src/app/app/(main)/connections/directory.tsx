@@ -8,26 +8,39 @@ import { cn } from "@/lib/utils";
 const DOT: Record<CardStatus["tone"], string> = { good: "bg-pw-good", warn: "bg-pw-warn", plain: "bg-pw-line" };
 const TEXT: Record<CardStatus["tone"], string> = { good: "text-pw-good", warn: "text-pw-warn", plain: "text-pw-ink3" };
 
+const LOOK = "h-full flex-nowrap rounded-pw-10 border-pw-line bg-pw-surface";
+
 function Card({ card }: { card: ConnectionCard }) {
+  const inside = (
+    <>
+      <ItemMedia>
+        <Logo src={card.logo} alt="" />
+      </ItemMedia>
+      <ItemContent className="min-w-0 gap-0">
+        <ItemTitle className="font-bold text-pw-ink">{card.name}</ItemTitle>
+        <span className={cn("flex items-center gap-1.5 text-xs", card.status.tone !== "plain" && "font-semibold", TEXT[card.status.tone])}>
+          {!card.soon && <span aria-hidden className={cn("size-1.5 rounded-full", DOT[card.status.tone])} />}
+          {card.status.label}
+        </span>
+      </ItemContent>
+    </>
+  );
   return (
     <div role="listitem" className="min-w-0">
-      <Item asChild variant="outline" size="sm" className="h-full flex-nowrap rounded-pw-10 border-pw-line bg-pw-surface no-underline hover:bg-pw-hl!">
-        <Link href={`/app/connections?open=${card.id}`}>
-          <ItemMedia>
-            <Logo src={card.logo} alt="" />
-          </ItemMedia>
-          <ItemContent className="min-w-0 gap-0">
-            <ItemTitle className="font-bold text-pw-ink">{card.name}</ItemTitle>
-            <span className={cn("flex items-center gap-1.5 text-xs", card.status.tone !== "plain" && "font-semibold", TEXT[card.status.tone])}>
-              <span aria-hidden className={cn("size-1.5 rounded-full", DOT[card.status.tone])} />
-              {card.status.label}
-            </span>
-          </ItemContent>
-          <ItemActions>
-            <ChevronRight size={16} aria-hidden className="text-pw-ink3" />
-          </ItemActions>
-        </Link>
-      </Item>
+      {card.soon ? (
+        <Item variant="outline" size="sm" className={LOOK}>
+          {inside}
+        </Item>
+      ) : (
+        <Item asChild variant="outline" size="sm" className={cn(LOOK, "no-underline hover:bg-pw-hl!")}>
+          <Link href={`/app/connections?open=${card.id}`}>
+            {inside}
+            <ItemActions>
+              <ChevronRight size={16} aria-hidden className="text-pw-ink3" />
+            </ItemActions>
+          </Link>
+        </Item>
+      )}
     </div>
   );
 }
