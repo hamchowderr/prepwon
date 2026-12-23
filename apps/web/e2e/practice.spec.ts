@@ -24,6 +24,8 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await page.getByRole("button", { name: "Start The Call" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
   await expect(page.getByRole("timer")).toHaveText("0:01");
+  // The owner's voice is drawn with WebGL.
+  await expect(page.getByRole("main").locator("canvas")).toBeVisible();
 
   // Both sides' words show up as they are spoken.
   await expect(page.getByText("Hello, Dana speaking.")).toBeVisible();
