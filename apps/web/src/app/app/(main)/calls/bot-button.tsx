@@ -4,12 +4,13 @@ import { Bot, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { LocalTime } from "@/components/app/local-time";
+import { usePeek } from "@/components/app/peek";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import type { RowBot } from "@/lib/call-name";
 import { cn } from "@/lib/utils";
 import { addCallBot } from "./actions";
 
-const PILL = "flex h-8 w-full items-center justify-center gap-1.5 rounded-full border-0 px-2 text-xs font-bold whitespace-nowrap";
+const PILL = "relative z-10 flex h-8 w-full shrink-0 items-center justify-center gap-1.5 rounded-full border-0 px-2 text-xs font-bold whitespace-nowrap";
 const LOOK: Record<RowBot["state"], string> = {
   on: "bg-pw-good-bg text-pw-good",
   setup: "bg-pw-panel text-pw-ink2",
@@ -24,7 +25,7 @@ const PAST_LABEL: Record<RowBot["state"], string> = { on: "Bot Was Scheduled", s
  * it failed) adds one with a click; Bot Scheduled says when it joins.
  */
 export function BotButton({ bookingId, name, bot, open: canChange }: { bookingId: string; name: string; bot: RowBot; open: boolean }) {
-  const [shown, setShown] = useState(false);
+  const { open: shown, pointed, hover, onOpenChange: setShown } = usePeek();
   const [error, setError] = useState<string | null>(null);
   const [adding, startAdding] = useTransition();
   const canAdd = bot.state === "none" || bot.state === "failed";
@@ -50,16 +51,32 @@ export function BotButton({ bookingId, name, bot, open: canChange }: { bookingId
       <PopoverAnchor asChild>
         <button
           type="button"
-          aria-label={`${LABEL[bot.state]}: ${name}`}
           disabled={adding}
-          onClick={() => (canAdd ? add() : setShown(!shown))}
+          {...(canAdd ? {} : hover)}
+          onClick={() => (canAdd ? add() : setShown(!shown || pointed.current))}
           className={cn(PILL, "cursor-pointer hover:brightness-110", LOOK[bot.state])}
         >
           {adding ? <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : <Bot className="size-4 shrink-0" aria-hidden="true" />}
-          {adding ? "Adding" : LABEL[bot.state]}
+          {adding ? (
+            "Adding"
+          ) : bot.joinAt ? (
+            <span>
+              Bot Joins <LocalTime iso={bot.joinAt} withDate={false} />
+            </span>
+          ) : (
+            LABEL[bot.state]
+          )}
+          <span className="sr-only">: {name}</span>
         </button>
       </PopoverAnchor>
-      <PopoverContent align="center" aria-label={`Meeting bot: ${name}`} className="flex w-72 flex-col gap-3 p-4 text-sm">
+      <PopoverContent
+        align="center"
+        {...(canAdd ? {} : hover)}
+        onOpenAutoFocus={(e) => pointed.current && e.preventDefault()}
+        onCloseAutoFocus={(e) => pointed.current && e.preventDefault()}
+        aria-label={`Meeting bot: ${name}`}
+        className="flex w-72 flex-col gap-3 p-4 text-sm"
+      >
         {error && canAdd ? (
           <p role="alert" className="m-0 text-pw-warn">
             {error}

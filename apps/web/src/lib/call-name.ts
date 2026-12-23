@@ -2,12 +2,18 @@
 export function callName(c: { company?: string | null; prospectName: string; email: string; website: string }): string {
   const company = c.company?.trim();
   if (company) return company;
-  const name = c.prospectName.trim();
-  const local = c.email.split("@")[0]?.toLowerCase() ?? "";
-  if (name && !name.includes("@") && name.toLowerCase() !== local) return name;
+  const person = personName(c.prospectName, c.email);
+  if (person) return person;
   const host = hostOf(c.website);
   if (host) return host;
-  return c.email || name || "Unnamed Prospect";
+  return c.email || c.prospectName.trim() || "Unnamed Prospect";
+}
+
+/** The guest's own name, or null when the booking only repeats their email. */
+export function personName(prospectName: string, email: string): string | null {
+  const name = prospectName.trim();
+  const local = email.split("@")[0]?.toLowerCase() ?? "";
+  return name && !name.includes("@") && name.toLowerCase() !== local ? name : null;
 }
 
 function hostOf(url: string): string | null {
