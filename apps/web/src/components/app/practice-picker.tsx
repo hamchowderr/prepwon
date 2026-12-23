@@ -1,11 +1,12 @@
 "use client";
 
 import { PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeIndustry, type PracticeManner } from "@prepwon/domain";
-import { Building2, ChevronLeft, ChevronRight, MessageCircle, Phone, Search, Shuffle, ThumbsDown, Timer, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Phone, Search, Shuffle, ThumbsDown, Timer, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { useAppearance } from "@/components/app/appearance";
+import { GuestAvatar } from "@/components/app/guest-avatar";
 import { INDUSTRY_ICONS } from "@/components/app/industry-icons";
 import { LocalTime } from "@/components/app/local-time";
 import { Panel, PanelHead, primaryAction } from "@/components/app/parts";
@@ -24,8 +25,6 @@ const MOODS: Record<PracticeManner, { icon: LucideIcon; text: string }> = {
   burned: { icon: ThumbsDown, text: "Paid an agency before, and it went badly." },
 };
 
-const iconOf = (p: PracticeProspect): LucideIcon => (p.industry ? INDUSTRY_ICONS[p.industry] : Building2);
-
 const groupTitle = "m-0 px-4 pb-2 text-xs font-bold text-pw-ink3 sm:px-5";
 
 const tile =
@@ -40,7 +39,6 @@ export interface PracticeProspect {
   business: string;
   person: string;
   startsAt: string;
-  industry: PracticeIndustry | null;
 }
 
 /** A prospect, any of the industries, or one picked for the rep. */
@@ -88,7 +86,7 @@ export function PracticePicker({
   const industries = INDUSTRY_TILES.filter((i) => matches(i.name));
   const prospect = typeof pick === "object" ? prospects.find((p) => p.bookingId === pick.bookingId) : undefined;
   const picked = PRACTICE_INDUSTRIES.find((i) => i.id === pick);
-  const Icon = prospect ? iconOf(prospect) : picked ? INDUSTRY_ICONS[picked.id] : Shuffle;
+  const Icon = picked ? INDUSTRY_ICONS[picked.id] : Shuffle;
   const call = () => {
     const id = (picked ?? PRACTICE_INDUSTRIES[Math.floor(Math.random() * PRACTICE_INDUSTRIES.length)]!).id;
     const address = prospect ? `/app/practice/${prospect.bookingId}` : `/app/practice/industry?industry=${id}&mood=${mood}`;
@@ -142,11 +140,10 @@ export function PracticePicker({
               </div>
               <div role="group" aria-labelledby="prospects-title" className="grid grid-cols-2 gap-2 px-3 pb-4 sm:px-5 xl:grid-cols-3">
                 {shown.rows.map((p) => {
-                  const TileIcon = iconOf(p);
                   return (
-                    <label key={p.bookingId} className={cn(tile, prospectTile, "items-center gap-2.5 rounded-pw-10 px-3")}>
+                    <label key={p.bookingId} className={cn(tile, prospectTile, "items-center gap-2.5 rounded-pw-10 px-2.5 sm:px-3")}>
                       <input type="radio" name="who" value={p.bookingId} checked={p === prospect} onChange={() => setPick({ bookingId: p.bookingId })} className="sr-only" />
-                      <TileIcon className="size-5 shrink-0" aria-hidden="true" />
+                      <GuestAvatar bookingId={p.bookingId} name={p.person} />
                       <span className="flex min-w-0 flex-col">
                         <span className="line-clamp-2 text-sm leading-tight font-bold break-words text-pw-ink">{p.business}</span>
                         <span className="text-xs text-pw-ink3">
@@ -191,7 +188,7 @@ export function PracticePicker({
             themeMode={appearance.mode === "light" ? "light" : "dark"}
             className="absolute inset-0 h-full [mask-image:radial-gradient(closest-side,black_85%,transparent)]"
           />
-          <Icon className="relative size-9" />
+          {prospect ? <GuestAvatar key={prospect.bookingId} bookingId={prospect.bookingId} name={prospect.person} className="data-[size=lg]:size-16" /> : <Icon className="relative size-9" />}
         </div>
         <div className="flex flex-col gap-1">
           <h2 id="owner-title" className="m-0 font-serif text-2xl leading-tight font-medium">
