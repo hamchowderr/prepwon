@@ -22,7 +22,7 @@ export default async function HomePage() {
   return (
     <>
       {notices.length > 0 && (
-        <div className="px-5 pt-6 sm:px-8">
+        <div className="px-4 pt-4 sm:px-5">
           <NoticesPanel notices={notices.slice(0, 3)} />
         </div>
       )}

@@ -6,14 +6,14 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { callName, type HomeOverview } from "@/lib/home";
 import type { BookedCall } from "@/lib/server/calls";
 import { LocalTime } from "./local-time";
-import { Chip, primaryAction, secondaryAction } from "./parts";
+import { Chip, pageFrame, primaryAction } from "./parts";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
 function Stat({ icon: Icon, label, value, note, href }: { icon: typeof Trophy; label: string; value: string; note: string; href: string }) {
   return (
-    <Link href={href} className="group rounded-pw-14 focus-visible:outline-2 focus-visible:outline-pw-accent">
-      <Card className="h-full gap-2 border-pw-line bg-pw-surface py-4 shadow-none transition-colors group-hover:border-pw-ink3">
+    <Link href={href} className="group rounded-pw-14">
+      <Card className="h-full gap-1.5 border-pw-line bg-pw-surface py-3 shadow-none transition-colors group-hover:border-pw-ink3">
         <CardHeader className="flex items-center gap-2 px-4">
           <Icon className="size-4 text-pw-ink3" aria-hidden="true" />
           <CardDescription className="text-xs font-bold whitespace-nowrap text-pw-ink3">{label}</CardDescription>
@@ -35,7 +35,7 @@ function reportChip(call: BookedCall) {
 
 function CallRow({ call, action }: { call: BookedCall; action: React.ReactNode }) {
   return (
-    <Item asChild size="sm" className="rounded-pw-10 px-3 hover:bg-pw-panel">
+    <Item asChild size="sm" className="rounded-pw-10 px-3 py-2 hover:bg-pw-panel">
       <Link href={`/app/report/${call.bookingId}`}>
         <ItemContent className="min-w-0">
           <ItemTitle className="truncate text-sm font-bold text-pw-ink">{callName(call)}</ItemTitle>
@@ -52,7 +52,7 @@ function CallRow({ call, action }: { call: BookedCall; action: React.ReactNode }
 
 function ListCard({ id, title, aside, children }: { id: string; title: string; aside: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card aria-labelledby={id} role="region" className="min-h-0 gap-3 border-pw-line bg-pw-surface py-4 shadow-none">
+    <Card aria-labelledby={id} role="region" className="min-h-0 gap-1 border-pw-line bg-pw-surface py-3 shadow-none">
       <CardHeader className="flex items-center justify-between gap-3 px-5">
         <CardTitle id={id} className="text-base font-bold text-pw-ink">
           {title}
@@ -68,8 +68,8 @@ function ListCard({ id, title, aside, children }: { id: string; title: string; a
 export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
   const o = overview;
   return (
-    <div className="flex flex-col gap-4 px-5 py-6 sm:px-8">
-      <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium text-pw-ink">This Week</h1>
+    <div className={pageFrame}>
+      <h1 className="m-0 font-serif text-[1.75rem] leading-tight font-medium text-pw-ink">This Week</h1>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={CalendarDays} label="Calls This Week" value={String(o.week)} note="Next 7 days, whole team" href="/app/calls" />
         <Stat
@@ -88,12 +88,12 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
           href="/app/deals"
         />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <ListCard
           id="home-coming"
           title="Coming Up"
           aside={
-            <Link href="/app/calls" className={secondaryAction}>
+            <Link href="/app/calls" className="text-sm font-bold text-pw-ink2 no-underline hover:text-pw-ink">
               All Calls
             </Link>
           }
@@ -101,7 +101,7 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
           {o.upcoming.length === 0 ? (
             <p className="m-0 px-3 py-2 text-sm text-pw-ink2">Nothing coming up. New bookings and sales calls on your calendar show here.</p>
           ) : (
-            <ItemGroup className="gap-1">
+            <ItemGroup className="gap-0">
               {o.upcoming.map((c) => (
                 <CallRow key={c.bookingId} call={c} action={reportChip(c)} />
               ))}
@@ -112,7 +112,7 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
           {o.toLog.length === 0 ? (
             <p className="m-0 px-3 py-2 text-sm text-pw-ink2">Every call from the last 30 days has its outcome saved.</p>
           ) : (
-            <ItemGroup className="gap-1">
+            <ItemGroup className="gap-0">
               {o.toLog.map((c) => (
                 <CallRow key={c.bookingId} call={c} action={<Chip tone="warn">Save Outcome</Chip>} />
               ))}
@@ -133,9 +133,9 @@ const STEPS = [
 /** Home before the company's first booking: the steps that get the first report written. */
 export function HomeFirstSteps() {
   return (
-    <div className="flex flex-col gap-4 px-5 py-6 sm:px-8">
-      <Empty className="border border-dashed border-pw-line bg-pw-surface">
-        <EmptyHeader>
+    <div className={pageFrame}>
+      <Empty className="gap-4 border border-solid border-pw-line bg-pw-surface p-5 md:p-6">
+        <EmptyHeader className="max-w-none gap-1">
           <EmptyMedia variant="icon">
             <CalendarDays />
           </EmptyMedia>
@@ -146,7 +146,7 @@ export function HomeFirstSteps() {
             Connect your calendar. Prepwon writes a report before each sales call on it.
           </EmptyDescription>
         </EmptyHeader>
-        <EmptyContent className="max-w-3xl">
+        <EmptyContent className="max-w-none">
           <ul className="m-0 grid w-full list-none gap-3 p-0 sm:grid-cols-3">
             {STEPS.map((s) => (
               <li key={s.title}>

@@ -208,6 +208,35 @@ export async function seedCallsList(company: string) {
   }
 }
 
+/** A second member of the company, with the upcoming call `cl1` on their calendar. */
+export async function seedTeammateCall(company: string, name: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const at = new Date().toISOString();
+    const id = `mate-${org.id}`;
+    await raw.execute({
+      sql: "INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)",
+      args: [id, name, `${id}@agency.example`, at, at],
+    });
+    await raw.execute({ sql: "INSERT INTO org_members (org_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)", args: [org.id, id, at] });
+    const db = await control.openOrgDb(org.id);
+    await db.execute({
+      sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal-mate', ?, 'google_calendar', ?, 'connected', ?, ?)",
+      args: [id, `${id}@agency.example`, at, at],
+    });
+    await db.execute({
+      sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('kb-mate', 'ev-mate', 'cal-mate', 'scheduled', 'cl1', ?, ?)",
+      args: [at, at],
+    });
+  } finally {
+    raw.close();
+    control.close();
+  }
+}
+
 /** Two calls live at once: a booking's bot (id `bookingCallId`) and a bot on a rep's calendar meeting. */
 export async function seedLiveCalls(company: string, bookingCallId: string) {
   const data = process.env.PREPWON_E2E_DATA!;

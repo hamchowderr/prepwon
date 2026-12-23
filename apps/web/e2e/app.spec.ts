@@ -220,7 +220,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await applied();
   if (shots) await shot(page, `${shots}/settings-appearance-custom.png`);
   // Chart colours colour the usage meters.
-  await page.getByRole("tab", { name: "Usage" }).click();
+  await page.getByRole("tab", { name: "Account" }).click();
   const meter = page.locator('[data-slot="progress-indicator"]').first();
   expect(
     await meter.evaluate((m) => {
