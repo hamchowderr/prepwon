@@ -114,6 +114,14 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
   'INSERT INTO notice_links_next (code_hash, org_id, user_id, platform, expires_at) SELECT code_hash, org_id, user_id, platform, expires_at FROM notice_links',
   'DROP TABLE notice_links',
   'ALTER TABLE notice_links_next RENAME TO notice_links',
+  // Share codes for people in the app who never had a waitlist row (admins, teammates, open sign-ups),
+  // and the code of the friend whose link an open sign-up came through.
+  `CREATE TABLE member_shares (
+    email TEXT PRIMARY KEY,
+    referral_code TEXT NOT NULL UNIQUE,
+    referred_by TEXT,
+    created_at TEXT NOT NULL
+  )`,
 ];
 
 /** Each organisation's own database. */
