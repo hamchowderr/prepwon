@@ -16,6 +16,26 @@ export const NUMBER_NAMES: Record<NumberKey, string> = {
   stay: BASE_INFO.stay.name,
 };
 
+/** Short category names for tags. */
+export const CATEGORY_NAMES: Record<Lever, string> = { ...LEVER_NAMES, margin: "Kept From Each Sale" };
+
+/** The order categories are listed in. */
+export const CATEGORY_ORDER: Lever[] = ["leads", "conv", "tx", "sale", "margin"];
+
+/** One colour per category, the same on every page: a filled tag, plain text, and a bar or dot. */
+export const CATEGORY_COLORS: Record<Lever, { tag: string; text: string; fill: string }> = {
+  leads: { tag: "bg-sky-500/15 text-sky-800 dark:text-sky-300", text: "text-sky-800 dark:text-sky-300", fill: "bg-sky-500" },
+  conv: { tag: "bg-violet-500/15 text-violet-800 dark:text-violet-300", text: "text-violet-800 dark:text-violet-300", fill: "bg-violet-500" },
+  tx: { tag: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300", text: "text-emerald-800 dark:text-emerald-300", fill: "bg-emerald-500" },
+  sale: { tag: "bg-amber-500/15 text-amber-800 dark:text-amber-300", text: "text-amber-800 dark:text-amber-300", fill: "bg-amber-500" },
+  margin: { tag: "bg-pink-500/15 text-pink-800 dark:text-pink-300", text: "text-pink-800 dark:text-pink-300", fill: "bg-pink-500" },
+};
+
+/** The category a number belongs to: existing customers and how long they stay count as repeat purchases. */
+export function categoryOf(key: NumberKey): Lever {
+  return key === "existing" || key === "stay" ? "tx" : key;
+}
+
 const title = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /** A capacity number's name in the industry's own unit: "Roofs A Week When Full". */
