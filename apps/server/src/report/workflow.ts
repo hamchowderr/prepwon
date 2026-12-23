@@ -167,7 +167,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
     retries: 2,
     inputSchema: WithProblems,
     outputSchema: Saved,
-    execute: async ({ inputData }) => {
+    execute: async ({ inputData, runId }) => {
       const { research: r, problems, problemsFailed, notes, ...booking } = inputData;
       const industry = industryIn(r);
       const siteText = r?.siteText ?? '';
@@ -181,10 +181,19 @@ export function createBookingWorkflow(deps: BookingDeps) {
       const changes = kept ? null : changesSince(earlier?.content, report, now());
       const run: ReportRun | null = kept ? { failed: failedReason(report) } : changes && { changes };
       const saved = kept ? { status: kept.status, content: kept.content } : { status, content: report };
-      const { rows } = await db.execute({
-        sql: `UPDATE reports SET status = ?, content = ?, run = ?, updated_at = ? WHERE booking_id = ? RETURNING id`,
-        args: [saved.status, JSON.stringify(saved.content), run && JSON.stringify(run), now().toISOString(), booking.bookingId],
-      });
+      const at = now().toISOString();
+      // A run that found something is kept, to go back to, and is the one in use. One id per run, so a repeated step saves it once.
+      const versionId = !kept && report.facts.length > 0 ? runId : null;
+      const update = {
+        sql: `UPDATE reports SET status = ?, content = ?, run = ?, updated_at = ?, version_id = coalesce(?, version_id) WHERE booking_id = ? RETURNING id`,
+        args: [saved.status, JSON.stringify(saved.content), run && JSON.stringify(run), at, versionId, booking.bookingId],
+      };
+      const keep = {
+        sql: 'INSERT INTO report_versions (id, booking_id, status, content, made_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
+        args: [versionId, booking.bookingId, status, JSON.stringify(report), at],
+      };
+      const done = await db.batch(versionId ? [update, keep] : [update], 'write');
+      const { rows } = done[0]!;
       return { ...booking, reportId: String(rows[0]!.id), status: saved.status };
     },
   });

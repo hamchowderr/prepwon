@@ -24,6 +24,21 @@ async function cancelBooking(company: string) {
   }
 }
 
+/** The report as two saved runs: an earlier one, and the one in use. */
+async function addVersions(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute("INSERT INTO report_versions SELECT 'v1', 'bk1', 'ready', json_set(content, '$.company.name', 'Ridge Roofing First Run'), '2026-12-20T17:00:00.000Z' FROM reports WHERE booking_id = 'bk1'");
+    await db.execute("INSERT INTO report_versions SELECT 'v2', 'bk1', 'ready', content, '2026-12-21T17:00:00.000Z' FROM reports WHERE booking_id = 'bk1'");
+    await db.execute("UPDATE reports SET version_id = 'v2' WHERE booking_id = 'bk1'");
+  } finally {
+    control.close();
+  }
+}
+
 /** Moves the report's run on, as the server's booking workflow does. */
 async function setRun(company: string, status: string, run: unknown) {
   const data = process.env.PREPWON_E2E_DATA!;
@@ -147,6 +162,22 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 800 });
+
+  // With two runs saved, the rep picks which one the call uses, and it stays picked.
+  await expect(page.getByRole("button", { name: "Switch Report" })).toHaveCount(0);
+  await addVersions(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Switch Report" }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+  await expect(page.getByRole("menuitemradio", { name: /Newest/ })).toHaveAttribute("aria-checked", "true");
+  if (shots) await page.screenshot({ path: `${shots}/versions-1440.png` });
+  await page.getByRole("menuitemradio").last().click();
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing First Run");
+  await page.reload();
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing First Run");
+  await page.getByRole("button", { name: "Switch Report" }).click();
+  await page.getByRole("menuitemradio", { name: /Newest/ }).click();
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
 
   // A cancelled call says so on its report.
   await cancelBooking(company);
