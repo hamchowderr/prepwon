@@ -93,6 +93,27 @@ describe("booked calls", () => {
     expect(upcoming[0]!.cancelledAt).toBeNull();
   });
 
+  it("moves a call to past when its recording ends, or an hour after it started", async () => {
+    const { db, book } = await orgDb();
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
+    const recorded = (id: string, booking: string, when: string, status = "ready") =>
+      db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at) VALUES (?, 'booking', ?, 'bot', ?, ?, ?)", args: [id, booking, status, when, when] });
+    await book("talking", at(-40), "Still Talking");
+    await book("done", at(-40), "Done Early");
+    await recorded("n1", "done", at(-5), "transcribing");
+    await book("silent", at(-61), "No Recording");
+    // Recorded last week, then moved to tomorrow: it is coming up again.
+    await book("moved", at(24 * 60), "Moved On");
+    await recorded("n2", "moved", at(-7 * 24 * 60));
+
+    for (const list of [await bookedCalls(db, NOW), await allCalls(db, NOW)]) {
+      expect(list.upcoming.map((c) => [c.bookingId, c.over])).toEqual([["talking", false], ["moved", false]]);
+      expect(list.past.map((c) => [c.bookingId, c.over])).toEqual([["done", true], ["silent", true]]);
+    }
+    expect((await bookedCall(db, "done", NOW))!.over).toBe(true);
+    expect((await bookedCall(db, "talking", NOW))!.over).toBe(false);
+  });
+
   it("names the meeting platform from its link", () => {
     expect(platformName("https://us02web.zoom.us/j/123")).toBe("Zoom");
     expect(platformName("https://meet.google.com/abc-defg-hij")).toBe("Google Meet");

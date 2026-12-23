@@ -13,6 +13,7 @@ function call(id: string, startsAt: string | null, over: Partial<BookedCall> = {
     meetingUrl: null,
     startsAt,
     cancelledAt: null,
+    over: false,
     report: { status: "ready", content: null },
     bot: null,
     ...over,
