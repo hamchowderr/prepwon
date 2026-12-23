@@ -3,7 +3,7 @@ import { BotChip, ReportChip } from "@/components/app/report-view";
 import { NO_FACTS } from "@/lib/call-card";
 import { type CallGroup, callName, personName } from "@/lib/call-name";
 import { callFacts } from "@/lib/server/call-card";
-import { allCalls, bookingOwners, type ListedCall, platformName, rowBot } from "@/lib/server/calls";
+import { allCalls, bookingOwners, hasBookings, type ListedCall, platformName, rowBot } from "@/lib/server/calls";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
@@ -25,7 +25,7 @@ export default async function CallsPage() {
     teamView(control, org.id),
     callFacts(db, { userId: user.id, owner: org.role === "owner" }),
   ]);
-  if (upcoming.length === 0 && past.length === 0) return <CallsView />;
+  if (upcoming.length === 0 && past.length === 0 && !(await hasBookings(db))) return <CallsView />;
   // Alone, every call is yours, so no row needs to say whose it is.
   const team = new Map(members.length > 1 ? members.map((m) => [m.userId, m.name || m.email]) : []);
   const row = (c: ListedCall, group: CallGroup): CallRow => {

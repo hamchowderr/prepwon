@@ -44,6 +44,18 @@ describe("booked calls", () => {
     expect(await hasBookings(db)).toBe(true);
   });
 
+  it("leaves out bookings ruled out, skipped or removed, and keeps really cancelled ones", async () => {
+    const { db, book } = await orgDb();
+    for (const id of ["on", "off", "coach", "skipped", "removed"]) await book(id, "2026-12-19T15:00:00Z", id);
+    await db.execute("UPDATE bookings SET cancelled_at = 'x' WHERE id != 'on'");
+    for (const [id, why] of [["coach", "not_sales"], ["skipped", "skipped"], ["removed", "removed"]] as const) await db.execute({ sql: "UPDATE bookings SET hidden = ? WHERE id = ?", args: [why, id] });
+    for (const list of [await bookedCalls(db, NOW), await allCalls(db, NOW)]) {
+      expect(list.upcoming.map((c) => c.bookingId)).toEqual(["on"]);
+      expect(list.past.map((c) => c.bookingId)).toEqual(["off"]);
+    }
+    expect(await hasBookings(db)).toBe(true);
+  });
+
   it("says whose calendar each booking is on", async () => {
     const { db } = await orgDb();
     for (const [id, user] of [["cal-a", "u1"], ["cal-b", "u2"]] as const)

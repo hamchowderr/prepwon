@@ -72,6 +72,8 @@ const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b
   ${RECORDED} AS recorded,
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
   FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;
+/** Bookings that belong in lists: not ruled out as a sales call, skipped, or removed by a rep. */
+const LISTED = "b.hidden IS NULL";
 const SELECT = select("r.content AS report_content");
 
 /** With no recording to say it ended, a call counts as coming up until an hour after it starts. */
@@ -82,8 +84,8 @@ const upcomingCutoff = (now: Date) => new Date(now.getTime() - UPCOMING_GRACE_MS
 export async function bookedCalls(db: Client, now: Date = new Date(), limit = 100): Promise<{ upcoming: BookedCall[]; past: BookedCall[] }> {
   const cutoff = upcomingCutoff(now);
   const [up, past] = await Promise.all([
-    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? AND NOT ${RECORDED} ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
-    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NOT NULL OR b.starts_at IS NULL OR b.starts_at < ? OR ${RECORDED} ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE ${LISTED} AND b.cancelled_at IS NULL AND b.starts_at >= ? AND NOT ${RECORDED} ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE ${LISTED} AND (b.cancelled_at IS NOT NULL OR b.starts_at IS NULL OR b.starts_at < ? OR ${RECORDED}) ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
   ]);
   return { upcoming: up.rows.map((r) => toCall(r as Row, now)), past: past.rows.map((r) => toCall(r as Row, now)) };
 }
@@ -93,7 +95,7 @@ export type ListedCall = BookedCall & { company: string | null };
 
 /** Every call, in `bookedCalls` order. The reports' text stays in the database, so a long history loads quickly. */
 export async function allCalls(db: Client, now: Date = new Date()): Promise<{ upcoming: ListedCall[]; past: ListedCall[] }> {
-  const { rows } = await db.execute(`${select("json_extract(r.content, '$.company.name') AS company")} ORDER BY b.starts_at DESC`);
+  const { rows } = await db.execute(`${select("json_extract(r.content, '$.company.name') AS company")} WHERE ${LISTED} ORDER BY b.starts_at DESC`);
   const calls = rows.map((r) => ({ ...toCall(r as Row, now), company: str(r.company) }));
   const isUpcoming = (c: ListedCall) => !c.cancelledAt && c.startsAt !== null && !c.over;
   return { upcoming: calls.filter(isUpcoming).reverse(), past: calls.filter((c) => !isUpcoming(c)) };
