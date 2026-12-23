@@ -146,7 +146,11 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   const cards = (group: string) => page.getByRole("region", { name: new RegExp(`^${group}`) }).getByRole("link");
   for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 4], ["Channels", 3]] as const) await expect(cards(group)).toHaveCount(count);
   await expect(cards("CRM")).toHaveText([/^FluentCRM/, /^GoHighLevel/, /^HubSpot/, /^Salesforce/]);
-  await expect(page.locator("main")).not.toContainText(/Coming Next|Not set up|own calendar|Booking Tool|Calendly/);
+  await expect(page.locator("main")).not.toContainText(/Not set up|own calendar|Booking Tool|Calendly/);
+  // Discord is still being built: its card shows, and opens nothing.
+  const channels = page.getByRole("region", { name: "Channels" });
+  await expect(channels.getByRole("listitem").filter({ hasText: "Discord" })).toHaveText("DiscordComing Soon");
+  await expect(channels.getByRole("link", { name: "Discord" })).toHaveCount(0);
   // Every tool shows its logo, an SVG wherever the maker publishes one.
   for (const img of await page.locator("main img, #main img").all()) {
     expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);
@@ -162,7 +166,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   for (let i = 1; i < edges.length; i++) expect(edges[i]!.y).toBeGreaterThanOrEqual(edges[i - 1]!.y + edges[i - 1]!.height);
   // Every card is the same size: one alone in its group never stretches across the page.
   const widths = await page.locator('main [role="listitem"], #main [role="listitem"]').evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().width)));
-  expect(widths).toHaveLength(10);
+  expect(widths).toHaveLength(11);
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
   expect(widths[0]).toBeLessThan(400);
   if (shots) await shot(page, `${shots}/connections-1440.png`);

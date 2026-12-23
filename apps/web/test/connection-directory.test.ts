@@ -15,16 +15,21 @@ const status = (input: DirectoryInput, id: string) => directory(input).flatMap((
 
 describe("directory", () => {
   it("lists every tool in full rows", () => {
-    expect(directory(full).map((g) => [g.id, g.cards.length])).toEqual([["calendar", 2], ["payments", 1], ["crm", 4], ["channels", 3]]);
+    expect(directory(full).map((g) => [g.id, g.cards.length])).toEqual([["calendar", 2], ["payments", 1], ["crm", 4], ["channels", 4]]);
     expect(status(full, "hubspot")).toBe("Connected");
     expect(status(full, "salesforce")).toBe("Not Connected");
+  });
+
+  it("lists Discord as coming soon, with nothing to open", () => {
+    expect(status(full, "discord")).toBe("Coming Soon");
+    expect(openCard({ open: "discord" }, directory(full))).toBeNull();
   });
 
   it("leaves out what this server cannot connect", () => {
     expect(directory(none)).toEqual([]);
     const some = directory({ ...full, crm: [{ provider: "hubspot", state: "unavailable" }], chat: { platforms: ["slack"], channels: [] } });
     expect(some.map((g) => g.id)).toEqual(["calendar", "payments", "channels"]);
-    expect(some.find((g) => g.id === "channels")!.cards.map((c) => c.id)).toEqual(["slack"]);
+    expect(some.find((g) => g.id === "channels")!.cards.map((c) => c.id)).toEqual(["slack", "discord"]);
   });
 
   it("shows a person their own calendar's state, not a teammate's", () => {
