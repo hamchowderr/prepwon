@@ -410,6 +410,18 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE deals ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
   // What the page's Stripe link charges every month, beside pay_amount. NULL on a link made before it could.
   'ALTER TABLE follow_ups ADD COLUMN pay_monthly REAL',
+  // A report being made again, or why its last run could not replace it: ReportRun in the server's report/keep.ts.
+  'ALTER TABLE reports ADD COLUMN run TEXT CHECK (run IS NULL OR json_valid(run))',
+  // Why a booking is left out of the lists though its meeting may well be on: ruled out as a sales call, skipped,
+  // or removed by a rep. NULL is listed; a meeting really called off has cancelled_at and no reason here.
+  "ALTER TABLE bookings ADD COLUMN hidden TEXT CHECK (hidden IN ('not_sales', 'skipped', 'removed'))",
+  // The rep asked for a bot on a meeting that is no sales call; without this, such a meeting gets none.
+  'ALTER TABLE calendar_marks ADD COLUMN bot INTEGER NOT NULL DEFAULT 0 CHECK (bot IN (0, 1))',
+  // Guests a rep said are no sales call: later meetings with only them are ruled out too.
+  `CREATE TABLE not_sales_guests (
+    email TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  )`,
   // A practice call's sound, null when none was recorded. `audio_id` is LiveKit's recording; `audio_offset` is how many
   // seconds into the call it began. The file's place follows from the org and the call.
   "ALTER TABLE practice_calls ADD COLUMN audio_status TEXT CHECK (audio_status IN ('recording', 'ready', 'failed', 'deleted'))",

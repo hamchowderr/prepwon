@@ -78,7 +78,7 @@ export default async function BookingReportPage({
     ? Object.fromEntries((await teamView(control, org.id)).members.filter((m) => m.userId !== user.id).map((m) => [m.userId, m.name || m.email]))
     : {};
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
-  const canRerun = call.report?.status !== "researching" && !call.cancelledAt;
+  const canRerun = (call.report?.status !== "researching" || !!call.report.stalled) && !call.cancelledAt;
   const actions = (
     <>
       <ReportMenu bookingId={bookingId} canRerun={canRerun} {...pastPractice(practiced, names)} />

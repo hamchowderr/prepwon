@@ -550,6 +550,7 @@
 /* Font and display font: the variables come from next/font (src/lib/app-fonts.ts). */
 :root[data-pw-font="inter"] { --pw-font-sans: var(--font-inter), system-ui, sans-serif; }
 :root[data-pw-font="roboto"] { --pw-font-sans: var(--font-roboto), system-ui, sans-serif; }
+:root[data-pw-font="geist"] { --pw-font-sans: var(--font-geist), system-ui, sans-serif; }
 :root[data-pw-font="poppins"] { --pw-font-sans: var(--font-poppins), system-ui, sans-serif; }
 :root[data-pw-font="montserrat"] { --pw-font-sans: var(--font-montserrat), system-ui, sans-serif; }
 :root[data-pw-font="pt-sans"] { --pw-font-sans: var(--font-pt-sans), system-ui, sans-serif; }

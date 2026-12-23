@@ -48,14 +48,15 @@ export async function skipMeeting(form: FormData): Promise<void> {
   redirect(`/app/calendar?calendar=${"error" in done ? "skip-failed" : undo ? "unskipped" : "skipped"}`);
 }
 
-/** Marks a meeting a sales call (it gets a report) or not, or goes back to Prepwon's guess. */
+/** Marks a meeting a sales call (it gets a report and a bot) or not, asks for a bot alone, or goes back to Prepwon's guess. */
 export async function markSalesCall(form: FormData): Promise<void> {
   const { org } = await requireOrg();
   const value = String(form.get("sales") ?? "");
-  const sales = value === "yes" ? true : value === "no" ? false : null;
-  const done = await setSales(org.id, String(form.get("calendar") ?? ""), String(form.get("event") ?? ""), sales, (await headers()).get("cookie"));
+  const bot = value === "bot";
+  const sales = value === "yes" ? true : value === "no" || bot ? false : null;
+  const done = await setSales(org.id, String(form.get("calendar") ?? ""), String(form.get("event") ?? ""), { sales, ...(bot && { bot }) }, (await headers()).get("cookie"));
   revalidatePath("/app/calendar");
   revalidatePath("/app");
   revalidatePath("/app/calls");
-  redirect(`/app/calendar?calendar=${"error" in done ? "skip-failed" : sales === false ? "not-sales" : "sales"}`);
+  redirect(`/app/calendar?calendar=${"error" in done ? "skip-failed" : bot ? "bot-only" : sales === false ? "not-sales" : "sales"}`);
 }

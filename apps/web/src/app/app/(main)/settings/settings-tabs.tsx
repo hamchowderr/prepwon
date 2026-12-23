@@ -15,13 +15,13 @@ export function SettingsTabs({ initial, panels }: { initial: SettingsTab; panels
     window.history.replaceState(null, "", url);
   };
   return (
-    <Tabs value={open} onValueChange={choose} className="flex flex-col gap-4">
-      <TabsList aria-label="Settings" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto rounded-pw-14 bg-pw-panel p-1.5 sm:flex sm:w-fit">
+    <Tabs value={open} onValueChange={choose} className="flex flex-1 flex-col gap-4">
+      <TabsList aria-label="Settings" className="flex w-full items-stretch gap-1 group-data-[orientation=horizontal]/tabs:h-auto rounded-pw-14 bg-pw-panel p-1.5 sm:w-fit">
         {SETTINGS_TABS.map((t) => (
           <TabsTrigger
             key={t.id}
             value={t.id}
-            className="h-auto rounded-pw-10 px-2 py-2 text-sm font-bold text-pw-ink2 sm:px-4 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
+            className="h-auto min-w-min flex-auto rounded-pw-10 px-1 transition-colors py-2 text-xs leading-tight font-bold whitespace-normal sm:text-sm sm:whitespace-nowrap text-pw-ink2 sm:px-4 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
           >
             {t.label}
           </TabsTrigger>
