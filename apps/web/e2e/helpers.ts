@@ -410,7 +410,10 @@ export async function seedBooking(company: string, callId = "c1") {
       ],
       focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: "Roofing", source: "Usual figures" },
       fixes: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500 }],
-      numbersToAsk: [{ lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?" }],
+      numbersToAsk: [
+        { lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?" },
+        { lever: "sale", name: "Average Sale", question: "What does a typical sale come to?" },
+      ],
       notes: [],
     };
     await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify(report), startsAt, startsAt] });

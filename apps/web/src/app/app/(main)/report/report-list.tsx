@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { LocalTime } from "@/components/app/local-time";
-import { Chip, PageTitle } from "@/components/app/parts";
+import { Chip, PageTitle, pageFrame } from "@/components/app/parts";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
@@ -42,6 +42,12 @@ export function matches(row: ReportRow, text: string, filter: Filter): boolean {
   return filter === "all" || row.status === filter;
 }
 
+/** The filters worth showing: All and each status some report has, or none when every report has the same one. */
+export function filtersFor(rows: ReportRow[]): (typeof FILTERS)[number][] {
+  if (new Set(rows.map((r) => r.status)).size < 2) return [];
+  return FILTERS.filter((f) => f.id === "all" || rows.some((r) => r.status === f.id));
+}
+
 function Rows({ rows }: { rows: ReportRow[] }) {
   return (
     <ItemGroup className="gap-1">
@@ -64,14 +70,26 @@ function Rows({ rows }: { rows: ReportRow[] }) {
   );
 }
 
-/** Every report: search by name or email, filter by status; coming-up calls first. */
+function Section({ id, title, rows }: { id: string; title: string; rows: ReportRow[] }) {
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1 rounded-pw-14 border border-pw-line bg-pw-surface p-3">
+      <h2 id={id} className="m-0 px-2 pt-1 text-base font-bold text-pw-ink">
+        {title} <span className="text-sm font-normal text-pw-ink3">· {rows.length}</span>
+      </h2>
+      <Rows rows={rows} />
+    </section>
+  );
+}
+
+/** Every report, coming-up calls first. Search by name or email; the status filter shows only when statuses differ. */
 export function ReportList({ upcoming, past }: { upcoming: ReportRow[]; past: ReportRow[] }) {
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const filters = filtersFor([...upcoming, ...past]);
   const up = upcoming.filter((r) => matches(r, text, filter));
   const done = past.filter((r) => matches(r, text, filter));
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle title="Reports" lede="One report for each booked sales call, written before the call." />
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative min-w-0 flex-1 basis-60">
@@ -85,36 +103,29 @@ export function ReportList({ upcoming, past }: { upcoming: ReportRow[]; past: Re
             className="h-10 rounded-full border-pw-line bg-pw-surface pl-9 text-sm text-pw-ink"
           />
         </label>
-        <div role="group" aria-label="Report status" className="flex flex-wrap gap-1 rounded-full bg-pw-panel p-1">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={cn(
-                "rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap text-pw-ink2",
-                filter === f.id && "bg-pw-hl text-pw-ink",
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {filters.length > 0 && (
+          <div role="group" aria-label="Report status" className="flex flex-wrap gap-1 rounded-full bg-pw-panel p-1">
+            {filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap text-pw-ink2",
+                  filter === f.id && "bg-pw-hl text-pw-ink",
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section aria-labelledby="reports-up" className="flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-3">
-          <h2 id="reports-up" className="m-0 px-2 pt-1 text-base font-bold text-pw-ink">
-            Coming Up <span className="text-sm font-normal text-pw-ink3">· {up.length}</span>
-          </h2>
-          {up.length ? <Rows rows={up} /> : <p className="m-0 px-2 pb-2 text-sm text-pw-ink2">No reports here.</p>}
-        </section>
-        <section aria-labelledby="reports-past" className="flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-3">
-          <h2 id="reports-past" className="m-0 px-2 pt-1 text-base font-bold text-pw-ink">
-            Past <span className="text-sm font-normal text-pw-ink3">· {done.length}</span>
-          </h2>
-          {done.length ? <Rows rows={done} /> : <p className="m-0 px-2 pb-2 text-sm text-pw-ink2">No reports here.</p>}
-        </section>
+      {up.length + done.length === 0 && <p className="m-0 text-sm text-pw-ink2">No reports match.</p>}
+      <div className={cn("grid items-start gap-4", up.length > 0 && done.length > 0 && "lg:grid-cols-2")}>
+        {up.length > 0 && <Section id="reports-up" title="Coming Up" rows={up} />}
+        {done.length > 0 && <Section id="reports-past" title="Past" rows={done} />}
       </div>
     </div>
   );
