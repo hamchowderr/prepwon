@@ -2,10 +2,12 @@ import type { Line, PracticeQuote, PracticeReview } from "@prepwon/domain";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
+import { pageOf } from "@/lib/paging";
 import { clock, NEXT_STEP_QUESTION, numbersFound, quotedAt } from "@/lib/practice";
 import type { PracticeCall, ReviewState } from "@/lib/server/practice";
 import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
+import { Pager } from "./pager";
 import { Chip, Panel, PanelHead } from "./parts";
 import { Refresh } from "./refresh";
 
@@ -155,12 +157,13 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
 };
 
 /** A booking's practice calls on its report, or the ones made from an industry. `names` holds the reps' names when an owner sees everyone's. */
-export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
+export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
+  const { rows, ...page } = pageOf(calls, query.calls);
   return (
     <Panel aria-labelledby="practice-title">
       <PanelHead id="practice-title" title="Practice Calls" />
       <ul className="m-0 list-none px-4 pb-2 sm:px-5">
-        {calls.map((c) => (
+        {rows.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0">
             <Link href={`/app/practice/${c.bookingId ?? "industry"}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
               {c.bookingId === null && c.owner.industry && <>{c.owner.industry} · </>}
@@ -188,6 +191,7 @@ export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; na
           </li>
         ))}
       </ul>
+      <Pager of={page} param="calls" query={query} label="Practice Calls" />
     </Panel>
   );
 }

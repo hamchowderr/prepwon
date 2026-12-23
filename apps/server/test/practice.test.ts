@@ -195,6 +195,29 @@ describe('practice with no booking', () => {
     for (let i = 1; i < problems.length; i++) expect(problems[i]).not.toBe(problems[i - 1]);
   });
 
+  it("has the owner hold back the number the rep misses most, once three of the rep's calls are reviewed", async () => {
+    const t = await setup();
+    const found = (levers: string[]) => JSON.stringify({ repPercent: 50, numbers: ['leads', 'conv', 'tx', 'sale', 'margin'].map((lever) => ({ lever, question: '', found: levers.includes(lever) ? { rep: 'Q', owner: 'A' } : null })), problem: { found: null }, nextStep: null });
+    const add = (id: string, userId: string, levers: string[]) =>
+      t.db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review) VALUES (?, NULL, ?, 'done', '{}', ?, ?, 'ready', ?)",
+        args: [id, userId, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', found(levers)],
+      });
+    const guarded = async (res: Response) => {
+      const { id } = (await res.json()) as { id: string };
+      return (JSON.parse(String((await t.calls()).find((c) => c.id === id)!.owner)) as PracticeOwner).guarded;
+    };
+    for (const id of ['a', 'b']) await add(id, t.rep.userId, ['leads', 'conv', 'tx', 'margin']);
+    for (const id of ['x', 'y', 'z']) await add(id, 'someone-else', []);
+    expect(await guarded(await t.startIndustry({ industry: 'hvac', manner: 'busy' }))).toBeUndefined();
+    await add('c', t.rep.userId, ['leads', 'conv', 'tx', 'margin']);
+    expect(await guarded(await t.startIndustry({ industry: 'hvac', manner: 'busy' }))).toBe('sale');
+    // The same for a booked call.
+    const { room, id } = await begin(t);
+    expect((JSON.parse(String((await t.calls()).find((c) => c.id === id)!.owner)) as PracticeOwner).guarded).toBe('sale');
+    expect(((await (await t.send('begin', { room })).json()) as { prompt: string }).prompt).toContain('Hold back most on what a typical sale comes to');
+  });
+
   it("uses the company's own numbers for the industry", async () => {
     const t = await setup();
     await t.db.execute("UPDATE playbooks SET numbers = json_set(numbers, '$.sale', 900000)");

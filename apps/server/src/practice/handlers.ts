@@ -13,9 +13,12 @@ import {
   practiceOpening,
   type PracticeOwner,
   practiceOwner,
+  practiceProgress,
   practicePrompt,
+  type PracticeReview,
   practiceReview,
   type PracticeTranscript,
+  PROGRESS_CALLS,
   type Report,
 } from '@prepwon/domain';
 import { withModelMeter } from '@prepwon/models';
@@ -197,6 +200,16 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
     return { id, serverUrl: config.url, token: await roomToken(config, roomName, userId) };
   }
 
+  /** The number this rep misses most in practice, for the next owner to hold back. */
+  async function guarded(db: Awaited<ReturnType<ControlDb['openOrgDb']>>, userId: string): Promise<Pick<PracticeOwner, 'guarded'>> {
+    const { rows } = await db.execute({
+      sql: "SELECT review FROM practice_calls WHERE user_id = ? AND review_status = 'ready' ORDER BY started_at DESC LIMIT ?",
+      args: [userId, PROGRESS_CALLS],
+    });
+    const { weakest } = practiceProgress(rows.map((r) => JSON.parse(String(r.review)) as PracticeReview));
+    return weakest ? { guarded: weakest } : {};
+  }
+
   return {
     async practice(request, orgId, bookingId) {
       const a = await access(request, orgId);
@@ -216,7 +229,7 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
 
       const report = JSON.parse(String(rows[0].content)) as Report;
       const usual = matchPlaybook(report.industry, await orgLibrary(db).playbooks())?.numbers ?? null;
-      const owner = practiceOwner(report, usual, random);
+      const owner = { ...practiceOwner(report, usual, random), ...(await guarded(db, a.userId)) };
       return json(await open(practice, db, { orgId, userId: a.userId, bookingId, owner }), 201);
     },
 
@@ -233,19 +246,23 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
 
       const { industry, manner } = picked.data;
       const db = await control.openOrgDb(orgId);
-      const [playbooks, before] = await Promise.all([
+      const [playbooks, before, held] = await Promise.all([
         orgLibrary(db).playbooks(),
         db.execute({
           sql: "SELECT json_extract(owner, '$.problem.text') AS problem FROM practice_calls WHERE booking_id IS NULL AND user_id = ? AND json_extract(owner, '$.industry') = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
           args: [a.userId, PRACTICE_INDUSTRIES.find((i) => i.id === industry)!.name],
         }),
+        guarded(db, a.userId),
       ]);
       const last = before.rows[0]?.problem;
-      const owner = industryOwner(industry, manner, {
-        usual: playbooks.find((p) => p.templateId === industry)?.numbers,
-        last: last == null ? null : String(last),
-        random,
-      });
+      const owner: PracticeOwner = {
+        ...industryOwner(industry, manner, {
+          usual: playbooks.find((p) => p.templateId === industry)?.numbers,
+          last: last == null ? null : String(last),
+          random,
+        }),
+        ...held,
+      };
       const { name, business } = owner;
       return json({ ...(await open(practice, db, { orgId, userId: a.userId, bookingId: null, owner })), owner: { name, business } }, 201);
     },
