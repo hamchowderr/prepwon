@@ -16,7 +16,7 @@ export const NUMBER_NAMES: Record<NumberKey, string> = {
   stay: BASE_INFO.stay.name,
 };
 
-const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const title = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /** A capacity number's name in the industry's own unit: "Roofs A Week When Full". */
 export function capacityName(key: CapacityKey, unit: CapacityUnit): string {

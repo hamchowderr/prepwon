@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
+import { stubAddBot } from "./helpers";
 import {
   applyExtraction,
   type BlockKey,
@@ -89,6 +92,12 @@ const REPLAY: Step[] = [
 const STUB_SERVICES = [
   { id: "sv1", name: "Missed-Call Text Back", price: 1500, does: "Every caller you miss gets a text with your booking link within a minute." },
   { id: "sv2", name: "Review Requests", price: 900, does: "A review request goes out the evening a job is done." },
+];
+
+const STUB_FOUND = [
+  { name: "Missed-Call Text Back", does: "Texts anyone whose call was missed.", lever: "leads", source: "https://agency.example/services" },
+  { name: "Website Design", does: "Builds a new website.", lever: "conv", source: "https://agency.example/services" },
+  { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
 
 type StubFollowUp = {
@@ -181,6 +190,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
   // The rep's sales-call marks per calendar, by event id.
+  const companies = new Map<string, Record<string, unknown>>();
+  const companyReads = new Map<string, number>();
   const salesMarks = new Map<string, Map<string, boolean>>();
   const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -213,6 +224,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       req.on("data", (c) => (b += c));
       req.on("end", () => r(b));
     });
+    // Gravatar knows Dana, and nobody has a site icon.
+    if (url.pathname.startsWith("/avatar/") || url.pathname === "/favicons") {
+      if (!url.pathname.endsWith(createHash("sha256").update("dana@ridgeroofing.example").digest("hex"))) return send(404, {});
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(readFileSync(join(import.meta.dirname, "guest.png")));
+    }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
@@ -293,6 +310,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       skips.set(calendarId, set);
       return send(200, { ok: true });
     }
+    // Adding a bot writes the call's row, as the server does. A call with no link gets none.
+    const bot = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/bot$/);
+    if (bot && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(...(await stubAddBot(bot[1]!, bot[2]!)));
+    }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -344,6 +367,27 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
+    // What the company sells, drafted from its website. The first read fails, as a site that is down for a moment does.
+    const company = url.pathname.match(/^\/orgs\/([^/]+)\/company(?:\/(draft|approve))?$/);
+    if (company) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, action] = company as unknown as [string, string, string | undefined];
+      const profile = companies.get(orgId);
+      if (action === "draft") {
+        const n = (companyReads.get(orgId) ?? 0) + 1;
+        companyReads.set(orgId, n);
+        await new Promise((r) => setTimeout(r, 400));
+        if (n === 1) return send(502, { error: "draft_failed" });
+        const next = { ...profile, draft: { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND }, draftedAt: new Date().toISOString() };
+        companies.set(orgId, next);
+        return send(201, next);
+      }
+      if (!action && req.method === "GET") return send(200, profile ?? { website: null, draft: null, approved: null });
+      if (!profile) return send(404, { error: "not_found" });
+      const next = action === "approve" ? { ...profile, approved: profile.draft, approvedAt: new Date().toISOString() } : { ...profile, draft: { ...(profile.draft as object), ...(JSON.parse(body) as object) } };
+      companies.set(orgId, next);
+      return send(200, next);
+    }
     // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
     const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);
     if (usage && req.method === "GET") {
@@ -362,6 +406,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       if (req.method === "GET") return send(200, { ready: true });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
+    }
+    // Practice with no booking: the server makes the owner up and answers who they are.
+    if (/^\/orgs\/[^/]+\/practice$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "GET") return send(200, { ready: true });
+      const { industry, manner } = JSON.parse(body) as { industry?: string; manner?: string };
+      if (industry !== "dental" || manner !== "burned") return send(400, { error: "invalid" });
+      return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token", owner: { name: "Robin Example", business: "Example Dental" } });
     }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

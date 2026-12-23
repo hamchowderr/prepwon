@@ -21,13 +21,13 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
   const name = guess ? guess.charAt(0).toUpperCase() + guess.slice(1) : "";
 
   return (
-    <div className="flex min-h-svh items-start justify-center px-5 py-12 sm:py-20">
+    <div className="flex min-h-svh items-center justify-center px-5 py-8">
       <div className="flex w-full max-w-[30rem] flex-col gap-6">
         <p className="m-0 font-mono text-xs text-pw-ink3">Signed in as {user.email}</p>
         <div className="flex flex-col gap-2">
           <h1 className="m-0 font-serif text-[2.25rem] leading-[1.1] font-medium text-pw-ink">Your company</h1>
           <p className="m-0 text-[0.9375rem] text-pw-ink2">
-            Prepwon reads your website to learn what you sell. Every report is written from it. You can change both later.
+            Prepwon reads your website to learn what you sell. You check what it found next.
           </p>
         </div>
         <SetupForm name={name} website={website} />
