@@ -112,6 +112,47 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
   }
 }
 
+/** Four reviewed practice calls by the owner, and two by a teammate added here. */
+export async function seedProgress(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const owner = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
+    const mate = `mate-${org.id}`;
+    const at = new Date().toISOString();
+    await raw.execute({ sql: "INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, 'Sam Rivera', ?, 1, ?, ?)", args: [mate, `${mate}@agency.example`, at, at] });
+    await raw.execute({ sql: "INSERT INTO org_members (org_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)", args: [org.id, mate, at] });
+    const db = await control.openOrgDb(org.id);
+    const quote = { rep: "How many?", owner: "Sixty." };
+    const calls: [string, string[], boolean][] = [
+      [owner, ["leads", "conv", "sale"], true],
+      [owner, ["leads", "conv", "tx", "sale"], true],
+      [owner, ["leads", "tx", "sale"], false],
+      [owner, ["leads", "margin"], true],
+      [mate, ["leads"], false],
+      [mate, ["leads", "sale"], true],
+    ];
+    for (const [i, [userId, found, rest]] of calls.entries()) {
+      const review = {
+        repPercent: 50,
+        numbers: ["leads", "conv", "tx", "sale", "margin"].map((lever) => ({ lever, question: "Ask?", found: found.includes(lever) ? quote : null })),
+        problem: { lever: "conv", text: "Calls are missed.", question: "Ask?", found: rest ? quote : null },
+        nextStep: rest ? quote : null,
+      };
+      const started = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
+      await db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, seconds, created_at, started_at, review_status, review, reviewed_at) VALUES (?, NULL, ?, 'done', ?, 300, ?, ?, 'ready', ?, ?)",
+        args: [`pp-${i}`, userId, JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "busy" }), started, started, JSON.stringify(review), started],
+      });
+    }
+  } finally {
+    raw.close();
+    control.close();
+  }
+}
+
 /** The last invite email sent to this address, from the test mailbox file. */
 export async function inviteFor(email: string): Promise<{ subject: string; text: string }> {
   const deadline = Date.now() + 10_000;

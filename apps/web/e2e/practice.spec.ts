@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedBooking, seedPracticeCalls, signUp } from "./helpers";
+import { base, seedBooking, seedPracticeCalls, signUp, seedProgress } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
@@ -245,4 +245,29 @@ test("past calls with no booking are listed, reviewed and practiced again", asyn
   await expect(page.getByText("It could not be started.")).toHaveCount(0);
   // A booking's calls stay on its own report.
   expect((await page.goto(`${base()}/app/practice/bk1/pc-ready`))?.status()).toBe(404);
+});
+
+test("the Practice page asks for more calls first, then shows what is missed most, for the team too", async ({ page }) => {
+  const company = await ready(page, "Progress Agency");
+  await page.goto(`${base()}/app/practice`);
+  const mine = page.getByRole("region", { name: "Your Progress" });
+  await expect(mine.getByText("Finish 3 more reviewed calls to see which number you miss most.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Team Progress" })).toHaveCount(0);
+
+  await seedProgress(company);
+  await page.reload();
+  await expect(mine.getByText("Last 4 Reviewed Calls")).toBeVisible();
+  await expect(mine.getByRole("listitem")).toHaveCount(7);
+  await expect(mine.getByRole("listitem").filter({ hasText: "Most Missed" })).toContainText("1 of 4");
+  await expect(mine.getByText("“Out of every $100 from a sale", { exact: false })).toBeVisible();
+  const team = page.getByRole("region", { name: "Team Progress" });
+  await expect(team.getByRole("heading", { name: "Sam Rivera" })).toBeVisible();
+  await expect(team.getByText("Last 2 Reviewed Calls")).toBeVisible();
+  await expect(team.getByText("Most Missed")).toHaveCount(0);
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `progress at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/progress-${width}.png`, fullPage: true });
+  }
 });

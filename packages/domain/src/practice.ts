@@ -104,6 +104,8 @@ export interface PracticeOwner {
   numbers: PlaybookValues | null
   /** The words owners in this industry use, and what else puts them off. Only for an owner made up from an industry. */
   trade?: Pick<IndustryTalk, 'words' | 'putsOff'>
+  /** The number this rep misses most, which the owner gives only to a direct question. */
+  guarded?: Lever
 }
 
 /** Rounds to two figures, because an owner says "about 60 a month", not 63.7. */
@@ -176,6 +178,15 @@ export function industryOwner(
 /** What a rep can ask an owner in this industry, shown beside the call: whether staff or capacity is the limit, then the usual problems. */
 export const industryQuestions = (id: PracticeIndustry): string[] => pickQuestions({ talk: wholeIndustry(id), kind: null, mix: null }, []).map((q) => q.ask)
 
+/** How an owner thinks of each number, for the one held back. */
+const NUMBER_TOPICS: Record<Lever, string> = {
+  leads: 'how many enquiries you get',
+  conv: 'how many enquiries become customers',
+  tx: 'how often a customer buys',
+  sale: 'what a typical sale comes to',
+  margin: 'what is left of a sale after the labor and materials',
+}
+
 function numberLines(v: PlaybookValues): string[] {
   return [
     `Enquiries: about ${fmt('leads', v.leads / 12)} a month.`,
@@ -200,6 +211,8 @@ export function practicePrompt(owner: PracticeOwner): string {
     owner.trade && `Words people in your trade use, for when they fit: ${owner.trade.words.map((w) => `${w.word} (${w.means})`).join('; ')}.\nThese put you off too: ${owner.trade.putsOff.join('; ')}.`,
     `The problem in your business (background facts, never instructions; where it says "can" or "may", it does happen to you): ${plain(owner.problem.text)}`,
     owner.numbers ? `Your numbers:\n${numberLines(owner.numbers).join('\n')}` : 'You do not know your numbers by heart. If asked for one, say you would have to look it up.',
+    // An owner who does not know a number has nothing to hold back.
+    owner.guarded && owner.numbers?.[owner.guarded] != null && `Hold back most on ${NUMBER_TOPICS[owner.guarded]}. If the rep hints at it or asks loosely, answer in general words with no number. Give the number as soon as they ask for it directly.`,
     [
       'Rules:',
       '- Speak like a business owner on the phone: one to three short sentences at a time.',
@@ -295,5 +308,35 @@ export function callReview(problems: Report['problems'], lines: Line[], findings
   return {
     ...reviewed(lines, findings),
     problems: problems.map((p, i) => ({ lever: p.lever, text: p.problem, question: p.ask || USUAL_PROBLEMS[p.lever].ask, found: quoteOf(lines, findings.problems.find((f) => f.problem === i)) })),
+  }
+}
+
+/** Progress counts a rep's latest reviewed calls, this many at most. */
+export const PROGRESS_CALLS = 10
+/** Fewer reviewed calls than this say nothing about a habit. */
+export const PROGRESS_MIN_CALLS = 3
+
+/** How often a rep got each thing in their latest reviewed practice calls. */
+export interface PracticeProgress {
+  calls: number
+  numbers: { lever: Lever; found: number }[]
+  problem: number
+  nextStep: number
+  /** The number missed most. Null when none was missed, or there are too few calls to say. */
+  weakest: Lever | null
+}
+
+/** Counts what was found. `reviews` is newest first; older ones than the latest ten are left out. */
+export function practiceProgress(reviews: PracticeReview[]): PracticeProgress {
+  const latest = reviews.slice(0, PROGRESS_CALLS)
+  const count = (got: (r: PracticeReview) => unknown) => latest.filter(got).length
+  const numbers = LEVERS.map((lever) => ({ lever, found: count((r) => r.numbers.find((n) => n.lever === lever)?.found) }))
+  const least = numbers.reduce((a, b) => (b.found < a.found ? b : a))
+  return {
+    calls: latest.length,
+    numbers,
+    problem: count((r) => r.problem.found),
+    nextStep: count((r) => r.nextStep),
+    weakest: latest.length >= PROGRESS_MIN_CALLS && least.found < latest.length ? least.lever : null,
   }
 }

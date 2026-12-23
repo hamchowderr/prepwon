@@ -1,5 +1,5 @@
 import type { ControlDb } from "@prepwon/db";
-import { type Line, matchPlaybook, PLAYBOOK_TEMPLATES, type PracticeReview } from "@prepwon/domain";
+import { type Line, matchPlaybook, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
 import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 
@@ -89,6 +89,19 @@ export async function practiceCalls(db: Db, bookingId: string | null, viewer: Vi
     args: [bookingId, viewer.owner, viewer.userId],
   });
   return rows.map((r) => toPracticeCall(r, now));
+}
+
+/** How the viewer is doing in practice, or everyone when an owner looks, by user id. People with no reviewed calls are left out. */
+export async function progressByUser(db: Db, viewer: Viewer): Promise<Map<string, PracticeProgress>> {
+  const { rows } = await db.execute({
+    sql: `SELECT user_id, review FROM (
+        SELECT user_id, review, row_number() OVER (PARTITION BY user_id ORDER BY started_at DESC) AS n
+        FROM practice_calls WHERE review_status = 'ready' AND (? OR user_id = ?)
+      ) WHERE n <= ? ORDER BY user_id, n`,
+    args: [viewer.owner, viewer.userId, PROGRESS_CALLS],
+  });
+  const reviews = Map.groupBy(rows, (r) => String(r.user_id));
+  return new Map([...reviews].map(([id, own]) => [id, practiceProgress(own.map((r) => JSON.parse(String(r.review)) as PracticeReview))]));
 }
 
 /** How many calls in the industry stand in for a booking that was never practiced. */
