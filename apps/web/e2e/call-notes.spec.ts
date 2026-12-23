@@ -26,13 +26,20 @@ test("notes written after a call show on its report, and the notice links there 
   // The same things practice looks for, with both results side by side.
   const review = page.getByRole("region", { name: "Real Call Review" });
   await expect(review.getByText("3 of 5 numbers · Rep spoke 41% of the words")).toBeVisible();
-  // The review is the longest part, so it spans the page instead of leaving a column empty beside it.
-  const [outcomeBox, notesBox, reviewBox] = await Promise.all(
-    [page.getByRole("heading", { name: "Call Outcome" }), page.getByRole("heading", { name: "Call Notes" }), review].map((l) => l.boundingBox()),
-  );
-  expect(reviewBox!.x).toBeLessThan(outcomeBox!.x);
-  expect(reviewBox!.x + reviewBox!.width).toBeGreaterThan(notesBox!.x);
-  const row = (name: string) => review.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  // The four parts are short cards, two by two: each row starts and ends together.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cards = await Promise.all(["Call Outcome", "Follow-Up Page", "Call Notes", "Real Call Review"].map(async (title) => (await page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }).boundingBox())!));
+  for (const [left, right] of [[cards[0]!, cards[1]!], [cards[2]!, cards[3]!]] as const) {
+    expect(Math.round(left.y)).toBe(Math.round(right.y));
+    expect(Math.round(left.height)).toBe(Math.round(right.height));
+    expect(Math.round(left.width)).toBe(Math.round(right.width));
+  }
+  await notes.getByRole("button", { name: "Read All Notes" }).click();
+  await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  const said = page.getByRole("dialog", { name: "What Was Said" });
+  const row = (name: string) => said.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const problem = row("Problem · Conversion");
   await expect(problem.getByLabel("Missed in practice")).toBeVisible();
   await expect(problem.getByLabel("Found on the real call")).toBeVisible();
@@ -99,14 +106,20 @@ test("a recorded call plays from its report, and from a quote's moment", async (
   await seedCallNotes(company, "ready", true);
   await page.goto(`${base()}/app/report/bk1`);
   const review = page.getByRole("region", { name: "Real Call Review" });
+  const said = page.getByRole("dialog", { name: "What Was Said" });
   const sound = page.getByLabel("The Call's Sound");
   await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
   await expect(sound).toHaveCount(0);
-  // Only the quote whose line is known has a moment.
-  await expect(review.getByRole("button", { name: /^Hear It/ })).toHaveCount(1);
-  await review.getByRole("button", { name: "Hear It · 0:04" }).click();
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  // The player moves beside the quotes. Only the quote whose line is known has a moment.
+  await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
+  await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(1);
+  await said.getByRole("button", { name: "Hear It · 0:04" }).click();
   await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(4);
   await sound.evaluate((a: HTMLAudioElement) => a.pause());
+  await page.keyboard.press("Escape");
+  await expect(said).toHaveCount(0);
+  await expect(sound).toHaveCount(1);
   const shots = process.env.SHOTS_DIR;
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -118,7 +131,9 @@ test("a recorded call plays from its report, and from a quote's moment", async (
   await review.getByRole("button", { name: "Delete Sound" }).click();
   await review.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(review.getByText("The recording was deleted.")).toBeVisible();
-  await expect(review.getByRole("button", { name: /^Hear It/ })).toHaveCount(0);
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  await expect(said.getByText("The recording was deleted.")).toBeVisible();
+  await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(0);
 });
 
 test("a call with no recording shows no player", async ({ page }) => {
@@ -127,6 +142,7 @@ test("a call with no recording shows no player", async ({ page }) => {
   await seedPastCall(company);
   await seedCallNotes(company);
   await page.goto(`${base()}/app/report/bk1`);
-  await expect(page.getByRole("region", { name: "Real Call Review" })).toBeVisible();
+  await page.getByRole("button", { name: "Read What Was Said" }).click();
+  await expect(page.getByRole("dialog", { name: "What Was Said" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Play The Call|Hear It)/ })).toHaveCount(0);
 });

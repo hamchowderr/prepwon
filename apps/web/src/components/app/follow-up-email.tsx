@@ -34,17 +34,7 @@ export function FollowUpEmail({
   const id = useId();
   const [copied, setCopied] = useState(false);
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 border-t border-pw-line pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`${id}-title`} className="m-0 text-sm font-bold text-pw-ink">
-          Follow-Up Email
-        </h3>
-        {email && (
-          <button type="button" onClick={onWrite} disabled={busy !== null} className="text-sm font-semibold text-pw-accent hover:underline disabled:opacity-60">
-            {busy === "email" ? "Writing…" : "Write It Again"}
-          </button>
-        )}
-      </div>
+    <>
       {!email ? (
         <>
           <p className="m-0 text-sm text-pw-ink2">A short email with the page link, written from the call and your outcome. You send it from your own email.</p>
@@ -54,7 +44,12 @@ export function FollowUpEmail({
         </>
       ) : (
         <>
-          <p className="m-0 text-sm text-pw-ink2">{to ? `To ${to}` : "This booking has no email address, so you add it in your own email."}</p>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="m-0 text-sm text-pw-ink2">{to ? `To ${to}` : "This booking has no email address, so you add it in your own email."}</p>
+            <button type="button" onClick={onWrite} disabled={busy !== null} className="flex-none cursor-pointer text-sm font-semibold text-pw-accent hover:underline disabled:opacity-60">
+              {busy === "email" ? "Writing…" : "Write It Again"}
+            </button>
+          </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-subject`} className="text-sm font-bold text-pw-ink">
               Subject
@@ -86,6 +81,6 @@ export function FollowUpEmail({
           )}
         </>
       )}
-    </section>
+    </>
   );
 }

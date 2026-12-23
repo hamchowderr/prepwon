@@ -12,7 +12,7 @@ export function TypedNotesForm({ bookingId, typed }: { bookingId: string; typed:
   return (
     <Panel className="flex flex-col" aria-labelledby={`${id}-title`}>
       <PanelHead id={`${id}-title`} title="What Was Said On The Call" />
-      <form action={action} noValidate className="flex grow flex-col gap-3 px-5 pb-5">
+      <form action={action} noValidate className="flex grow flex-col gap-3 px-4 pb-5 sm:px-5">
         <input type="hidden" name="bookingId" value={bookingId} />
         <p id={`${id}-help`} className="m-0 text-sm text-pw-ink2">
           There is no recording to write from. Type what you remember: what they want, what is in the way, any numbers they gave and what you agreed.
