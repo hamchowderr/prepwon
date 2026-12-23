@@ -23,8 +23,9 @@ export async function orgsForSignedIn(
   user: { id: string; email: string },
   preferred?: string | null,
 ): Promise<{ orgs: UserOrg[]; org: UserOrg | null }> {
-  await teamStore(control.client).acceptInvites(user.id, user.email);
-  const orgs = await control.orgsForUser(user.id);
+  // Every page asks, and an invite is rare: read both at once, and again only after joining.
+  const [joined, before] = await Promise.all([teamStore(control.client).acceptInvites(user.id, user.email), control.orgsForUser(user.id)]);
+  const orgs = joined.length > 0 ? await control.orgsForUser(user.id) : before;
   return { orgs, org: pickOrg(orgs, preferred) };
 }
 
