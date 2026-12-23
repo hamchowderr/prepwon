@@ -12,14 +12,15 @@ export const dynamic = "force-dynamic";
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 const NOTICE: Record<string, { tone: "good" | "warn"; text: string }> = {
-  connected: { tone: "good", text: "Your calendar is connected. Meetings with a link and someone from outside your company get a bot." },
+  connected: { tone: "good", text: "Your calendar is connected. Sales calls get a report and a bot." },
   removed: { tone: "good", text: "The calendar is disconnected. Its meetings no longer get a bot." },
   failed: { tone: "warn", text: "That didn't work: the calendar sign-in did not finish. Try again, and allow Prepwon to read your calendar." },
   "not-removed": { tone: "warn", text: "That calendar could not be disconnected. Try again in a moment." },
   skipped: { tone: "good", text: "Skipped. No bot joins that meeting." },
   unskipped: { tone: "good", text: "The bot is back on that meeting." },
-  sales: { tone: "good", text: "Saved. Prepwon writes a report for that meeting." },
-  "not-sales": { tone: "good", text: "Saved. That meeting gets no report; its bot still joins." },
+  sales: { tone: "good", text: "Saved. Prepwon writes a report for that meeting. A bot joins if it has a meeting link." },
+  "not-sales": { tone: "good", text: "Saved. That meeting gets no report and no bot, and neither do later ones with the same guest." },
+  "bot-only": { tone: "good", text: "Saved. A bot joins that meeting, with no report." },
   "skip-failed": { tone: "warn", text: "That meeting could not be changed. Try again in a moment." },
 };
 
