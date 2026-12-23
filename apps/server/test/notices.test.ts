@@ -1,5 +1,5 @@
 /**
- * Notice copies in Slack, Microsoft Teams and Telegram through the real Chat SDK
+ * Notice copies in Slack, Microsoft Teams, Telegram and Discord through the real Chat SDK
  * adapters. Each platform's API is a fake HTTP server on localhost (the adapters'
  * `apiUrl`), which records every call; inbound Telegram and Teams messages go
  * through the server's webhook handler like the platforms send them.
@@ -12,7 +12,7 @@ import { MastraStateAdapter } from '@mastra/core/channels';
 import { LibSQLStore } from '@mastra/libsql';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { noticeChannels, type NoticeChannels, type NoticeChannelsConfig } from '../src/notices/channels.ts';
+import { noticeChannels, type NoticeChannels, type NoticeChannelsConfig, noticeChannelsConfigFromEnv } from '../src/notices/channels.ts';
 import { appNotifier } from '../src/notices/store.ts';
 import { PUBLIC_URL, signIn, tempDir, testServer, tick } from './helpers.ts';
 
@@ -30,6 +30,13 @@ interface Call {
   body: string;
 }
 
+/** Discord's refusal of a message, with its own error number. */
+class Refused extends Error {
+  constructor(readonly code: number) {
+    super('Cannot send messages to this user');
+  }
+}
+
 /** A fake platform API: answers by path and records every request. */
 async function fakeApi(answer: (path: string, body: string) => unknown) {
   const calls: Call[] = [];
@@ -44,9 +51,10 @@ async function fakeApi(answer: (path: string, body: string) => unknown) {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     calls.push({ method: req.method ?? 'GET', path, body });
     const out = answer(path, body);
-    const status = out === undefined ? 404 : out instanceof Error ? 500 : 200;
+    const refused = out instanceof Refused;
+    const status = out === undefined ? 404 : refused ? 403 : out instanceof Error ? 500 : 200;
     res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(out instanceof Error ? { ok: false, error: out.message } : (out ?? { ok: false, error: 'not_found' })));
+    res.end(JSON.stringify(refused ? { message: out.message, code: out.code } : out instanceof Error ? { ok: false, error: out.message } : (out ?? { ok: false, error: 'not_found' })));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -78,15 +86,27 @@ const teamsAnswer = (path: string) => {
   return {};
 };
 
+/** `refuse`: the error number Discord answers messages with, while set. */
+const discordAnswer = (discord: { refuse?: number }) => (path: string) => {
+  if (path.endsWith('/oauth2/token')) return { access_token: 'person-token', token_type: 'Bearer', expires_in: 604_800, scope: 'identify' };
+  if (path.endsWith('/users/@me')) return { id: '80351110224678912', username: 'samr', global_name: 'Sam Rivera' };
+  if (path.endsWith('/users/@me/channels')) return { id: '319674150115610528', type: 1 };
+  if (path.endsWith('/messages')) return discord.refuse ? new Refused(discord.refuse) : { id: '1', channel_id: '319674150115610528', content: '' };
+  return undefined;
+};
+
 async function setup(options: { telegramFails?: boolean } = {}) {
   const dir = tempDir();
   const telegram = await fakeApi(telegramAnswer({ send: options.telegramFails }));
   const slack = await fakeApi(slackAnswer);
   const teams = await fakeApi(teamsAnswer);
+  const discordState: { refuse?: number } = {};
+  const discord = await fakeApi(discordAnswer(discordState));
   const config: NoticeChannelsConfig = {
     slack: { clientId: 'slack-client', clientSecret: 'slack-secret', signingSecret: 'slack-signing', encryptionKey: SLACK_KEY, apiUrl: `${slack.url}/api/` },
     teams: { appId: 'teams-app', installUrl: 'https://teams.microsoft.com/l/app/teams-app', apiUrl: teams.url, token: async () => FAKE_JWT, webhookVerifier: () => true },
     telegram: { botToken: '123:abc', secretToken: TELEGRAM_SECRET, userName: 'prepwon_test_bot', apiUrl: telegram.url },
+    discord: { clientId: 'discord-client', clientSecret: 'discord-secret', botToken: 'discord-bot-token', apiUrl: discord.url },
   };
   const storage = new LibSQLStore({ id: 'notices-test', url: `file:${join(dir, 'mastra.db')}` });
   await storage.init();
@@ -173,6 +193,8 @@ async function setup(options: { telegramFails?: boolean } = {}) {
     telegram,
     slack,
     teams,
+    discord,
+    discordState,
     api,
     connect,
     linked,
@@ -297,6 +319,71 @@ describe('notices in chat apps', () => {
     // The same state again lands on "expired".
     const again = await t.server.handlers.slackCallback(new Request(`${PUBLIC_URL}/notices/slack/callback?code=slack-code&state=${state}`));
     expect(again.headers.get('location')).toBe(`${APP_URL}/app/connections?slack=expired`);
+  });
+
+  const discordReturn = async (t: Awaited<ReturnType<typeof setup>>, state: string, extra = '') => {
+    const res = await t.server.handlers.discordCallback(new Request(`${PUBLIC_URL}/notices/discord/callback?code=discord-code&state=${state}${extra}`));
+    expect(res.status).toBe(302);
+    return res.headers.get('location')!;
+  };
+  const stateOf = (url: string) => new URL(url).searchParams.get('state')!;
+
+  it('links Discord by sign-in with a first direct message and copies notices there', async () => {
+    const t = await setup();
+    const step = await t.connect(t.rep, 'discord');
+    expect(step.kind).toBe('redirect');
+    const authorize = new URL(step.url);
+    expect(authorize.origin + authorize.pathname).toBe('https://discord.com/oauth2/authorize');
+    expect(authorize.searchParams.get('client_id')).toBe('discord-client');
+    expect(authorize.searchParams.get('scope')).toBe('identify');
+    expect(authorize.searchParams.get('redirect_uri')).toBe(`${PUBLIC_URL}/notices/discord/callback`);
+
+    expect(await discordReturn(t, stateOf(step.url))).toBe(`${APP_URL}/app/connections?discord=connected`);
+    expect(sent(t.discord.calls, '/users/@me/channels')[0]!.body).toContain('80351110224678912');
+    expect(sent(t.discord.calls, '/channels/319674150115610528/messages')[0]!.body).toContain('Connected. Your Prepwon notices come here now.');
+    expect(await t.linked(t.rep)).toEqual([expect.objectContaining({ platform: 'discord', label: 'Sam Rivera' })]);
+
+    await t.notify({ userId: t.rep.userId, kind: 'notes_ready', text: 'Notes from your call are ready.', link: '/app/report/bk1' });
+    const copy = sent(t.discord.calls, '/channels/319674150115610528/messages');
+    expect(copy).toHaveLength(2);
+    expect(copy[1]!.body).toContain('Notes from your call are ready.');
+    expect(copy[1]!.body).toContain(`${APP_URL}/app/report/bk1`);
+    expect(copy[1]!.body).toContain('Open In Prepwon');
+
+    // The same state again lands on "expired".
+    expect(await discordReturn(t, stateOf(step.url))).toBe(`${APP_URL}/app/connections?discord=expired`);
+  });
+
+  it('asks a person who shares no Discord server with the bot to add it to one, once', async () => {
+    const t = await setup();
+    t.discordState.refuse = 50278;
+    const next = new URL(await discordReturn(t, stateOf((await t.connect(t.rep, 'discord')).url)));
+    expect(next.origin + next.pathname).toBe('https://discord.com/oauth2/authorize');
+    expect(next.searchParams.get('scope')).toBe('identify bot');
+    expect(await t.linked(t.rep)).toEqual([]);
+
+    // Added, and messages still refused: it says so instead of asking again.
+    expect(await discordReturn(t, stateOf(next.toString()), '&guild_id=1')).toBe(`${APP_URL}/app/connections?discord=failed`);
+    expect(await t.linked(t.rep)).toEqual([]);
+
+    const again = new URL(await discordReturn(t, stateOf((await t.connect(t.rep, 'discord')).url)));
+    t.discordState.refuse = undefined;
+    expect(await discordReturn(t, stateOf(again.toString()), '&guild_id=1')).toBe(`${APP_URL}/app/connections?discord=connected`);
+    expect(await t.linked(t.rep)).toHaveLength(1);
+  });
+
+  it('says when Discord blocks direct messages or the sign-in was cancelled', async () => {
+    const t = await setup();
+    t.discordState.refuse = 50007;
+    expect(await discordReturn(t, stateOf((await t.connect(t.rep, 'discord')).url))).toBe(`${APP_URL}/app/connections?discord=blocked`);
+    expect(await t.linked(t.rep)).toEqual([]);
+    expect(await discordReturn(t, 'x', '&error=access_denied')).toBe(`${APP_URL}/app/connections?discord=failed`);
+  });
+
+  it('reads the Discord app from the environment only when every value is set', () => {
+    const env = { DISCORD_CLIENT_ID: 'id', DISCORD_CLIENT_SECRET: 'secret', DISCORD_BOT_TOKEN: 'token' };
+    expect(noticeChannelsConfigFromEnv(env).discord).toEqual({ clientId: 'id', clientSecret: 'secret', botToken: 'token' });
+    expect(noticeChannelsConfigFromEnv({ ...env, DISCORD_BOT_TOKEN: ' ' }).discord).toBeUndefined();
   });
 
   it('stops copying to a rep who left the company, and only members manage links', async () => {

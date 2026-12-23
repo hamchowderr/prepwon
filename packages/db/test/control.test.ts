@@ -227,12 +227,13 @@ describe('org database migrations', () => {
     const sql = ORG_MIGRATIONS[last]!.trim();
     const [, table, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
     const [, kind, name] = /^CREATE (TABLE|INDEX) (\w+)/.exec(sql) ?? [];
-    await orgDb.execute(column ? `ALTER TABLE ${table} DROP COLUMN ${column}` : `DROP ${kind} ${name}`);
+    const [, from, to] = /^ALTER TABLE (\w+) RENAME TO (\w+)/.exec(sql) ?? [];
+    await orgDb.execute(to ? `ALTER TABLE ${to} RENAME TO ${from}` : column ? `ALTER TABLE ${table} DROP COLUMN ${column}` : `DROP ${kind} ${name}`);
     const made = async (client: typeof orgDb) => {
       const { rows } = await client.execute(
         column
           ? { sql: 'SELECT count(*) AS n FROM pragma_table_info(?) WHERE name = ?', args: [table!, column] }
-          : { sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [name!] },
+          : { sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [to ?? name!] },
       );
       return Number(rows[0]!.n);
     };
