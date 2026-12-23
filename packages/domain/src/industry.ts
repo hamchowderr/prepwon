@@ -6,10 +6,24 @@
 import type { CapacityUnit } from './capacity.ts'
 import { type Comparison, comparisonsFor } from './comparisons.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
-import type { FixStage, Lever } from './levers.ts'
+import type { FixStage, Lever, PlaybookValues } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
 import type { Problem, Report, ReportQuestion } from './report.ts'
 import { mixQuestion, pickVariant } from './variants.ts'
+
+/** What an owner with a problem tells a rep on a practice call. All of it is made up, and a report never shows it. */
+export type OwnerScene = {
+  /** What the owner asks for as the call opens. It is not the problem. */
+  wants: string
+  /** What happens day to day, told only when the rep asks about it. */
+  day: string
+  /** What they tried before, or worry about. */
+  tried: string
+  /** What else puts this owner off. */
+  putsOff: string
+  /** The owner's numbers a year and what they count as an enquiry, where the industry's own describe another kind of business. */
+  numbers?: PlaybookValues & { counts: string }
+}
 
 /** Something that often goes wrong in an industry. It says nothing about one business until research or the owner confirms it. */
 export type UsualProblem = {
@@ -25,6 +39,8 @@ export type UsualProblem = {
   kinds?: string[]
   /** The variants it does not fit, by id. */
   except?: string[]
+  /** The detail behind it, for the owner of a practice call. */
+  scene?: OwnerScene
 }
 
 export type IndustryTalk = {

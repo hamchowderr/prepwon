@@ -188,7 +188,7 @@ describe('practice with no booking', () => {
     expect(INDUSTRY_TALK[id]!.problems.map((p) => p.problem)).toContain(owner.problem.text);
     const { room } = await begin(t, Promise.resolve(res));
     const { prompt, opening } = (await (await t.send('begin', { room })).json()) as { prompt: string; opening: string };
-    expect(opening).toBe(`Hello, ${owner.name} speaking.`);
+    expect(opening).toBe([`Hello, ${owner.name} speaking.`, owner.scene?.wants].filter(Boolean).join(' '));
     expect(prompt).toContain(owner.problem.text);
   });
 

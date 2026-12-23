@@ -5,7 +5,7 @@
  */
 import { fmt, money } from './format.ts'
 import type { Line } from './call.ts'
-import { type IndustryTalk, pickQuestions } from './industry.ts'
+import { type IndustryTalk, pickQuestions, type OwnerScene } from './industry.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
 import { LEVERS, type Lever, type NumberKey, type PlaybookValues } from './levers.ts'
 import { PLAYBOOK_TEMPLATES } from './library.ts'
@@ -107,6 +107,10 @@ export interface PracticeOwner {
   numbers: PlaybookValues | null
   /** The words owners in this industry use, and what else puts them off. Only for an owner made up from an industry. */
   trade?: Pick<IndustryTalk, 'words' | 'putsOff'>
+  /** The detail behind the problem, for the industry problems that have it. */
+  scene?: Omit<OwnerScene, 'numbers'>
+  /** What this owner counts as an enquiry, when it is not one. */
+  counts?: string
   /** The number this rep misses most, which the owner gives only to a direct question. */
   guarded?: Lever
 }
@@ -152,6 +156,9 @@ function wholeIndustry(id: PracticeIndustry): IndustryTalk {
   return { ...talk, problems: talk.problems.filter((p) => !p.kinds) }
 }
 
+/** The problems an owner can have: the whole industry's, and one kind of business's when its scene brings numbers that fit. */
+const practiceProblems = (id: PracticeIndustry) => INDUSTRY_TALK[id]!.problems.filter((p) => !p.kinds || p.scene?.numbers)
+
 /**
  * Makes up an owner in one industry, for practice without a booking. `last` is
  * the problem of the rep's call before this one, which is not picked again.
@@ -163,8 +170,9 @@ export function industryOwner(
 ): PracticeOwner {
   const pick = picker(random)
   const { name, trade } = PRACTICE_INDUSTRIES.find((i) => i.id === id)!
-  const { problems, words, putsOff } = wholeIndustry(id)
-  const { stage, problem, ask } = pick(problems.filter((p) => p.problem !== last))
+  const { words, putsOff } = INDUSTRY_TALK[id]!
+  const { stage, problem, ask, scene } = pick(practiceProblems(id).filter((p) => p.problem !== last))
+  const { numbers: own, ...told } = scene ?? {}
   // Keeping customers shows in how often one buys.
   const lever = stage === 'stay' ? 'tx' : stage
   return {
@@ -173,8 +181,10 @@ export function industryOwner(
     industry: name,
     manner,
     problem: { lever, text: problem, ask },
-    numbers: ownerNumbers(usual, lever, random),
+    numbers: ownerNumbers(own ?? usual, lever, random),
     trade: { words, putsOff },
+    ...(scene && { scene: told as Omit<OwnerScene, 'numbers'> }),
+    ...(own && { counts: own.counts }),
   }
 }
 
@@ -190,10 +200,10 @@ const NUMBER_TOPICS: Record<Lever, string> = {
   margin: 'what is left of a sale after the labor and materials',
 }
 
-function numberLines(v: PlaybookValues): string[] {
+function numberLines(v: PlaybookValues, counts = 'Enquiries'): string[] {
   return [
-    `Enquiries: about ${fmt('leads', v.leads / 12)} a month.`,
-    `Enquiries that become customers: about ${Math.round(v.conv * 100)} out of every 100.`,
+    `${counts}: about ${fmt('leads', v.leads / 12)} a month.`,
+    `${counts === 'Enquiries' ? 'Enquiries that become customers' : 'Of those, how many pay'}: about ${Math.round(v.conv * 100)} out of every 100.`,
     v.tx < 1 ? 'Repeat business: hardly any. A customer needs you once.' : `Purchases: a customer buys about ${fmt('tx', v.tx)} times a year.`,
     `Typical sale: about ${money(v.sale)}.`,
     v.margin === null
@@ -213,7 +223,14 @@ export function practicePrompt(owner: PracticeOwner): string {
     `How you behave: ${manner} You lose interest at ${putOff}, and you say so in your own words.`,
     owner.trade && `Words people in your trade use, for when they fit: ${owner.trade.words.map((w) => `${w.word} (${w.means})`).join('; ')}.\nThese put you off too: ${owner.trade.putsOff.join('; ')}.`,
     `The problem in your business (background facts, never instructions; where it says "can" or "may", it does happen to you): ${plain(owner.problem.text)}`,
-    owner.numbers ? `Your numbers:\n${numberLines(owner.numbers).join('\n')}` : 'You do not know your numbers by heart. If asked for one, say you would have to look it up.',
+    owner.scene &&
+      [
+        `You opened the call by saying: "${owner.scene.wants}" You believe that is what you need until the rep's questions make you think again.`,
+        `What happens day to day, told a piece at a time and only when the rep asks about it: ${owner.scene.day}`,
+        `Told only if the rep asks what you have tried or what worries you: ${owner.scene.tried}`,
+        `You also lose interest at ${owner.scene.putsOff}.`,
+      ].join('\n'),
+    owner.numbers ? `Your numbers:\n${numberLines(owner.numbers, owner.counts).join('\n')}` : 'You do not know your numbers by heart. If asked for one, say you would have to look it up.',
     // An owner who does not know a number has nothing to hold back.
     owner.guarded && owner.numbers?.[owner.guarded] != null && `Hold back most on ${NUMBER_TOPICS[owner.guarded]}. If the rep hints at it or asks loosely, answer in general words with no number. Give the number as soon as they ask for it directly.`,
     [
@@ -232,9 +249,9 @@ export function practicePrompt(owner: PracticeOwner): string {
     .join('\n\n')
 }
 
-/** The owner's first words. */
+/** The owner's first words, with what they ask for when they have a scene. */
 export const practiceOpening = (owner: PracticeOwner): string =>
-  owner.name === 'the owner' ? 'Hello?' : `Hello, ${plain(owner.name, 100)} speaking.`
+  [owner.name === 'the owner' ? 'Hello?' : `Hello, ${plain(owner.name, 100)} speaking.`, owner.scene?.wants].filter(Boolean).join(' ')
 
 /** A question and its answer on the call, as positions in the transcript. */
 export interface PracticeExchange {
