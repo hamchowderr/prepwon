@@ -179,7 +179,7 @@ export function LookActions() {
           replace(collapse === "expanded" ? next : { ...next, sidebarCollapsible: collapse });
           setOpen(collapse === "expanded");
         }}
-        className={cn(secondaryAction, "px-2 whitespace-nowrap sm:min-h-8")}
+        className={cn(secondaryAction, "px-2 leading-tight sm:min-h-8")}
       >
         <Shuffle className="size-4" aria-hidden="true" />
         Random
@@ -190,7 +190,7 @@ export function LookActions() {
           setOpen(true);
           reset();
         }}
-        className={cn(secondaryAction, "px-2 whitespace-nowrap sm:min-h-8")}
+        className={cn(secondaryAction, "px-2 leading-tight sm:min-h-8")}
       >
         <RotateCcw className="size-4" aria-hidden="true" />
         Reset to Default

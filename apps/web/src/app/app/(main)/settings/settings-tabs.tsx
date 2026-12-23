@@ -16,12 +16,12 @@ export function SettingsTabs({ initial, panels }: { initial: SettingsTab; panels
   };
   return (
     <Tabs value={open} onValueChange={choose} className="flex flex-1 flex-col gap-4">
-      <TabsList aria-label="Settings" className="flex w-full gap-1 group-data-[orientation=horizontal]/tabs:h-auto rounded-pw-14 bg-pw-panel p-1.5 sm:w-fit">
+      <TabsList aria-label="Settings" className="flex w-full items-stretch gap-1 group-data-[orientation=horizontal]/tabs:h-auto rounded-pw-14 bg-pw-panel p-1.5 sm:w-fit">
         {SETTINGS_TABS.map((t) => (
           <TabsTrigger
             key={t.id}
             value={t.id}
-            className="h-auto flex-auto rounded-pw-10 px-1.5 transition-colors py-2 text-xs sm:text-sm font-bold text-pw-ink2 sm:px-4 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
+            className="h-auto min-w-0 flex-auto rounded-pw-10 px-1 transition-colors py-2 text-xs leading-tight font-bold whitespace-normal sm:text-sm sm:whitespace-nowrap text-pw-ink2 sm:px-4 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
           >
             {t.label}
           </TabsTrigger>

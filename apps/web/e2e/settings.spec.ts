@@ -8,6 +8,16 @@ const shot = async (page: Page, name: string, fullPage = false) => {
   await page.screenshot({ path: `${process.env.SHOTS_DIR}/settings-${name}.png`, fullPage });
 };
 
+/** Tabs that stick out of their bar, or whose words stick out of them. */
+const tabsOutside = (tabs: Locator) =>
+  tabs.evaluate((list) => {
+    const bar = list.getBoundingClientRect();
+    return [...list.children].filter((tab) => {
+      const box = tab.getBoundingClientRect();
+      return box.top < bar.top || box.bottom > bar.bottom || box.left < bar.left || box.right > bar.right || tab.scrollWidth > tab.clientWidth;
+    }).length;
+  });
+
 test("Settings opens one tab at a time, each fits and fills the screen, and the open tab survives a reload", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -64,13 +74,7 @@ test("Settings opens one tab at a time, each fits and fills the screen, and the 
         });
       await expect.poll(past, { message: `${name} runs past the side at ${width}px`, timeout: 2000 }).toEqual([]);
       // Every tab sits inside the tab bar. Measured in one step, because the bar moves as the page settles after a resize.
-      const outside = await tabs.evaluate((list) => {
-        const bar = list.getBoundingClientRect();
-        return [...list.children].filter((tab) => {
-          const box = tab.getBoundingClientRect();
-          return box.top < bar.top || box.bottom > bar.bottom || box.left < bar.left || box.right > bar.right;
-        }).length;
-      });
+      const outside = await tabsOutside(tabs);
       expect(outside, `tabs outside their bar at ${width}px`).toBe(0);
       // No option's words or picture run past its own box.
       const spilt = await page.evaluate(() =>
@@ -81,4 +85,28 @@ test("Settings opens one tab at a time, each fits and fills the screen, and the 
     }
   }
   expect(errors).toEqual([]);
+});
+
+test("the tabs fit a small phone in every font, and where text is drawn a little wider", async ({ page }) => {
+  const stamp = Date.now();
+  await signUp(page, `wide-${stamp}@agency.example`, `Wide Agency ${stamp}`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${base()}/app/settings?tab=appearance`);
+  await page.getByRole("radiogroup", { name: "Scale" }).getByRole("radio", { name: "LG" }).click();
+  const tabs = page.getByRole("tablist", { name: "Settings" });
+  const fits = async (how: string) => {
+    await page.evaluate(() => document.fonts.ready);
+    expect(await tabsOutside(tabs), `tabs outside their bar in ${how}`).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `runs past the side in ${how}`).toBeLessThanOrEqual(0);
+  };
+  const fonts = page.getByRole("radiogroup", { name: "Font", exact: true }).getByRole("radio");
+  for (const font of await fonts.all()) {
+    await font.click();
+    await fits((await font.textContent())!);
+  }
+  await fonts.filter({ hasText: "Montserrat" }).click();
+  await shot(page, "wide-montserrat");
+  // Machines draw the same font a few pixels apart; the tabs need room for that.
+  await page.addStyleTag({ content: "[role=tab] { letter-spacing: 0.5px }" });
+  await fits("wider letters");
 });
