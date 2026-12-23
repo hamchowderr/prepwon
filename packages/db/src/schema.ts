@@ -410,4 +410,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE deals ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
   // What the page's Stripe link charges every month, beside pay_amount. NULL on a link made before it could.
   'ALTER TABLE follow_ups ADD COLUMN pay_monthly REAL',
+  // A report being made again, or why its last run could not replace it: ReportRun in the server's report/keep.ts.
+  'ALTER TABLE reports ADD COLUMN run TEXT CHECK (run IS NULL OR json_valid(run))',
 ];
