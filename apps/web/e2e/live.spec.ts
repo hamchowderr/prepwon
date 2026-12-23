@@ -102,7 +102,7 @@ test("two calls live at once both show, and each opens its own room", async ({ p
 
   await seedLiveCalls(company, CALL_ID);
   await page.reload();
-  const rows = page.getByRole("list", { name: "Live calls" }).getByRole("link");
+  const rows = page.getByRole("list", { name: "Live Calls" }).getByRole("link");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("Dana Ortiz");
   await expect(rows.nth(0)).toContainText("Live · 12 Min");
@@ -119,6 +119,11 @@ test("two calls live at once both show, and each opens its own room", async ({ p
     const shots = process.env.SHOTS_DIR;
     if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/live-calls-${width}.png`, fullPage: true });
   }
+
+  // Cards as big as what is in them, side by side and level, never one row across the page.
+  const [first, second] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!];
+  expect(first.width).toBeLessThan(480);
+  expect([second.y, second.height]).toEqual([first.y, first.height]);
 
   await rows.nth(0).click();
   await expect(page).toHaveURL(`${base()}/app/live/${CALL_ID}`);

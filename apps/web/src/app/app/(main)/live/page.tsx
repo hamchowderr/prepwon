@@ -2,12 +2,13 @@ import { Radio } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LocalTime } from "@/components/app/local-time";
-import { Chip, PageTitle, Panel, PanelHead, pageFrame, secondaryAction } from "@/components/app/parts";
+import { Chip, PageTitle, Panel, pageFrame, primaryAction, secondaryAction } from "@/components/app/parts";
+import { Refresh } from "@/components/app/refresh";
 import { bookedCalls } from "@/lib/server/calls";
 import { liveCalls, liveLabel } from "@/lib/server/live-calls";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
-import { Refresh } from "@/components/app/refresh";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Live Calls" };
 export const dynamic = "force-dynamic";
@@ -24,51 +25,51 @@ export default async function LiveCallsPage() {
     <div className={pageFrame}>
       <Refresh />
       <PageTitle title="Live Calls" lede="Calls your team is on now, or that start in the next 15 minutes." />
-      <Panel>
-        <PanelHead title="On Now" aside={`${calls.length}`} />
-        {calls.length === 0 ? (
-          <div className="flex flex-col items-start gap-3 px-5 pb-5">
-            <p className="m-0 text-[0.9375rem] font-semibold text-pw-ink">No Calls Live Right Now</p>
-            <p className="m-0 text-sm text-pw-ink2">
-              {next?.startsAt ? (
-                <>
-                  Next: {next.prospect.name} on <LocalTime iso={next.startsAt} />.{" "}
-                  <Link href={`/app/report/${next.bookingId}`} className="underline">
-                    Read The Report
-                  </Link>
-                </>
-              ) : (
-                "When a bot joins a call, it shows here and opens its own room."
-              )}
-            </p>
-            <Link href="/app/live/sample" className={secondaryAction}>
-              See How A Live Call Looks
-            </Link>
-          </div>
-        ) : (
-          <ul className="m-0 list-none px-5 pb-2" aria-label="Live calls">
-            {calls.map((c) => (
-              <li key={c.callId} className="border-t border-pw-line first:border-t-0">
-                <Link
-                  href={`/app/live/${c.callId}`}
-                  className="flex items-center justify-between gap-3 py-3 no-underline"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Radio className="size-4 shrink-0 text-pw-accent" aria-hidden="true" />
+      {calls.length === 0 ? (
+        <Panel className="flex flex-col items-start gap-3 p-5 sm:w-fit sm:max-w-xl">
+          <h2 className="m-0 text-base font-extrabold text-pw-ink">No Calls Live Right Now</h2>
+          <p className="m-0 text-sm text-pw-ink2">
+            {next?.startsAt ? (
+              <>
+                Next: {next.prospect.name} on <LocalTime iso={next.startsAt} />.{" "}
+                <Link href={`/app/report/${next.bookingId}`} className="underline">
+                  Read The Report
+                </Link>
+              </>
+            ) : (
+              "When a bot joins a call, it shows here and opens its own room."
+            )}
+          </p>
+          <Link href="/app/live/sample" className={secondaryAction}>
+            See How A Live Call Looks
+          </Link>
+        </Panel>
+      ) : (
+        <ul className="m-0 grid list-none auto-rows-fr gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3" aria-label="Live Calls">
+          {calls.map((c) => {
+            const on = new Date(c.startsAt) <= now;
+            return (
+              <li key={c.callId}>
+                <Link href={`/app/live/${c.callId}`} className="flex h-full flex-col gap-4 rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-pw-ink no-underline transition-colors hover:bg-pw-panel">
+                  <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0 leading-tight">
-                      <span className="block truncate text-[0.9375rem] font-semibold text-pw-ink">{c.title}</span>
-                      <span className="block truncate text-xs text-pw-ink3">
-                        {[c.rep, c.platform].filter(Boolean).join(" · ") || "From your booking tool"}
-                      </span>
+                      <span className="line-clamp-2 text-base font-bold break-words">{c.title}</span>
+                      <span className="mt-1 block truncate text-sm text-pw-ink2">{[c.rep, c.platform].filter(Boolean).join(" · ") || "From your booking tool"}</span>
                     </span>
+                    <Chip className="shrink-0" tone={on ? "live" : "plain"}>
+                      {liveLabel(c.startsAt, now)}
+                    </Chip>
                   </span>
-                  <Chip className="shrink-0" tone={new Date(c.startsAt) <= now ? "live" : "plain"}>{liveLabel(c.startsAt, now)}</Chip>
+                  <span className={cn(on ? primaryAction : secondaryAction, "mt-auto w-full")}>
+                    <Radio className="size-4" aria-hidden="true" />
+                    Open Live Call
+                  </span>
                 </Link>
               </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
