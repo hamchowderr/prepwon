@@ -106,7 +106,6 @@ test("a reached monthly cap says when practice is back", async ({ page }) => {
 test("a report lists its practice calls, and a review shows what was found and missed", async ({ page }) => {
   await seedPracticeCalls(await ready(page, "Reviewed Agency"));
   await page.goto(`${base()}/app/report/bk1`);
-  await page.getByRole("tab", { name: "Practice Calls" }).click();
   const list = page.getByRole("region", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");

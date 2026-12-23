@@ -4,7 +4,7 @@ import { CallNotesPanel } from "@/components/app/call-notes";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
-import { Chip, Panel, PanelHead } from "@/components/app/parts";
+import { Chip, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -18,6 +18,7 @@ import { practiceCalls, practiceState } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
 import { teamView } from "@/lib/server/team";
 import { requireOrg } from "@/lib/server/session";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Report" };
 export const dynamic = "force-dynamic";
@@ -68,28 +69,38 @@ export default async function BookingReportPage({
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
   const actions =
     call.report?.status !== "researching" && !call.cancelledAt ? (
-      <div className="flex flex-col items-start gap-1 sm:items-end">
+      <>
         <form action={runReportAgain}>
           <input type="hidden" name="bookingId" value={bookingId} />
-          <button
-            type="submit"
-            className="rounded-full border border-pw-line px-3 py-1 text-xs font-semibold whitespace-nowrap text-pw-ink2 hover:border-pw-ink3 hover:text-pw-ink"
-          >
+          <button type="submit" className={secondaryAction}>
             Run Report Again
           </button>
         </form>
-        {rerun === "failed" && <p className="m-0 text-xs text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
-      </div>
+        {rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
+      </>
     ) : null;
+  const hasFollowUp = res.status !== 503;
+  // A written follow-up page is long, so it gets its own column; until then the notes do. Only the placement changes,
+  // never the order in the page, so saving the outcome keeps what the rep is typing in the follow-up.
+  const longRight = "lg:col-start-2 lg:row-span-2 lg:row-start-1";
+  const written = !notes || !!followUp?.followUp;
   const afterCall = (
-    <>
-      {outcome}
-      {notes && <CallNotesPanel notes={notes} />}
-      {res.status !== 503 && <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />}
-    </>
+    <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
+      <div className="min-w-0">{outcome}</div>
+      {notes && (
+        <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
+          <CallNotesPanel notes={notes} />
+        </div>
+      )}
+      {hasFollowUp && (
+        <div className={cn("min-w-0", written && longRight)}>
+          <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />
+        </div>
+      )}
+    </div>
   );
   return (
-    <div className="px-5 py-6 sm:px-8">
+    <div className="px-5 py-5 sm:px-6">
       <ReportView call={call} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
