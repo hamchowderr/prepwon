@@ -73,12 +73,15 @@ export function ReportView({
   actions,
   practiceCalls,
   afterCall,
+  lastCall,
 }: {
   call: BookedCall;
   practice?: boolean;
   actions?: React.ReactNode;
   practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
+  /** What the last call with this prospect settled; the report opens with it. */
+  lastCall?: React.ReactNode;
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
@@ -134,6 +137,8 @@ export function ReportView({
           {actions}
         </div>
       </div>
+
+      {lastCall}
 
       <Tabs defaultValue={afterCall && (isOver(call) || !report) ? "after" : questions.length ? "questions" : "problems"} className="gap-4">
         <TabsList aria-label="Report" className="max-w-full flex-wrap justify-start gap-1 rounded-pw-14 bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto sm:rounded-full">
@@ -271,6 +276,7 @@ export function ReportView({
               <Panel className="self-start">
                 <PanelHead title="Numbers To Ask For" aside="The profit formula runs on what they say" />
                 <ul className="m-0 list-none px-5 pb-2">
+                  {report.numbersToAsk.length === 0 && <li className="py-3 text-sm text-pw-ink2">They gave you every number on an earlier call.</li>}
                   {report.numbersToAsk.map((n) => (
                     <li key={n.lever} className="flex flex-col gap-0.5 border-t border-pw-line py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
                       <span className="w-40 flex-none text-sm font-bold text-pw-ink">{n.name}</span>

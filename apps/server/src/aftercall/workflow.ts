@@ -3,7 +3,7 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
-import type { Report } from '@prepwon/domain';
+import { type Report, reportQuestions } from '@prepwon/domain';
 import { readableTranscript, type RecallClient } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -117,6 +117,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       const written = await writeCallNotes(deps.notesWriter, {
         prospect: { name: payload.prospectName ?? null, company: report?.company?.name || null },
         reportProblems: report?.problems?.map((p) => p.problem) ?? [],
+        questions: report ? [...reportQuestions(report), ...(report.numbersToAsk ?? []).map((n) => n.question)] : [],
         transcript: inputData.transcript,
         typed: inputData.typed,
       });

@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import type { ControlDb } from '@prepwon/db';
+import { type ControlDb, lastCallFor } from '@prepwon/db';
 import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, type UsualValues, type Values } from '@prepwon/domain';
 import { isRep } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
@@ -77,8 +77,15 @@ export function liveCalls(deps: LiveDeps) {
     return r?.content ? (JSON.parse(r.content as string) as Report) : null;
   }
 
+  /** The booking a calendar event's bot belongs to, if any. */
+  async function bookingOfEvent(orgId: string, callId: string): Promise<string | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT booking_id FROM calendar_bots WHERE id = ?', args: [callId] })).rows[0];
+    return (r?.booking_id as string | null | undefined) ?? null;
+  }
+
   /** A new call's state: the rep's name from their account, the prospect's from the booking, and their industry's unit from the report. */
-  async function fresh(orgId: string, ref: LiveCallRef): Promise<CallState> {
+  async function fresh(orgId: string, callId: string, ref: LiveCallRef): Promise<CallState> {
     let repName: string | null = null;
     let prospect: string | null = null;
     let unit: CapacityUnit | null = null;
@@ -92,7 +99,11 @@ export function liveCalls(deps: LiveDeps) {
       prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
       unit = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null)?.talk.unit ?? null;
     }
-    return newCall({ repName, prospect, unit });
+    // What they said on an earlier call still counts, so the coach does not ask for it again.
+    const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
+    const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
+    const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
+    return { ...newCall({ repName, prospect, unit }), said };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
@@ -105,7 +116,7 @@ export function liveCalls(deps: LiveDeps) {
   function update(orgId: string, callId: string, ref: LiveCallRef, change: (s: CallState) => CallState): Promise<CallState> {
     const e = entry(orgId, callId);
     const run = e.chain.then(async () => {
-      const before = (await read(orgId, callId)) ?? (await fresh(orgId, ref));
+      const before = (await read(orgId, callId)) ?? (await fresh(orgId, callId, ref));
       const after = change(before);
       const at = now().toISOString();
       const db = await deps.control.openOrgDb(orgId);
@@ -168,7 +179,7 @@ export function liveCalls(deps: LiveDeps) {
     /** The call's state; a call whose bot has heard nothing yet starts empty. */
     async state(orgId: string, callId: string, ref: LiveCallRef): Promise<CallState> {
       await entry(orgId, callId).chain;
-      return (await read(orgId, callId)) ?? (await fresh(orgId, ref));
+      return (await read(orgId, callId)) ?? (await fresh(orgId, callId, ref));
     },
 
     /** A finalized line: shown at once, read by the model after a quiet moment. */

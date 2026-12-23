@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CallNotesPanel } from "@/components/app/call-notes";
+import { LastCallPanel } from "@/components/app/last-call";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
@@ -14,7 +15,8 @@ import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { STAGE_NAMES } from "@prepwon/domain";
+import { lastCallFor } from "@prepwon/db";
+import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { practiceCalls, practiceState } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
 import { teamView } from "@/lib/server/team";
@@ -38,6 +40,9 @@ export default async function BookingReportPage({
   const db = await control.openOrgDb(org.id);
   const call = await bookedCall(db, bookingId);
   if (!call) notFound();
+  const last = await lastCallFor(db, bookingId);
+  const content = call.report?.content;
+  const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
   const deal = await dealFor(db, bookingId);
   const notes = await callNotesFor(db, bookingId);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
@@ -96,7 +101,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className="px-5 py-6 sm:px-8">
-      <ReportView call={call} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
 }
