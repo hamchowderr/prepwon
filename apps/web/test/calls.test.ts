@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -269,6 +269,17 @@ describe("adding a bot", () => {
     expect(await addBot("o", "b", null, env, answer({ status: "no_bot", note: "Minutes used up." }))).toEqual({ error: "Minutes used up." });
     expect(await addBot("o", "b", null, env, answer({ error: "over", message: "This meeting is over." }, 409))).toEqual({ error: "This meeting is over." });
     expect(await addBot("o", "b", null, env, answer({ error: "x", message: "internal detail" }, 500))).toEqual({ error: "The bot could not be added. Try again in a moment." });
+  });
+
+  it("asks for calls to be removed or put back, and says when it could not", async () => {
+    const ok = answer({ ok: true });
+    expect(await removeCalls("org_1", ["a", "b"], { notSales: true }, "c=1", env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(
+      "https://api.example/orgs/org_1/bookings/remove",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ ids: ["a", "b"], notSales: true }) }),
+    );
+    expect(await removeCalls("o", ["a"], {}, null, env, answer({ error: "calendar_failed" }, 502))).toEqual({ error: "This could not be removed. Try again in a moment." });
+    expect(await removeCalls("o", ["a"], { undo: true }, null, env, answer({}, 502))).toEqual({ error: "This could not be undone. Try again in a moment." });
   });
 
   it("draws each bot state", () => {

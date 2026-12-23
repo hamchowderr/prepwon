@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { stubAddBot } from "./helpers";
+import { stubAddBot, stubRemoveCalls } from "./helpers";
 import {
   applyExtraction,
   type BlockKey,
@@ -363,6 +363,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (bot && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(...(await stubAddBot(bot[1]!, bot[2]!)));
+    }
+    const removed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/remove$/);
+    if (removed && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      await stubRemoveCalls(removed[1]!, JSON.parse(body));
+      return send(200, { ok: true });
     }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {

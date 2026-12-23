@@ -8,11 +8,12 @@ import { initials } from "@/components/app/nav";
 import { Chip } from "@/components/app/parts";
 import { Peek } from "@/components/app/peek";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { type CallFacts, type CallPeek, startsIn } from "@/lib/call-card";
+import { CARD_PROBLEMS, type CallFacts, type CallPeek, startsIn } from "@/lib/call-card";
 import type { CallOwner, CallRowData, RowBot } from "@/lib/call-name";
 import { LEVER_NAMES } from "@/lib/levers";
 import { cn } from "@/lib/utils";
 import { BotButton } from "./bot-button";
+import { CallMenu } from "./call-menu";
 
 /** A card's data, its bot (null for a cancelled call), and its report chip drawn on the server. */
 export type CallRow = CallRowData & { person: string | null; facts: CallFacts; bot: RowBot | null; chips: React.ReactNode };
@@ -88,7 +89,7 @@ function itemsOf(facts: CallFacts, past: boolean): Item[] {
   const { followUp } = facts;
   const items: (Item | false | null)[] = [
     !past && facts.questions > 0 && { id: "questions", icon: CircleHelp, count: facts.questions, label: plural(facts.questions, "Question"), body: (p) => list(p.questions) },
-    !past && facts.problems > 0 && { id: "problems", icon: TriangleAlert, count: facts.problems, label: plural(facts.problems, "Problem"), body: (p) => list(p.problems) },
+    !past && facts.problems > CARD_PROBLEMS && { id: "problems", icon: TriangleAlert, count: facts.problems, label: plural(facts.problems, "Problem"), body: (p) => list(p.problems) },
     !past &&
       facts.practice > 0 && {
         id: "practice",
@@ -157,11 +158,11 @@ function DealChip({ facts }: { facts: CallFacts }) {
 }
 
 /**
- * One call as a square: its guest, when it is, what Prepwon has on it, and its
- * bot. Clicking the card opens the report; pointing at (or tapping) an item
+ * One call: its guest, when it is, what Prepwon has on it, and its bot. The card
+ * is as tall as the fullest one in its row, with the counts and the bot at its foot. Clicking the card opens the report; pointing at (or tapping) an item
  * shows the words behind it.
  */
-export function CallCard({ call: c }: { call: CallRow }) {
+export function CallCard({ call: c, removing, onRemove }: { call: CallRow; removing: boolean; onRemove: (notSales: boolean) => void }) {
   const [peek, setPeek] = useState<CallPeek | "failed" | null>(null);
   const past = c.group === "past";
   const items = c.group === "cancelled" ? [] : itemsOf(c.facts, past);
@@ -185,7 +186,8 @@ export function CallCard({ call: c }: { call: CallRow }) {
     <li
       onPointerEnter={items.length ? load : undefined}
       onFocus={items.length ? load : undefined}
-      className="relative flex aspect-square min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-4 hover:border-pw-ink3"
+      aria-busy={removing}
+      className={cn("relative flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-4 hover:border-pw-ink3", removing && "opacity-50")}
     >
       <span className="flex items-center gap-2.5">
         <Avatar size="lg">
@@ -205,6 +207,7 @@ export function CallCard({ call: c }: { call: CallRow }) {
             ))}
           </span>
         )}
+        <CallMenu name={c.name} canRuleOut={c.group === "upcoming"} disabled={removing} onRemove={onRemove} />
       </span>
       <span className="flex min-w-0 items-center justify-between gap-2">
         <Line icon={Clock}>{c.startsAt ? <LocalTime iso={c.startsAt} /> : "No Time Set"}</Line>
@@ -227,6 +230,22 @@ export function CallCard({ call: c }: { call: CallRow }) {
         )}
         {past ? <DealChip facts={c.facts} /> : c.chips}
       </span>
+      {c.group === "upcoming" && c.facts.about && <p className="m-0 line-clamp-3 text-sm text-pw-ink2">{c.facts.about}</p>}
+      {c.group === "upcoming" && c.facts.topProblems.length > 0 && (
+        <div className="flex flex-col gap-1.5 text-sm">
+          <b className="flex items-center gap-1.5 text-pw-ink">
+            <TriangleAlert className="size-4 shrink-0 text-pw-accent" aria-hidden="true" />
+            Likely Problems
+          </b>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-pw-ink2 marker:text-pw-ink3">
+            {c.facts.topProblems.map((p) => (
+              <li key={p}>
+                <span className="line-clamp-2">{p}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {c.group === "upcoming" && c.facts.start && (
         <Line icon={Target}>
           Start With <b className="text-pw-ink">{LEVER_NAMES[c.facts.start]}</b>
@@ -241,26 +260,32 @@ export function CallCard({ call: c }: { call: CallRow }) {
           </b>
         </Line>
       )}
-      <span className="mt-auto grid grid-cols-2 gap-x-3 gap-y-1.5">
-        {items.map((i) => (
-          <Peek
-            key={i.id}
-            label={`${i.label}: ${c.name}`}
-            className="flex min-w-0 items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 hover:text-pw-ink"
-            trigger={
-              <>
-                <i.icon className={cn("size-4 shrink-0", i.tone === "good" ? "text-pw-good" : i.tone === "warn" ? "text-pw-warn" : "text-pw-accent")} aria-hidden="true" />
-                {i.count !== undefined && <b className="text-pw-ink">{i.count}</b>}
-                <span className="truncate">{i.label}</span>
-              </>
-            }
-          >
-            <b className="text-pw-ink">{i.label}</b>
-            {peek === null ? "Loading" : peek === "failed" ? "This could not be loaded. Try again in a moment." : i.body(peek)}
-          </Peek>
-        ))}
-      </span>
-      {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
+      {(items.length > 0 || c.bot) && (
+        <div className="mt-auto flex min-w-0 flex-col gap-2">
+          {items.length > 0 && (
+            <span className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+              {items.map((i) => (
+                <Peek
+                  key={i.id}
+                  label={`${i.label}: ${c.name}`}
+                  className="flex min-w-0 items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 hover:text-pw-ink"
+                  trigger={
+                    <>
+                      <i.icon className={cn("size-4 shrink-0", i.tone === "good" ? "text-pw-good" : i.tone === "warn" ? "text-pw-warn" : "text-pw-accent")} aria-hidden="true" />
+                      {i.count !== undefined && <b className="text-pw-ink">{i.count}</b>}
+                      <span className="truncate">{i.label}</span>
+                    </>
+                  }
+                >
+                  <b className="text-pw-ink">{i.label}</b>
+                  {peek === null ? "Loading" : peek === "failed" ? "This could not be loaded. Try again in a moment." : i.body(peek)}
+                </Peek>
+              ))}
+            </span>
+          )}
+          {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
+        </div>
+      )}
     </li>
   );
 }
