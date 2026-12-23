@@ -143,14 +143,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const scope = skipped.has(`event:${ev.id}`) ? "event" : ev.seriesId && skipped.has(`series:${ev.seriesId}`) ? "series" : null;
       const mark = salesMarks.get(calendarId)?.get(ev.id) ?? null;
       // The server's guess: a one-off meeting with outside guests (the stub's meetings each have one company).
-      const guess = ev.decision.record && !ev.seriesId;
-      const sales = { salesMark: mark, salesCall: ev.decision.record && (mark ?? guess) };
+      const happens = ev.decision.record || ev.decision.reason === "no_link";
+      const guess = happens && !ev.seriesId;
+      const sales = { salesMark: mark, salesCall: happens && (mark ?? guess) };
       return scope ? { ...ev, ...sales, skipped: scope, decision: { record: false, reason: "skipped" }, bot: null, salesCall: false } : { ...ev, ...sales, skipped: null };
     };
     return [
       { id: "ev1", title: "Intro call · Ridge Roofing", startAt: at(26), endAt: at(26.5), meetingUrl: "https://meet.google.com/abc-defg-hij", guests: [{ email: "dana@ridgeroofing.example", name: "Dana Ortiz" }], decision: { record: true }, bot: "scheduled", seriesId: null },
       { id: "ev2", title: "Team standup", startAt: at(27), endAt: at(27.5), meetingUrl: "https://zoom.us/j/123", guests: [], decision: { record: false, reason: "internal_only" }, bot: null, seriesId: null },
       { id: "ev3", title: "Weekly coaching", startAt: at(50), endAt: at(51), meetingUrl: "https://zoom.us/j/456", guests: [{ email: "coach@coaching.example", name: null }], decision: { record: true }, bot: "scheduled", seriesId: "coach" },
+      { id: "ev4", title: "Phone call · Cool Air", startAt: at(74), endAt: at(74.5), meetingUrl: null, guests: [{ email: "pat@coolair.example", name: "Pat Lee" }], decision: { record: false, reason: "no_link" }, bot: null, seriesId: null },
     ].map(withSkip);
   };
 
