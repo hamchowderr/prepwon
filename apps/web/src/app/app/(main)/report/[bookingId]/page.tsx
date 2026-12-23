@@ -90,35 +90,24 @@ export default async function BookingReportPage({
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
   const hasFollowUp = res.status !== 503 && !writing;
-  // Until the follow-up page is written every card is short: they sit in one row at one height, with the notes under them.
-  // A written page is long, so it gets the right column. It is written in the browser, so CSS tells the two apart, and the
-  // order in the page never changes, so saving the outcome keeps what the rep is typing in the follow-up.
-  const cards = 1 + (askForNotes ? 1 : 0) + (hasFollowUp ? 1 : 0);
-  const row = { 1: "max-w-[28rem]", 2: "max-lg:max-w-[28rem] lg:not-has-[[data-written]]:grid-cols-[repeat(2,minmax(0,28rem))]", 3: "max-xl:not-has-[[data-written]]:max-w-[28rem] xl:not-has-[[data-written]]:grid-cols-3" }[cards];
+  // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two.
+  const cards = [askForNotes, true, hasFollowUp, notes, notes?.review].filter(Boolean).length;
+  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2"][Math.min(cards, 4)];
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
     <RealCallSound address={notes?.recorded ? `/api/calls/${encodeURIComponent(bookingId)}/recording` : null} mayDelete={org.role === "owner"}>
-      <div className="flex flex-col gap-4">
-        <div className={cn("group/after grid gap-4 lg:has-[[data-written]]:grid-cols-2 lg:has-[[data-written]]:grid-rows-[auto_1fr] has-[[data-written]]:items-start", row)}>
-          <div className="contents min-w-0 flex-col gap-4 group-has-[[data-written]]/after:flex">
-            {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
-            {outcome}
-          </div>
-          {notes && (
-            <div className="order-last col-span-full min-w-0 group-has-[[data-written]]/after:order-none group-has-[[data-written]]/after:col-span-1">
-              <CallNotesPanel notes={notes} />
-            </div>
-          )}
+      <div className="@container">
+        <div className={cn("grid gap-4", row)}>
+          {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
+          {outcome}
           {hasFollowUp && (
-            <div className="grid min-w-0 lg:group-has-[[data-written]]/after:col-start-2 lg:group-has-[[data-written]]/after:row-span-2 lg:group-has-[[data-written]]/after:row-start-1">
-              <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
-            </div>
+            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           )}
+          {notes && <CallNotesPanel notes={notes} />}
+          {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>
-        {/* Full width: it is the longest part, and beside the others it would leave their column empty. */}
-        {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
       </div>
     </RealCallSound>
   );
