@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Client } from '@libsql/client';
-import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, type PlaybookVariant, SERVICE_TEMPLATES, type Values } from '@prepwon/domain';
+import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, type PlaybookValues, type PlaybookVariant, SERVICE_TEMPLATES } from '@prepwon/domain';
 import { z } from 'zod';
 
 /** One of the org's playbooks, as stored in its database. */
@@ -14,7 +14,7 @@ export interface OrgPlaybook {
   templateId: string | null;
   name: string;
   match: string[];
-  numbers: Values;
+  numbers: PlaybookValues;
   sources: Record<Lever, string | null> & { stay?: string | null };
   /** The businesses its industry covers; empty for the org's own playbooks and copies made before variants. */
   variants: PlaybookVariant[];
@@ -33,7 +33,7 @@ export interface OrgService {
 }
 
 const share = z.number().gt(0).max(1);
-const numbers = z.object({ leads: z.number().positive(), conv: share, tx: z.number().positive(), sale: z.number().positive(), margin: share, existing: z.number().min(0).optional(), stay: z.number().min(0).max(1).optional() });
+const numbers = z.object({ leads: z.number().positive(), conv: share, tx: z.number().positive(), sale: z.number().positive(), margin: share.nullable(), existing: z.number().min(0).optional(), stay: z.number().min(0).max(1).optional() });
 const sources = z.object(Object.fromEntries(LEVERS.map((l) => [l, z.url().nullable()])) as Record<Lever, z.ZodNullable<z.ZodURL>>);
 const text = (max: number) => z.string().trim().min(1).max(max);
 

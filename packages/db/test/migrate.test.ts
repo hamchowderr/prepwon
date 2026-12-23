@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { createClient } from '@libsql/client';
+import { PLAYBOOK_TEMPLATES } from '@prepwon/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { CONTROL_MIGRATIONS, migrate, ORG_MIGRATIONS } from '../src/index.ts';
@@ -75,6 +76,40 @@ describe('migrate', () => {
     expect(await migrate(client, CONTROL_MIGRATIONS)).toBe(CONTROL_MIGRATIONS.length - before.length);
     const { rows } = await client.execute('SELECT id, bookings_secret FROM orgs');
     expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'o1', bookings_secret: null }]);
+  });
+
+  it('gives untouched playbook copies the new margin, and leaves one the org set', async () => {
+    const client = open(tempDir());
+    await migrate(client, ORG_MIGRATIONS.slice(0, ORG_MIGRATIONS.findIndex((m) => m.startsWith('UPDATE playbooks'))));
+    const add = (id: string, template: string | null, margin: number, source: string | null, updated = '2026-12-20') =>
+      client.execute({
+        sql: "INSERT INTO playbooks (id, template_id, name, match, numbers, sources, created_at, updated_at) VALUES (?, ?, ?, '[]', ?, ?, '2026-12-20', ?)",
+        args: [id, template, id, JSON.stringify({ leads: 10, conv: 0.5, tx: 1, sale: 100, margin }), JSON.stringify({ leads: null, margin: source }), updated],
+      });
+    await add('untouched', 'salon', 0.12, null);
+    await add('other-number-edited', 'injury', 0.4, 'https://a.example', '2026-12-21');
+    await add('margin-set', 'salon', 0.6, null, '2026-12-21');
+    await add('own', null, 0.12, null);
+    await add('gross-already', 'roofing', 0.3, 'https://b.example');
+    await add('medspa', 'medspa', 0.6, 'https://c.example');
+    await add('contractor', 'contractor', 0.063, 'https://d.example');
+    await add('contractor-set', 'contractor', 0.35, null, '2026-12-21');
+
+    await migrate(client, ORG_MIGRATIONS);
+    const { rows } = await client.execute('SELECT id, numbers, sources FROM playbooks');
+    const got: Record<string, { numbers: Record<string, number | null>; source: string | null }> = Object.fromEntries(rows.map((r) => [String(r.id), { numbers: JSON.parse(String(r.numbers)), source: JSON.parse(String(r.sources)).margin }]));
+    expect(Object.fromEntries(Object.entries(got).map(([id, r]) => [id, r.numbers.margin]))).toEqual({
+      untouched: null, 'other-number-edited': null, 'margin-set': 0.6, own: 0.12, 'gross-already': 0.3, medspa: 0.5, contractor: 0.3, 'contractor-set': 0.35,
+    });
+    expect(got.untouched!.numbers).toEqual({ leads: 10, conv: 0.5, tx: 1, sale: 100, margin: null });
+    expect(got['other-number-edited']!.source).toBeNull();
+    // What an untouched copy gets is what the library now holds.
+    for (const id of ['medspa', 'contractor']) {
+      const t = PLAYBOOK_TEMPLATES.find((p) => p.id === id)!;
+      expect([got[id]!.numbers.margin, got[id]!.source]).toEqual([t.values.margin, t.sources.margin]);
+    }
+    const nulled = PLAYBOOK_TEMPLATES.filter((p) => p.values.margin === null).map((p) => p.id);
+    for (const id of nulled) expect(ORG_MIGRATIONS.find((m) => m.startsWith('UPDATE playbooks')), id).toContain(`'${id}'`);
   });
 
   it('adds booking_key to an org database that already has bookings, and keeps keys unique', async () => {

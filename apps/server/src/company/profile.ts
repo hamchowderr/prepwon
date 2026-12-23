@@ -66,7 +66,7 @@ export const profileSchema = z.object({
       z.object({
         name: z.string().describe('The service name, as the site calls it'),
         does: z.string().describe('What the service does for a customer, one short plain sentence'),
-        lever: z.enum(LEVERS).describe('leads: getting enquiries. conv: turning enquiries into customers. tx: how often a customer buys again. sale: the size of a sale. margin: what is kept after costs.'),
+        lever: z.enum(LEVERS).describe('leads: getting enquiries. conv: turning enquiries into customers. tx: how often a customer buys again. sale: the size of a sale. margin: what is kept from each sale before overhead; saving staff time goes here.'),
         quote: z.string().describe('Words copied exactly from the page that names this service, 3 to 30 words'),
         source: z.string().describe('The url of that page, copied exactly'),
       }),

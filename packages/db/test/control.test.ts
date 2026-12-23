@@ -218,8 +218,8 @@ describe('org database migrations', () => {
     const { db, dir } = await control();
     const org = await db.createOrg({ name: 'Early Org' });
     const orgDb = await db.openOrgDb(org.id);
-    // Make it look like it was created before the last migration shipped.
-    const last = ORG_MIGRATIONS.length - 1;
+    // Make it look like it was created before the last change of schema shipped; later ones only change rows, and run again.
+    const last = ORG_MIGRATIONS.reduce((at, m, i) => (/^\s*(ALTER|CREATE) /.test(m) ? i : at), 0);
     const sql = ORG_MIGRATIONS[last]!.trim();
     const [, table, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
     const [, kind, name] = /^CREATE (TABLE|INDEX) (\w+)/.exec(sql) ?? [];
@@ -233,7 +233,7 @@ describe('org database migrations', () => {
       return Number(rows[0]!.n);
     };
     expect(await made(orgDb)).toBe(0);
-    await orgDb.execute({ sql: 'DELETE FROM schema_migrations WHERE id = ?', args: [last] });
+    await orgDb.execute({ sql: 'DELETE FROM schema_migrations WHERE id >= ?', args: [last] });
     db.close();
 
     // A fresh process opens it: the missing migration is applied, once.
