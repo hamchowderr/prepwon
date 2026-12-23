@@ -24,6 +24,19 @@ async function cancelBooking(company: string) {
   }
 }
 
+/** Moves the report's run on, as the server's booking workflow does. */
+async function setRun(company: string, status: string, run: unknown) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute({ sql: "UPDATE reports SET status = ?, run = ?, updated_at = ? WHERE booking_id = 'bk1'", args: [status, JSON.stringify(run), new Date().toISOString()] });
+  } finally {
+    control.close();
+  }
+}
+
 test("a booked call's report replaces the samples on Home, Report and Calls", async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
@@ -114,6 +127,24 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await page.getByRole("button", { name: "Run Report Again" }).click();
   await page.waitForURL(`${base()}/app/report/bk1`);
   await expect(page.getByText("could not be started again")).toHaveCount(0);
+  // Both tabs say what the run is doing, the page keeps up by itself, and the earlier report stays readable.
+  const run = page.getByRole("region", { name: "Making This Report" });
+  await expect(run.locator("[aria-current=step]")).toContainText("Reading Their Website And Google");
+  await expect(page.getByRole("region", { name: "Questions To Ask" })).toBeVisible();
+  await setRun(company, "researching", { was: "ready", step: "rankings" });
+  await expect(run.locator("[aria-current=step]")).toContainText("Checking Search Rankings", { timeout: 15_000 });
+  await page.getByRole("tab", { name: "After The Call" }).click();
+  await expect(run).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/run-390.png` });
+  await page.setViewportSize({ width: 1440, height: 800 });
+  // The status is as wide as its words, not the page.
+  expect((await run.boundingBox())!.width).toBeLessThan(1000);
+  if (shots) await page.screenshot({ path: `${shots}/run-1440.png` });
+  await setRun(company, "ready", { changes: { at: new Date().toISOString(), found: ["Hiring"], changed: ["Rating And Reviews"], gone: [] } });
+  await expect(page.getByText("New: Hiring.")).toBeVisible({ timeout: 15_000 });
+  await expect(run).toHaveCount(0);
+  if (shots) await page.screenshot({ path: `${shots}/run-done-1440.png` });
+  await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 800 });
 

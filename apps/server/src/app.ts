@@ -15,6 +15,7 @@ import {
   guessMapping,
   PLAYBOOK_TEMPLATES,
   PRACTICE_VOICE_PATHS,
+  RUN_STALLED_MS,
   SERVICE_TEMPLATES,
   typedSite,
 } from '@prepwon/domain';
@@ -590,9 +591,11 @@ export function createHandlers({
         if (!(await siteExists(new URL(website).hostname))) return json({ error: 'invalid', message: 'There is no website at that address. Check the spelling.' }, 400);
       }
       // Claim the report, noting the status it had: a second press while it runs finds it researching and starts nothing.
+      // One a server restart cut off can be claimed again once it has stood still for a while.
+      const now = Date.now();
       const claimed = await db.execute({
-        sql: "UPDATE reports SET status = 'researching', run = json_object('was', status), updated_at = ? WHERE booking_id = ? AND status != 'researching' RETURNING id",
-        args: [new Date().toISOString(), bookingId],
+        sql: "UPDATE reports SET status = 'researching', run = json_object('was', CASE status WHEN 'researching' THEN coalesce(json_extract(run, '$.was'), 'incomplete') ELSE status END), updated_at = ? WHERE booking_id = ? AND (status != 'researching' OR updated_at < ?) RETURNING id",
+        args: [new Date(now).toISOString(), bookingId, new Date(now - RUN_STALLED_MS).toISOString()],
       });
       if (row.status != null && !claimed.rows[0]) return json({ error: 'running', message: 'This report is being made' }, 409);
       if (website) {

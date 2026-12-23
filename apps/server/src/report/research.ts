@@ -1,6 +1,6 @@
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
-import { matchPlaybook, PLAYBOOK_TEMPLATES } from '@prepwon/domain';
+import { matchPlaybook, PLAYBOOK_TEMPLATES, type ReportStep } from '@prepwon/domain';
 import { firecrawlSources, freshSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
 import { z } from 'zod';
 
@@ -101,15 +101,24 @@ const SEARCH_RANKINGS_ASK = REPORT_CHECKLIST.find((f) => f.name === 'search_rank
 
 /**
  * Runs the research for one business. `runId` is fixed per booking run, so a
- * restarted booking step reuses research that already finished.
+ * restarted booking step reuses research that already finished. `onStep` hears
+ * each step as it starts.
  */
-export type Research = (mastra: Mastra, input: z.infer<typeof ReportResearchInput>, runId: string) => Promise<ReportResearch>;
+export type Research = (mastra: Mastra, input: z.infer<typeof ReportResearchInput>, runId: string, onStep?: (step: ReportStep) => void) => Promise<ReportResearch>;
 
-export const runReportResearch: Research = async (mastra, input, runId) => {
+const STEPS: Record<string, ReportStep> = { 'gather-sources': 'read', 'fill-checklist': 'answer', 'search-rankings': 'rankings' };
+
+export const runReportResearch: Research = async (mastra, input, runId, onStep) => {
   const workflow = mastra.getWorkflow('reportResearch');
   const earlier = await workflow.getWorkflowRunById(runId, { fields: ['result'] });
   if (earlier?.status === 'success' && earlier.result) return earlier.result as ReportResearch;
   const run = await workflow.createRun({ runId });
+  if (onStep) {
+    run.watch((event) => {
+      const step = event.type === 'workflow-step-start' ? STEPS[event.payload.id] : undefined;
+      if (step) onStep(step);
+    });
+  }
   const result = await run.start({ inputData: input });
   if (result.status !== 'success') throw new Error(`Research ${result.status}`);
   return result.result as ReportResearch;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { ReportRunStatus } from "@/components/app/report-run";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
 import { NEXT_STEP_QUESTION, type PracticeMisses } from "@/lib/practice";
@@ -37,6 +38,7 @@ export function ReportChip({ call }: { call: BookedCall }) {
   const status = call.report?.status;
   if (status === "ready") return <Chip tone="good">Report Ready</Chip>;
   if (status === "incomplete") return <Chip tone="warn">Report Incomplete</Chip>;
+  if (call.report?.stalled) return <Chip tone="warn">Report Stopped</Chip>;
   if (status === "researching") return <Chip tone="accent">Researching</Chip>;
   return <Chip>No Report Yet</Chip>;
 }
@@ -205,11 +207,7 @@ export function ReportView({
 
       {askWebsite}
 
-      {call.report?.failed && (
-        <Panel role="status" className="px-4 py-3 text-sm text-pw-ink2 sm:px-5">
-          <b className="text-pw-ink">The last run did not replace this report.</b> {call.report.failed} What you see is the earlier report.
-        </Panel>
-      )}
+      <ReportRunStatus call={call} />
 
       {afterCall ? (
         <Tabs defaultValue={call.over || !report ? "after" : "report"} className="gap-4">
@@ -519,13 +517,7 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
 function NoReport({ call, practiceCalls }: { call: BookedCall; practiceCalls?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-4">
-      <Panel className="p-5">
-        <p className="m-0 text-[0.9375rem] text-pw-ink2">
-          {call.report?.status === "researching"
-            ? "Prepwon is researching this business. The report fills in here when it is done."
-            : "This booking has no report yet."}
-        </p>
-      </Panel>
+      {call.report?.status !== "researching" && <p className="m-0 text-[0.9375rem] text-pw-ink2">This booking has no report yet.</p>}
       {practiceCalls}
     </div>
   );
