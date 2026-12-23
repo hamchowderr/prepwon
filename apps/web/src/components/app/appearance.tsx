@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useState } from "react";
 import {
   type Appearance,
   COOKIE,
@@ -48,7 +48,9 @@ function writeCookie(appearance: Appearance) {
 /**
  * Holds the person's look, saved in a cookie for this browser. `initial` is
  * what the server read from that cookie, so the sidebar renders right first
- * time. Leaving /app takes the attributes and variables off <html>, so pages
+ * time. It puts the look on <html> as it mounts too: the pre-paint script runs
+ * only on a full page load, not when sign-in moves on to /app, and menus open
+ * outside .pw-app, so without it they have no colours. Leaving /app takes the attributes and variables off <html>, so pages
  * outside the app keep their own look.
  */
 export function AppearanceProvider({ initial, children }: { initial: Appearance; children: React.ReactNode }) {
@@ -61,7 +63,8 @@ export function AppearanceProvider({ initial, children }: { initial: Appearance;
     writeCookie(next);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    apply(initial);
     const old = window.localStorage.getItem(OLD_STORAGE_KEY);
     if (old !== null) {
       window.localStorage.removeItem(OLD_STORAGE_KEY);

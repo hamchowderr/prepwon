@@ -218,14 +218,15 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   clinic: {
     limit: { ask: 'How many clinicians do you have, and how full are they?', why: 'More patients only help when there are open slots to put them in.' },
     unit: { one: 'visit', many: 'visits', per: 'week' },
+    limits: { vet: { ask: 'How many vets do you have, and how full are they?', why: 'More pets only help when there are open slots to put them in.' } },
     problems: [
       { id: 'front-desk', stage: 'conv', problem: 'Enquiries may not become visits when each person at the desk handles calls their own way.', seen: 'No booking form; short phone hours', ask: 'When someone new calls, what happens, step by step?' },
       { id: 'missed-visits', stage: 'sale', problem: 'Visits can be booked and not kept, while wages and rent stay the same.', seen: 'No cancellation policy or online rescheduling', ask: 'Last week, how many booked visits actually happened?' },
-      { id: 'open-claims', stage: 'margin', problem: 'Claims can go unpaid without anyone noticing.', seen: 'Job ads for billers; reviews about surprise bills', ask: "How long is it from a visit until you're paid, and who watches that?", kinds: ['insurance', 'specialty'] },
-      { id: 'patient-share', stage: 'margin', problem: "The patient's share may be billed later instead of collected at the visit.", seen: 'Billing complaints in reviews', ask: 'What do you collect before the patient leaves?', kinds: ['insurance', 'specialty'] },
+      { id: 'open-claims', stage: 'margin', problem: 'Claims can go unpaid without anyone noticing.', seen: 'Job ads for billers; reviews about surprise bills', ask: "How long is it from a visit until you're paid, and who watches that?", kinds: ['insurance', 'specialty', 'chiro'] },
+      { id: 'patient-share', stage: 'margin', problem: "The patient's share may be billed later instead of collected at the visit.", seen: 'Billing complaints in reviews', ask: 'What do you collect before the patient leaves?', kinds: ['insurance', 'specialty', 'chiro'] },
       { id: 'fee-and-time', stage: 'sale', problem: 'The fee may not cover the length of the visit.', seen: 'Membership fees and visit lengths on the site', ask: 'How long is a normal visit, and how did you set the fee?', kinds: ['dpc'] },
       { id: 'owner-dependent', stage: 'leads', problem: 'The practice can stop when the owner does.', seen: 'One clinician on the site; reviews that name only the owner', ask: 'If you took two weeks off, what would stop?' },
-      { id: 'first-impression', stage: 'conv', problem: 'Paper forms and an old website can be the first thing a patient sees.', seen: 'Printable PDF forms; dated photos', ask: 'What does a new patient fill in before the first visit, and how?' },
+      { id: 'first-impression', stage: 'conv', problem: 'Paper forms and an old website can be the first thing a patient sees.', seen: 'Printable PDF forms; dated photos', ask: 'What does a new patient fill in before the first visit, and how?', except: ['vet'] },
       { id: 'late-numbers', stage: 'margin', problem: 'The owner can see the numbers months after they change.', seen: null, ask: 'Which numbers do you look at each week?' },
     ],
     words: [
@@ -264,12 +265,14 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   restaurant: {
     limit: { ask: 'On your busiest night, what runs out first: seats, kitchen or staff?', why: 'More orders do not help a kitchen or team that is already full.' },
     unit: { one: 'table', many: 'tables', per: 'week' },
+    units: { hotel: { one: 'room night', many: 'room nights', per: 'week' } },
+    limits: { hotel: { ask: 'On a normal night, how many rooms are empty, and on a full one, what gets stretched first?', why: 'Shows whether rooms, staff or guests are the limit.' } },
     problems: [
-      { id: 'late-costs', stage: 'margin', problem: 'Food and labor costs may only be seen after the month closes.', seen: null, ask: 'How soon after a week ends do you see food and labor?' },
+      { id: 'late-costs', stage: 'margin', problem: 'Food and labor costs may only be seen after the month closes.', seen: null, ask: 'How soon after a week ends do you see food and labor?', except: ['hotel'] },
       { id: 'regulars', stage: 'stay', problem: 'Regulars may be known by face with no way to reach them.', seen: 'No email or text sign-up, no loyalty offer', ask: 'How do regulars hear from you, and how many can you actually contact?' },
-      { id: 'event-replies', stage: 'conv', problem: 'Event enquiries can wait, and proposals can go quiet.', seen: 'An event form with no date, guest count or reply time', ask: 'Walk me through an event enquiry: who replies, when, and who chases the proposal?', kinds: ['events'] },
-      { id: 'event-costs', stage: 'margin', problem: 'What an event keeps can be worked out only after it is over.', seen: null, ask: 'Do you know what you keep on an event before you send the price?', kinds: ['events'] },
-      { id: 'old-prices', stage: 'sale', problem: 'Menu prices can stay behind supplier prices.', seen: 'Dated menus; prices below nearby menus', ask: 'When did you last change menu prices, and how did you decide?' },
+      { id: 'event-replies', stage: 'conv', problem: 'Event enquiries can wait, and proposals can go quiet.', seen: 'An event form with no date, guest count or reply time', ask: 'Walk me through an event enquiry: who replies, when, and who chases the proposal?', kinds: ['events', 'hotel'] },
+      { id: 'event-costs', stage: 'margin', problem: 'What an event keeps can be worked out only after it is over.', seen: null, ask: 'Do you know what you keep on an event before you send the price?', kinds: ['events', 'hotel'] },
+      { id: 'old-prices', stage: 'sale', problem: 'Menu prices can stay behind supplier prices.', seen: 'Dated menus; prices below nearby menus', ask: 'When did you last change menu prices, and how did you decide?', except: ['hotel'] },
       { id: 'delivery-quality', stage: 'stay', problem: 'Delivery orders can arrive cold, late or incomplete.', seen: 'Delivery complaints in reviews', ask: 'What do unhappy guests complain about most, and is it different for delivery?', kinds: ['meals'] },
       { id: 'repeat-training', stage: 'margin', problem: 'The same training can be repeated for people who leave within weeks.', seen: 'The same job ad always open', ask: 'When a new person starts, who trains them, and how many hours does it take?' },
       { id: 'owner-dependent', stage: 'margin', problem: 'Ordering, books and the line can all depend on the owner.', seen: 'The owner answers every review', ask: 'If you were away for three weeks, what would stop working?' },
@@ -456,6 +459,8 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   contractor: {
     limit: { ask: 'If three good projects signed this month, when could you start them?', why: 'Shows whether crews and subs or signed projects are the limit.' },
     unit: { one: 'project', many: 'projects', per: 'once' },
+    units: { trade: { one: 'job', many: 'jobs', per: 'week' } },
+    limits: { trade: { ask: 'If three good jobs came in this week, when could you start them?', why: 'Shows whether crews or new jobs are the limit.' } },
     problems: [
       { id: 'open-estimates', stage: 'conv', problem: 'Estimates can go out with no follow-up.', seen: null, ask: "After you give a price and they don't say yes, what happens next?" },
       { id: 'change-orders', stage: 'margin', problem: 'Extra work can be done before it is priced and signed.', seen: 'Reviews about surprise costs or delays', ask: 'When a client asks for something extra mid-job, how does it get on the bill?' },
