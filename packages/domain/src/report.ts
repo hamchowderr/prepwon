@@ -13,6 +13,16 @@ export interface Problem {
   ask: string
   /** Where the quote came from: this business, or what is usual in its industry. */
   basis: 'business' | 'industry'
+  /** The industry's usual problem it is an example of, by id. */
+  usual?: string
+}
+
+/** One of the few questions to open the call with. Only one from 'research' rests on something found. */
+export interface ReportQuestion {
+  from: 'mix' | 'limit' | 'research' | 'usual'
+  ask: string
+  /** Why it is worth asking, in one or two sentences. */
+  why: string
 }
 
 /** A service the org sells, with its own price (null until set). */
@@ -55,6 +65,10 @@ export interface Report {
   variant?: string | null
   /** Asked before anything else: how the work splits, when the industry covers several businesses and the site does not show which. */
   askFirst?: string | null
+  /** Up to five questions to open the call with. Left out when the library has none for the industry, and on older reports. */
+  questions?: ReportQuestion[]
+  /** The words owners in this industry use, and what puts them off. */
+  talk?: { words: { word: string; means: string }[]; putsOff: string[] }
   /**
    * The org's services that work on the focus lever, cheapest first, to weigh
    * once the call confirms the problem. Empty without a focus.

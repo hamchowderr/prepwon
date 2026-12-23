@@ -1,4 +1,4 @@
-import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type Problem, publishedValues, hasFive, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever } from '@prepwon/domain';
+import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type Problem, publishedValues, hasFive, type IndustryMatch, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -36,13 +36,15 @@ export interface ReportInput {
   problems: Problem[];
   playbook: Playbook | null;
   services?: ServiceOption[];
+  /** The shared library's talk for the industry, or null when it has none. */
+  industry?: IndustryMatch | null;
   notes: string[];
 }
 
 const text = (v: EnrichmentResult['value'] | undefined) => (v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v));
 
 /** Builds the report in code: the research's facts, the checked problems, and the formula's focus. */
-export function buildReport({ prospect, research, problems, playbook, services = [], notes }: ReportInput): Report {
+export function buildReport({ prospect, research, problems, playbook, services = [], industry = null, notes }: ReportInput): Report {
   const enrichments = research?.enrichments ?? {};
   const facts: ReportFact[] = REPORT_CHECKLIST.flatMap((f) => {
     const r = enrichments[f.name];
@@ -74,6 +76,8 @@ export function buildReport({ prospect, research, problems, playbook, services =
       : null;
   const order = (p: Problem) => (p.lever === focusLever ? -1 : LEVERS.indexOf(p.lever));
 
+  const sorted = [...problems].sort((a, b) => order(a) - order(b));
+
   const company = research?.company;
   return {
     version: 1,
@@ -87,10 +91,11 @@ export function buildReport({ prospect, research, problems, playbook, services =
     facts,
     notFound,
     openQuestions,
-    problems: [...problems].sort((a, b) => order(a) - order(b)),
+    problems: sorted,
     focus,
     variant: playbook?.variant ?? null,
     askFirst: playbook?.askFirst ?? null,
+    ...(industry && { questions: pickQuestions(industry, sorted), talk: { words: industry.talk.words, putsOff: industry.talk.putsOff } }),
     fixes: focusLever
       ? services.filter((x) => x.lever === focusLever).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name))
       : [],

@@ -1,4 +1,4 @@
-import { fmt, type Report } from "@prepwon/domain";
+import { fmt, type Report, type ReportQuestion } from "@prepwon/domain";
 import Link from "next/link";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
@@ -53,6 +53,13 @@ function value(v: Report["facts"][number]["value"]): string {
   return String(v);
 }
 
+const QUESTION_CHIPS: Record<ReportQuestion["from"], { label: string; tone?: "accent" }> = {
+  mix: { label: "Ask First" },
+  limit: { label: "Staff Or Capacity" },
+  research: { label: "From The Research", tone: "accent" },
+  usual: { label: "Usual In Their Industry" },
+};
+
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
 
@@ -76,6 +83,7 @@ export function ReportView({
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
+  const questions = report?.questions ?? [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -127,8 +135,13 @@ export function ReportView({
         </div>
       </div>
 
-      <Tabs defaultValue={afterCall && (isOver(call) || !report) ? "after" : "problems"} className="gap-4">
-        <TabsList aria-label="Report" className="h-auto max-w-full flex-wrap justify-start gap-1 rounded-full bg-pw-panel p-1">
+      <Tabs defaultValue={afterCall && (isOver(call) || !report) ? "after" : questions.length ? "questions" : "problems"} className="gap-4">
+        <TabsList aria-label="Report" className="max-w-full flex-wrap justify-start gap-1 rounded-pw-14 bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto sm:rounded-full">
+          {questions.length > 0 && (
+            <TabsTrigger value="questions" className={tabTrigger}>
+              Questions To Ask
+            </TabsTrigger>
+          )}
           <TabsTrigger value="problems" className={tabTrigger}>
             Problems To Confirm
           </TabsTrigger>
@@ -150,12 +163,56 @@ export function ReportView({
           )}
         </TabsList>
 
+        {report && questions.length > 0 && (
+          <TabsContent value="questions" className="grid max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <Panel className="self-start">
+              <PanelHead title="Questions To Open With" aside="In this order" />
+              <ol aria-label="Questions To Open With" className="m-0 list-none px-5 pb-2">
+                {questions.map((q) => (
+                  <li key={q.ask} className="flex flex-col gap-1.5 border-t border-pw-line py-4 first:border-t-0">
+                    <div>
+                      <Chip tone={QUESTION_CHIPS[q.from].tone}>{QUESTION_CHIPS[q.from].label}</Chip>
+                    </div>
+                    <p className="m-0 font-serif text-xl leading-snug text-pw-ink">“{q.ask}”</p>
+                    <p className="m-0 text-sm text-pw-ink2">{q.why}</p>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+            {report.talk && (
+              <div className="flex flex-col gap-5 self-start">
+                <Panel>
+                  <PanelHead title="Words They Use" />
+                  <dl className="m-0 px-5 pb-3">
+                    {report.talk.words.map((w) => (
+                      <div key={w.word} className="border-t border-pw-line py-2 first:border-t-0">
+                        <dt className="text-sm font-bold text-pw-ink">{w.word}</dt>
+                        <dd className="m-0 text-sm text-pw-ink2">{w.means}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Panel>
+                <Panel>
+                  <PanelHead title="What Puts Them Off" />
+                  <ul className="m-0 list-none px-5 pb-3">
+                    {report.talk.putsOff.map((t) => (
+                      <li key={t} className="border-t border-pw-line py-2 text-sm text-pw-ink2 first:border-t-0">
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              </div>
+            )}
+          </TabsContent>
+        )}
+
         <TabsContent value="problems" className="flex max-w-4xl flex-col gap-5">
           {!report ? (
             <NoReport call={call} />
           ) : (
             <>
-              {report.askFirst && (
+              {report.askFirst && questions.length === 0 && (
                 <section aria-labelledby="ask-first-title" className="rounded-pw-14 border-2 border-pw-line bg-pw-surface p-6">
                   <h2 id="ask-first-title" className="m-0 text-sm font-bold text-pw-ink2">
                     Ask First

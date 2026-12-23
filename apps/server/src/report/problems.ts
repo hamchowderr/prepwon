@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { LEVERS, type Problem } from '@prepwon/domain';
+import { LEVERS, type Problem, type UsualProblem } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import type { EnrichmentResult } from '@prepwon/research';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ export const problemsSchema = z.object({
         quote: z.string().describe('Words copied exactly from one evidence quote below, 3 to 30 words'),
         source: z.string().describe('The url of that evidence quote, copied exactly'),
         ask: z.string().describe('One short question the rep can ask out loud to confirm it, starting from what was seen'),
+        usual: z.string().nullable().describe('The id of the usual problem this is an example of, or null when it is none of them'),
       }),
     )
     .max(8),
@@ -40,6 +41,7 @@ Rules:
 - Tie each problem to one lever: leads, conv, tx, sale or margin.
 - Never write a number that is not in the quote you cite.
 - "ask" is one short question the owner can answer out loud. Ask, never accuse. No jargon.
+- A list of usual problems in the industry may come first. It says what to look for, not what is true here. List one only when an evidence quote points to it, and give its id in "usual".
 - Fewer sure problems are better than many weak ones. Leave out anything the quotes do not support.`;
 
 export const problemsAgent = new Agent({
@@ -63,11 +65,14 @@ export function researchQuotes(enrichments: Record<string, EnrichmentResult>): Q
   );
 }
 
-/** What the model reads: each field's value and its quotes, numbered by page. */
-export function problemsPrompt(company: { companyName: string; domain: string; description: string }, enrichments: Record<string, EnrichmentResult>): string {
+/** What the model reads: the industry's usual problems to look for, then each field's value and its quotes, numbered by page. */
+export function problemsPrompt(company: { companyName: string; domain: string; description: string }, enrichments: Record<string, EnrichmentResult>, usual: UsualProblem[] = []): string {
   const safe = (t: string) => t.replace(/<\/?(research|field|quote)\b/gi, '');
   const parts = [`Business: ${safe(company.companyName || company.domain)} (${safe(company.domain)})`];
   if (company.description) parts.push(`About: ${safe(company.description)}`);
+  // Only what can be seen from outside: the rest is for the rep to ask.
+  const visible = usual.filter((u) => u.seen);
+  if (visible.length) parts.push(`Usual problems in the industry, and what would point to each:\n${visible.map((u) => `- ${u.id}: ${u.problem} Look for: ${u.seen}.`).join('\n')}`);
   const fields = Object.entries(enrichments).map(([field, r]) => {
     const value = Array.isArray(r.value) ? r.value.join('; ') : String(r.value);
     const quotes = (r.corroboration?.evidence ?? []).map((e) => `<quote url="${safe(e.source_url)}">${safe(e.exact_text)}</quote>`).join('\n');
@@ -107,7 +112,7 @@ function checked(text: string, quote: string): string | null {
  * given, each quote is used once, and neither sentence claims money or a loss
  * or carries a number the cited quote does not. Problems from the industry research are marked as such.
  */
-export function verifyProblems(answer: ProblemsAnswer, enrichments: Record<string, EnrichmentResult>): Problem[] {
+export function verifyProblems(answer: ProblemsAnswer, enrichments: Record<string, EnrichmentResult>, usual: UsualProblem[] = []): Problem[] {
   const quotes = researchQuotes(enrichments);
   const used = new Set<string>();
   const kept: Problem[] = [];
@@ -126,6 +131,7 @@ export function verifyProblems(answer: ProblemsAnswer, enrichments: Record<strin
       source: at.url,
       ask,
       basis: at.field === 'industry_problems' ? 'industry' : 'business',
+      ...(usual.some((u) => u.id === p.usual) && { usual: p.usual! }),
     });
   }
   return kept;

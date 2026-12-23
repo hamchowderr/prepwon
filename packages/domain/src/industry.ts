@@ -1,0 +1,71 @@
+/**
+ * What a rep should know about an industry before the call: its usual problems,
+ * the question that checks each one, the words owners use and what puts them off.
+ * The text lives in `industry-talk.ts`, by playbook id. Browser-safe.
+ */
+import { INDUSTRY_TALK } from './industry-talk.ts'
+import type { FixStage, Lever } from './levers.ts'
+import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
+import type { Problem, ReportQuestion } from './report.ts'
+import { mixQuestion, pickVariant } from './variants.ts'
+
+/** Something that often goes wrong in an industry. It says nothing about one business until research or the owner confirms it. */
+export type UsualProblem = {
+  /** Unique within its industry. */
+  id: string
+  /** The part of the profit formula it affects. */
+  stage: Lever | FixStage
+  problem: string
+  /** What on the website, reviews or job ads would point to it. Null when nothing can be seen from outside. */
+  seen: string | null
+  ask: string
+  /** The variants it applies to, by id. Left out when it applies to all of them. */
+  kinds?: string[]
+}
+
+export type IndustryTalk = {
+  /** The question that shows whether staff or capacity is the limit, asked before any about more enquiries. */
+  limit: { ask: string; why: string }
+  /** The most common first. */
+  problems: UsualProblem[]
+  words: { word: string; means: string }[]
+  putsOff: string[]
+}
+
+/** An industry's talk, with the kind of business this one is (a variant id), or the question that finds it. */
+export type IndustryMatch = { talk: IndustryTalk; kind: string | null; mix: string | null }
+
+/**
+ * The talk for a researched industry, or null when the library has none. It reads
+ * the shared library, not the org's copy, so playbooks copied earlier get it too.
+ */
+export function matchIndustry(industry: string | null, siteText = ''): IndustryMatch | null {
+  const template = matchPlaybook(industry, PLAYBOOK_TEMPLATES)
+  const talk = template && INDUSTRY_TALK[template.id]
+  if (!talk) return null
+  const variants = template.variants ?? []
+  const kind = pickVariant(variants, industry, siteText)
+  return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants) }
+}
+
+export const MAX_QUESTIONS = 5
+
+/**
+ * The questions to open the call with: how the work splits when that is unclear,
+ * then whether staff or capacity is the limit, then the problems the research
+ * found evidence for (this business's own first), then the usual ones for its kind and its industry.
+ */
+export function pickQuestions({ talk, kind, mix }: IndustryMatch, found: Problem[]): ReportQuestion[] {
+  const evidence = [...found.filter((p) => p.basis === 'business'), ...found.filter((p) => p.basis !== 'business')]
+  const asked = new Set(evidence.map((p) => p.usual))
+  const left = talk.problems.filter((p) => !asked.has(p.id))
+  // What only this kind of business has comes before what the whole industry shares.
+  const usual = [...left.filter((p) => kind !== null && p.kinds?.includes(kind)), ...left.filter((p) => !p.kinds)]
+  const all: ReportQuestion[] = [
+    ...(mix ? [{ from: 'mix' as const, ask: mix, why: 'Their site does not show which is most of the work, and the usual numbers differ for each.' }] : []),
+    { from: 'limit', ...talk.limit },
+    ...evidence.map((p) => ({ from: 'research' as const, ask: p.ask, why: p.problem })),
+    ...usual.map((p) => ({ from: 'usual' as const, ask: p.ask, why: p.problem })),
+  ]
+  return all.slice(0, MAX_QUESTIONS)
+}
