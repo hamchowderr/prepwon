@@ -30,6 +30,7 @@ export async function signUp(page: Page, email: string, company: string) {
   await page.waitForURL(/\/app\/setup/);
   await page.getByLabel("Company name").fill(company);
   await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await page.getByRole("link", { name: "Skip For Now" }).click();
   await page.waitForURL(`${base()}/app`);
 }
 
