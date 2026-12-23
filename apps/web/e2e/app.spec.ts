@@ -253,7 +253,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
   await group("Content Layout", panel).getByRole("radio", { name: "Centered" }).click();
   await expect(html).toHaveAttribute("data-pw-layout", "centered");
-  await expect(page.locator("[data-vaul-overlay]")).toHaveCount(0);
+  await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCount(0);
   const shell = page.locator('[data-slot="sidebar"][data-state]');
   await group("Sidebar Collapse", panel).getByRole("radio", { name: "Icon" }).click();
   await expect(shell).toHaveAttribute("data-state", "collapsed");
@@ -272,8 +272,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.getByRole("menuitem", { name: "Customize" }).click();
   await expect(group("Radius", panel)).toBeVisible();
   await expect(group("Sidebar Variant", panel)).toBeHidden();
-  const scroller = panel.locator('[data-slot="customize-scroll"]');
-  expect(await scroller.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await panel.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   if (shots) {
     await page.waitForTimeout(600);
