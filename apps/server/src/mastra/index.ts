@@ -61,8 +61,8 @@ import { withModelMeter } from '@prepwon/models';
 const config = configFromEnv();
 const { storage, memoryStore } = await openMastraStore(config.mastraUrl, process.env.PREPWON_MASTRA_DB_TOKEN);
 // Slack (SLACK_CLIENT_ID/SECRET, SLACK_SIGNING_SECRET, SLACK_ENCRYPTION_KEY), Teams (TEAMS_APP_ID/PASSWORD,
-// TEAMS_APP_INSTALL_URL, TEAMS_APP_TENANT_ID) and Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET_TOKEN,
-// TELEGRAM_BOT_USERNAME): each one whose variables are all set gets copies of rep notices.
+// TEAMS_APP_INSTALL_URL, TEAMS_APP_TENANT_ID), Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET_TOKEN,
+// TELEGRAM_BOT_USERNAME) and Discord (DISCORD_CLIENT_ID/SECRET, DISCORD_BOT_TOKEN): each one whose variables are all set gets copies of rep notices.
 const appUrl = process.env.PREPWON_APP_URL || config.publicUrl;
 let channels: ReturnType<typeof noticeChannels> | null = null;
 // Read at send time: the channels are made with the control database, after this line.
@@ -168,8 +168,8 @@ export const mastra = createMastra(handlers, {
     publicUrl: config.publicUrl,
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
     usage,
-    // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
-    crmFor: crmFromEnv(process.env, control) ?? undefined,
+    // FluentCRM on the company's own site, or COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
+    crmFor: crmFromEnv(process.env, control, config.authSecret),
   }),
   afterCallWorkflow: createAfterCallWorkflow({
     control,
@@ -180,6 +180,6 @@ export const mastra = createMastra(handlers, {
     followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
     followUpWriter: followUpAgent,
     followUpEmail: { emailAgent: followUpEmailAgent, secret: config.authSecret, appUrl },
-    crmFor: crmFromEnv(process.env, control) ?? undefined,
+    crmFor: crmFromEnv(process.env, control, config.authSecret),
   }),
 });

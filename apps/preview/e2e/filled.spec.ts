@@ -1,0 +1,69 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const PAGES: [path: string, shows: string | RegExp][] = [
+  ['/app', 'Won This Month'],
+  ['/app/calls', 'Whitlock Family Law'],
+  ['/app/report', 'Coastal Shine Cleaning'],
+  ['/app/practice', 'Your Progress'],
+  ['/app/deals', 'Win Rate By Playbook'],
+  ['/app/calendar', /Bots Scheduled/],
+  ['/app/playbooks', 'Speed to Lead'],
+  ['/app/connections', 'HubSpot'],
+  ['/app/live', 'Whitlock Family Law'],
+  ['/app/settings', 'Northline Automation'],
+  ['/app/admin/beta', 'theo@voicewell.example'],
+];
+
+async function open(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open The Filled-In App' }).click();
+  await page.waitForURL(/\/app$/);
+}
+
+for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const)
+  test(`every page of the filled-in app has something on it (${size})`, async ({ page }) => {
+    test.slow();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize(viewport);
+    await open(page);
+    const check = async (path: string, shows: string | RegExp) => {
+      await page.goto(path);
+      await expect(page.getByText(shows).filter({ visible: true }).first(), path).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} scrolls sideways`).toBeLessThanOrEqual(viewport.width);
+    };
+    for (const [path, shows] of PAGES) await check(path, shows);
+
+    await page.goto('/app/deals');
+    await page.getByRole('link', { name: /Gloss Garage Detailing/ }).first().click();
+    await expect(page.getByText('Accepted').first()).toBeVisible();
+    const prospectPage = await page.locator('a[href*="/f/"]').first().getAttribute('href');
+    await check(prospectPage!, 'A Plan For Gloss Garage Detailing');
+
+    await page.goto('/app/live');
+    await page.getByRole('link', { name: /Whitlock Family Law/ }).first().click();
+    await expect(page.getByText('I want my paralegal doing paralegal work').filter({ visible: true }).first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+test('a practice call runs to its review', async ({ page }) => {
+  test.slow();
+  await open(page);
+  await page.goto('/app/practice');
+  await page.getByRole('button', { name: 'Start The Call' }).click();
+  await expect(page.getByText('On The Call')).toBeVisible();
+  await page.getByRole('button', { name: 'End Call' }).click();
+  await page.getByRole('link', { name: 'See The Review' }).click();
+  // What was said arrives a few seconds after the call began.
+  await expect(page.getByText('The Five Numbers').first()).toBeVisible({ timeout: 25_000 });
+});
+
+test('connecting a CRM comes back connected', async ({ page }) => {
+  await open(page);
+  await page.goto('/app/connections?open=salesforce');
+  await page.getByRole('button', { name: 'Connect Salesforce' }).click();
+  await expect(page.getByRole('heading', { name: 'Salesforce Opens Here' })).toBeVisible();
+  await page.getByRole('link', { name: 'Continue' }).click();
+  await page.waitForURL(/\/app\/connections/);
+  await expect(page.getByText('Salesforce is connected.')).toBeVisible();
+});

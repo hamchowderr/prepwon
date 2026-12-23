@@ -3,18 +3,18 @@ import { apiBase, forward } from "./api";
 type Env = Record<string, string | undefined>;
 
 /** The chat apps a rep can get their notices in. */
-export type ChatPlatform = "slack" | "teams" | "telegram";
-export const CHAT_PLATFORMS: readonly ChatPlatform[] = ["slack", "teams", "telegram"];
+export type ChatPlatform = "slack" | "teams" | "telegram" | "discord";
+export const CHAT_PLATFORMS: readonly ChatPlatform[] = ["slack", "teams", "telegram", "discord"];
 export const isChatPlatform = (v: string): v is ChatPlatform => (CHAT_PLATFORMS as readonly string[]).includes(v);
 
 export type ChatChannel = { platform: ChatPlatform; label: string | null; createdAt: string };
 /** Which chat apps this server runs, and which the rep has linked. */
 export type ChatView = { platforms: ChatPlatform[]; channels: ChatChannel[] };
-/** What the rep does next: Slack's sign-in, or a code to send the Teams or Telegram bot. */
+/** What the rep does next: Slack's or Discord's sign-in, or a code to send the Teams or Telegram bot. */
 export type ChatStep = { kind: "redirect"; url: string } | { kind: "code"; url: string; code: string };
 
-/** Only these hosts may be sent to: Slack's sign-in, a Telegram link, the Teams app page. */
-const ALLOWED = /^https:\/\/(slack\.com|t\.me|teams\.microsoft\.com)\//;
+/** Only these hosts may be sent to: Slack's and Discord's sign-in, a Telegram link, the Teams app page. */
+const ALLOWED = /^https:\/\/(slack\.com|discord\.com|t\.me|teams\.microsoft\.com)\//;
 /** A sign-in address on this machine, which only a local test server answers with. */
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//;
 

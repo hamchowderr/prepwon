@@ -110,6 +110,10 @@ describe('apiRoutes', () => {
         seen.push('slack callback');
         return new Response(null, { status: 302 });
       },
+      discordCallback: async () => {
+        seen.push('discord callback');
+        return new Response(null, { status: 302 });
+      },
       noticeWebhook: async (_req, platform) => {
         seen.push(`notice webhook ${platform}`);
         return new Response(null, { status: 200 });
@@ -184,6 +188,7 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/notice-channels/:platform/connect', false],
       ['GET', '/orgs/:orgId/usage', false],
       ['GET', '/notices/slack/callback', false],
+      ['GET', '/notices/discord/callback', false],
       ['POST', '/notices/teams/webhook', false],
       ['POST', '/notices/telegram/webhook', false],
       ['POST', '/orgs/:orgId/bookings/remove', false],
@@ -220,9 +225,9 @@ describe('apiRoutes', () => {
     await handlerOf(routes[46]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [47, 48]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[49]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[53]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[54]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [43, 44, 50, 51, 52]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [43, 44, 50, 51, 52, 53]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -271,6 +276,7 @@ describe('apiRoutes', () => {
       'practice begin',
       'practice finish',
       'slack callback',
+      'discord callback',
       'notice webhook teams',
       'notice webhook telegram',
     ]);
