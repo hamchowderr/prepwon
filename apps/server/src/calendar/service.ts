@@ -501,11 +501,13 @@ export function calendarService(deps: CalendarDeps) {
     async upcoming(orgId: string, calendar: Calendar): Promise<UpcomingEvent[]> {
       const db = await deps.control.openOrgDb(orgId);
       const owner = calendar.email?.toLowerCase() ?? null;
-      const rule = await ruleFor(orgId, owner);
-      const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
-      const { rows } = await db.execute({ sql: "SELECT event_id, status FROM calendar_bots WHERE calendar_id = ? AND status IN ('scheduled', 'failed')", args: [calendar.id] });
+      const [rule, events, { rows }, known] = await Promise.all([
+        ruleFor(orgId, owner),
+        deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() }),
+        db.execute({ sql: "SELECT event_id, status FROM calendar_bots WHERE calendar_id = ? AND status IN ('scheduled', 'failed')", args: [calendar.id] }),
+        knownOf(db, calendar.id),
+      ]);
       const bots = new Map(rows.map((r) => [String(r.event_id), r.status as 'scheduled' | 'failed']));
-      const known = await knownOf(db, calendar.id);
       return events
         .filter((ev) => !ev.is_deleted)
         .sort((a, b) => a.start_time.localeCompare(b.start_time))
