@@ -142,11 +142,12 @@ test("a report lists its practice calls, and a review shows what was found and m
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `report at ${width}px`).toBe(true);
   }
-  const list = page.getByRole("region", { name: "Practice Calls" });
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-  await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");
-  await expect(list.getByRole("listitem").nth(2)).toContainText("Too Short");
-  await list.getByRole("link").first().click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const list = page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem");
+  await expect(list).toHaveCount(4);
+  await expect(list.first()).toContainText("1 Of 5 Numbers");
+  await expect(list.nth(2)).toContainText("Too Short");
+  await list.first().click();
   await page.waitForURL(/\/app\/practice\/bk1\/pc-ready$/);
 
   await expect(page.getByText("Calls during jobs may go to voicemail.")).toBeVisible();
@@ -328,19 +329,28 @@ test("the Practice page asks for more calls first, then shows what is missed mos
   }
 });
 
-test("a report shows its newest practice calls small, with the rest one click away", async ({ page }) => {
+test("a report's header stays short, with past practice calls behind More", async ({ page }) => {
   const company = await ready(page, "Many Calls Agency");
   await seedProgress(company, "bk1");
   await page.goto(`${base()}/app/report/bk1`);
-  const calls = page.getByRole("region", { name: "Practice Calls" });
-  await expect(calls.getByRole("link")).toHaveCount(3);
-  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-few.png` });
-  expect((await calls.boundingBox())!.height).toBeLessThan(90);
-  await calls.getByText("3 More").click();
-  await expect(calls.getByRole("link")).toHaveCount(6);
+  const main = page.locator("#main");
+  await expect(page.getByRole("region", { name: "Practice Calls" })).toHaveCount(0);
+  await expect(main.getByText("Report Ready")).toHaveCount(0);
+  const more = page.getByRole("button", { name: "More", exact: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(noSideScroll), `practice calls at ${width}px`).toBe(true);
-    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-many-${width}.png` });
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-header-${width}.png` });
+    // One row of buttons, on a phone too.
+    expect((await more.boundingBox())!.y).toBe((await main.getByRole("link", { name: "Open Live Call" }).boundingBox())!.y);
+    await more.click();
+    // The newest five, then the Practice page for the rest.
+    await expect(page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem")).toHaveCount(6);
+    expect(await page.evaluate(noSideScroll), `menu at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.waitForTimeout(300);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-menu-${width}.png` });
+    await page.keyboard.press("Escape");
   }
+  await more.click();
+  await page.getByRole("menuitem", { name: "All Practice Calls" }).click();
+  await page.waitForURL(`${base()}/app/practice`);
 });
