@@ -2,7 +2,7 @@
 
 import { filledMonthly, type PageLook, type SectionKind } from "@prepwon/domain";
 import { UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
 import { AgencyBar } from "@/components/plan/agency";
 import { CapacityPicture } from "@/components/plan/capacity";
@@ -19,26 +19,6 @@ import type { ProspectPage } from "@/lib/follow-up";
 /** The most figures that can still be counted at a glance. */
 const FIGURES = 48;
 
-/** Focus rings are for people on a keyboard: a mouse or a finger on a switch or a tab draws none. */
-function useKeyboardRings() {
-  useEffect(() => {
-    const root = document.documentElement;
-    const mouse = () => {
-      root.dataset.mouse = "";
-    };
-    const keys = () => {
-      delete root.dataset.mouse;
-    };
-    addEventListener("pointerdown", mouse, true);
-    addEventListener("keydown", keys, true);
-    return () => {
-      removeEventListener("pointerdown", mouse, true);
-      removeEventListener("keydown", keys, true);
-      keys();
-    };
-  }, []);
-}
-
 /**
  * The page a prospect gets after the call, in the order an owner thinks: what
  * they want, what is in the way, how they compare, what a customer would get, what changes, what was left
@@ -50,7 +30,6 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl }: { 
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
-  useKeyboardRings();
 
   const monthly = capacity && capacity.empty > 0 ? filledMonthly(capacity, filled) : null;
   const unit = capacity?.unit;
