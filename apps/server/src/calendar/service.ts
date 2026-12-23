@@ -547,9 +547,9 @@ export function calendarService(deps: CalendarDeps) {
      * Marks an upcoming meeting as a sales call (it gets a booking, a report and a bot)
      * or not (it gets none of them, or only a bot with `bot`); null goes back to the guess.
      * Ruling out a meeting that reads like a sales call rules out later ones with the same
-     * guests, until one is marked a sales call. Then syncs the whole calendar, so all are settled.
+     * guests, until one is marked a sales call, unless `remember` is false. Then syncs the whole calendar, so all are settled.
      */
-    async markSales(orgId: string, calendar: Calendar, eventId: string, sales: boolean | null, bot = false): Promise<boolean> {
+    async markSales(orgId: string, calendar: Calendar, eventId: string, sales: boolean | null, { bot = false, remember: may = true }: { bot?: boolean; remember?: boolean } = {}): Promise<boolean> {
       const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
       const ev = events.find((e) => e.id === eventId && !e.is_deleted);
       if (!ev) return false;
@@ -557,7 +557,7 @@ export function calendarService(deps: CalendarDeps) {
       const owner = calendar.email?.toLowerCase() ?? null;
       const rule = await ruleFor(orgId, owner);
       // A group call's guests are not remembered: a prospect can be in one.
-      const remember = sales === false && !bot && guessOf(ev, owner, rule);
+      const remember = may && sales === false && !bot && guessOf(ev, owner, rule);
       if (sales !== false || remember) {
         for (const g of externalGuests(eventFacts(ev, owner), rule.internalDomains)) {
           if (remember) await db.execute({ sql: 'INSERT OR IGNORE INTO not_sales_guests (email, created_at) VALUES (?, ?)', args: [g.email, now().toISOString()] });

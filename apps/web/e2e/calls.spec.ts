@@ -1,7 +1,25 @@
-import { expect, test } from "@playwright/test";
-import { base, seedCallBots, seedCallFacts, seedCallsList, seedManyCalls, seedTeammateCall, signUp } from "./helpers";
+import { expect, type Locator, test } from "@playwright/test";
+import { base, seedCallBots, seedCallFacts, seedCallsList, seedCancelledCalls, seedManyCalls, seedTeammateCall, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
+
+/** Nothing in a card spills out, and no gap inside it is taller than a line of text. */
+async function fitsItsContent(cards: Locator, width: number) {
+  const boxes = await cards.evaluateAll((els) =>
+    els.map((el) => {
+      const parts = [...el.children].map((c) => c.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      const edges = [el.getBoundingClientRect().top, ...parts.flatMap((p) => [p.top, p.bottom]), el.getBoundingClientRect().bottom];
+      let gap = 0;
+      for (let i = 0; i < edges.length; i += 2) gap = Math.max(gap, edges[i + 1]! - edges[i]!);
+      return { gap, spills: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth };
+    }),
+  );
+  expect(boxes.length).toBeGreaterThan(0);
+  for (const box of boxes) {
+    expect(box.spills, `fits at ${width}px`).toBe(false);
+    expect(box.gap, `no empty space at ${width}px`).toBeLessThanOrEqual(24);
+  }
+}
 
 test("Calls names each call properly, hides cancelled ones, and filters", async ({ page }) => {
   const errors: string[] = [];
@@ -20,7 +38,7 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   await expect(page.locator("#main")).not.toContainText("Sam Reyes");
 
   await page.getByRole("button", { name: /^Past/ }).click();
-  await expect(page.getByRole("list", { name: "Past calls" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Past calls" }).locator("> li")).toHaveCount(1);
   await expect(page.getByRole("list", { name: "Past calls" })).toContainText("Lee Park");
 
   await page.getByRole("button", { name: /^Cancelled/ }).click();
@@ -47,14 +65,7 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   for (const width of [360, 390, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `calls at ${width}px`).toBe(true);
-    // Each call is a square, and nothing in it spills out.
-    const cards = await list.getByRole("listitem").evaluateAll((els) =>
-      els.map((el) => ({ off: Math.abs(el.clientWidth - el.clientHeight), spills: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth })),
-    );
-    for (const card of cards) {
-      expect(card.off, `square at ${width}px`).toBeLessThanOrEqual(1);
-      expect(card.spills, `fits at ${width}px`).toBe(false);
-    }
+    await fitsItsContent(list.getByRole("listitem"), width);
     const shots = process.env.SHOTS_DIR;
     if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/calls-${width}.png`, fullPage: true });
   }
@@ -63,7 +74,7 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   expect(errors).toEqual([]);
 });
 
-test("Calls are square cards; one with no bot says Add Bot, and one click adds it", async ({ page }) => {
+test("A call with no bot says Add Bot, and one click adds it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const company = `Bots Agency ${Date.now()}`;
@@ -100,7 +111,7 @@ test("Calls are square cards; one with no bot says Add Bot, and one click adds i
   await page.getByRole("button", { name: /^Past/ }).click();
   const past = page.getByRole("list", { name: "Past calls" });
   await expect(past).toContainText("Bot Was Scheduled");
-  await expect(past.getByRole("button")).toHaveCount(0);
+  await expect(past.getByRole("button", { name: /Bot/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Upcoming/ }).click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -122,7 +133,7 @@ test("A long list of calls is split into pages", async ({ page }) => {
 
   await seedManyCalls(company, 24);
   await page.reload();
-  const cards = page.getByRole("list", { name: "Upcoming calls" }).getByRole("listitem");
+  const cards = page.getByRole("list", { name: "Upcoming calls" }).locator("> li");
   await expect(cards).toHaveCount(12);
   await expect(pager).toContainText("1 to 12 of 26");
   await expect(pager.getByRole("link", { name: "Previous Page" })).toHaveCount(0);
@@ -153,11 +164,11 @@ test("A card shows all Prepwon has on a call, and pointing at an item shows the 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base()}/app/calls`);
   const shots = process.env.SHOTS_DIR;
-  const card = page.getByRole("list", { name: "Upcoming calls" }).getByRole("listitem").first();
-  for (const text of ["Ridge Roofing Co", "Dana Ortiz", "Starts In 24 Hours", "Roofing", "Report Ready", "Start With Conversion", "2Questions", "1Problem", "2Practice Calls", "In Your CRM"]) await expect(card).toContainText(text);
+  const card = page.getByRole("list", { name: "Upcoming calls" }).locator("> li").first();
+  for (const text of ["Ridge Roofing Co", "Dana Ortiz", "Starts In 24 Hours", "Roofing", "Report Ready", "Start With Conversion", "two crews, open six days a week", "Likely Problems", "Quotes may go out as one price", "Calls during jobs may go to voicemail.", "2Questions", "2Practice Calls", "In Your CRM"]) await expect(card).toContainText(text);
   // The guest's own picture; a guest without one shows initials.
   await expect(card.locator("[data-slot=avatar-image]")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Upcoming calls" }).getByRole("listitem").nth(1).locator("[data-slot=avatar-fallback]").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "Upcoming calls" }).locator("> li").nth(1).locator("[data-slot=avatar-fallback]").first()).toBeVisible();
 
   await card.getByRole("button", { name: /Questions/ }).hover();
   const questions = page.getByRole("dialog", { name: "Questions: Ridge Roofing Co" });
@@ -167,7 +178,7 @@ test("A card shows all Prepwon has on a call, and pointing at an item shows the 
   await expect(questions).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Past/ }).click();
-  const past = page.getByRole("list", { name: "Past calls" }).getByRole("listitem").first();
+  const past = page.getByRole("list", { name: "Past calls" }).locator("> li").first();
   for (const text of ["Park Dental", "Won · $4,500", "Next Step: Kickoff, Jan 5", "Notes Ready", "Follow-Up Shared", "3Page Opens", "Accepted", "Email Drafted", "In Your CRM", "Bot Was Scheduled"]) await expect(past).toContainText(text);
   await past.getByRole("button", { name: /Notes Ready/ }).hover();
   await expect(page.getByRole("dialog", { name: "Notes Ready: Park Dental" })).toContainText("Lee wants fewer no-shows.");
@@ -175,12 +186,10 @@ test("A card shows all Prepwon has on a call, and pointing at an item shows the 
   await page.getByRole("heading", { name: "Calls", level: 1 }).hover();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Full cards stay squares that hold everything, at every width.
+  // Full cards hold everything with no empty space, at every width.
   for (const width of [360, 390, 768, 1280, 1440, 1680]) {
     await page.setViewportSize({ width, height: 900 });
-    const box = await past.evaluate((el) => ({ off: Math.abs(el.clientWidth - el.clientHeight), spills: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth }));
-    expect(box.off, `square at ${width}px`).toBeLessThanOrEqual(1);
-    expect(box.spills, `fits at ${width}px`).toBe(false);
+    await fitsItsContent(past, width);
     expect(await page.evaluate(noSideScroll), `calls at ${width}px`).toBe(true);
     if (shots && width === 390) await page.screenshot({ path: `${shots}/facts-390.png`, animations: "disabled" });
   }
@@ -193,5 +202,54 @@ test("A card shows all Prepwon has on a call, and pointing at an item shows the 
   await page.keyboard.press("Escape");
   await past.click({ position: { x: 150, y: 150 } });
   await expect(page).toHaveURL(`${base()}/app/report/cl3`);
+  expect(errors).toEqual([]);
+});
+
+test("A call can be removed or ruled out as a sales call, cancelled ones all at once, and each undone", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const company = `Remove Agency ${Date.now()}`;
+  await signUp(page, `remove-${Date.now()}@agency.example`, company);
+  await seedCallsList(company);
+  await seedCallFacts(company);
+  await seedCancelledCalls(company, 3);
+  await page.goto(`${base()}/app/calls`);
+  const shots = process.env.SHOTS_DIR;
+  const status = page.getByRole("status");
+  const upcoming = page.getByRole("list", { name: "Upcoming calls" }).locator("> li");
+
+  await upcoming.first().getByRole("button", { name: "More: Ridge Roofing Co" }).click();
+  if (shots) await page.screenshot({ path: `${shots}/remove-menu.png`, animations: "disabled" });
+  await page.getByRole("menuitem", { name: "Not A Sales Call" }).click();
+  await expect(status).toContainText("Ridge Roofing Co is no longer a sales call.");
+  await expect(upcoming).toHaveCount(1);
+  await expect(page).toHaveURL(`${base()}/app/calls`);
+  await status.getByRole("button", { name: "Undo" }).click();
+  await expect(upcoming).toHaveCount(2);
+  await expect(status).toHaveCount(0);
+
+  // A past call can only be removed.
+  await page.getByRole("button", { name: /^Past/ }).click();
+  await page.getByRole("button", { name: "More: Park Dental" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Remove"]);
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(page.getByText("No past calls.")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Cancelled/ }).click();
+  const cancelled = page.getByRole("list", { name: "Cancelled calls" }).getByRole("listitem");
+  await expect(cancelled).toHaveCount(4);
+  await page.getByRole("button", { name: "Remove All 4" }).click();
+  await expect(page.getByText("No cancelled calls.")).toBeVisible();
+  await expect(status).toContainText("Removed 4 cancelled calls.");
+  // The message is as wide as its words, and fits a phone.
+  expect((await status.boundingBox())!.width).toBeLessThan(400);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(noSideScroll)).toBe(true);
+  if (shots) await page.screenshot({ path: `${shots}/remove-390.png`, animations: "disabled" });
+  await status.getByRole("button", { name: "Undo" }).click();
+  await expect(cancelled).toHaveCount(4);
+  await page.reload();
+  await page.getByRole("button", { name: /^Past/ }).click();
+  await expect(page.getByText("No past calls.")).toBeVisible();
   expect(errors).toEqual([]);
 });

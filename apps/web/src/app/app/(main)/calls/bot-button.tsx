@@ -10,7 +10,7 @@ import type { RowBot } from "@/lib/call-name";
 import { cn } from "@/lib/utils";
 import { addCallBot } from "./actions";
 
-const PILL = "relative z-10 flex h-8 w-full shrink-0 items-center justify-center gap-1.5 rounded-full border-0 px-2 text-xs font-bold whitespace-nowrap";
+const PILL = "relative z-10 flex h-8 w-fit max-w-full shrink-0 items-center justify-center gap-1.5 rounded-full border-0 px-3 text-xs font-bold whitespace-nowrap";
 const LOOK: Record<RowBot["state"], string> = {
   on: "bg-pw-good-bg text-pw-good",
   setup: "bg-pw-panel text-pw-ink2",
@@ -21,7 +21,7 @@ const LABEL: Record<RowBot["state"], string> = { on: "Bot Scheduled", setup: "Se
 const PAST_LABEL: Record<RowBot["state"], string> = { on: "Bot Was Scheduled", setup: "No Bot", none: "No Bot", failed: "Bot Failed" };
 
 /**
- * A call's meeting bot, across the foot of its card. Add Bot (or Retry Bot, when
+ * A call's meeting bot, at the foot of its card. Add Bot (or Retry Bot, when
  * it failed) adds one with a click; Bot Scheduled says when it joins.
  */
 export function BotButton({ bookingId, name, bot, open: canChange }: { bookingId: string; name: string; bot: RowBot; open: boolean }) {

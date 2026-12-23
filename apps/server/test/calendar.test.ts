@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
 import { bookingChanges } from '../src/bookings/changes.ts';
+import { bookingRemoval } from '../src/bookings/remove.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
 import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
@@ -716,5 +717,48 @@ describe('bookings from the calendar alone', () => {
     await t.sync(booked(PHONE, 'dana@roofing.test'));
     expect(await call()).toMatchObject({ status: 'no_bot', bot_id: null, note: expect.stringContaining('no meeting link') });
     expect(t.created).toEqual([id]);
+  });
+
+  it.each([['video', {}], ['phone', PHONE]])('takes one removed %s call off the calendar with its bot, not later ones with that guest, and undo brings it back', async (_kind, over) => {
+    const t = await calendarOnly();
+    const later = booked({ ...over, id: 'ev2', start_time: '2026-12-21T15:00:00Z', end_time: '2026-12-21T15:30:00Z' }, 'dana@roofing.test');
+    await t.sync(booked(over, 'dana@roofing.test'), later);
+    const removal = bookingRemoval({ db: t.db, orgId: t.org.id, calendars: t.svc, now: () => NOW });
+    const state = async () => (await t.db.execute('SELECT cancelled_at, hidden FROM bookings ORDER BY starts_at')).rows.map((b) => [b.cancelled_at === null, b.hidden]);
+    const id = (await t.bookings())[0]!.id;
+
+    expect(await removal.remove([id], 'removed')).toBe(true);
+    expect(await state()).toEqual([[false, 'removed'], [true, null]]);
+    expect((await t.db.execute('SELECT email FROM not_sales_guests')).rows).toEqual([]);
+    if (_kind === 'video') expect(t.fake.log.at(-1)).toBe('unbot ev1');
+    // Later syncs leave it off.
+    await t.sync(booked({ ...over, start_time: '2026-12-18T16:00:00Z' }, 'dana@roofing.test'), later);
+    expect(await state()).toEqual([[false, 'removed'], [true, null]]);
+
+    expect(await removal.restore([id])).toBe(true);
+    expect(await state()).toEqual([[true, null], [true, null]]);
+    if (_kind === 'video') expect((await t.bots())[0]).toMatchObject({ event_id: 'ev1', status: 'scheduled' });
+  });
+
+  it('rules out later calls with a guest when a call is removed as no sales call', async () => {
+    const t = await calendarOnly();
+    await t.sync(booked({}, 'dana@roofing.test'), booked({ id: 'ev2', start_time: '2026-12-21T15:00:00Z', end_time: '2026-12-21T15:30:00Z' }, 'dana@roofing.test'));
+    const removal = bookingRemoval({ db: t.db, orgId: t.org.id, calendars: t.svc, now: () => NOW });
+    const hidden = async () => (await t.db.execute('SELECT hidden FROM bookings ORDER BY starts_at')).rows.map((b) => b.hidden);
+    const id = (await t.bookings())[0]!.id;
+    await removal.remove([id], 'not_sales');
+    expect(await hidden()).toEqual(['not_sales', 'not_sales']);
+    await removal.restore([id]);
+    expect(await hidden()).toEqual([null, null]);
+    expect((await t.bookings()).every((b) => b.on)).toBe(true);
+  });
+
+  it('keeps a call listed when the calendar service does not answer', async () => {
+    const t = await calendarOnly();
+    await t.sync(booked({}, 'dana@roofing.test'));
+    const id = (await t.bookings())[0]!.id;
+    const calendars = { get: t.svc.get, markSales: () => Promise.reject(new Error('Recall is down')) };
+    await expect(bookingRemoval({ db: t.db, orgId: t.org.id, calendars, now: () => NOW }).remove([id], 'removed')).rejects.toThrow('Recall is down');
+    expect((await t.db.execute('SELECT hidden, cancelled_at FROM bookings')).rows).toEqual([expect.objectContaining({ hidden: null, cancelled_at: null })]);
   });
 });
