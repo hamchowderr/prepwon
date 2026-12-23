@@ -102,6 +102,27 @@ export function ReportView({
   const title = report?.company.name || call.prospect.name;
   const body = report ? <ReportBody report={report} practiceCalls={practiceCalls} /> : <NoReport call={call} practiceCalls={practiceCalls} />;
 
+  const buttons = (
+    <div className="flex flex-wrap items-center gap-2">
+      {call.bot?.status === "scheduled" && (
+        <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
+          Open Live Call
+        </Link>
+      )}
+      {practice && !call.cancelledAt && !isOver(call) && (
+        <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
+          Practice This Call
+        </Link>
+      )}
+      {call.meetingUrl && (
+        <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
+          Open The Meeting Link
+        </a>
+      )}
+      {actions}
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -136,36 +157,23 @@ export function ReportView({
             <ReportChip call={call} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {call.bot?.status === "scheduled" && (
-            <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
-              Open Live Call
-            </Link>
-          )}
-          {practice && !call.cancelledAt && !isOver(call) && (
-            <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
-              Practice This Call
-            </Link>
-          )}
-          {call.meetingUrl && (
-            <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
-              Open The Meeting Link
-            </a>
-          )}
-          {actions}
-        </div>
+        {!afterCall && buttons}
       </div>
 
       {afterCall ? (
         <Tabs defaultValue={isOver(call) || !report ? "after" : "report"} className="gap-4">
-          <TabsList aria-label="Report" className="gap-1 rounded-full bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto">
-            <TabsTrigger value="report" className={tabTrigger}>
-              Report
-            </TabsTrigger>
-            <TabsTrigger value="after" className={tabTrigger}>
-              After The Call
-            </TabsTrigger>
-          </TabsList>
+          {/* One row where it fits, so the buttons do not take a row of their own. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <TabsList aria-label="Report" className="gap-1 rounded-full bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto">
+              <TabsTrigger value="report" className={tabTrigger}>
+                Report
+              </TabsTrigger>
+              <TabsTrigger value="after" className={tabTrigger}>
+                After The Call
+              </TabsTrigger>
+            </TabsList>
+            {buttons}
+          </div>
           <TabsContent value="report">{body}</TabsContent>
           <TabsContent value="after">{afterCall}</TabsContent>
         </Tabs>
@@ -243,9 +251,9 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
           <Panel aria-labelledby="words-title">
             <PanelHead id="words-title" title={<IconTitle icon={MessageCircle} badge="bg-pw-panel text-pw-ink2">Words They Use</IconTitle>} />
-            <dl className="m-0 grid gap-x-6 gap-y-1 px-4 pb-4 text-sm sm:grid-cols-2 sm:px-5">
+            <dl className="m-0 gap-x-6 px-4 pb-3 text-sm sm:columns-2 sm:px-5">
               {report.talk.words.map((w) => (
-                <div key={w.word}>
+                <div key={w.word} className="break-inside-avoid pb-1">
                   <dt className="inline font-bold text-pw-ink">{w.word}:</dt> <dd className="m-0 inline text-pw-ink2">{w.means}</dd>
                 </div>
               ))}
