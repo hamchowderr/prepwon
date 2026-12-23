@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CallNotesPanel } from "@/components/app/call-notes";
+import { CallReviewPanel } from "@/components/app/call-review";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
-import { Chip, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
+import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -14,7 +15,7 @@ import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
 import { STAGE_NAMES } from "@prepwon/domain";
-import { practiceCalls, practiceState } from "@/lib/server/practice";
+import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
 import { teamView } from "@/lib/server/team";
 import { requireOrg } from "@/lib/server/session";
@@ -29,10 +30,10 @@ export default async function BookingReportPage({
   searchParams,
 }: {
   params: Promise<{ bookingId: string }>;
-  searchParams: Promise<{ rerun?: string }>;
+  searchParams: Promise<{ rerun?: string; calls?: string }>;
 }) {
   const { bookingId } = await params;
-  const { rerun } = await searchParams;
+  const { rerun, calls } = await searchParams;
   const { user, org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -41,6 +42,7 @@ export default async function BookingReportPage({
   const deal = await dealFor(db, bookingId);
   const notes = await callNotesFor(db, bookingId);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
+  const missed = await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id });
   const orgServices = (await db.execute("SELECT id, name, price FROM services ORDER BY name")).rows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
@@ -65,7 +67,7 @@ export default async function BookingReportPage({
   const names = practiced.some((c) => c.userId !== user.id)
     ? Object.fromEntries((await teamView(control, org.id)).members.map((m) => [m.userId, m.name || m.email]))
     : {};
-  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} /> : null;
+  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} query={{ calls }} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
   const actions =
     call.report?.status !== "researching" && !call.cancelledAt ? (
@@ -84,12 +86,16 @@ export default async function BookingReportPage({
   // never the order in the page, so saving the outcome keeps what the rep is typing in the follow-up.
   const longRight = "lg:col-start-2 lg:row-span-2 lg:row-start-1";
   const written = !notes || !!followUp?.followUp;
+  // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
+  const reviewed = practiced.filter((c) => c.review);
+  const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
     <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
       <div className="min-w-0">{outcome}</div>
       {notes && (
-        <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
+        <div className={cn("flex min-w-0 flex-col gap-4", !(written && hasFollowUp) && longRight)}>
           <CallNotesPanel notes={notes} />
+          {notes.review && <CallReviewPanel review={notes.review} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>
       )}
       {hasFollowUp && (
@@ -100,8 +106,8 @@ export default async function BookingReportPage({
     </div>
   );
   return (
-    <div className="p-4 sm:px-5">
-      <ReportView call={call} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
+    <div className={pageFrame}>
+      <ReportView call={call} practice={practice === "ready"} actions={actions} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
 }

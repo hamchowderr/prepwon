@@ -59,6 +59,7 @@ export function sampleReportCall(now: number): BookedCall {
     meetingUrl: null,
     startsAt,
     cancelledAt: null,
+    over: false,
     report: { status: "ready", content: REPORT },
     // The call id is the address of the sample live call.
     bot: { callId: "sample", status: "scheduled", joinAt: startsAt, note: null },

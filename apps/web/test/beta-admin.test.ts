@@ -81,10 +81,10 @@ describe("beta waitlist admin", () => {
 
   it("shows each person's beta form answers as one line, and nothing for people who gave none", async () => {
     const { svc } = await setup();
-    await svc.beta.join("a@agency.example", null, null, { builds: "ai-automation-agency", calls: "1-5", crm: "none" });
+    await svc.beta.join("a@agency.example", null, null, { builds: "automation-ai-agency", calls: "1-5", crm: "none" });
     await svc.beta.join("b@agency.example");
     const view = await waitlistView(svc.beta);
-    expect(view.answers).toEqual({ "a@agency.example": "AI Automation Agency · 1–5 Calls a Month · No CRM" });
+    expect(view.answers).toEqual({ "a@agency.example": "Automation & AI Agency · 1–5 Calls a Month · No CRM" });
     expect(answersLine({ builds: null, calls: "21+", crm: "salesforce" })).toBe("21+ Calls a Month · Salesforce");
   });
 

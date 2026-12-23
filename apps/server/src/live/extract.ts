@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, type Extraction, HEARD_KEYS, LEVERS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -18,7 +18,7 @@ export const extractionSchema = z.object({
         value: z
           .number()
           .describe(
-            'Normalized: leads per YEAR, conv as 0-1, margin = 0-1 share of a sale left after the labor and materials for that job, tx purchases per customer per year, sale in dollars, existing = customers they have today, stay = 0-1 share of customers still there a year later, leaveMonthly = 0-1 share of customers who leave each MONTH',
+            'Normalized: leads per YEAR, conv as 0-1, margin = 0-1 share of a sale left after the labor and materials for that job, tx purchases per customer per year, sale in dollars, existing = customers they have today, stay = 0-1 share of customers still there a year later, leaveMonthly = 0-1 share of customers who leave each MONTH, room = how much work they can take when full, empty = how much of that room sits empty now, worth = dollars one of those brings in. Count room and empty in the unit you are given, for a WEEK unless it says at one time',
           ),
         quote: z.string().describe("The prospect's own words, short"),
       }),
@@ -61,11 +61,15 @@ Rules:
   "we have 129 members" = existing 129; "eight in ten renew each year" = stay 0.8; "we lose about 5% a month" = leaveMonthly 0.05.
 - margin is before overhead. Profit after every cost ("we net 10%", "10% profit at the end of the year") is not margin: leave it out,
   and ask what is left of a sale after the labor and materials for the job.
+- room, empty and worth describe their room for more work, counted in the unit given: "80 slots a week, about 14 are empty" = room 80, empty 14;
+  "a cleaning is 210" = worth 210. Their quote must be the prospect's exact words, copied from the transcript. worth is one of those units; sale stays the average sale.
+  When they say how much is taken, or give only a share, leave empty out and ask for the count.
 - A share said per month goes in leaveMonthly as said. Never turn it into a yearly share yourself.
 - Never invent a number. If unsure, leave it out.
 - The next question fills the most important gap for the current step. Before all five numbers are in, ask for the
   missing one that matters most. When customers keep buying (members, patients, tenants, plans, regular visits), also ask
   how many customers they have today and how many stay each year. Skip both when customers buy once.
+  When staff or space may be the limit, ask how many they can take when full and how many sit empty.
   Never suggest a fix before the prospect has confirmed the gap. Keep it short and natural.`;
 
 export const liveCallAgent = new Agent({
@@ -80,15 +84,17 @@ export const liveCallAgent = new Agent({
 export function promptFor(s: CallState, to: number): string {
   const known = {
     step: CALL_STEPS[s.step],
-    numbers: Object.fromEntries(Object.entries(s.said).map(([k, v]) => [k, v.value])),
+    numbers: Object.fromEntries(Object.entries({ ...s.said, ...s.capacity }).map(([k, v]) => [k, v.value])),
     goal: s.goal,
     gap: s.gap,
   };
   const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;
+  const unit = s.unit ?? DEFAULT_UNIT;
   const earlier = s.transcript.slice(Math.max(0, s.extractedTo - 8), s.extractedTo);
   const fresh = s.transcript.slice(s.extractedTo, to);
   return [
     `Already known: ${JSON.stringify(known)}`,
+    `Count room and empty in: ${unit.many}, ${unit.per === 'week' ? 'for a week' : 'at one time'}`,
     earlier.length ? `Earlier lines, for context only:\n${earlier.map(label).join('\n')}` : '',
     `Newest lines:\n${fresh.map(label).join('\n')}`,
   ]

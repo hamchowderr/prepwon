@@ -12,9 +12,9 @@ describe('playbook variants', () => {
     expect(split).toEqual({
       roofing: ['Insurance Claims', 'Retail Replacement', 'Commercial Roofing'],
       hvac: ['Repair And Service', 'New System Installs'],
-      clinic: ['Insurance Clinic', 'Direct Primary Care', 'Specialty Clinic'],
+      clinic: ['Insurance Clinic', 'Direct Primary Care', 'Specialty Clinic', 'Chiropractor', 'Veterinary Clinic'],
       gym: ['Coached Gym', 'Low-Price Gym'],
-      restaurant: ['Restaurant Meals', 'Catering And Events'],
+      restaurant: ['Restaurant Meals', 'Catering And Events', 'Hotel'],
       moving: ['Local Moves', 'Long-Distance Moves'],
       detailing: ['Mobile Detailing', 'Coating And Film'],
       trucking: ['Leased-On Owner-Operator', 'Own-Authority Operator', 'Small Fleet'],
@@ -22,7 +22,8 @@ describe('playbook variants', () => {
       roadside: ['Private Cash Calls', 'Motor Club Work', 'Police Tows', 'Business Accounts'],
       salon: ['Hair Salon', 'Barbershop', 'Nail Salon', 'Day Spa', 'Chair Rental'],
       law: ['Estate Planning', 'Family Law', 'Criminal Defense'],
-      online: ['Agency Or Consultant', 'Course Or Coaching', 'Online Store'],
+      online: ['Agency Or Consultant', 'Course Or Coaching', 'Online Store', 'Software Company'],
+      contractor: ['Trade Contractor'],
     })
   })
 

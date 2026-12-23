@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { PageTitle, Panel, PanelHead } from "@/components/app/parts";
+import Link from "next/link";
+import { PageTitle, Panel, PanelHead, pageFrame, secondaryAction } from "@/components/app/parts";
+import { canReadWebsite } from "@/lib/server/company";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
@@ -36,7 +38,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
         ))}
       </dl>
-      <div className="border-t border-pw-line px-5 py-4">
+      <div className="flex flex-wrap gap-3 border-t border-pw-line px-5 py-4">
+        {org.role === "owner" && org.website && canReadWebsite() && (
+          <Link href="/app/setup/services" className={secondaryAction}>
+            Read Your Website Again
+          </Link>
+        )}
         <SignOutButton />
       </div>
     </Panel>
@@ -51,9 +58,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   );
   const use = usage ? <UsagePanel usage={usage} /> : <p className="m-0 text-sm text-pw-ink2">This month&apos;s use can&apos;t be loaded right now. Try again in a moment.</p>;
   return (
-    <div className="flex max-w-[60rem] flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle title="Settings" lede="Your account, your team, this month's use and how the app looks on this device." />
-      <SettingsTabs initial={openTab((await searchParams).tab)} panels={{ account, team, usage: use, appearance: <AppearanceSettings /> }} />
+      <SettingsTabs initial={openTab((await searchParams).tab)} panels={{ account: <div className="grid items-start gap-4 lg:grid-cols-2">{account}{use}</div>, team, appearance: <AppearanceSettings /> }} />
     </div>
   );
 }

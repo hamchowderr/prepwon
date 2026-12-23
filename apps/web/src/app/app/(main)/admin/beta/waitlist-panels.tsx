@@ -43,7 +43,7 @@ export function WaitlistPanels({ view }: { view: WaitlistView }) {
   const [state, action, pending] = useActionState<WaitlistState, FormData>(waitlistAction, { result: null });
   const result = state.result;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {result && (
         <p role="status" className={cn("m-0 text-sm font-semibold", result.ok ? "text-pw-ink" : "text-pw-warn")}>
           {result.ok ? result.message : result.error}

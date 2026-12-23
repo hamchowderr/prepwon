@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { ControlDb } from '@prepwon/db';
 import { describe, expect, it } from 'vitest';
 
-import { agentExtractor } from '../src/live/extract.ts';
+import { agentExtractor, promptFor } from '../src/live/extract.ts';
 import { screenToken } from '../src/live/handlers.ts';
 import { EXTRACTION_FAILED, type LiveCalls, liveCalls } from '../src/live/service.ts';
 import type { FindPlaybook, ServiceOption } from '../src/report/build.ts';
@@ -189,6 +189,24 @@ describe('live call replay', () => {
     ]);
     expect(await rebooking()).toMatchObject({ fit: 'possible', value: expect.closeTo(((400 * (1 - stay) * 0.1) / 2) * 9000 * 0.3, 4) });
     expect(JSON.stringify(body)).not.toMatch(/losing/i);
+  });
+
+  it('keeps their room for more work in the industry\'s unit, and drops a number whose quote is not in the call', async () => {
+    const t = await setup();
+    const roof = { one: 'roof', many: 'roofs', per: 'week' };
+    expect((await t.view(t.rep)).body.capacity).toEqual({ unit: roof, rows: [{ key: 'room', value: null }, { key: 'empty', value: null }, { key: 'worth', value: null }], sums: null });
+
+    await t.post('call1', REP('How many roofs can your crews do in a week, and how many are booked?', 1));
+    await t.post('call1', PROSPECT('We can do five roofs a week. Right now two of those are open.', 6));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body.capacity.rows).toEqual([{ key: 'room', value: 5 }, { key: 'empty', value: 2 }, { key: 'worth', value: null }]);
+    expect(body.capacity.sums).toMatchObject({ taken: 3, share: 0.4, monthly: null });
+    const saved = await t.live().state(t.org.id, 'call1', await t.ref());
+    expect(saved.capacity).toMatchObject({ room: { quote: 'five roofs a week' }, empty: { quote: 'two of those are open' } });
+    expect(promptFor(saved, saved.transcript.length)).toContain('Count room and empty in: roofs, for a week');
+    // A calendar event has no researched industry.
+    expect((await t.view(t.rep, 'cb1')).body.capacity).toBeNull();
   });
 
   it('streams each change to the rep', async () => {

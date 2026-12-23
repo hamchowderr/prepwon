@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { LocalTime } from "@/components/app/local-time";
-import { Chip, PageTitle } from "@/components/app/parts";
+import { Chip, PageTitle, pageFrame } from "@/components/app/parts";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { cn } from "@/lib/utils";
@@ -89,7 +89,7 @@ export function ReportList({ upcoming, past }: { upcoming: ReportRow[]; past: Re
   const up = upcoming.filter((r) => matches(r, text, filter));
   const done = past.filter((r) => matches(r, text, filter));
   return (
-    <div className="flex flex-col gap-4 p-4 sm:px-5">
+    <div className={pageFrame}>
       <PageTitle title="Reports" lede="One report for each booked sales call, written before the call." />
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative min-w-0 flex-1 basis-60">
