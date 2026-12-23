@@ -2,14 +2,14 @@ import { timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
-import { BLOCK_KEYS, blockSources, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
+import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
 import { lookStore } from '../company/look.ts';
 import type { Notify } from '../notices/store.ts';
 import { draftFollowUp } from './draft.ts';
 import type { PayLinksFor } from './pay.ts';
-import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles } from './store.ts';
+import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles, type Pay } from './store.ts';
 import { followUpToken, pageLink, writeFollowUpEmail } from './write-email.ts';
 
 export type FollowUpAction = 'draft' | 'publish' | 'email';
@@ -84,6 +84,15 @@ const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ..
 /** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it. */
 const payUrlFor = (f: FollowUp | null) => (f?.pay && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
 
+/** Whether a Stripe link charges exactly what the page asks for. */
+const charges = (pay: Pay, page: FollowUpPage) => pay.amount === chargeOf(page).once && (pay.monthly ?? 0) === chargeOf(page).monthly;
+
+/** The pay link as the prospect gets it, with what it charges when Prepwon made it. */
+const payFor = (f: FollowUp | null) => ({
+  payUrl: payUrlFor(f),
+  charge: f?.pay?.source === 'stripe' && f.pay.amount !== null ? { once: f.pay.amount, monthly: f.pay.monthly ?? 0 } : null,
+});
+
 export async function readJson(request: Request): Promise<unknown> {
   try {
     return await request.json();
@@ -113,8 +122,8 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
   }
 
   /**
-   * Keeps a Stripe pay link in step with the page's total: made when Stripe
-   * is connected and the page has priced services, remade when the total or
+   * Keeps a Stripe pay link in step with the page's prices: made when Stripe
+   * is connected and the page has priced services, remade when either total or
    * the services change (the old link is switched off), removed when nothing
    * is priced. A rep's own link is left alone. Returns a message when Stripe
    * failed; the page still publishes.
@@ -123,12 +132,12 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
     if (f.pay?.source === 'rep') return undefined;
     const { maker } = await stripeFor(orgId);
     if (!maker) return undefined;
-    const total = f.page.total;
+    const { once, monthly } = chargeOf(f.page);
     const current = f.pay?.source === 'stripe' ? f.pay : null;
-    if (current && total !== null && current.amount === total) return undefined;
+    if (current && once + monthly > 0 && charges(current, f.page)) return undefined;
     try {
-      const made = total !== null && total > 0 ? await maker.create({ lines: f.page.lines, bookingId: f.bookingId }) : null;
-      await store.setPay(f.bookingId, made ? { url: made.url, source: 'stripe', linkId: made.id, amount: total } : null);
+      const made = once + monthly > 0 ? await maker.create({ lines: f.page.lines, bookingId: f.bookingId }) : null;
+      await store.setPay(f.bookingId, made ? { url: made.url, source: 'stripe', linkId: made.id, amount: once, monthly: monthly || null } : null);
       if (current?.linkId) await maker.deactivate(current.linkId).catch(() => undefined);
       return undefined;
     } catch (error) {
@@ -208,7 +217,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         const payUrl = parsed.data.payUrl;
         if (payUrl !== undefined && payUrl !== (current.pay?.source === 'rep' ? current.pay.url : '')) {
           // The rep's own link replaces a Stripe one, and removing it lets Stripe make one again.
-          await store.setPay(bookingId, payUrl ? { url: payUrl, source: 'rep', linkId: null, amount: null } : null);
+          await store.setPay(bookingId, payUrl ? { url: payUrl, source: 'rep', linkId: null, amount: null, monthly: null } : null);
           const old = current.pay?.source === 'stripe' ? current.pay.linkId : null;
           if (old) await (await stripeFor(orgId)).maker?.deactivate(old).catch(() => undefined);
         } else if (!sameServices && current.pay?.source === 'stripe') {
@@ -256,7 +265,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         // A chat app fetching the link's preview, or someone at the agency checking the page, is not the prospect.
         const prospect = params.get('preview') !== '1' && 'error' in (await access(request, orgId));
         if (prospect && (await store.opened(bookingId))) tell(orgId, store, f, 'page_opened');
-        return json({ page: publicPage(f.page), look: await lookStore(db).get(), acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: payUrlFor(f) });
+        return json({ page: publicPage(f.page), look: await lookStore(db).get(), acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, ...payFor(f) });
       }
       if (request.method.toUpperCase() !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const parsed = acceptInput.safeParse(await readJson(request));
@@ -267,13 +276,14 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         tell(orgId, store, f, 'page_accepted');
         // The Stripe link charges for what they chose. When it cannot be remade, no link is better than a wrong one.
         const kept = (await store.read(bookingId))!;
-        if (kept.page.offered && kept.pay?.source === 'stripe') {
+        if (kept.pay?.source === 'stripe' && (kept.page.offered || !charges(kept.pay, kept.page))) {
           await syncPay(orgId, store, { ...kept, pay: { ...kept.pay, amount: null } });
-          if ((await store.read(bookingId))?.pay?.amount !== kept.page.total) await store.setPay(bookingId, null);
+          const pay = (await store.read(bookingId))?.pay;
+          if (pay && !charges(pay, kept.page)) await store.setPay(bookingId, null);
         }
       }
       const after = await store.read(bookingId);
-      return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null, payUrl: payUrlFor(after) });
+      return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null, ...payFor(after) });
     },
   };
 }

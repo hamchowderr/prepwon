@@ -318,7 +318,7 @@ describe('follow-up pages', () => {
     expect(calls).toEqual([]);
 
     const live = (await (await rep_('POST', '/publish')).json()) as any;
-    expect(live.followUp.pay).toEqual({ url: 'https://buy.stripe.test/1', source: 'stripe', linkId: 'plink_1', amount: 1500 });
+    expect(live.followUp.pay).toEqual({ url: 'https://buy.stripe.test/1', source: 'stripe', linkId: 'plink_1', amount: 1500, monthly: null });
     expect(calls).toEqual([['create', 'bk1', ['sv1', 'sv2']]]);
     expect(orgs.every((o) => o === org.id)).toBe(true);
     expect(((await (await page()).json()) as any).payUrl).toBe('https://buy.stripe.test/1');
@@ -335,7 +335,7 @@ describe('follow-up pages', () => {
 
     // The rep's own link wins, and the Stripe one is switched off; removing it brings Stripe back on publish.
     const own = (await (await rep_('PUT', '', { ...edit, payUrl: 'https://pay.example.com/acme' })).json()) as any;
-    expect(own.followUp.pay).toEqual({ url: 'https://pay.example.com/acme', source: 'rep', linkId: null, amount: null });
+    expect(own.followUp.pay).toEqual({ url: 'https://pay.example.com/acme', source: 'rep', linkId: null, amount: null, monthly: null });
     expect(calls.at(-1)).toEqual(['deactivate', 'plink_2']);
     expect(((await (await accept('Dana Owner')).json()) as any).payUrl).toBe('https://pay.example.com/acme');
     const bad = await rep_('PUT', '', { ...edit, payUrl: 'http://pay.example.com' });
@@ -343,6 +343,45 @@ describe('follow-up pages', () => {
     expect(((await bad.json()) as any).message).toBe('The pay link must start with https://');
     const back = (await (await rep_('PUT', '', { ...edit, payUrl: '' })).json()) as any;
     expect(back.followUp.pay).toMatchObject({ source: 'stripe', url: 'https://buy.stripe.test/3' });
+  });
+
+  it('keeps the Stripe link in step with the monthly price too, and tells the prospect what it charges', async () => {
+    const made: string[] = [];
+    const off: string[] = [];
+    let up = true;
+    const t = await setup(async () => ({
+      create: async (r) => {
+        if (!up) throw new Error('stripe down');
+        return { id: `p${made.push(r.lines.map((l) => `${l.price}/${l.monthly ?? 0}`).join())}`, url: `https://buy.stripe.test/${made.length}` };
+      },
+      deactivate: async (id) => void off.push(id),
+    }));
+    const seen = async () => (await (await t.page()).json()) as any;
+    await t.db.execute("UPDATE services SET monthly = 99 WHERE id = 'sv2'");
+    await t.rep_('POST', '/draft');
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv2'] };
+    // Only a monthly price still gets a link.
+    await t.rep_('PUT', '', edit);
+    expect(((await (await t.rep_('POST', '/publish')).json()) as any).followUp.pay).toMatchObject({ amount: 0, monthly: 99 });
+    expect(await seen()).toMatchObject({ payUrl: 'https://buy.stripe.test/1', charge: { once: 0, monthly: 99 } });
+    await t.rep_('POST', '/publish');
+    expect(made).toHaveLength(1);
+
+    // Only the monthly price changes: a new link, and the old one is off.
+    await t.db.execute("UPDATE services SET monthly = 149 WHERE id = 'sv2'");
+    await t.rep_('PUT', '', { ...edit, serviceIds: ['sv2'] });
+    expect([made, off]).toEqual([['null/99', 'null/149'], ['p1']]);
+    await t.rep_('PUT', '', { ...edit, serviceIds: ['sv1', 'sv2'] });
+    expect((await seen()).charge).toEqual({ once: 1500, monthly: 149 });
+
+    // A link made before links could charge monthly is remade when they accept, or dropped when Stripe is down.
+    await t.db.execute('UPDATE follow_ups SET pay_monthly = NULL');
+    expect((await seen()).charge).toEqual({ once: 1500, monthly: 0 });
+    expect(await (await t.accept('Dana')).json()).toMatchObject({ payUrl: 'https://buy.stripe.test/4', charge: { once: 1500, monthly: 149 } });
+    expect(off).toEqual(['p1', 'p2', 'p3']);
+    await t.db.execute('UPDATE follow_ups SET pay_monthly = NULL, accepted_at = NULL');
+    up = false;
+    expect(await (await t.accept('Dana')).json()).toMatchObject({ payUrl: null, charge: null });
   });
 
   it("lets the rep paste a pay link when Stripe isn't connected, and still publishes when Stripe fails", async () => {

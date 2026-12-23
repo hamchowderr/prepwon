@@ -1,14 +1,17 @@
 "use client";
 
+import { type Charge, chargeText } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { primaryAction } from "@/components/app/parts";
 import { cn } from "@/lib/utils";
 
 /** The prospect types their name to accept the plan, then pays through the agency's own pay link when there is one. */
-export function AcceptForm({ action, acceptedName, payUrl, serviceIds, className }: {
+export function AcceptForm({ action, acceptedName, payUrl, charge = null, serviceIds, className }: {
   action: string;
   acceptedName: string | null;
   payUrl: string | null;
+  /** What the link charges, when Prepwon made it. */
+  charge?: Charge | null;
   /** The services they kept; left out, all of them. An empty list cannot be accepted. */
   serviceIds?: string[];
   className?: string;
@@ -16,7 +19,7 @@ export function AcceptForm({ action, acceptedName, payUrl, serviceIds, className
   const id = useId();
   const [name, setName] = useState("");
   const [done, setDone] = useState<string | null>(acceptedName);
-  const [pay, setPay] = useState<string | null>(payUrl);
+  const [pay, setPay] = useState({ url: payUrl, charge });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -24,10 +27,11 @@ export function AcceptForm({ action, acceptedName, payUrl, serviceIds, className
     return (
       <div role="status" className={cn("flex flex-col gap-4 rounded-[14px] border-2 border-pw-good bg-pw-good-bg p-5 text-pw-ink", className)}>
         <p className="m-0">
-          Accepted by {done}. {pay ? "Pay below to get started; we will be in touch to book the kickoff." : "We will be in touch to book the kickoff."}
+          Accepted by {done}. {pay.url ? "Pay below to get started; we will be in touch to book the kickoff." : "We will be in touch to book the kickoff."}
         </p>
-        {pay && (
-          <a href={pay} rel="noreferrer noopener" className={cn(primaryAction, "min-h-11 w-full text-base")}>
+        {pay.url && !!pay.charge?.monthly && <p className="m-0 font-semibold">You pay {chargeText(pay.charge)}. The first month is due today.</p>}
+        {pay.url && (
+          <a href={pay.url} rel="noreferrer noopener" className={cn(primaryAction, "min-h-11 w-full text-base")}>
             Pay Now
           </a>
         )}
@@ -42,8 +46,8 @@ export function AcceptForm({ action, acceptedName, payUrl, serviceIds, className
     try {
       const res = await fetch(action, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, serviceIds }) });
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { acceptedName: string | null; payUrl?: string | null };
-      if (data.payUrl !== undefined) setPay(data.payUrl);
+      const data = (await res.json()) as { acceptedName: string | null; payUrl?: string | null; charge?: Charge | null };
+      if (data.payUrl !== undefined) setPay({ url: data.payUrl, charge: data.charge ?? null });
       setDone(data.acceptedName ?? name.trim());
     } catch {
       setError("That did not go through. Try again in a moment.");

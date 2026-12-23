@@ -162,3 +162,39 @@ test("the prospect tries the texts and the booking as their own customer, and no
   await expect(without.getByRole("heading", { name: "Try It As Your Customer" })).toHaveCount(0);
   await without.context().close();
 });
+
+test("the Stripe link charges both prices, and the rep and the prospect see them apart", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Paid Agency ${Date.now()}`;
+  await signUp(page, `paid-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/connections?open=stripe`);
+  await page.getByRole("button", { name: /Connect Stripe/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await expect(page.getByText("for the one-time and monthly prices")).toBeVisible();
+  await page.getByLabel("Review Requests").check();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  const note = page.getByText(/^Stripe pay link for/);
+  await expect(note).toContainText("$2,400 once and $197 a month");
+  await expect(note).toContainText("The first month is due when they pay.");
+  await note.scrollIntoViewIfNeeded();
+  await shot(page, "pay-rep");
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+
+  // They keep one part: the link and the words follow what they chose.
+  const p = await visit(browser, link, 390);
+  await p.getByRole("switch", { name: "Review Requests" }).click();
+  await p.getByLabel("Your Name").fill("Dana Ortiz");
+  await p.getByRole("button", { name: "Accept The Plan" }).click();
+  for (const again of [false, true]) {
+    if (again) await p.reload();
+    await expect(p.getByText("You pay $1,500 once and $197 a month. The first month is due today.")).toBeVisible();
+    await expect(p.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://buy.stripe.example/1500-197");
+  }
+  await expect(p.getByText("$1,697")).toHaveCount(0);
+  expect(await sideways(p)).toBeLessThanOrEqual(0);
+  await shot(p, "pay-390");
+  await p.context().close();
+});

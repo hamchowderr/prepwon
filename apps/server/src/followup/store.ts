@@ -56,11 +56,14 @@ export interface Pay {
   source: PaySource;
   /** Stripe's id for a link Prepwon made, so it can be switched off when the price changes. */
   linkId: string | null;
-  /** The total a Stripe link charges; null on a rep's link, or when the services changed since it was made. */
+  /** The one-time total a Stripe link charges; null on a rep's link, or when the services changed since it was made. */
   amount: number | null;
+  /** What a Stripe link charges every month, the first month at payment; null when it charges nothing monthly. */
+  monthly: number | null;
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
+const num = (v: unknown) => (typeof v === 'number' ? v : null);
 const parse = <T>(v: unknown): T | null => {
   if (typeof v !== 'string') return null;
   try {
@@ -98,7 +101,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       lastOpenedAt: str(opens.last),
       pay:
         typeof row.pay_url === 'string' && (row.pay_source === 'stripe' || row.pay_source === 'rep')
-          ? { url: row.pay_url, source: row.pay_source, linkId: str(row.pay_link_id), amount: typeof row.pay_amount === 'number' ? row.pay_amount : null }
+          ? { url: row.pay_url, source: row.pay_source, linkId: str(row.pay_link_id), amount: num(row.pay_amount), monthly: num(row.pay_monthly) }
           : null,
       email:
         typeof row.email_subject === 'string' && typeof row.email_body === 'string'
@@ -196,8 +199,8 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
     /** Sets or clears the page's pay link. */
     async setPay(bookingId: string, pay: Pay | null): Promise<void> {
       await db.execute({
-        sql: 'UPDATE follow_ups SET pay_url = ?, pay_source = ?, pay_link_id = ?, pay_amount = ?, updated_at = ? WHERE booking_id = ?',
-        args: [pay?.url ?? null, pay?.source ?? null, pay?.linkId ?? null, pay?.amount ?? null, now().toISOString(), bookingId],
+        sql: 'UPDATE follow_ups SET pay_url = ?, pay_source = ?, pay_link_id = ?, pay_amount = ?, pay_monthly = ?, updated_at = ? WHERE booking_id = ?',
+        args: [pay?.url ?? null, pay?.source ?? null, pay?.linkId ?? null, pay?.amount ?? null, pay?.monthly ?? null, now().toISOString(), bookingId],
       });
     },
 

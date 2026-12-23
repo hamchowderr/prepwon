@@ -1,6 +1,6 @@
 "use client";
 
-import { filledMonthly, monthlyOf, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
+import { type Charge, filledMonthly, monthlyOf, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
 import { UserRound } from "lucide-react";
 import { useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
@@ -25,7 +25,7 @@ const FIGURES = 48;
  * out, the price, their questions and what happens after yes. A part the call
  * gave nothing for is not there.
  */
-export function PlanPage({ page, look = null, action, acceptedName, payUrl }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null }) {
+export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
   const { goal, capacity = null, leak, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
@@ -253,7 +253,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl }: { 
                 {chosen.map((l) => l.name).join(", ") || "Nothing chosen yet"}
               </p>
             )}
-            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} serviceIds={page.lines.length ? on : undefined} />
+            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} charge={charge} serviceIds={page.lines.length ? on : undefined} />
           </div>
         </div>
       </section>

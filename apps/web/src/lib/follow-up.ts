@@ -1,4 +1,4 @@
-import type { BlockKey, FollowUpPage, PageLook, ProspectBlocks } from "@prepwon/domain";
+import type { BlockKey, Charge, FollowUpPage, PageLook, ProspectBlocks } from "@prepwon/domain";
 
 /** A booking's follow-up page as the API server returns it to the rep. */
 export interface FollowUp {
@@ -11,7 +11,7 @@ export interface FollowUp {
   opens: number;
   lastOpenedAt: string | null;
   /** The pay link on the page: made in the org's Stripe, or pasted by the rep. */
-  pay: { url: string; source: "stripe" | "rep"; linkId: string | null; amount: number | null } | null;
+  pay: { url: string; source: "stripe" | "rep"; linkId: string | null; amount: number | null; monthly: number | null } | null;
   /** The follow-up email draft; the rep sends it from their own mail. */
   email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
 }
@@ -24,4 +24,4 @@ export type RepFollowUp = { followUp: FollowUp | null; url: string | null; strip
 /** What the prospect's page receives. */
 export type ProspectPage = Omit<FollowUpPage, "blocks" | "hidden"> & { blocks?: ProspectBlocks };
 
-export type PublicFollowUp = { page: ProspectPage; look?: PageLook | null; acceptedAt: string | null; acceptedName: string | null; payUrl: string | null };
+export type PublicFollowUp = { page: ProspectPage; look?: PageLook | null; acceptedAt: string | null; acceptedName: string | null; payUrl: string | null; charge?: Charge | null };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type FollowUpPage, keepLines, priceLines, amountsText, withoutAmounts } from '../src/index.ts'
+import { chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, withoutAmounts } from '../src/index.ts'
 
 const services = [
   { id: 's1', name: 'Missed-Call Text Back', price: 1500 },
@@ -22,6 +22,15 @@ describe('priceLines', () => {
   it('has no total when nothing is priced', () => {
     expect(priceLines(['s3'], services).total).toBeNull()
     expect(priceLines([], services)).toEqual({ lines: [], total: null })
+  })
+})
+
+describe('chargeText', () => {
+  it('names what is paid once and every month, to the cent, never summed', () => {
+    expect(chargeText(chargeOf({ total: 1500.5, monthly: 497 }))).toBe('$1,500.50 once and $497 a month')
+    expect(chargeText(chargeOf({ total: null, monthly: 99 }))).toBe('$99 a month')
+    expect(chargeText(chargeOf({ total: 1500 }))).toBe('$1,500 once')
+    expect(chargeOf({ total: null })).toEqual({ once: 0, monthly: 0 })
   })
 })
 
