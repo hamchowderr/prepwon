@@ -135,7 +135,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText(heading);
     // Home shows first steps before any booking; Live Calls lists real calls only (a new company sees the empty state);
-    // the other pages show their samples.
+    // Playbooks shows the real library; the other pages show their samples.
     if (real) await expect(page.getByText("No Calls Live Right Now")).toBeVisible();
     else if (path !== "/app") await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
