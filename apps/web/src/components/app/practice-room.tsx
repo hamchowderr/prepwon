@@ -1,5 +1,6 @@
 "use client";
 
+import { usePersistentUserChoices } from "@livekit/components-react";
 import { Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -169,6 +170,8 @@ function ActiveCall({
 }) {
   const call = useVoiceCall(session);
   const { state, start, mic } = call;
+  const { room } = call.session;
+  const { userChoices, saveAudioInputDeviceId } = usePersistentUserChoices();
   const asked = useRef(false);
   const hungUp = useRef(false);
   const since = useRef<number | null>(null);
@@ -177,8 +180,10 @@ function ActiveCall({
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
+    // The microphone picked last time. Not exact, so an unplugged one gives way to the computer's own choice.
+    void room.switchActiveDevice("audioinput", userChoices.audioDeviceId, false);
     start();
-  }, [start]);
+  }, [start, room, userChoices.audioDeviceId]);
 
   useEffect(() => {
     if (state === "connected") {
@@ -233,6 +238,7 @@ function ActiveCall({
             pending={mic.pending}
             audioTrack={mic.track}
             onPressedChange={mic.set}
+            onActiveDeviceChange={saveAudioInputDeviceId}
             onMediaDeviceError={mic.failed}
           />
         </div>
