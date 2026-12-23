@@ -59,7 +59,7 @@ export async function seedPastCall(company: string) {
       numbersToAsk: [],
       notes: [],
     };
-    for (const [id, name, price] of [["sv1", "Missed-Call Text Back", 1500], ["sv2", "Review Requests", 900]] as const)
+    for (const [id, name, price] of [["sv1", "Missed-Call Text Back", 1500], ["sv2", "Review Requests", 900], ["sv3", "Online Booking", null]] as const)
       await db.execute({ sql: "INSERT INTO services (id, name, lever, does, price, created_at, updated_at) VALUES (?, ?, 'conv', 'Does it.', ?, ?, ?)", args: [id, name, price, startsAt, startsAt] });
     await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify(report), startsAt, startsAt] });
   } finally {

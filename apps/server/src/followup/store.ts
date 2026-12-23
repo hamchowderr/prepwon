@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client';
-import { type CallState, type FollowUpPage, keepLines, type Report } from '@prepwon/domain';
+import { type CallState, demoFor, type FollowUpPage, keepLines, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
@@ -129,11 +129,12 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       const live = b.call_id ? (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [String(b.call_id)] })).rows[0] : undefined;
       const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
       const approved = parse<{ summary?: string }>(profile?.approved);
-      const services = (await db.execute('SELECT id, name, does, price FROM services ORDER BY name')).rows.map((s) => ({
+      const services = (await db.execute('SELECT id, name, does, price, template_id FROM services ORDER BY name')).rows.map((s) => ({
         id: String(s.id),
         name: String(s.name),
         does: String(s.does),
         price: typeof s.price === 'number' ? s.price : null,
+        demo: demoFor(str(s.template_id)),
       }));
       const recorded = (
         await db.execute({ sql: 'SELECT transcript, typed, notes FROM call_notes WHERE booking_id = ? AND (transcript IS NOT NULL OR typed IS NOT NULL) ORDER BY created_at DESC LIMIT 1', args: [bookingId] })

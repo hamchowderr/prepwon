@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
-import { BLOCK_KEYS, blockSources, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withoutAmounts } from '@prepwon/domain';
+import { BLOCK_KEYS, blockSources, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
 import type { Notify } from '../notices/store.ts';
@@ -78,7 +78,7 @@ export const acceptInput = z.strictObject({
 });
 
 /** The page as the prospect gets it: no hidden parts, and nothing on where a part came from. */
-const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ...(blocks && { blocks: forProspect(blocks, hidden) }) });
+const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ...(blocks && { blocks: forProspect(withDemosOf(blocks, page.lines.map((l) => l.serviceId)), hidden) }) });
 
 /** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it. */
 const payUrlFor = (f: FollowUp | null) => (f?.pay && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
@@ -108,7 +108,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
 
   async function forRep(orgId: string, f: FollowUp | null, payError?: string) {
     const { state } = await stripeFor(orgId);
-    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(f.page.blocks) : [], ...(payError ? { payError } : {}) };
+    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [], ...(payError ? { payError } : {}) };
   }
 
   /**

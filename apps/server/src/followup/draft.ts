@@ -6,6 +6,8 @@ import {
   checkBlocks,
   type Comparison,
   DEFAULT_UNIT,
+  DEMO_KINDS,
+  type DemoKind,
   type FollowUpPage,
   ownerTurns,
   ownerTurnsFrom,
@@ -50,6 +52,18 @@ export const followUpSchema = z.object({
     .nullable()
     .describe('The biggest place customers slip away, only when the owner gave a share for it, such as "one in four"'),
   comparisons: z.array(z.object({ id: z.string().describe('Id from the comparisons below'), share: z.number().describe('Their own share, 0 to 1'), quote })).max(3).describe('Only those where the owner said their own share'),
+  demos: z
+    .array(
+      z.object({
+        service: z.string().describe('Id of a service in the plan whose line below names a demo'),
+        kind: z.enum(DEMO_KINDS).describe('text: a text conversation. booking: a screen where a customer picks a time'),
+        words: z.string().describe("text: the text message the owner's customer would get, one or two sentences, from their business. booking: what is being booked, a few words, e.g. \"First visit\""),
+        replies: z.array(z.string()).nullable().describe('text: two short answers the customer could tap, such as "Yes, go ahead". Null when they pick a time instead: example times are added separately. booking: null'),
+        answer: z.string().nullable().describe('text: the message that comes back once they answer, one sentence. booking: null'),
+      }),
+    )
+    .max(2)
+    .describe('What the owner can try as one of their customers, at most one of each kind. Empty when no service in the plan names a demo'),
   people: z
     .array(
       z.object({
@@ -104,6 +118,7 @@ Rules:
 - A quote is copied word for word from one of the owner's own lines. Anything whose quote is not found there is thrown away.
 - Leave a list empty, or a field null, when the call gave nothing for it. Never fill one to make the page look complete.
 - The words of a thing that puts owners off are notes for you. Do not repeat them to the owner.
+- In a demo, write only what the service itself would send. Name no real customer, date or time, and put no link in it.
 - Never promise results.`;
 
 export const followUpAgent = new Agent({
@@ -119,7 +134,8 @@ export interface FollowUpInput {
   prospect: { name: string; company: string };
   report: Report | null;
   call: CallState | null;
-  services: (PricedService & { does: string })[];
+  /** `demo` is what a prospect can try for it; left out, there is none. */
+  services: (PricedService & { does: string; demo?: DemoKind | 'any' | null })[];
   /** The rep's notes written from the recording after the call, when there are any. */
   notes?: CallNotes | null;
   /** The recording's transcript, "Name: words" lines, when there is one. */
@@ -131,7 +147,7 @@ export interface FollowUpInput {
 const comparisonsFor = (input: FollowUpInput): Comparison[] => (input.report ? reportComparisons(input.report) : []);
 
 /** What the page's parts are checked against. */
-export function blockEvidence(input: FollowUpInput, services: string[]): BlockEvidence {
+export function blockEvidence(input: FollowUpInput, services: BlockEvidence['services']): BlockEvidence {
   const { call, notes } = input;
   const unit = call?.unit ?? DEFAULT_UNIT;
   const room = call ? saidCapacity(call) : {};
@@ -146,6 +162,8 @@ export function blockEvidence(input: FollowUpInput, services: string[]): BlockEv
     services,
   };
 }
+
+const DEMO_NOTE = { text: ' (Demo: text)', booking: ' (Demo: booking)', any: ' (Demo: text or booking, only if the service is one)', none: '' };
 
 const safe = (t: string) => t.replace(/<\/?(report|call|services|company|comparisons|puts-off|open-questions|next-steps)\b[^>]*>?/gi, '');
 
@@ -181,7 +199,7 @@ export function followUpPrompt(input: FollowUpInput): string {
   if (putsOff.length) parts.push(`<puts-off>\n${numbered(putsOff)}\n</puts-off>`);
   if (openQuestions.length) parts.push(`<open-questions>\n${numbered(openQuestions)}\n</open-questions>`);
   if (nextSteps.length) parts.push(`<next-steps>\n${numbered(nextSteps.map((s) => `${s.step}${s.when ? ` (${s.when})` : ''}`))}\n</next-steps>`);
-  parts.push(`<services>\n${input.services.map((s) => `- id ${s.id}: ${safe(s.name)}. ${safe(s.does)}`).join('\n') || '- none'}\n</services>`);
+  parts.push(`<services>\n${input.services.map((s) => `- id ${s.id}: ${safe(s.name)}. ${safe(s.does)}${DEMO_NOTE[s.demo ?? 'none']}`).join('\n') || '- none'}\n</services>`);
   return parts.join('\n\n');
 }
 
@@ -191,7 +209,7 @@ const clean = (t: string, max: number) => withoutAmounts(t.trim()).slice(0, max)
 export function buildPage(answer: FollowUpAnswer, input: FollowUpInput): FollowUpPage {
   const fixes = Object.fromEntries(answer.services.map((s) => [s.id, clean(s.fixes, 100)]));
   const { lines, total } = priceLines(answer.services.map((s) => s.id), input.services, fixes);
-  const blocks = checkBlocks(answer, blockEvidence(input, lines.map((l) => l.name)));
+  const blocks = checkBlocks(answer, blockEvidence(input, lines.map((l) => ({ id: l.serviceId, name: l.name, demo: input.services.find((s) => s.id === l.serviceId)?.demo ?? null }))));
   return {
     version: 1,
     headline: clean(answer.headline, 140) || `Next steps for ${input.prospect.company}`,
