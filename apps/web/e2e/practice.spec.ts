@@ -53,6 +53,21 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("On The Call");
 });
 
+test("the microphone a rep picks is used on the next call", async ({ page }) => {
+  await ready(page);
+  const mic = page.getByRole("group", { name: "Microphone" }).getByRole("combobox");
+  const call = async () => {
+    await page.goto(`${base()}/app/practice/bk1`);
+    await page.getByRole("button", { name: "Start The Call" }).click();
+    await expect(page.getByRole("status")).toHaveText("On The Call");
+    await mic.click();
+  };
+  await call();
+  await page.getByRole("option", { name: "Fake Audio Input 2" }).click();
+  await call();
+  await expect(page.getByRole("option", { name: "Fake Audio Input 2" })).toHaveAttribute("data-state", "checked");
+});
+
 test("hanging up while it rings goes back to the start, with no error", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await ready(page);
