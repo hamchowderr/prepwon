@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
@@ -7,9 +7,9 @@ import { z } from 'zod';
 
 import type { Notify } from '../notices/store.ts';
 import { draftFollowUp } from './draft.ts';
-import { draftFollowUpEmail } from './email.ts';
 import type { PayLinksFor } from './pay.ts';
 import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles } from './store.ts';
+import { followUpToken, pageLink, writeFollowUpEmail } from './write-email.ts';
 
 export type FollowUpAction = 'draft' | 'publish' | 'email';
 
@@ -44,11 +44,6 @@ export type StripeState = 'unavailable' | 'not-connected' | 'connected';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-/** The page link's token: an HMAC of org and booking, so nothing is stored and no other page's token works. */
-export function followUpToken(secret: string, orgId: string, bookingId: string): string {
-  return createHmac('sha256', secret).update(`follow-up:${orgId}:${bookingId}`).digest('base64url');
-}
-
 function sameToken(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
@@ -72,6 +67,8 @@ export const followUpEdit = z.strictObject({
     .optional(),
   /** Parts of the page the prospect does not get. Left out, it stays as it is. */
   hidden: z.array(z.enum(BLOCK_KEYS)).optional(),
+  /** The email as the rep changed it. Left out, it stays as it is. */
+  email: z.strictObject({ subject: body(120), body: body(4000) }).optional(),
 });
 
 export const acceptInput = z.strictObject({
@@ -95,7 +92,7 @@ export async function readJson(request: Request): Promise<unknown> {
 }
 
 export function createFollowUpHandlers({ control, access, files, agent, emailAgent, secret, appUrl, payLinks, notify }: FollowUpDeps): FollowUpHandlers {
-  const link = (orgId: string, bookingId: string) => `${appUrl}/f/${orgId}/${bookingId}?token=${followUpToken(secret, orgId, bookingId)}`;
+  const link = (orgId: string, bookingId: string) => pageLink({ secret, appUrl }, orgId, bookingId);
 
   /** The org's Stripe link maker; a Composio failure reads as not connected rather than failing the request. */
   async function stripeFor(orgId: string) {
@@ -111,7 +108,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
 
   async function forRep(orgId: string, f: FollowUp | null, payError?: string) {
     const { state } = await stripeFor(orgId);
-    return { followUp: f, url: f?.status === 'published' ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(f.page.blocks) : [], ...(payError ? { payError } : {}) };
+    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(f.page.blocks) : [], ...(payError ? { payError } : {}) };
   }
 
   /**
@@ -176,6 +173,10 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
           return json({ error: 'draft_failed', message: 'The page could not be written. Try again.' }, 502);
         }
         await store.save(bookingId, page);
+        // The page is worth having without its email, which the rep can still ask for.
+        await writeFollowUpEmail({ control, emailAgent, secret, appUrl }, store, orgId, bookingId, a.userId).catch((error: unknown) => {
+          console.error(`[FOLLOW-UP] email draft failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+        });
         return json(await forRep(orgId, await store.read(bookingId)), 201);
       }
 
@@ -200,6 +201,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
           ...(parsed.data.hidden && { hidden: parsed.data.hidden }),
         };
         await store.save(bookingId, page);
+        if (parsed.data.email && current.email) await store.saveEmail(bookingId, parsed.data.email);
         const sameServices = lines.map((l) => l.serviceId).join() === current.page.lines.map((l) => l.serviceId).join();
         const payUrl = parsed.data.payUrl;
         if (payUrl !== undefined && payUrl !== (current.pay?.source === 'rep' ? current.pay.url : '')) {
@@ -218,17 +220,8 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
       }
 
       if (a.method === 'POST' && action === 'email') {
-        // The email carries the page link, so the page must be live first.
-        if (current.status !== 'published') return json({ error: 'not_published', message: 'Make the page live first: the email links to it.' }, 409);
-        const rep = (await control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [a.userId] })).rows[0];
-        const context = await store.emailContext(bookingId);
         try {
-          const email = await draftFollowUpEmail(
-            emailAgent,
-            { rep: typeof rep?.name === 'string' && rep.name.trim() ? rep.name : 'Your rep', agency: current.page.from, prospect: current.page.to, page: current.page, ...context },
-            link(orgId, bookingId),
-          );
-          await store.saveEmail(bookingId, email);
+          await writeFollowUpEmail({ control, emailAgent, secret, appUrl }, store, orgId, bookingId, a.userId);
         } catch (error) {
           console.error(`[FOLLOW-UP] email draft failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
           return json({ error: 'draft_failed', message: 'The email could not be written. Try again.' }, 502);
@@ -251,7 +244,9 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
       if (!(await control.getOrg(orgId))) return json({ error: 'not_found' }, 404);
       const store = followUpStore(await control.openOrgDb(orgId), files, orgId);
       const f = await store.read(bookingId);
-      if (!f || f.status !== 'published') return json({ error: 'not_found' }, 404);
+      if (!f) return json({ error: 'not_found' }, 404);
+      // Before the rep makes it live, only someone at the agency can look at it.
+      if (f.status !== 'published' && (accept || 'error' in (await access(request, orgId)))) return json({ error: 'not_found' }, 404);
 
       if (!accept) {
         if (request.method.toUpperCase() !== 'GET') return json({ error: 'method_not_allowed' }, 405);

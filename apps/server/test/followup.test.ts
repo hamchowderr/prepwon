@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { describe, expect, it, vi } from 'vitest';
 
-import { followUpToken } from '../src/followup/handlers.ts';
+import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
@@ -55,7 +55,9 @@ describe('follow-up pages', () => {
     const drafted = await rep_('POST', '/draft');
     expect(drafted.status).toBe(201);
     const { followUp, url } = (await drafted.json()) as { followUp: any; url: string | null };
-    expect(url).toBeNull();
+    // The link is known before it works for the prospect, and the email is written with the page.
+    expect(url).toBe(`https://app.prepwon.test/f/${org.id}/bk1?token=${token}`);
+    expect(followUp.email.body).toContain(url);
     expect(followUp.status).toBe('draft');
     expect(followUp.page.from).toBe('Acme Automation');
     expect(followUp.page.to).toEqual({ name: 'Dana Owner', company: 'Ridge Roofing Co' });
@@ -343,12 +345,29 @@ describe('follow-up pages', () => {
     expect(res.payError).toMatch(/paste a link of your own/);
   });
 
-  it('writes the follow-up email from the live page, with its link and the prospect by name', async () => {
+  it('shows a draft to the agency only, and nobody can accept it', async () => {
+    const { rep_, rep, stranger, page, accept } = await setup();
+    await rep_('POST', '/draft');
+    expect((await page()).status).toBe(404);
+    expect((await page(undefined, '', stranger.cookie)).status).toBe(404);
+    expect((await page(undefined, '', rep.cookie)).status).toBe(200);
+    expect((await accept('Dana Owner')).status).toBe(404);
+    expect(((await (await rep_('GET')).json()) as any).followUp.opens).toBe(0);
+  });
+
+  it('saves the email as the rep changed it, and leaves it alone when it is not sent', async () => {
+    const { rep_ } = await setup();
+    const { followUp } = (await (await rep_('POST', '/draft')).json()) as any;
+    const edit = { headline: 'Every call answered', intro: followUp.page.intro, sections: [], serviceIds: ['sv1'] };
+    const saved = (await (await rep_('PUT', '', { ...edit, email: { subject: 'Your plan', body: 'Hi Dana, here it is.' } })).json()) as any;
+    expect([saved.followUp.email.subject, saved.followUp.email.body]).toEqual(['Your plan', 'Hi Dana, here it is.']);
+    const again = (await (await rep_('PUT', '', edit)).json()) as any;
+    expect(again.followUp.email.subject).toBe('Your plan');
+  });
+
+  it('writes the follow-up email from the page, with its link and the prospect by name', async () => {
     const { db, rep_, token, org } = await setup();
     await rep_('POST', '/draft');
-    const early = await rep_('POST', '/email');
-    expect(early.status).toBe(409);
-    await rep_('POST', '/publish');
     await db.execute("UPDATE bookings SET prospect_email = 'dana@ridgeroofing.test' WHERE id = 'bk1'");
     await db.execute("INSERT INTO deals (booking_id, stage, next_step, next_at, updated_by, created_at, updated_at) VALUES ('bk1', 'open', 'Kickoff call', '2026-12-19', 'u1', 'x', 'x')");
 

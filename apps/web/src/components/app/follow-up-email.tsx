@@ -2,7 +2,6 @@
 
 import { useId, useState } from "react";
 import { primaryAction, secondaryAction } from "@/components/app/parts";
-import type { FollowUp } from "@/lib/follow-up";
 import { cn } from "@/lib/utils";
 
 const field =
@@ -13,67 +12,78 @@ export function mailtoHref(to: string | null, subject: string, body: string): st
   return `mailto:${to ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-/** The follow-up email draft: written from the call, the outcome and the live page; the rep copies it or opens it in their mail app. */
-export function FollowUpEmail({ followUp, busy, onWrite }: { followUp: FollowUp; busy: boolean; onWrite: () => Promise<unknown> }) {
-  const id = useId();
-  const written = followUp.email;
-  const [subject, setSubject] = useState(written?.subject ?? "");
-  const [body, setBody] = useState(written?.body ?? "");
-  const [seen, setSeen] = useState(written?.writtenAt ?? null);
-  const [copied, setCopied] = useState(false);
-  // A new draft from the server replaces what is in the boxes.
-  if (written && written.writtenAt !== seen) {
-    setSeen(written.writtenAt);
-    setSubject(written.subject);
-    setBody(written.body);
-    setCopied(false);
-  }
+export type Email = { subject: string; body: string };
 
+/** The email that goes with the page, in the rep's hands: they change it here and send it from their own mail. */
+export function FollowUpEmail({
+  to,
+  email,
+  live,
+  busy,
+  onChange,
+  onWrite,
+}: {
+  to: string | null;
+  email: Email | null;
+  /** The page's link works, so the email may go. */
+  live: boolean;
+  busy: "email" | "other" | null;
+  onChange: (email: Email) => void;
+  onWrite: () => Promise<unknown>;
+}) {
+  const id = useId();
+  const [copied, setCopied] = useState(false);
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 rounded-pw-10 border border-pw-line p-3">
-      <h3 id={`${id}-title`} className="m-0 text-sm font-bold text-pw-ink">
-        Follow-Up Email
-      </h3>
-      {!written ? (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 border-t border-pw-line pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id={`${id}-title`} className="m-0 text-sm font-bold text-pw-ink">
+          Follow-Up Email
+        </h3>
+        {email && (
+          <button type="button" onClick={onWrite} disabled={busy !== null} className="text-sm font-semibold text-pw-accent hover:underline disabled:opacity-60">
+            {busy === "email" ? "Writing…" : "Write It Again"}
+          </button>
+        )}
+      </div>
+      {!email ? (
         <>
           <p className="m-0 text-sm text-pw-ink2">A short email with the page link, written from the call and your outcome. You send it from your own email.</p>
-          <button type="button" onClick={onWrite} disabled={busy} className={cn(primaryAction, "min-h-11 self-start")}>
-            {busy ? "Writing…" : "Write The Email"}
+          <button type="button" onClick={onWrite} disabled={busy !== null} className={cn(secondaryAction, "min-h-11 self-start")}>
+            {busy === "email" ? "Writing…" : "Write The Email"}
           </button>
         </>
       ) : (
         <>
-          {written.to && <p className="m-0 text-sm text-pw-ink2">To {written.to}</p>}
+          <p className="m-0 text-sm text-pw-ink2">{to ? `To ${to}` : "This booking has no email address, so you add it in your own email."}</p>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-subject`} className="text-sm font-bold text-pw-ink">
               Subject
             </label>
-            <input id={`${id}-subject`} value={subject} onChange={(e) => setSubject(e.target.value)} className={cn(field, "min-h-11")} />
+            <input id={`${id}-subject`} value={email.subject} maxLength={120} onChange={(e) => onChange({ ...email, subject: e.target.value })} className={cn(field, "min-h-11")} />
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-body`} className="text-sm font-bold text-pw-ink">
               Email
             </label>
-            <textarea id={`${id}-body`} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className={cn(field, "resize-y")} />
+            <textarea id={`${id}-body`} rows={6} value={email.body} maxLength={4000} onChange={(e) => onChange({ ...email, body: e.target.value })} className={cn(field, "field-sizing-content resize-none")} />
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              className={secondaryAction}
-              onClick={async () => {
-                await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
-                setCopied(true);
-              }}
-            >
-              {copied ? "Email Copied" : "Copy Email"}
-            </button>
-            <a href={mailtoHref(written.to, subject, body)} className={primaryAction}>
-              Open In Email
-            </a>
-          </div>
-          <button type="button" onClick={onWrite} disabled={busy} className={cn(secondaryAction, "self-start")}>
-            {busy ? "Writing…" : "Write It Again"}
-          </button>
+          {live && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className={secondaryAction}
+                onClick={async () => {
+                  await navigator.clipboard.writeText(`Subject: ${email.subject}\n\n${email.body}`);
+                  setCopied(true);
+                }}
+              >
+                {copied ? "Email Copied" : "Copy Email"}
+              </button>
+              <a href={mailtoHref(to, email.subject, email.body)} className={primaryAction}>
+                Open In Email
+              </a>
+            </div>
+          )}
         </>
       )}
     </section>

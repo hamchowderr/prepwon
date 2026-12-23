@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { draftFollowUp } from '../followup/draft.ts';
 import { followUpStore, type PageFiles } from '../followup/store.ts';
+import { type EmailWriterDeps, writeFollowUpEmail } from '../followup/write-email.ts';
 import type { Notify } from '../notices/store.ts';
 import { type CallNotes, callNotesNote, writeCallNotes } from './notes.ts';
 import { type CallReader, reviewCall } from './review.ts';
@@ -23,6 +24,8 @@ export interface AfterCallDeps {
   /** Follow-up pages; without them no draft is made. */
   followUpFiles?: PageFiles;
   followUpWriter?: Pick<Agent, 'generate'>;
+  /** Writes the email that goes with the page; without it the rep asks for one. */
+  followUpEmail?: Omit<EmailWriterDeps, 'control'>;
   crmFor?: (orgId: string) => Promise<Crm | null>;
   now?: () => Date;
 }
@@ -138,7 +141,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     inputSchema: Written,
     outputSchema: Drafted,
     execute: async ({ inputData }) => {
-      const { orgId, callId, bookingId } = inputData;
+      const { orgId, callId, bookingId, userId } = inputData;
       const done = async (result: z.infer<typeof Drafted>['followUp']) => {
         await set(orgId, callId, { follow_up: result });
         return { ...inputData, followUp: result };
@@ -153,6 +156,11 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         input.company.name = (await deps.control.getOrg(orgId))?.name ?? '';
         input.notes = inputData.notes;
         await store.save(bookingId, await draftFollowUp(deps.followUpWriter, input));
+        if (deps.followUpEmail) {
+          await writeFollowUpEmail({ control: deps.control, ...deps.followUpEmail }, store, orgId, bookingId, userId).catch((error: unknown) => {
+            console.warn(`[AFTER-CALL] follow-up email failed for ${callId}: ${errorText(error)}`);
+          });
+        }
         return done('drafted');
       } catch (error) {
         console.warn(`[AFTER-CALL] follow-up draft failed for ${callId}: ${errorText(error)}`);
