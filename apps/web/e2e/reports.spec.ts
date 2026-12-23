@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { LEVER_INFO, NUMBER_QUESTIONS } from "@prepwon/domain";
+import { LEVER_INFO, matchIndustry, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { base, seedBooking, signUp } from "./helpers";
 
@@ -135,6 +135,9 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} at ${width}px`).toBe(true);
+      // The tabs wrap on a phone: their last row ends above the open tab's content.
+      const last = (await page.getByRole("tab").last().boundingBox())!;
+      expect(last.y + last.height, `${name} tabs at ${width}px`).toBeLessThanOrEqual((await page.getByRole("tabpanel").boundingBox())!.y);
       if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${width}.png`, fullPage: true });
     }
   };
@@ -144,7 +147,26 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await expect(page.getByText("a 10% lift here adds about $41,600 a year")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
 
-  await save({ variant: null, askFirst: "How does your work split between insurance claims, retail replacement and commercial roofing?" });
+  // Questions for the industry open the report, with the mix among them and not in a card of its own.
+  const roofing = matchIndustry("roofing")!;
+  await save({
+    askFirst: "How does your work split between insurance claims, retail replacement and commercial roofing?",
+    questions: pickQuestions(roofing, []),
+    talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
+  });
+  await page.reload();
+  const questions = page.getByRole("list", { name: "Questions To Open With" }).getByRole("listitem");
+  await expect(questions).toHaveCount(5);
+  await expect(questions.nth(0)).toContainText("How does your work split between insurance claims");
+  await expect(questions.nth(1)).toContainText("Staff Or Capacity");
+  await expect(questions.nth(2)).toContainText("Usual In Their Industry");
+  await expect(page.getByText("Words They Use")).toBeVisible();
+  await expect(page.getByText("What Puts Them Off")).toBeVisible();
+  await shoot("report-questions");
+  await page.getByRole("tab", { name: "Problems To Confirm" }).click();
+  await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
+
+  await save({ questions: undefined, talk: undefined, variant: null, askFirst: "How does your work split between insurance claims, retail replacement and commercial roofing?" });
   await page.reload();
   await expect(page.getByRole("region", { name: "Ask First" })).toContainText("How does your work split between insurance claims");
   await shoot("report-ask-first");

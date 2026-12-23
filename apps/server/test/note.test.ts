@@ -1,4 +1,5 @@
 /** The report as a CRM note: every found item shows under its label, with its source. */
+import { matchIndustry } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { buildReport, type Playbook } from '../src/report/build.ts';
@@ -55,5 +56,19 @@ describe('reportNote', () => {
     expect(note({ variant: 'Commercial Cleaning' })).toContain('(from the Cleaning playbook, Commercial Cleaning)');
     expect(note({ variant: 'Commercial Cleaning' })).not.toContain('Ask first');
     expect(note({ askFirst: 'How does your work split?' })).toContain('<p><strong>Ask first:</strong> How does your work split?</p>');
+  });
+
+  it('lists the questions to open with, the mix among them once', () => {
+    const report = buildReport({
+      prospect: { name: 'Pat Lee', email: 'pat@example.com', website: 'https://example.com' },
+      research: null,
+      problems: [],
+      playbook: null,
+      industry: matchIndustry('cleaning service'),
+      notes: [],
+    });
+    const { html } = reportNote({ ...report, askFirst: report.questions![0]!.ask }, '2026-12-18T17:00:00Z');
+    expect(html).toContain('<p><strong>Questions to open with</strong></p><ul><li>How does your work split between home cleaning and commercial cleaning?</li><li>If ten good customers called today');
+    expect(html.split('How does your work split')).toHaveLength(2);
   });
 });

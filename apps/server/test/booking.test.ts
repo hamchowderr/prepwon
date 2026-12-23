@@ -6,6 +6,7 @@
  * in the org's database, and the bot is scheduled against a stubbed Recall API.
  */
 import type { Crm } from '@prepwon/crm';
+import { matchIndustry } from '@prepwon/domain';
 import { RecallClient } from '@prepwon/meetings';
 import { describe, expect, it } from 'vitest';
 
@@ -14,7 +15,7 @@ import { insertBooking } from '../src/bookings/intake.ts';
 import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
 import type { ReportResearch } from '../src/report/checklist.ts';
 import { REPORT_CHECKLIST } from '../src/report/plan.ts';
-import { verifyProblems } from '../src/report/problems.ts';
+import { problemsPrompt, verifyProblems } from '../src/report/problems.ts';
 import { runReportResearch } from '../src/report/research.ts';
 import { botJoinAt, createBookingWorkflow, type Research, runBooking } from '../src/report/workflow.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
@@ -230,6 +231,13 @@ describe('booking workflow', () => {
       ['conv', 'business', 'https://www.example-roofing.com/contact'],
       ['conv', 'industry', 'https://trade.example.org/roofing-survey'],
     ]);
+    // The slow call back is a usual roofing problem, so its own usual question is not asked again; an id the library lacks is dropped.
+    expect(content.problems.map((p) => p.usual)).toEqual(['missed-calls', undefined]);
+    // The mix, then crews, then what the research found, then one usual problem nobody has seen here: asked, never listed as found.
+    expect(content.questions!.map((q) => q.from)).toEqual(['mix', 'limit', 'research', 'research', 'usual']);
+    expect(content.questions!.slice(2, 4).map((q) => q.ask)).toEqual(content.problems.map((p) => p.ask));
+    expect(content.problems.map((p) => p.problem)).not.toContain(content.questions![4]!.why);
+    expect(content.talk!.words.length).toBeGreaterThanOrEqual(5);
     expect(content.focus).toEqual({ lever: 'conv', name: 'Conversion', gain: 225000, playbook: 'Residential Roofing', source: 'Test benchmarks' });
     expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin', 'existing', 'stay']);
     expect(JSON.stringify(content)).not.toMatch(/losing|\bbrief\b/i);
@@ -464,13 +472,13 @@ describe('report pieces', () => {
     const kept = verifyProblems(
       {
         problems: [
-          { lever: 'conv', problem: 'Replies may take 2 days.', quote: `“${quote}”`, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?' },
-          { lever: 'leads', problem: 'Replies may be slow.', quote, source: 'https://www.example-roofing.com/contact', ask: 'Who replies?' },
-          { lever: 'sale', problem: 'Prices may be 30% low.', quote: 'Roof replacement, roof repair and gutter installation', source: 'https://www.example-roofing.com/', ask: 'How do you price?' },
-          { lever: 'tx', problem: 'Too short.', quote: 'Roof replacement', source: 'https://www.example-roofing.com/', ask: 'Why?' },
-          { lever: 'leads', problem: 'They may be losing 40 leads.', quote: 'Great roof but it took a week', source: 'https://reviews.example.org/example-roofing', ask: 'How many?' },
-          { lever: 'tx', problem: 'Repeat work may be low.', quote: 'Fill in the form for a free estimate', source: 'https://www.example-roofing.com/contact', ask: 'Do 2 in 10 customers come back?' },
-          { lever: 'leads', problem: 'Since 2009 they may rely on referrals.', quote: 'for Springfield homeowners since 2009', source: 'https://www.example-roofing.com/', ask: 'Where do new customers come from?' },
+          { lever: 'conv', problem: 'Replies may take 2 days.', quote: `“${quote}”`, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', usual: null },
+          { lever: 'leads', problem: 'Replies may be slow.', quote, source: 'https://www.example-roofing.com/contact', ask: 'Who replies?', usual: null },
+          { lever: 'sale', problem: 'Prices may be 30% low.', quote: 'Roof replacement, roof repair and gutter installation', source: 'https://www.example-roofing.com/', ask: 'How do you price?', usual: null },
+          { lever: 'tx', problem: 'Too short.', quote: 'Roof replacement', source: 'https://www.example-roofing.com/', ask: 'Why?', usual: null },
+          { lever: 'leads', problem: 'They may be losing 40 leads.', quote: 'Great roof but it took a week', source: 'https://reviews.example.org/example-roofing', ask: 'How many?', usual: null },
+          { lever: 'tx', problem: 'Repeat work may be low.', quote: 'Fill in the form for a free estimate', source: 'https://www.example-roofing.com/contact', ask: 'Do 2 in 10 customers come back?', usual: null },
+          { lever: 'leads', problem: 'Since 2009 they may rely on referrals.', quote: 'for Springfield homeowners since 2009', source: 'https://www.example-roofing.com/', ask: 'Where do new customers come from?', usual: null },
         ],
       },
       recorded.enrichments,
@@ -481,9 +489,27 @@ describe('report pieces', () => {
     expect(kept[0]).toEqual({ lever: 'conv', problem: 'Replies may take 2 days.', quote, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', basis: 'business' });
   });
 
+  it('gives the model the usual problems to look for, and never lists one the research does not back up', () => {
+    const usual = matchIndustry('house cleaning')!.talk.problems;
+    const prompt = problemsPrompt({ companyName: 'B', domain: 'b.co', description: '' }, {}, usual);
+    expect(prompt).toContain('- cleaner-turnover: ');
+    // Nothing outside shows an open quote, so the model is not asked to find one.
+    expect(prompt).not.toContain('- open-quotes: ');
+
+    const p = usual[0]!;
+    const claimed = [{ lever: 'tx' as const, problem: p.problem, quote: 'we are always hiring cleaners', source: 'https://b.co/', ask: p.ask, usual: p.id }];
+    expect(verifyProblems({ problems: claimed }, recorded.enrichments, usual)).toEqual([]);
+
+    const industry = matchIndustry('house cleaning');
+    const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, industry, notes: [] });
+    expect(report.problems).toEqual([]);
+    expect(report.questions!.map((q) => q.from)).toEqual(['limit', 'usual', 'usual', 'usual', 'usual']);
+  });
+
   it('builds a report with no research as empty and incomplete in its parts', () => {
     const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, notes: ['x'] });
     expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
+    expect(report).not.toHaveProperty('questions');
   });
 
   it('has one checklist item per field, each with a Title Case label and a question for the call', () => {
