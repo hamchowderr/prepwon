@@ -20,7 +20,13 @@ function hostOf(url: string): string | null {
 }
 
 export type CallGroup = "upcoming" | "past" | "cancelled";
-export type CallScope = "team" | "mine";
+
+/** A teammate whose calendar holds the call. */
+export interface CallOwner {
+  name: string;
+  /** The signed-in rep. */
+  you: boolean;
+}
 
 export interface CallRowData {
   bookingId: string;
@@ -29,14 +35,13 @@ export interface CallRowData {
   startsAt: string | null;
   platform: string | null;
   group: CallGroup;
-  /** On the signed-in rep's own calendar. */
-  mine: boolean;
+  /** Whose calendar it is on; empty when it is on none, or when nobody else is on the team. */
+  owners: CallOwner[];
 }
 
-/** Whether a row is in the chosen group and scope and matches the search text. */
-export function callMatches(row: CallRowData, group: CallGroup, scope: CallScope, text: string): boolean {
+/** Whether a row is in the chosen group and matches the search text. */
+export function callMatches(row: CallRowData, group: CallGroup, text: string): boolean {
   if (row.group !== group) return false;
-  if (scope === "mine" && !row.mine) return false;
   const q = text.trim().toLowerCase();
   return !q || `${row.name} ${row.email}`.toLowerCase().includes(q);
 }

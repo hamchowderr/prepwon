@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedCallsList, signUp } from "./helpers";
+import { base, seedCallsList, seedTeammateCall, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
@@ -27,12 +27,15 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   await expect(page.getByRole("list", { name: "Cancelled calls" })).toContainText("Sam Reyes");
   await expect(page.getByRole("list", { name: "Cancelled calls" })).toContainText("Meeting Cancelled");
 
-  // Mine: only the call on the owner's own calendar.
+  // Alone, no icons. With a teammate, every call still shows, each with an icon for whose it is.
   await page.getByRole("button", { name: /^Upcoming/ }).click();
-  await page.getByRole("button", { name: "Mine" }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list).toContainText("acmeplumbing.example");
-  await page.getByRole("button", { name: "Team" }).click();
+  await expect(page.getByRole("group", { name: "Whose Calls" })).toHaveCount(0);
+  await expect(list.getByRole("img")).toHaveCount(0);
+  await seedTeammateCall(company, "Riley Stone");
+  await page.reload();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem").nth(0).getByRole("img", { name: "Riley Stone's Call" })).toHaveText("RS");
+  await expect(list.getByRole("listitem").nth(1).getByRole("img", { name: "Your Call" })).toBeVisible();
 
   // Search by name or email.
   await page.getByRole("searchbox", { name: "Search Calls" }).fill("dana@");
