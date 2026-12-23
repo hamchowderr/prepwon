@@ -37,7 +37,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
     state.errors[k] && <p className="m-0 text-sm font-semibold text-pw-warn">{state.errors[k]}</p>;
 
   return (
-    <form action={action} noValidate aria-label="Call Outcome" className="flex flex-col gap-4 px-5 pb-5">
+    <form action={action} noValidate aria-label="Call Outcome" className="flex grow flex-col gap-4 px-5 pb-5">
       <input type="hidden" name="bookingId" value={bookingId} />
       {/* The choice travels in a hidden field: React resets a form's radios after each submit. */}
       <input type="hidden" name="stage" value={stage} />
@@ -113,7 +113,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
         </div>
       )}
 
-      <button type="submit" disabled={pending || !stage} className={cn(primaryAction, "min-h-11 self-start")}>
+      <button type="submit" disabled={pending || !stage} className={cn(primaryAction, "mt-auto min-h-11 self-start")}>
         {pending ? "Saving…" : "Save Outcome"}
       </button>
       {state.saved && (

@@ -20,7 +20,16 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `After The Call at ${w}px`).toBeLessThanOrEqual(w);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/after-call-${w}.png`, fullPage: true });
   }
-  expect(await width(page.getByRole("form", { name: "Call Outcome" }))).toBeLessThanOrEqual(450);
+  // The cards beside each other share one top and one bottom, and their buttons one line.
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const cards = await Promise.all(["What Was Said On The Call", "Call Outcome", "Follow-Up Page"].map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
+  const buttons = await Promise.all(["Write The Notes And The Page", "Save Outcome", "Write The Follow-Up Page"].map((name) => box(page.getByRole("button", { name }))));
+  for (const row of [cards, buttons]) {
+    expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
+    expect(new Set(row.map((b) => Math.round(b.y + b.height))).size).toBe(1);
+  }
+  expect(new Set(cards.map((b) => Math.round(b.width))).size).toBe(1);
+  expect(cards[0]!.width).toBeLessThanOrEqual(450);
   expect(await width(page.getByRole("button", { name: "Save Outcome" }))).toBeLessThan(180);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();

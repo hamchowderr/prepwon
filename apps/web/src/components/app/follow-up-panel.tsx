@@ -109,9 +109,9 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
   const live = f?.status === "published";
 
   return (
-    <Panel>
+    <Panel className="flex min-w-0 flex-col" data-written={f && draft ? "" : undefined}>
       <PanelHead title="Follow-Up Page" aside={status} />
-      <div className="flex flex-col gap-4 px-5 pb-5">
+      <div className="flex grow flex-col gap-4 px-5 pb-5">
         {!f || !draft ? (
           <>
             <p className="m-0 text-sm text-pw-ink2">
@@ -134,7 +134,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
                 <p className="m-0 mt-1 text-sm text-pw-ink2">You can change them once the page is written.</p>
               </section>
             )}
-            <button type="button" onClick={() => call("draft", `${base}/draft`, "POST")} disabled={busy !== null} className={cn(primaryAction, "min-h-11 self-start")}>
+            <button type="button" onClick={() => call("draft", `${base}/draft`, "POST")} disabled={busy !== null} className={cn(primaryAction, "mt-auto min-h-11 self-start")}>
               {busy === "draft" ? "Writing…" : "Write The Follow-Up Page"}
             </button>
           </>
