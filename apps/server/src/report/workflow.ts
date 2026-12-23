@@ -122,8 +122,10 @@ export function createBookingWorkflow(deps: BookingDeps) {
       const cap = await deps.usage?.check(inputData.orgId, 'research_runs');
       if (cap) return { ...inputData, research: null, notes: [cap.message] };
       await deps.usage?.add(inputData.orgId, 'research_runs', 1);
+      // A run that has a report to replace reads every page again.
+      const fresh = !!(await savedReport(await deps.control.openOrgDb(inputData.orgId), inputData.bookingId))?.content;
       try {
-        const output = await metered(inputData.orgId, () => research(mastra, { website: inputData.prospect.website }, `${runId}-research`));
+        const output = await metered(inputData.orgId, () => research(mastra, { website: inputData.prospect.website, fresh }, `${runId}-research`));
         return { ...inputData, research: output, notes: [] };
       } catch (error) {
         console.warn(`[BOOKING] research failed for ${inputData.bookingId}: ${errorText(error)}`);

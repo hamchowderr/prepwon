@@ -22,7 +22,7 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(page.getByRole("heading", { name: "Connect Your Calendar" })).toHaveCount(0);
   const cal = page.getByRole("region", { name: "Meetings" });
   await expect(cal.getByRole("button", { name: "Week", exact: true })).toBeVisible();
-  await expect(page.getByText("2 Bots Scheduled")).toBeVisible();
+  await expect(page.getByText("1 Bot Scheduled")).toBeVisible();
 
   // Agenda lists every coming meeting; clicking one opens what happens to it and its actions.
   const open = async (title: string) => {
@@ -52,6 +52,8 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   // Reports: the weekly coaching is not a sales call until the rep marks it, and back.
   details = await open("Weekly coaching");
   await expect(details.getByText("No Report")).toBeVisible();
+  await expect(details.getByText("No Bot · Not a sales call")).toBeVisible();
+  await expect(details.getByRole("button", { name: /^Skip/ })).toHaveCount(0);
   await details.getByRole("button", { name: "Sales Call: Weekly coaching" }).click();
   await expect(page).toHaveURL(/calendar=sales$/);
   await expect(page.getByRole("status").first()).toContainText("Prepwon writes a report for that meeting.");
@@ -59,6 +61,15 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(details.getByText("Report", { exact: true })).toBeVisible();
   await details.getByRole("button", { name: "Not A Sales Call: Weekly coaching" }).click();
   await expect(page).toHaveURL(/calendar=not-sales$/);
+  await expect(page.getByText("1 Bot Scheduled")).toBeVisible();
+  // A bot alone, for a meeting that is no sales call.
+  details = await open("Weekly coaching");
+  await details.getByRole("button", { name: "Add Bot: Weekly coaching" }).click();
+  await expect(page).toHaveURL(/calendar=bot-only$/);
+  await expect(page.getByText("2 Bots Scheduled")).toBeVisible();
+  details = await open("Weekly coaching");
+  await expect(details.getByText("Bot Joins")).toBeVisible();
+  await expect(details.getByText("No Report")).toBeVisible();
 
   // Skip a one-off meeting, then a whole series; Undo brings both bots back.
   details = await open("Intro call · Ridge Roofing");
