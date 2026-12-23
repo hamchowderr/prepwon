@@ -33,9 +33,9 @@ function Card({ card }: { card: ConnectionCard }) {
   );
 }
 
-function Group({ group, columns, className }: { group: ConnectionGroup; columns: 1 | 2 | 3; className?: string }) {
+function Group({ group, columns }: { group: ConnectionGroup; columns: 1 | 2 | 3 }) {
   return (
-    <section aria-labelledby={`group-${group.id}`} className={cn("flex min-w-0 flex-col gap-2", className)}>
+    <section aria-labelledby={`group-${group.id}`} className="flex min-w-0 flex-col gap-2">
       <div>
         <h2 id={`group-${group.id}`} className="m-0 text-base font-extrabold text-pw-ink">
           {group.title}
@@ -51,23 +51,7 @@ function Group({ group, columns, className }: { group: ConnectionGroup; columns:
   );
 }
 
-/** Every tool the company can connect, grouped, each opening its own page. Two calendars and one payment tool share a row. */
+/** Every tool the company can connect, grouped, each opening its own page. Every group has its own row. */
 export function Directory({ groups }: { groups: ConnectionGroup[] }) {
-  const calendar = groups.find((g) => g.id === "calendar");
-  const payments = groups.find((g) => g.id === "payments");
-  const shared = calendar?.cards.length === 2 && payments?.cards.length === 1;
-  const rest = shared ? groups.filter((g) => g !== calendar && g !== payments) : groups;
-  return (
-    <>
-      {shared && (
-        <div className="grid gap-4 lg:grid-cols-3 lg:items-end lg:gap-x-2">
-          <Group group={calendar} columns={2} className="lg:col-span-2" />
-          <Group group={payments} columns={1} />
-        </div>
-      )}
-      {rest.map((g) => (
-        <Group key={g.id} group={g} columns={gridColumns(g.cards.length)} />
-      ))}
-    </>
-  );
+  return groups.map((g) => <Group key={g.id} group={g} columns={gridColumns(g.cards.length)} />);
 }
