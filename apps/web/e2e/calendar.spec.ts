@@ -42,6 +42,13 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(details.getByText("No Bot · Only your team")).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // A phone call has no link for a bot, and still gets its report.
+  details = await open("Phone call · Cool Air");
+  await expect(details.getByText("No Bot · No meeting link")).toBeVisible();
+  await expect(details.getByText("Report", { exact: true })).toBeVisible();
+  await expect(details.getByRole("button", { name: "Not A Sales Call: Phone call · Cool Air" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
   // Reports: the weekly coaching is not a sales call until the rep marks it, and back.
   details = await open("Weekly coaching");
   await expect(details.getByText("No Report")).toBeVisible();

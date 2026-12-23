@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, fixGain, newCall, type Offer, type SpeechEvent, type UsualValues, type Values } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
 import { isRep } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
@@ -71,10 +71,17 @@ export function liveCalls(deps: LiveDeps) {
     return { source: 'calendar', hookSecret: (bot.hook_secret as string | null) ?? null, userId: (bot.user_id as string | null) ?? null, bookingId: null };
   }
 
-  /** A new call's state: the rep's name from their account, the prospect's from the booking. */
+  async function reportOf(orgId: string, bookingId: string): Promise<Report | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0];
+    return r?.content ? (JSON.parse(r.content as string) as Report) : null;
+  }
+
+  /** A new call's state: the rep's name from their account, the prospect's from the booking, and their industry's unit from the report. */
   async function fresh(orgId: string, ref: LiveCallRef): Promise<CallState> {
     let repName: string | null = null;
     let prospect: string | null = null;
+    let unit: CapacityUnit | null = null;
     if (ref.userId) {
       const u = (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [ref.userId] })).rows[0];
       repName = (u?.name as string | undefined) || null;
@@ -83,8 +90,10 @@ export function liveCalls(deps: LiveDeps) {
       const db = await deps.control.openOrgDb(orgId);
       const b = (await db.execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [ref.bookingId] })).rows[0];
       prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
+      const match = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null);
+      unit = match && unitOf(match);
     }
-    return newCall({ repName, prospect });
+    return newCall({ repName, prospect, unit });
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
@@ -206,9 +215,7 @@ export function liveCalls(deps: LiveDeps) {
       let industry: string | null = null;
       let variant: string | null = null;
       if (ref.bookingId) {
-        const db = await deps.control.openOrgDb(orgId);
-        const r = (await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [ref.bookingId] })).rows[0];
-        const report = r?.content ? (JSON.parse(r.content as string) as Report) : null;
+        const report = await reportOf(orgId, ref.bookingId);
         industry = report?.industry ?? null;
         variant = report?.variant ?? null;
       }

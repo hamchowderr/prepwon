@@ -1,7 +1,7 @@
 import type { OrgPlaybook, OrgService } from "@prepwon/db";
 import { Plus, X } from "lucide-react";
 import { CategoryTag } from "@/components/app/category-tag";
-import { Chip, PageTitle, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
+import { Chip, PageTitle, Panel, PanelHead, pageFrame, secondaryAction } from "@/components/app/parts";
 import { CATEGORY_COLORS } from "@/lib/levers";
 import { byCategory, fillLastRow, kindsLine, libraryLeft, priceLabel, usualNumbers } from "@/lib/playbooks";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ function ServiceText({ service }: { service: Pick<OrgService, "name" | "lever" |
 export function PlaybooksView({ services, playbooks, owner }: { services: OrgService[]; playbooks: OrgPlaybook[]; owner: boolean }) {
   const left = libraryLeft(services, playbooks);
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle title="Playbooks" lede="Your services and prices, and the industries you sell to. Every report uses them." />
       {!owner && <p className="m-0 text-sm text-pw-ink2">Only owners change services, prices and industries.</p>}
 

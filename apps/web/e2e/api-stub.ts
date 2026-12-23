@@ -1,4 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { stubAddBot } from "./helpers";
 import {
   applyExtraction,
   type CallState,
@@ -62,11 +66,14 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand.", rep: false }],
     extraction: {
       numbers: [
         { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
         { lever: "stay", value: 0.9, quote: "Nine in ten renew" },
+        { lever: "room", value: 5, quote: "five roofs a week" },
+        { lever: "empty", value: 2, quote: "two of those are open" },
+        { lever: "worth", value: 9000, quote: "A roof is about nine grand" },
       ],
       goal: null,
       gap: null,
@@ -80,6 +87,12 @@ const REPLAY: Step[] = [
 const STUB_SERVICES = [
   { id: "sv1", name: "Missed-Call Text Back", price: 1500 },
   { id: "sv2", name: "Review Requests", price: 900 },
+];
+
+const STUB_FOUND = [
+  { name: "Missed-Call Text Back", does: "Texts anyone whose call was missed.", lever: "leads", source: "https://agency.example/services" },
+  { name: "Website Design", does: "Builds a new website.", lever: "conv", source: "https://agency.example/services" },
+  { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
 
 type StubFollowUp = {
@@ -106,7 +119,7 @@ function draftPage(): FollowUpPage {
 }
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz" });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" } });
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
@@ -135,6 +148,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
   // The rep's sales-call marks per calendar, by event id.
+  const companies = new Map<string, Record<string, unknown>>();
+  const companyReads = new Map<string, number>();
   const salesMarks = new Map<string, Map<string, boolean>>();
   const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -143,14 +158,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const scope = skipped.has(`event:${ev.id}`) ? "event" : ev.seriesId && skipped.has(`series:${ev.seriesId}`) ? "series" : null;
       const mark = salesMarks.get(calendarId)?.get(ev.id) ?? null;
       // The server's guess: a one-off meeting with outside guests (the stub's meetings each have one company).
-      const guess = ev.decision.record && !ev.seriesId;
-      const sales = { salesMark: mark, salesCall: ev.decision.record && (mark ?? guess) };
+      const happens = ev.decision.record || ev.decision.reason === "no_link";
+      const guess = happens && !ev.seriesId;
+      const sales = { salesMark: mark, salesCall: happens && (mark ?? guess) };
       return scope ? { ...ev, ...sales, skipped: scope, decision: { record: false, reason: "skipped" }, bot: null, salesCall: false } : { ...ev, ...sales, skipped: null };
     };
     return [
       { id: "ev1", title: "Intro call · Ridge Roofing", startAt: at(26), endAt: at(26.5), meetingUrl: "https://meet.google.com/abc-defg-hij", guests: [{ email: "dana@ridgeroofing.example", name: "Dana Ortiz" }], decision: { record: true }, bot: "scheduled", seriesId: null },
       { id: "ev2", title: "Team standup", startAt: at(27), endAt: at(27.5), meetingUrl: "https://zoom.us/j/123", guests: [], decision: { record: false, reason: "internal_only" }, bot: null, seriesId: null },
       { id: "ev3", title: "Weekly coaching", startAt: at(50), endAt: at(51), meetingUrl: "https://zoom.us/j/456", guests: [{ email: "coach@coaching.example", name: null }], decision: { record: true }, bot: "scheduled", seriesId: "coach" },
+      { id: "ev4", title: "Phone call · Cool Air", startAt: at(74), endAt: at(74.5), meetingUrl: null, guests: [{ email: "pat@coolair.example", name: "Pat Lee" }], decision: { record: false, reason: "no_link" }, bot: null, seriesId: null },
     ].map(withSkip);
   };
 
@@ -165,6 +182,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       req.on("data", (c) => (b += c));
       req.on("end", () => r(b));
     });
+    // Gravatar knows Dana, and nobody has a site icon.
+    if (url.pathname.startsWith("/avatar/") || url.pathname === "/favicons") {
+      if (!url.pathname.endsWith(createHash("sha256").update("dana@ridgeroofing.example").digest("hex"))) return send(404, {});
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(readFileSync(join(import.meta.dirname, "guest.png")));
+    }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
@@ -245,6 +268,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       skips.set(calendarId, set);
       return send(200, { ok: true });
     }
+    // Adding a bot writes the call's row, as the server does. A call with no link gets none.
+    const bot = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/bot$/);
+    if (bot && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(...(await stubAddBot(bot[1]!, bot[2]!)));
+    }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -296,6 +325,27 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
+    // What the company sells, drafted from its website. The first read fails, as a site that is down for a moment does.
+    const company = url.pathname.match(/^\/orgs\/([^/]+)\/company(?:\/(draft|approve))?$/);
+    if (company) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, action] = company as unknown as [string, string, string | undefined];
+      const profile = companies.get(orgId);
+      if (action === "draft") {
+        const n = (companyReads.get(orgId) ?? 0) + 1;
+        companyReads.set(orgId, n);
+        await new Promise((r) => setTimeout(r, 400));
+        if (n === 1) return send(502, { error: "draft_failed" });
+        const next = { ...profile, draft: { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND }, draftedAt: new Date().toISOString() };
+        companies.set(orgId, next);
+        return send(201, next);
+      }
+      if (!action && req.method === "GET") return send(200, profile ?? { website: null, draft: null, approved: null });
+      if (!profile) return send(404, { error: "not_found" });
+      const next = action === "approve" ? { ...profile, approved: profile.draft, approvedAt: new Date().toISOString() } : { ...profile, draft: { ...(profile.draft as object), ...(JSON.parse(body) as object) } };
+      companies.set(orgId, next);
+      return send(200, next);
+    }
     // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
     const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);
     if (usage && req.method === "GET") {
@@ -314,6 +364,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       if (req.method === "GET") return send(200, { ready: true });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
+    }
+    // Practice with no booking: the server makes the owner up and answers who they are.
+    if (/^\/orgs\/[^/]+\/practice$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "GET") return send(200, { ready: true });
+      const { industry, manner } = JSON.parse(body) as { industry?: string; manner?: string };
+      if (industry !== "dental" || manner !== "burned") return send(400, { error: "invalid" });
+      return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token", owner: { name: "Robin Example", business: "Example Dental" } });
     }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

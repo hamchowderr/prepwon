@@ -58,16 +58,20 @@ export function utteranceFrom(body: unknown): { botId?: string; utterance: Utter
   }
 }
 
-/** "Name: words" lines from a downloaded transcript. */
-export function readableTranscript(parts: TranscriptPart[]): string {
-  return parts
-    .map((p) => {
-      const text = joinWords(p.words ?? [])
-      return text ? `${p.participant?.name?.trim() || `Speaker ${p.participant?.id ?? '?'}`}: ${text}` : ''
-    })
-    .filter(Boolean)
-    .join('\n')
+/** Each turn of a downloaded transcript, with who spoke and when. */
+export function spokenLines(parts: TranscriptPart[]): Pick<Utterance, 'speaker' | 'isHost' | 'text' | 'at'>[] {
+  return parts.flatMap((p) => {
+    const text = joinWords(p.words ?? [])
+    const { id, name, is_host } = p.participant ?? {}
+    return text ? [{ speaker: name?.trim() || `Speaker ${id ?? '?'}`, isHost: !!is_host, text, at: p.words?.[0]?.start_timestamp?.relative ?? 0 }] : []
+  })
 }
+
+/** "Name: words" lines from a downloaded transcript. */
+export const readableTranscript = (parts: TranscriptPart[]): string =>
+  spokenLines(parts)
+    .map((l) => `${l.speaker}: ${l.text}`)
+    .join('\n')
 
 /** A participant starting or stopping speaking, from `participant_events.speech_on` / `speech_off`. */
 export type SpeechEvent = { participantId: number; name: string; on: boolean; at: number }
