@@ -55,17 +55,20 @@ test("a rep practices a booked call from its report", async ({ page }) => {
 
 test("the microphone a rep picks is used on the next call", async ({ page }) => {
   await ready(page);
+  await page.goto(`${base()}/app/practice/bk1`);
   const mic = page.getByRole("group", { name: "Microphone" }).getByRole("combobox");
-  const call = async () => {
-    await page.goto(`${base()}/app/practice/bk1`);
-    await page.getByRole("button", { name: "Start The Call" }).click();
-    await expect(page.getByRole("status")).toHaveText("On The Call");
-    await mic.click();
-  };
-  await call();
-  await page.getByRole("option", { name: "Fake Audio Input 2" }).click();
-  await call();
-  await expect(page.getByRole("option", { name: "Fake Audio Input 2" })).toHaveAttribute("data-state", "checked");
+  const picked = page.getByRole("option", { name: "Fake Audio Input 2" });
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await mic.click();
+  await expect(picked).toHaveAttribute("data-state", "unchecked");
+  await picked.click();
+  await page.getByRole("button", { name: "End Call" }).click();
+  // No reload in between: the headless browser CI uses gives each microphone a new id on every page load.
+  await page.getByRole("button", { name: "Practice Again" }).click();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await mic.click();
+  await expect(picked).toHaveAttribute("data-state", "checked");
 });
 
 test("hanging up while it rings goes back to the start, with no error", async ({ page }) => {
