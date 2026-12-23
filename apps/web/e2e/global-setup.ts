@@ -70,6 +70,7 @@ export default async function globalSetup() {
     COMPOSIO_API_KEY: "test",
     COMPOSIO_BASE_URL: api.url,
     COMPOSIO_ALLOW_INSECURE_HTTP: "1",
+    COMPOSIO_TOOLKIT_VERSION_HIGHLEVEL_LOCATION: "20261216_00",
     ...Object.fromEntries(["GOHIGHLEVEL", "HUBSPOT", "SALESFORCE", "STRIPE"].map((p) => [`COMPOSIO_AUTH_CONFIG_${p}`, `ac_${p.toLowerCase()}`])),
     // Most tests sign up fresh emails; waitlist.spec.ts checks the closed-beta screens.
     PREPWON_SIGN_UPS: "open",
