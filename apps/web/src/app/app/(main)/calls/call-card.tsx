@@ -4,10 +4,11 @@ import { AlarmClock, CircleHelp, Clock, Eye, FileText, Mail, MessageSquareText, 
 import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { LocalTime } from "@/components/app/local-time";
+import { GuestAvatar } from "@/components/app/guest-avatar";
 import { initials } from "@/components/app/nav";
 import { Chip } from "@/components/app/parts";
 import { Peek } from "@/components/app/peek";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { type CallFacts, type CallPeek, startsIn } from "@/lib/call-card";
 import type { CallOwner, CallRowData, RowBot } from "@/lib/call-name";
 import { LEVER_NAMES } from "@/lib/levers";
@@ -188,10 +189,7 @@ export function CallCard({ call: c }: { call: CallRow }) {
       className="relative flex aspect-square min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-4 hover:border-pw-ink3"
     >
       <span className="flex items-center gap-2.5">
-        <Avatar size="lg">
-          <AvatarImage src={`/api/calls/${encodeURIComponent(c.bookingId)}/picture`} alt="" className="bg-[#fffefa] object-cover" />
-          <AvatarFallback className="bg-pw-hl text-xs font-bold text-pw-ink">{initials(c.person ?? c.name)}</AvatarFallback>
-        </Avatar>
+        <GuestAvatar bookingId={c.bookingId} name={c.person ?? c.name} />
         <Link
           href={`/app/report/${c.bookingId}`}
           className="line-clamp-2 min-w-0 flex-1 text-base leading-tight font-semibold break-words text-pw-ink no-underline after:absolute after:inset-0 after:rounded-pw-14"

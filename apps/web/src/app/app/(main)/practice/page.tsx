@@ -1,4 +1,4 @@
-import { matchPlaybook, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, PRACTICE_MANNERS } from "@prepwon/domain";
+import { PRACTICE_INDUSTRIES, PRACTICE_MANNERS } from "@prepwon/domain";
 import type { Metadata } from "next";
 import { PageTitle } from "@/components/app/parts";
 import { PracticePicker } from "@/components/app/practice-picker";
@@ -34,7 +34,6 @@ export default async function PracticePage({ searchParams }: { searchParams: Pro
     business: c.report!.content!.company.name || c.prospect.name,
     person: c.prospect.name,
     startsAt: c.startsAt!,
-    industry: PRACTICE_INDUSTRIES.find((i) => i.id === matchPlaybook(c.report!.content!.industry, PLAYBOOK_TEMPLATES)?.id)?.id ?? null,
   }));
   return (
     <div className="flex flex-col gap-4 p-4 sm:px-5">

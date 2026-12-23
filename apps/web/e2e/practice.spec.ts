@@ -230,6 +230,10 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
   await expect(next.getByRole("radio", { name: /^Ridge Roofing Co/ })).toBeChecked();
   const card = page.getByRole("region", { name: "Ridge Roofing Co" });
   await expect(card.getByText("Prepwon plays Dana Ortiz")).toBeVisible();
+  // The person's own picture, on their tile and beside the start; someone without one shows initials.
+  await expect(next.getByText("Ridge Roofing Co").locator("xpath=ancestor::label").locator("[data-slot=avatar-image]")).toBeVisible();
+  await expect(card.locator("[data-slot=avatar-image]")).toBeVisible();
+  await expect(next.getByText("Prospect 1 Dental Care").locator("xpath=ancestor::label").locator("[data-slot=avatar-fallback]")).toHaveText("P1");
   await expect(page.getByRole("radiogroup", { name: "Owner's Mood" })).toHaveCount(0);
   const shots = process.env.SHOTS_DIR;
   for (const width of [360, 768, 1440]) {
