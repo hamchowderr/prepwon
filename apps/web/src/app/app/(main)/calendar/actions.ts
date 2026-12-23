@@ -8,19 +8,21 @@ import { removeCalendar, setSales, setSkip, startConnect } from "@/lib/server/ca
 import { requireOrg } from "@/lib/server/session";
 
 /** Pages that show calendars; `from` sends the rep back to the one they used. */
-function backTo(form: FormData): "/app/calendar" | "/app/connections" {
-  return form.get("from") === "connections" ? "/app/connections" : "/app/calendar";
+function backTo(form: FormData, result: string): string {
+  if (form.get("from") !== "connections") return `/app/calendar?calendar=${result}`;
+  const platform = String(form.get("platform") ?? "");
+  return `/app/connections?${isPlatform(platform) ? `open=${platform}&` : ""}calendar=${result}`;
 }
 
 /** Sends the rep to Google's (or Microsoft's) sign-in for their own calendar. */
 export async function connectCalendar(form: FormData): Promise<void> {
   const { org } = await requireOrg();
   const platform = String(form.get("platform") ?? "");
-  if (!isPlatform(platform)) redirect(`${backTo(form)}?calendar=failed`);
+  if (!isPlatform(platform)) redirect(backTo(form, "failed"));
   const started = await startConnect(org.id, platform, (await headers()).get("cookie"));
   if ("error" in started) {
     console.error(`[calendar] Sign-in for ${platform} did not start: ${started.error}`);
-    redirect(`${backTo(form)}?calendar=failed`);
+    redirect(backTo(form, "failed"));
   }
   redirect(started.url);
 }
@@ -32,7 +34,7 @@ export async function disconnectCalendar(form: FormData): Promise<void> {
   const removed = await removeCalendar(org.id, id, (await headers()).get("cookie"));
   revalidatePath("/app/calendar");
   revalidatePath("/app/connections");
-  redirect(`${backTo(form)}?calendar=${"error" in removed ? "failed" : "removed"}`);
+  redirect(backTo(form, "error" in removed ? "not-removed" : "removed"));
 }
 
 /** Skips a meeting's bot (or every meeting in its series), or brings it back. */

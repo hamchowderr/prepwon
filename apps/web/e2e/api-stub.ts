@@ -126,34 +126,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     };
   };
 
-  // A booking tool's test delivery that the guess cannot fully read: no website, no zoned start key.
-  const sampleHook = () => ({
-    tool: null as string | null,
-    mapping: null as Record<string, string> | null,
-    signed: false,
-    deliveries: [
-      {
-        id: 1,
-        receivedAt: new Date().toISOString(),
-        status: "incomplete",
-        bookingId: null as string | null,
-        missing: ["website", "startAt"],
-        fields: [
-          { path: "guest.email", value: "dana@gmail.com" },
-          { path: "guest.name", value: "Dana Ortiz" },
-          { path: "booking.when", value: "2026-12-18T17:00:00Z" },
-          { path: "booking.meeting", value: "https://meet.google.com/abc-defg-hij" },
-          { path: "answers.business_site", value: "ridgeroofing.example" },
-        ],
-        guess: { prospectEmail: "guest.email", prospectName: "guest.name", meetingUrl: "booking.meeting" },
-      },
-    ],
-  });
-  const hooks = new Map<string, ReturnType<typeof sampleHook>>();
   const chats = new Map<string, { platform: string; label: string; createdAt: string }[]>();
   const chatCodes = new Map<string, string>();
   // Reps' calendars: the sign-in page is this stub's own, standing in for Google's.
-  const calendars = new Map<string, { id: string; userId: string; platform: string; email: string; status: string }[]>();
+  const calendars = new Map<string, { id: string; userId: string; mine: boolean; platform: string; email: string; status: string }[]>();
+  // Composio's connected accounts, for the CRM and payment sign-ins.
+  let accounts: { id: string; user: string; config: string; since: string }[] = [];
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
   // The rep's sales-call marks per calendar, by event id.
@@ -198,9 +176,46 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     }
     if (url.pathname === "/__calendar-signin") {
       const orgId = url.searchParams.get("org") ?? "";
-      calendars.set(orgId, [{ id: `cal_${Date.now()}`, userId: "rep", platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
+      calendars.set(orgId, [{ id: `cal_${Date.now()}`, userId: "rep", mine: true, platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
       res.writeHead(302, { location: `${appUrl}/app/calendar?calendar=connected` });
       return res.end();
+    }
+    // Composio: list, sign in (this stub's own page, which comes straight back) and disconnect.
+    if (url.pathname === "/__composio-signin") {
+      const q = (k: string) => url.searchParams.get(k) ?? "";
+      accounts.push({ id: `ca_${accounts.length}_${Date.now()}`, user: q("user"), config: q("config"), since: new Date().toISOString() });
+      res.writeHead(302, { location: q("callback") });
+      return res.end();
+    }
+    const composio = url.pathname.match(/^\/api\/v3(?:\.\d+)?\/connected_accounts(?:\/([^/]+))?$/);
+    if (composio) {
+      if (req.method === "POST") {
+        const b = JSON.parse(body) as { auth_config_id: string; user_id: string; callback_url: string };
+        const q = new URLSearchParams({ user: b.user_id, config: b.auth_config_id, callback: b.callback_url });
+        return send(201, { link_token: "lk", connected_account_id: "ca_new", expires_at: new Date(Date.now() + 600_000).toISOString(), redirect_url: `http://${req.headers.host}/__composio-signin?${q}` });
+      }
+      if (req.method === "DELETE") {
+        accounts = accounts.filter((a) => a.id !== composio[1]);
+        return send(200, { success: true });
+      }
+      const wanted = (k: string) => url.searchParams.getAll(k).flatMap((v) => v.split(","));
+      const items = accounts
+        .filter((a) => wanted("user_ids").includes(a.user) && wanted("auth_config_ids").includes(a.config))
+        .map((a) => ({
+          id: a.id,
+          user_id: a.user,
+          status: "ACTIVE",
+          status_reason: null,
+          created_at: a.since,
+          updated_at: a.since,
+          is_disabled: false,
+          test_request_endpoint: "",
+          data: {},
+          params: {},
+          toolkit: { slug: a.config.slice(3) },
+          auth_config: { id: a.config, auth_scheme: "OAUTH2", is_composio_managed: true, is_disabled: false },
+        }));
+      return send(200, { items, next_cursor: null, total_pages: 1 });
     }
     const salesPath = url.pathname.match(/^\/orgs\/([^/]+)\/calendars\/([^/]+)\/events\/([^/]+)\/sales$/);
     if (salesPath && req.method === "POST") {
@@ -235,7 +250,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, orgId, seg, sub] = cal as unknown as [string, string, string | undefined, string | undefined];
       const list = calendars.get(orgId) ?? [];
-      if (!seg && req.method === "GET") return send(200, { platforms: ["google_calendar"], calendars: list });
+      if (!seg && req.method === "GET") return send(200, { platforms: ["google_calendar", "microsoft_outlook"], calendars: list });
       if (seg === "connect" && req.method === "POST") return send(200, { url: `http://${req.headers.host}/__calendar-signin?org=${orgId}` });
       if (!list.some((c) => c.id === seg)) return send(404, { error: "not_found" });
       if (sub === "events") return send(200, { events: calendarEvents(seg!) });
@@ -265,7 +280,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, orgId, platform, connect] = chat as unknown as [string, string, string | undefined, string | undefined];
       const list = chats.get(orgId) ?? [];
-      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "telegram"], channels: list });
+      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram"], channels: list });
       if (platform && connect && req.method === "POST") {
         if (platform === "slack") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__slack-signin?org=${orgId}` });
         if (platform !== "telegram") return send(503, { error: "unavailable" });
@@ -294,26 +309,6 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           { kind: "model_tokens", used: 1_250_000, limit: null },
         ],
       });
-    }
-    const hookPath = url.pathname.match(/^\/orgs\/([^/]+)\/booking-hook$/);
-    if (hookPath) {
-      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
-      const hook = hooks.get(hookPath[1]!) ?? sampleHook();
-      hooks.set(hookPath[1]!, hook);
-      if (req.method === "PUT") {
-        const saved = JSON.parse(body) as { tool: string; mapping: Record<string, string>; signingSecret?: string | null };
-        hook.tool = saved.tool;
-        hook.mapping = saved.mapping;
-        if (saved.signingSecret !== undefined) hook.signed = saved.signingSecret !== null;
-        const d = hook.deliveries[0]!;
-        // Like the server: the test booking is booked once every field it lacked is mapped.
-        if (d.status === "incomplete" && saved.mapping.website && saved.mapping.startAt) {
-          d.status = "booked";
-          d.bookingId = "bk_test";
-          d.missing = [];
-        }
-      }
-      return send(200, hook);
     }
     if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/practice$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -380,7 +375,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (pub[2]) {
         f.acceptedAt ??= new Date().toISOString();
         f.acceptedName ??= (JSON.parse(body) as { name: string }).name;
-      } else {
+      } else if (url.searchParams.get("preview") !== "1" && !/better-auth/.test(req.headers.cookie ?? "")) {
         f.opens += 1;
         f.lastOpenedAt = new Date().toISOString();
       }

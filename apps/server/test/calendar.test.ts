@@ -198,7 +198,7 @@ describe('calendar sign-in', () => {
     expect(t.fake.log.slice(1)).toEqual(['create cal2 google-client refresh-again', 'delete cal2', 'token cal1 refresh-again']);
 
     const mine = await t.call(t.rep, 'GET');
-    expect(mine.body).toEqual({ platforms: ['google_calendar'], calendars: [{ id: 'cal1', userId: t.rep.userId, platform: 'google_calendar', email: REP, status: 'connected' }] });
+    expect(mine.body).toEqual({ platforms: ['google_calendar'], calendars: [{ id: 'cal1', userId: t.rep.userId, platform: 'google_calendar', email: REP, status: 'connected', mine: true }] });
     expect((await t.call(t.owner, 'GET')).body.calendars).toHaveLength(1);
   });
 

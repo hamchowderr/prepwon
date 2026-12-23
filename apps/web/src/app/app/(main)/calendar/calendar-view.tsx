@@ -73,8 +73,7 @@ function ConnectFirst({ accounts }: { accounts: React.ReactNode }) {
     <Panel aria-labelledby="connect-title" className="max-w-2xl">
       <PanelHead id="connect-title" title="Connect Your Calendar" />
       <p className="m-0 px-5 pb-3 text-sm text-pw-ink2">
-        Your meetings show here once a calendar is connected. Each rep connects their own; bookings from your booking tool land
-        on it, so bots find them.
+        Your meetings show here once your calendar is connected. Sales calls get a report and a notetaker.
       </p>
       {accounts}
     </Panel>

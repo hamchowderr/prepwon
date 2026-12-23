@@ -1,9 +1,10 @@
 "use client";
 
+import { usePersistentUserChoices } from "@livekit/components-react";
 import { Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AgentAudioVisualizerRadial } from "@/components/agents-ui/agent-audio-visualizer-radial";
+import { AgentAudioVisualizerAura } from "@/components/agents-ui/agent-audio-visualizer-aura";
 import { AgentChatTranscript } from "@/components/agents-ui/agent-chat-transcript";
 import { AgentDisconnectButton } from "@/components/agents-ui/agent-disconnect-button";
 import { AgentSessionProvider } from "@/components/agents-ui/agent-session-provider";
@@ -157,6 +158,8 @@ function ActiveCall({
 }) {
   const call = useVoiceCall(session);
   const { state, start, mic } = call;
+  const { room } = call.session;
+  const { userChoices, saveAudioInputDeviceId } = usePersistentUserChoices();
   const asked = useRef(false);
   const hungUp = useRef(false);
   const since = useRef<number | null>(null);
@@ -165,8 +168,10 @@ function ActiveCall({
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
+    // The microphone picked last time. Not exact, so an unplugged one gives way to the computer's own choice.
+    void room.switchActiveDevice("audioinput", userChoices.audioDeviceId, false);
     start();
-  }, [start]);
+  }, [start, room, userChoices.audioDeviceId]);
 
   useEffect(() => {
     if (state === "connected") {
@@ -186,7 +191,15 @@ function ActiveCall({
   return (
     <AgentSessionProvider session={call.session}>
       <div className="relative flex items-center justify-center" aria-hidden="true">
-        <AgentAudioVisualizerRadial size="lg" className="h-40" state={call.owner.state} audioTrack={call.owner.track} />
+        {/* The app marks light mode with an attribute, not the `dark` class Aura looks for. */}
+        <AgentAudioVisualizerAura
+          size="lg"
+          // Aura's noise tints its whole square a little; the mask keeps that edge from showing on a light panel.
+          className="[mask-image:radial-gradient(closest-side,black_85%,transparent)]"
+          state={call.owner.state}
+          audioTrack={call.owner.track}
+          themeMode={document.documentElement.dataset.pwMode === "light" ? "light" : "dark"}
+        />
         <span className="absolute font-serif text-4xl">{initial}</span>
       </div>
       <p role="status" className="m-0 font-bold">
@@ -213,6 +226,7 @@ function ActiveCall({
             pending={mic.pending}
             audioTrack={mic.track}
             onPressedChange={mic.set}
+            onActiveDeviceChange={saveAudioInputDeviceId}
             onMediaDeviceError={mic.failed}
           />
         </div>

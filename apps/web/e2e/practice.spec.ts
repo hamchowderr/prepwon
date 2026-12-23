@@ -24,6 +24,8 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await page.getByRole("button", { name: "Start The Call" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
   await expect(page.getByRole("timer")).toHaveText("0:01");
+  // The owner's voice is drawn with WebGL.
+  await expect(page.getByRole("main").locator("canvas")).toBeVisible();
 
   // Both sides' words show up as they are spoken.
   await expect(page.getByText("Hello, Dana speaking.")).toBeVisible();
@@ -46,11 +48,29 @@ test("a rep practices a booked call from its report", async ({ page }) => {
     expect(await page.evaluate(noSideScroll), `on the call at ${width}px`).toBe(true);
   }
   await page.getByRole("button", { name: "End Call" }).click();
-  await expect(page.getByRole("status")).toContainText("Call ended after 0:0");
+  await expect(page.getByRole("status")).toContainText(/Call ended after 0:\d\d\./);
   await expect(page.getByRole("link", { name: "See The Review" })).toHaveAttribute("href", /\/app\/practice\/bk1\/pc_\d+$/);
 
   await page.getByRole("button", { name: "Practice Again" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
+});
+
+test("the microphone a rep picks is used on the next call", async ({ page }) => {
+  await ready(page);
+  await page.goto(`${base()}/app/practice/bk1`);
+  const mic = page.getByRole("group", { name: "Microphone" }).getByRole("combobox");
+  const picked = page.getByRole("option", { name: "Fake Audio Input 2" });
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await mic.click();
+  await expect(picked).toHaveAttribute("data-state", "unchecked");
+  await picked.click();
+  await page.getByRole("button", { name: "End Call" }).click();
+  // No reload in between: the headless browser CI uses gives each microphone a new id on every page load.
+  await page.getByRole("button", { name: "Practice Again" }).click();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await mic.click();
+  await expect(picked).toHaveAttribute("data-state", "checked");
 });
 
 test("hanging up while it rings goes back to the start, with no error", async ({ page }) => {
