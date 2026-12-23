@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, ClipboardCheck, FileText, Handshake, Plug, SquareLibrary, Trophy } from "lucide-react";
+import { CalendarDays, CalendarPlus, CircleCheck, ClipboardCheck, FileText, SquareLibrary, Trophy } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -124,15 +124,22 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
   );
 }
 
-const STEPS = [
-  { icon: CalendarPlus, title: "Connect Your Calendar", body: "Sales calls on it get a report and a notetaker.", href: "/app/calendar" },
-  { icon: Plug, title: "Connect Your Booking Tool", body: "Calendly, Cal.com, GoHighLevel and more send each booking.", href: "/app/connections" },
-  { icon: SquareLibrary, title: "Add Your Services", body: "Reports point to the service that fits, at your price.", href: "/app/playbooks" },
-  { icon: Handshake, title: "See A Sample Report", body: "What a report looks like before your first call.", href: "/app/report" },
+/** Which first steps the company has already done. */
+export interface FirstStepsDone {
+  calendar: boolean;
+  services: boolean;
+}
+
+const STEPS: { icon: typeof Trophy; title: string; body: string; href: string; done?: keyof FirstStepsDone }[] = [
+  { icon: CalendarPlus, title: "Connect Your Calendar", body: "Sales calls on it get a report and a notetaker.", href: "/app/calendar", done: "calendar" },
+  { icon: SquareLibrary, title: "Add Your Services", body: "Reports point to the service that fits, at your price.", href: "/app/playbooks", done: "services" },
+  { icon: FileText, title: "See A Sample Report", body: "What a report looks like before your first call.", href: "/app/report" },
 ];
 
-/** Home before the company's first booking: the steps that get the first report written. */
-export function HomeFirstSteps() {
+/** Home before the company's first booking: the steps that get the first report written, each ticked once it is done. */
+export function HomeFirstSteps({ done }: { done: FirstStepsDone }) {
+  const isDone = (s: (typeof STEPS)[number]) => !!s.done && done[s.done];
+  const next = STEPS.find((s) => !isDone(s))!;
   return (
     <div className={pageFrame}>
       <Empty className="gap-4 border border-solid border-pw-line bg-pw-surface p-5 md:p-6">
@@ -144,25 +151,36 @@ export function HomeFirstSteps() {
             <h1 className="m-0 font-[inherit] text-[inherit]">Get Your First Report</h1>
           </EmptyTitle>
           <EmptyDescription className="text-pw-ink2">
-            Prepwon writes a report before each booked sales call. Connect where your calls come from.
+            {done.calendar
+              ? "Your calendar is connected. The next sales call booked on it gets a report."
+              : "Prepwon writes a report before each booked sales call. Connect where your calls come from."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-none">
-          <ul className="m-0 grid w-full list-none gap-3 p-0 sm:grid-cols-2 xl:grid-cols-4">
+          <ul className="m-0 grid w-full list-none gap-3 p-0 lg:grid-cols-3" aria-label="First Steps">
             {STEPS.map((s) => (
               <li key={s.title}>
                 <Link href={s.href} className="flex h-full gap-3 rounded-pw-12 border border-pw-line p-4 text-left hover:border-pw-ink3">
-                  <s.icon className="mt-0.5 size-5 flex-none text-pw-accent" aria-hidden="true" />
-                  <span>
+                  {isDone(s) ? (
+                    <CircleCheck className="mt-0.5 size-5 flex-none text-pw-good" aria-hidden="true" />
+                  ) : (
+                    <s.icon className="mt-0.5 size-5 flex-none text-pw-accent" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-pw-ink">{s.title}</span>
                     <span className="block text-xs text-pw-ink2">{s.body}</span>
                   </span>
+                  {isDone(s) && (
+                    <Chip tone="good" className="self-start">
+                      Done
+                    </Chip>
+                  )}
                 </Link>
               </li>
             ))}
           </ul>
-          <Link href="/app/calendar" className={primaryAction}>
-            Connect Your Calendar
+          <Link href={next.href} className={primaryAction}>
+            {next.title}
           </Link>
         </EmptyContent>
       </Empty>
