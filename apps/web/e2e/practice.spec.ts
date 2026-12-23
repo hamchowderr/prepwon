@@ -142,6 +142,13 @@ test("a report lists its practice calls, and a review shows what was found and m
   await expect(numbers.getByText("“What does a typical sale come to?”")).toBeVisible();
   await expect(page.getByRole("region", { name: "Next Step" })).toContainText("Friday at ten works.");
   await expect(page.getByText("You spoke 58% of the words, and the owner 42%.")).toBeVisible();
+  const conversation = page.getByRole("region", { name: "The Full Conversation" });
+  await expect(conversation.getByRole("listitem")).toHaveCount(6);
+  await expect(conversation.getByRole("listitem").nth(1)).toHaveText("0:04You: Thanks for taking my call.");
+  await numbers.getByRole("link", { name: "Read It In The Call · 1:05" }).click();
+  await expect(page).toHaveURL(/#line-2$/);
+  await expect(conversation.locator(":target")).toContainText("How many calls come in each month?");
+  await expect(conversation.locator(":target")).toBeInViewport();
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `review at ${width}px`).toBe(true);
@@ -156,6 +163,7 @@ test("a failed review can be written again, and a short call says so", async ({ 
   await expect(page.getByText("It could not be started.")).toHaveCount(0);
   await page.goto(`${base()}/app/practice/bk1/pc-short`);
   await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "The Full Conversation" })).toContainText("Thanks for taking my call.");
   expect((await page.goto(`${base()}/app/practice/bk1/pc-none`))?.status()).toBe(404);
 });
 

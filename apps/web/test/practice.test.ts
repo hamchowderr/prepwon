@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
-import type { PracticeReview } from "@prepwon/domain";
+import type { Line, PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startNow, startOnArrival } from "@/lib/practice-start";
-import { bestByIndustry, clock, practiceAgain, practiceChoice } from "@/lib/practice";
+import { bestByIndustry, clock, practiceAgain, practiceChoice, quotedAt } from "@/lib/practice";
 import { practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
@@ -52,6 +52,15 @@ describe("practice calls in the web app", () => {
     expect(bestByIndustry([call("Dental", review(2)), call("Dental", review(4)), call("Dental", null), call("Gyms", review(0)), call(null, review(5))])).toEqual({ Dental: 4, Gyms: 0 });
   });
 
+  it("finds where a quote was said, by its closest question and answer when lines repeat", () => {
+    const line = (rep: boolean, text: string, at: number): Line => ({ speaker: rep ? "You" : "Robin", text, at, rep });
+    const lines = [line(false, "Hello?", 0), line(true, "How many?", 2), line(false, "Sorry?", 3), line(false, "What?", 4), line(true, "How many?", 5), line(false, "Sixty.", 6), line(false, "Friday at ten?", 7), line(true, "Yes.", 8)];
+    expect(quotedAt(lines, { rep: "How many?", owner: "Sixty." })).toBe(4);
+    expect(quotedAt(lines, { rep: "Yes.", owner: "Friday at ten?" })).toBe(6);
+    expect(quotedAt(lines, { rep: "Sixty.", owner: "How many?" })).toBeNull();
+    expect(quotedAt([], { rep: "How many?", owner: "Sixty." })).toBeNull();
+  });
+
   it("shows seconds as a call timer", () => {
     expect([0, 9, 75, 900].map(clock)).toEqual(["0:00", "0:09", "1:15", "15:00"]);
   });
@@ -90,6 +99,17 @@ describe("past practice calls", () => {
     expect(await ids({ userId: "boss", owner: true })).toEqual(["b", "a"]);
     expect(await practiceCall(db, "b", { userId: "rep", owner: false }, NOW)).toBeNull();
     expect((await practiceCall(db, "b", { userId: "boss", owner: true }, NOW))?.review).toEqual({ repPercent: 50 });
+  });
+
+  it("gives everything said on one call, and nothing while its words are not in", async () => {
+    const { db, add } = await orgDb();
+    await add("a", "rep", 50, "short");
+    const viewer = { userId: "rep", owner: false };
+    expect((await practiceCall(db, "a", viewer, NOW))?.lines).toEqual([]);
+    const lines = [{ speaker: "Robin", text: "Hello?", at: 1, rep: false }];
+    await db.execute({ sql: "UPDATE practice_calls SET transcript = ? WHERE id = 'a'", args: [JSON.stringify(lines)] });
+    expect((await practiceCall(db, "a", viewer, NOW))?.lines).toEqual(lines);
+    expect(await practiceCall(db, "a", { userId: "other", owner: false }, NOW)).toBeNull();
   });
 
   it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {

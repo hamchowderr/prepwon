@@ -252,6 +252,15 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
       problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
       nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },
     };
+    const said = (rep: boolean, text: string, at: number) => ({ speaker: rep ? "You" : "Robin Example", text, at, rep });
+    const transcript = JSON.stringify([
+      said(false, "Hello, Robin Example speaking.", 1),
+      said(true, "Thanks for taking my call.", 4),
+      said(true, "How many calls come in each month?", 65),
+      said(false, "About sixty, give or take.", 69),
+      said(true, "Shall I call you Friday at ten?", 340),
+      said(false, "Friday at ten works.", 344),
+    ]);
     const calls = [
       ["pc-ready", 372, "ready", JSON.stringify(review)],
       ["pc-failed", 240, "failed", null],
@@ -260,8 +269,8 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
     for (const [i, [id, seconds, status, content]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, '[]', ?, ?, ?, ?, ?, ?, ?)",
-        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), seconds, at, at, at, status, content, at],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at],
       });
     }
   } finally {

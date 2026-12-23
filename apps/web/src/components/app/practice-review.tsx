@@ -1,8 +1,8 @@
-import type { PracticeQuote, PracticeReview } from "@prepwon/domain";
+import type { Line, PracticeQuote, PracticeReview } from "@prepwon/domain";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
-import { clock, numbersFound } from "@/lib/practice";
+import { clock, numbersFound, quotedAt } from "@/lib/practice";
 import type { PracticeCall, ReviewState } from "@/lib/server/practice";
 import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
@@ -38,8 +38,38 @@ function Mark({ found }: { found: boolean }) {
   );
 }
 
+/** From a quote to its place in the conversation. */
+function InTheCall({ quote, lines, className }: { quote: PracticeQuote; lines: Line[]; className?: string }) {
+  const at = quotedAt(lines, quote);
+  if (at === null) return null;
+  return (
+    <a href={`#line-${at}`} className={cn("self-start text-sm font-semibold underline", className)}>
+      Read It In The Call · {clock(Math.floor(lines[at]!.at))}
+    </a>
+  );
+}
+
+/** Everything said on the call. A quote's link lands on its line, which is marked. */
+export function PracticeConversation({ lines }: { lines: Line[] }) {
+  return (
+    <Panel aria-labelledby="conversation-title">
+      <PanelHead id="conversation-title" title="The Full Conversation" />
+      <ol className="m-0 list-none px-2 pb-3 sm:px-3">
+        {lines.map((l, i) => (
+          <li key={i} id={`line-${i}`} className="flex scroll-mt-20 gap-3 rounded-pw-10 px-2 py-2 text-[0.9375rem] target:bg-pw-hl">
+            <span className="w-10 flex-none text-xs leading-6 text-pw-ink3 tabular-nums">{clock(Math.floor(l.at))}</span>
+            <p className="m-0 min-w-0 break-words text-pw-ink2">
+              <b className="text-pw-ink">{l.rep ? "You" : "Owner"}:</b> {l.text}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
 /** The rep's line and the owner's reply, or the question that would have got one. */
-function Result({ found, question }: { found: PracticeQuote | null; question: string }) {
+function Result({ found, question, lines }: { found: PracticeQuote | null; question: string; lines: Line[] }) {
   if (!found)
     return (
       <p className="m-0 text-[0.9375rem] break-words text-pw-ink2">
@@ -54,12 +84,13 @@ function Result({ found, question }: { found: PracticeQuote | null; question: st
       <p className="m-0">
         <b className="text-pw-ink">Owner:</b> “{found.owner}”
       </p>
+      <InTheCall quote={found} lines={lines} className="text-pw-ink" />
     </div>
   );
 }
 
 /** What the rep found, what they missed with the question to ask next time, and what the owner was hiding. */
-export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
+export function PracticeReviewView({ review: r, lines }: { review: PracticeReview; lines: Line[] }) {
   return (
     <>
       <section aria-labelledby="problem-title" className="flex flex-col gap-3 rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
@@ -78,6 +109,7 @@ export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
             </>
           )}
         </p>
+        {r.problem.found && <InTheCall quote={r.problem.found} lines={lines} />}
       </section>
 
       <Panel aria-labelledby="numbers-title">
@@ -88,7 +120,7 @@ export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
               <Mark found={!!n.found} />
               <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="m-0 text-sm font-bold text-pw-ink">{LEVER_NAMES[n.lever]}</h3>
-                <Result found={n.found} question={n.question} />
+                <Result found={n.found} question={n.question} lines={lines} />
               </div>
             </li>
           ))}
@@ -100,7 +132,7 @@ export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
           <PanelHead id="next-title" title="Next Step" />
           <div className="flex gap-3 px-4 pb-4 sm:px-5">
             <Mark found={!!r.nextStep} />
-            <Result found={r.nextStep} question="Can we set a time to go through it this week?" />
+            <Result found={r.nextStep} question="Can we set a time to go through it this week?" lines={lines} />
           </div>
         </Panel>
         <Panel aria-labelledby="talk-title">
