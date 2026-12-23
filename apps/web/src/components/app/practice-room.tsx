@@ -3,7 +3,7 @@
 import { Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AgentAudioVisualizerRadial } from "@/components/agents-ui/agent-audio-visualizer-radial";
+import { AgentAudioVisualizerAura } from "@/components/agents-ui/agent-audio-visualizer-aura";
 import { AgentChatTranscript } from "@/components/agents-ui/agent-chat-transcript";
 import { AgentDisconnectButton } from "@/components/agents-ui/agent-disconnect-button";
 import { AgentSessionProvider } from "@/components/agents-ui/agent-session-provider";
@@ -186,7 +186,15 @@ function ActiveCall({
   return (
     <AgentSessionProvider session={call.session}>
       <div className="relative flex items-center justify-center" aria-hidden="true">
-        <AgentAudioVisualizerRadial size="lg" className="h-40" state={call.owner.state} audioTrack={call.owner.track} />
+        {/* The app marks light mode with an attribute, not the `dark` class Aura looks for. */}
+        <AgentAudioVisualizerAura
+          size="lg"
+          // Aura's noise tints its whole square a little; the mask keeps that edge from showing on a light panel.
+          className="[mask-image:radial-gradient(closest-side,black_85%,transparent)]"
+          state={call.owner.state}
+          audioTrack={call.owner.track}
+          themeMode={document.documentElement.dataset.pwMode === "light" ? "light" : "dark"}
+        />
         <span className="absolute font-serif text-4xl">{initial}</span>
       </div>
       <p role="status" className="m-0 font-bold">
