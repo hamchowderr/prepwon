@@ -99,7 +99,7 @@ export function PracticeRoom({
                 </p>
               ) : (
                 <p className="m-0 max-w-md text-[0.9375rem] text-pw-ink2">
-                  You talk to an AI playing the owner. The call is recorded and written down, and it ends at 15 minutes.
+                  You talk to an AI playing the owner. What you both say is saved as text, with no audio, and the call ends at 15 minutes.
                 </p>
               )}
               {phase.at === "before" && phase.problem && (

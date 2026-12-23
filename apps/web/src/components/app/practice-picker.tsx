@@ -108,7 +108,7 @@ export function PracticePicker({
           <Phone className="size-4" aria-hidden="true" />
           {going ? "Starting…" : "Start The Call"}
         </button>
-        <p className="m-0 text-xs text-pw-ink3">You talk to an AI playing the owner. The call is recorded and written down, and it ends at 15 minutes.</p>
+        <p className="m-0 text-xs text-pw-ink3">You talk to an AI playing the owner. What you both say is saved as text, with no audio, and the call ends at 15 minutes.</p>
       </Panel>
     </div>
   );

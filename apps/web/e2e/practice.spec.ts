@@ -17,7 +17,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Dana Ortiz" })).toBeVisible();
 
   // The notice comes before the call, and the report's questions sit beside it.
-  await expect(page.getByText("You talk to an AI playing the owner. The call is recorded")).toBeVisible();
+  await expect(page.getByText("You talk to an AI playing the owner. What you both say is saved as text, with no audio")).toBeVisible();
   await expect(page.getByText("When you are on a roof and the phone rings, what happens to that call?")).toBeVisible();
   await expect(page.getByText("About how many enquiries do you get in a month?")).toBeVisible();
 
