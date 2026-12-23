@@ -1,6 +1,8 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
 import {
   applyExtraction,
+  type BlockKey,
+  blockSources,
   type CallState,
   type Extraction,
   type FollowUpPage,
@@ -105,6 +107,10 @@ function draftPage(): FollowUpPage {
     ...priceLines(["sv1"], STUB_SERVICES),
     from: "Deals Agency",
     to: { name: "Dana Ortiz", company: "Ridge Roofing Co" },
+    blocks: {
+      goal: { quote: "I want both crews full by spring", source: "Call 03:12: “I want both crews full by spring”" },
+      leftOut: [{ name: "More Ads", why: "The calls you get come first.", source: "What puts owners in this industry off: Paying for leads" }],
+    },
   };
 }
 
@@ -126,6 +132,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       url: f?.status === "published" ? `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       // Stripe is not connected here: the rep pastes a pay link.
       stripe: "not-connected",
+      sources: f?.page.blocks ? blockSources(f.page.blocks) : [],
     };
   };
 
@@ -359,6 +366,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           sections: { kind: SectionKind; body: string }[];
           serviceIds: string[];
           payUrl?: string;
+          hidden?: BlockKey[];
         };
         if (edit.payUrl !== undefined && edit.payUrl && !edit.payUrl.startsWith("https://"))
           return send(400, { error: "invalid", message: "The pay link must start with https://" });
@@ -369,6 +377,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           intro: edit.intro,
           sections: edit.sections.map((x) => ({ ...x, heading: SECTION_HEADINGS[x.kind] })),
           ...priceLines(edit.serviceIds, STUB_SERVICES),
+          hidden: edit.hidden,
         };
       }
       return send(200, forRep(bookingId));

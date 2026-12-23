@@ -17,6 +17,15 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
 
   await page.getByLabel("Headline").fill("Every call answered");
   await page.getByLabel("Review Requests").check();
+  // Each part says where it came from, to the rep only, and can be left off.
+  await expect(page.getByText("Call 03:12: “I want both crews full by spring”")).toBeVisible();
+  await page.getByRole("switch", { name: "What You Left Out" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "What You Left Out" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Their Goal" })).toBeChecked();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-parts.png`, fullPage: true });
   // Stripe is not connected: the rep pastes their own pay link.
   await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?open=stripe");
   await page.getByLabel("Pay Link").fill("http://pay.example.com/acme");

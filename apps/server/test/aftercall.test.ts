@@ -178,7 +178,7 @@ describe('notes after the call', () => {
 
     // The follow-up page is a draft with the org's own prices.
     const page = JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' })));
-    expect(page.lines).toEqual([{ serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 }]);
+    expect(page.lines).toMatchObject([{ serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 }]);
     expect((await t.db.execute("SELECT status FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]!.status).toBe('draft');
 
     // One meeting note on the prospect's contact.

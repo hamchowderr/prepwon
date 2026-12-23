@@ -1,0 +1,252 @@
+/**
+ * The parts of a prospect's page. A model proposes them; what is here decides
+ * which are kept. A quote stays only when the owner said it word for word, a
+ * share only when it is the one in that quote, and every sum is worked out from
+ * numbers they gave. A part with nothing behind it is left out. Browser-safe.
+ */
+import { type CapacitySums, type CapacityUnit, wasSaid } from './capacity.ts'
+import type { Line } from './call.ts'
+import { type Comparison, type Standing, standing } from './comparisons.ts'
+import { withoutAmounts } from './followup.ts'
+
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'compare', 'people', 'leftOut', 'questions', 'steps'] as const
+export type BlockKey = (typeof BLOCK_KEYS)[number]
+
+export const BLOCK_NAMES: Record<BlockKey, string> = {
+  goal: 'Their Goal',
+  capacity: 'Their Room For More Work',
+  leak: 'What Is In The Way',
+  compare: 'How They Compare',
+  people: 'What Changes For Each Person',
+  leftOut: 'What You Left Out',
+  questions: 'What They May Be Wondering',
+  steps: 'What Happens After Yes',
+}
+
+/** Where a part came from. For the rep only: `forProspect` takes it off. */
+type Sourced = { source: string }
+
+export const PERSON_ROLES = ['owner', 'office', 'crew'] as const
+export type PersonRole = (typeof PERSON_ROLES)[number]
+
+export type PageBlocks = {
+  /** What they want, in their words. */
+  goal?: Sourced & { quote: string }
+  /** Their room for more work, as they said it. `worth` is null when they did not say. */
+  capacity?: Sourced & { room: number; empty: number; worth: number | null; unit: CapacityUnit }
+  /** Where customers slip away. `count` is how many a week, when their room gives one to work it out from. */
+  leak?: Sourced & { quote: string; share: number; what: string; count: number | null; unit: CapacityUnit | null }
+  compare?: (Sourced & { id: string; name: string; theirs: number; usual: number; top: number | null; better: Comparison['better']; standing: Standing; who: string; year: number })[]
+  people?: (Sourced & { role: PersonRole; who: string; stops: string; starts: string })[]
+  leftOut?: (Sourced & { name: string; why: string })[]
+  /** `answer` is null when nobody has one yet. */
+  questions?: (Sourced & { question: string; answer: string | null })[]
+  steps?: (Sourced & { when: string | null; title: string; detail: string })[]
+}
+
+/** What the model may propose. Nothing in it is trusted until `checkBlocks`. */
+export type ProposedBlocks = {
+  goalQuote: string | null
+  leak: { quote: string; share: number; what: string } | null
+  comparisons: { id: string; share: number; quote: string }[]
+  people: { role: PersonRole; who: string; quote: string; stops: string; starts: string }[]
+  leftOut: { name: string; why: string; putsOff: number | null; quote: string | null }[]
+  questions: { question: string; answer: string | null; quote: string | null; open: number | null }[]
+  steps: { next: number; title: string; detail: string }[]
+}
+
+/** What the parts are checked against. */
+export type BlockEvidence = {
+  /** What the owner said, one entry a turn, with when (seconds into the recording) if known. */
+  owner: { text: string; at: number | null }[]
+  capacity: { sums: CapacitySums; worth: number | null; unit: CapacityUnit; quote: string; at: number } | null
+  /** What this business can be compared on. */
+  comparisons: Comparison[]
+  /** What puts owners in this industry off. */
+  putsOff: string[]
+  /** From the call notes. */
+  openQuestions: string[]
+  nextSteps: { step: string; when: string | null }[]
+  /** Names of the services on the page: one cannot also be left out. */
+  services: string[]
+}
+
+/** The owner's turns: their lines in a row are one, and a rep's line ends it. */
+export function ownerTurns(lines: Pick<Line, 'text' | 'at' | 'rep'>[]): BlockEvidence['owner'] {
+  const turns: { text: string; at: number }[] = []
+  let open = false
+  for (const l of lines) {
+    if (l.rep) open = false
+    else if (open) turns[turns.length - 1]!.text += ` ${l.text}`
+    else {
+      turns.push({ text: l.text, at: l.at })
+      open = true
+    }
+  }
+  return turns
+}
+
+/** The owner's turns in a "Name: words" transcript. None when no speaker has the owner's name, so a rep is never quoted as the owner. */
+export function ownerTurnsFrom(transcript: string, owner: string): BlockEvidence['owner'] {
+  const first = owner.trim().toLowerCase().split(/[\s@]+/)[0]
+  if (!first) return []
+  return transcript.split('\n').flatMap((line) => {
+    const cut = line.indexOf(': ')
+    const speaker = line.slice(0, cut).trim().toLowerCase()
+    return cut > 0 && speaker.split(/\s+/)[0] === first ? [{ text: line.slice(cut + 2), at: null }] : []
+  })
+}
+
+const WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+const PARTS: [RegExp, number][] = [
+  [/\bthree quarters\b/, 0.75],
+  [/\btwo thirds\b/, 2 / 3],
+  [/\b(?:a|one) quarter\b/, 0.25],
+  [/\b(?:a|one) third\b/, 1 / 3],
+  [/\bhalf\b/, 0.5],
+]
+
+/** The numbers in a quote, as digits or words up to 99. */
+function numbersIn(quote: string): number[] {
+  const out: number[] = []
+  const tokens = quote.toLowerCase().replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?|[a-z]+/g) ?? []
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!
+    const ten = TENS.indexOf(t)
+    if (/^\d/.test(t)) out.push(Number(t))
+    else if (ten > 1) {
+      const one = WORDS.indexOf(tokens[i + 1] ?? '')
+      const joined = one > 0 && one < 10
+      out.push(ten * 10 + (joined ? one : 0))
+      if (joined) i++
+    } else if (WORDS.includes(t)) out.push(WORDS.indexOf(t))
+    else if (t === 'hundred') out.push(out.length && out.at(-1)! < 10 ? out.pop()! * 100 : 100)
+  }
+  return out
+}
+
+/** Every share a quote can mean: "25%", "one in four", "a quarter", "36 of the 60", and what each leaves over. */
+export function sharesIn(quote: string): number[] {
+  const q = quote.toLowerCase().replace(/[-–]/g, ' ')
+  const found = PARTS.flatMap(([re, n]) => (re.test(q) ? [n] : []))
+  const numbers = numbersIn(q)
+  if (/%|percent/.test(q)) found.push(...numbers.filter((n) => n <= 100).map((n) => n / 100))
+  for (const a of numbers) for (const b of numbers) if (a < b) found.push(a / b)
+  return found.flatMap((n) => [n, 1 - n])
+}
+
+const isIn = (share: number, quote: string) => share > 0 && share < 1 && sharesIn(quote).some((s) => Math.abs(s - share) < 0.006)
+
+const clock = (at: number) => `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(Math.floor(at % 60)).padStart(2, '0')}`
+
+/** Keeps what the evidence supports, with where it came from. */
+export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
+  const text = (t: string, max: number) => withoutAmounts(t.trim()).slice(0, max)
+  /** "Call 09:48: “…”" when the owner said it, else null. */
+  const said = (quote: string | null): string | null => {
+    const turn = quote && e.owner.find((o) => wasSaid(quote, [o.text]))
+    return turn ? `Call${turn.at === null ? '' : ` ${clock(turn.at)}`}: “${quote!.trim()}”` : null
+  }
+  const out: PageBlocks = {}
+
+  const goal = said(p.goalQuote)
+  if (goal) out.goal = { quote: p.goalQuote!.trim(), source: goal }
+
+  const room = e.capacity
+  if (room) {
+    const { sums, worth, unit } = room
+    out.capacity = { room: sums.room, empty: sums.empty, worth, unit, source: `Call ${clock(room.at)}: “${room.quote}”` }
+  }
+
+  const leak = p.leak && said(p.leak.quote)
+  const what = p.leak ? text(p.leak.what, 160) : ''
+  if (p.leak && leak && what && isIn(p.leak.share, p.leak.quote)) {
+    const weekly = room && room.unit.per === 'week' ? room : null
+    const count = weekly ? Math.floor(weekly.sums.taken * p.leak.share) : null
+    out.leak = {
+      quote: p.leak.quote.trim(),
+      share: p.leak.share,
+      what,
+      count: count || null,
+      unit: weekly?.unit ?? null,
+      source: count && weekly ? `${leak}. Worked out: ${weekly.sums.room} less ${weekly.sums.empty} empty is ${weekly.sums.taken}, and that share of them is about ${count}.` : leak,
+    }
+  }
+
+  const seen = new Set<string>()
+  const compare = p.comparisons.flatMap((c) => {
+    const known = e.comparisons.find((k) => k.id === c.id)
+    const from = said(c.quote)
+    if (!known || !from || seen.has(c.id) || !isIn(c.share, c.quote)) return []
+    seen.add(c.id)
+    const { id, name, usual, top, better, who, year } = known
+    return [{ id, name, theirs: c.share, usual, top, better, standing: standing(c.share, known), who, year, source: `${from}. Usual: ${who}, ${year}, ${known.source}` }]
+  })
+  if (compare.length) out.compare = compare
+
+  const roles = new Set<PersonRole>()
+  const people = p.people.flatMap((x) => {
+    const from = said(x.quote)
+    const [who, stops, starts] = [text(x.who, 60), text(x.stops, 160), text(x.starts, 160)]
+    if (!from || !who || !stops || !starts || roles.has(x.role)) return []
+    roles.add(x.role)
+    return [{ role: x.role, who, stops, starts, source: from }]
+  })
+  if (people.length) out.people = people
+
+  const onPage = new Set(e.services.map((s) => s.toLowerCase()))
+  const leftOut = p.leftOut.flatMap((x) => {
+    const puts = x.putsOff === null ? undefined : e.putsOff[x.putsOff]
+    const from = said(x.quote) ?? (puts ? `What puts owners in this industry off: ${puts}` : null)
+    const [name, why] = [text(x.name, 60), text(x.why, 240)]
+    return from && name && why && !onPage.has(name.toLowerCase()) ? [{ name, why, source: from }] : []
+  })
+  if (leftOut.length) out.leftOut = leftOut.slice(0, 3)
+
+  const questions = p.questions.flatMap((x) => {
+    const open = x.open === null ? undefined : e.openQuestions[x.open]
+    const from = said(x.quote) ?? (open ? `Left open in the call notes: ${open}` : null)
+    const question = text(x.question, 160)
+    return from && question ? [{ question, answer: (x.answer && text(x.answer, 500)) || null, source: from }] : []
+  })
+  if (questions.length) out.questions = questions.slice(0, 5)
+
+  const steps = p.steps.flatMap((x) => {
+    const next = e.nextSteps[x.next]
+    const [title, detail] = [text(x.title, 80), text(x.detail, 240)]
+    return next && title ? [{ when: next.when, title, detail, source: `Agreed on the call: ${next.step}` }] : []
+  })
+  if (steps.length) out.steps = steps.slice(0, 4)
+
+  return out
+}
+
+/** The parts a prospect may see: the hidden ones gone, and no word on where any came from. */
+export function forProspect(blocks: PageBlocks, hidden: BlockKey[] = []): Partial<Record<BlockKey, unknown>> {
+  const strip = ({ source: _source, ...rest }: Sourced) => rest
+  return Object.fromEntries(
+    BLOCK_KEYS.flatMap((k) => {
+      const b = blocks[k]
+      return b && !hidden.includes(k) ? [[k, Array.isArray(b) ? b.map(strip) : strip(b)]] : []
+    }),
+  )
+}
+
+/** Where each part came from, for the rep. */
+export function blockSources(blocks: PageBlocks): { key: BlockKey; name: string; sources: string[] }[] {
+  return BLOCK_KEYS.flatMap((key) => {
+    const b = blocks[key]
+    return b ? [{ key, name: BLOCK_NAMES[key], sources: (Array.isArray(b) ? b : [b]).map((x) => x.source) }] : []
+  })
+}
+
+/** What filling some of the empty room brings in over a month, before costs. Null when its worth was not said or it does not repeat each week. */
+export function filledMonthly(c: Pick<NonNullable<PageBlocks['capacity']>, 'worth' | 'unit'>, filled: number): number | null {
+  return c.worth === null || c.unit.per === 'once' ? null : (filled * c.worth * 52) / 12
+}
+
+/** The week by which filling that many a week has added up to a price. Null when it cannot be worked out. */
+export function weekItAddsUp(c: Pick<NonNullable<PageBlocks['capacity']>, 'worth' | 'unit'>, filled: number, price: number): number | null {
+  return !c.worth || c.unit.per === 'once' || filled <= 0 || price <= 0 ? null : Math.ceil(price / (filled * c.worth))
+}

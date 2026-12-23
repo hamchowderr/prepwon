@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
-import { type FollowUpPage, priceLines, SECTION_HEADINGS, SECTION_KINDS, withoutAmounts } from '@prepwon/domain';
+import { BLOCK_KEYS, blockSources, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
 import type { Notify } from '../notices/store.ts';
@@ -70,9 +70,21 @@ export const followUpEdit = z.strictObject({
     .max(500)
     .refine((u) => u === '' || (URL.canParse(u) && u.startsWith('https://')), 'The pay link must start with https://')
     .optional(),
+  /** Parts of the page the prospect does not get. Left out, it stays as it is. */
+  hidden: z.array(z.enum(BLOCK_KEYS)).optional(),
 });
 
-export const acceptInput = z.strictObject({ name: z.string().trim().min(1).max(120) });
+export const acceptInput = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  /** The services they kept switched on; left out, all of them. */
+  serviceIds: z.array(z.string()).max(8).optional(),
+});
+
+/** The page as the prospect gets it: no hidden parts, and nothing on where a part came from. */
+const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ...(blocks && { blocks: forProspect(blocks, hidden) }) });
+
+/** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it. */
+const payUrlFor = (f: FollowUp | null) => (f?.pay && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
 
 async function readJson(request: Request): Promise<unknown> {
   try {
@@ -99,7 +111,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
 
   async function forRep(orgId: string, f: FollowUp | null, payError?: string) {
     const { state } = await stripeFor(orgId);
-    return { followUp: f, url: f?.status === 'published' ? link(orgId, f.bookingId) : null, stripe: state, ...(payError ? { payError } : {}) };
+    return { followUp: f, url: f?.status === 'published' ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(f.page.blocks) : [], ...(payError ? { payError } : {}) };
   }
 
   /**
@@ -174,7 +186,8 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         const parsed = followUpEdit.safeParse(await readJson(request));
         if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Invalid page' }, 400);
         const input = await store.input(bookingId);
-        const { lines, total } = priceLines(parsed.data.serviceIds, input?.services ?? []);
+        const fixes = Object.fromEntries((current.page.offered ?? current.page.lines).flatMap((l) => (l.fixes ? [[l.serviceId, l.fixes]] : [])));
+        const { lines, total } = priceLines(parsed.data.serviceIds, input?.services ?? [], fixes);
         const page: FollowUpPage = {
           ...current.page,
           headline: withoutAmounts(parsed.data.headline) || current.page.headline,
@@ -184,6 +197,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
             .filter((s) => s.body),
           lines,
           total,
+          ...(parsed.data.hidden && { hidden: parsed.data.hidden }),
         };
         await store.save(bookingId, page);
         const sameServices = lines.map((l) => l.serviceId).join() === current.page.lines.map((l) => l.serviceId).join();
@@ -244,14 +258,24 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         // A chat app fetching the link's preview, or someone at the agency checking the page, is not the prospect.
         const prospect = params.get('preview') !== '1' && 'error' in (await access(request, orgId));
         if (prospect && (await store.opened(bookingId))) tell(orgId, store, f, 'page_opened');
-        return json({ page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.pay?.url ?? null });
+        return json({ page: publicPage(f.page), acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: payUrlFor(f) });
       }
       if (request.method.toUpperCase() !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const parsed = acceptInput.safeParse(await readJson(request));
       if (!parsed.success) return json({ error: 'invalid', message: 'Type your name to accept' }, 400);
-      if (await store.accept(bookingId, parsed.data.name)) tell(orgId, store, f, 'page_accepted');
+      const { name, serviceIds } = parsed.data;
+      if (serviceIds && !keepLines(f.page, serviceIds)) return json({ error: 'invalid', message: 'Keep at least one part of the plan to accept it' }, 400);
+      if (await store.accept(bookingId, name, serviceIds)) {
+        tell(orgId, store, f, 'page_accepted');
+        // The Stripe link charges for what they chose. When it cannot be remade, no link is better than a wrong one.
+        const kept = (await store.read(bookingId))!;
+        if (kept.page.offered && kept.pay?.source === 'stripe') {
+          await syncPay(orgId, store, { ...kept, pay: { ...kept.pay, amount: null } });
+          if ((await store.read(bookingId))?.pay?.amount !== kept.page.total) await store.setPay(bookingId, null);
+        }
+      }
       const after = await store.read(bookingId);
-      return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null, payUrl: after?.pay?.url ?? null });
+      return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null, payUrl: payUrlFor(after) });
     },
   };
 }

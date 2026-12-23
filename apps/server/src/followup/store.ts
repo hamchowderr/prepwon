@@ -1,8 +1,9 @@
 import type { Client } from '@libsql/client';
-import type { CallState, FollowUpPage, Report } from '@prepwon/domain';
+import { type CallState, type FollowUpPage, keepLines, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
+import type { CallNotes } from '../aftercall/notes.ts';
 import type { FollowUpInput } from './draft.ts';
 
 /** Where page files are kept: the org's workspace (R2 in production, a folder otherwise). */
@@ -134,6 +135,9 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         does: String(s.does),
         price: typeof s.price === 'number' ? s.price : null,
       }));
+      const recorded = (
+        await db.execute({ sql: 'SELECT transcript, notes FROM call_notes WHERE booking_id = ? AND transcript IS NOT NULL ORDER BY created_at DESC LIMIT 1', args: [bookingId] })
+      ).rows[0];
       const prospectName = payload.prospectName ?? str(b.prospect_email) ?? 'there';
       return {
         company: { name: '', summary: approved?.summary ?? null },
@@ -141,6 +145,8 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         report,
         call: parse<CallState>(live?.state),
         services,
+        notes: parse<CallNotes>(recorded?.notes),
+        transcript: str(recorded?.transcript),
       };
     },
 
@@ -210,9 +216,11 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
 
     /**
      * The prospect accepts: recorded once, and the deal becomes Won unless the
-     * rep already recorded an outcome of Won or Lost. True the first time.
+     * rep already recorded an outcome of Won or Lost. True the first time. With
+     * `serviceIds` the page keeps only those lines, so the deal and the pay link
+     * are for what they chose.
      */
-    async accept(bookingId: string, name: string): Promise<boolean> {
+    async accept(bookingId: string, name: string, serviceIds?: string[]): Promise<boolean> {
       const at = now().toISOString();
       const r = await db.execute({
         sql: 'UPDATE follow_ups SET accepted_at = ?, accepted_name = ?, updated_at = ? WHERE booking_id = ? AND accepted_at IS NULL',
@@ -220,8 +228,11 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       });
       if (r.rowsAffected === 0) return false;
       await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'accept', ?)", args: [bookingId, at] });
+      const page = (await read(bookingId))?.page;
+      const kept = page && serviceIds ? keepLines(page, serviceIds) : null;
+      if (kept && kept !== page) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
-      const total = (await read(bookingId))?.page.total ?? null;
+      const total = (kept ?? page)?.total ?? null;
       await db.execute({
         sql: `INSERT INTO deals (booking_id, stage, reason, value, playbook, lever, updated_by, created_at, updated_at)
               VALUES (?, 'won', ?, ?, ?, ?, 'prospect', ?, ?)
