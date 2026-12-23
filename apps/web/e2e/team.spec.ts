@@ -56,6 +56,7 @@ test("an invited teammate joins as a member, sees the company, and cannot change
 
   await sam.goto(`${base()}/app/connections`);
   await expect(sam.getByText("Only an owner of your company can connect or disconnect tools.")).toBeVisible();
+  await sam.getByRole("button", { name: "Another Tool" }).click();
   await expect(sam.getByRole("button", { name: "Make Webhook Address" })).toBeDisabled();
   await expect(sam.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 

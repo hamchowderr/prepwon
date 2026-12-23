@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { hookForTool } from "@/lib/booking-setup";
 import { providerSection } from "@/lib/connection-sections";
 import { BOOKING_FIELD_LABELS } from "@prepwon/domain";
 import { apiBase } from "@/lib/server/api";
-import { hookFromForm, saveHook, webhookAddress } from "@/lib/server/booking-hook";
+import { hookFromForm, loadHook, saveHook, webhookAddress } from "@/lib/server/booking-hook";
 import { type ChatStep, isChatPlatform, removeChatChannel, startChatConnect } from "@/lib/server/notice-channels";
 import { composioFromEnv, connectLink, disconnect, isProvider } from "@/lib/server/connections";
 import { services } from "@/lib/server/services";
@@ -47,14 +48,23 @@ export type BookingAddressState = { address: string | null; error: string | null
 
 /**
  * Makes a new webhook address for the company's booking tool, replacing any
- * earlier one (which stops working). Returned once to the owner who made it.
+ * earlier one (which stops working), and saves that tool so its bookings are
+ * read the right way. Returned once to the owner who made it.
  */
-export async function makeBookingAddress(_prev: BookingAddressState, _form: FormData): Promise<BookingAddressState> {
+export async function makeBookingAddress(_prev: BookingAddressState, form: FormData): Promise<BookingAddressState> {
   const { org } = await requireOrg();
   if (org.role !== "owner") return { address: null, error: "Only an owner of your company can make the webhook address." };
   if (!apiBase()) return { address: null, error: "Booking webhooks are not set up on this server yet." };
+  const picked = hookFromForm(form);
+  if ("error" in picked) return { address: null, error: picked.error };
+  const cookie = (await headers()).get("cookie");
+  const hook = await loadHook(org.id, cookie);
+  if ("error" in hook) return { address: null, error: hook.error };
+  const saved = await saveHook(org.id, cookie, hookForTool(picked.tool, hook.view));
+  if ("error" in saved) return { address: null, error: saved.error };
   const { control } = await services();
   const secret = await control.setBookingsSecret(org.id);
+  revalidatePath("/app/connections");
   return { address: webhookAddress(org.id, secret), error: null };
 }
 

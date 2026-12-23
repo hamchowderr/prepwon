@@ -143,14 +143,20 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   // Connections: one section at a time; no operator keys on this server, so sign-ins are off and say why.
   await page.goto(`${base()}/app/connections`);
   const sections = page.getByRole("tablist", { name: "Connection Sections" });
-  await expect(sections.getByRole("tab")).toHaveText([/^Booking Tools/, /^CRM/, /^Calendar/, /^Notices/, /^Payments/, /^Meetings/]);
+  await expect(sections.getByRole("tab")).toHaveText([/^Booking Tools/, /^CRM/, /^Calendar/, /^Channels/, /^Payments/]);
   await expect(sections.getByRole("tab", { name: /^Booking Tools/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Sign in with Zoho Bookings" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Sign in with Acuity Scheduling" })).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Booking Tools That Work" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Booking Tools" }).getByRole("button")).toHaveCount(10);
   // Every tool shows its logo, an SVG wherever the maker publishes one.
   for (const img of await page.locator("main img, #main img").all()) {
     expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);
+  }
+  // Each tool shows only its own way to connect.
+  for (const [tool, signIn] of [["Acuity Scheduling", "Acuity Scheduling"], ["Zoho Bookings", "Zoho Bookings"], ["HubSpot Meetings", "HubSpot"]]) {
+    await page.getByRole("button", { name: tool }).click();
+    await expect(page.getByRole("button", { name: `Sign in with ${signIn}` })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Make Webhook Address" })).toHaveCount(0);
+    if (shots) await page.screenshot({ path: `${shots}/booking-${signIn}.png` });
+    await page.getByRole("button", { name: "All Tools" }).click();
   }
   await sections.getByRole("tab", { name: /^CRM/ }).click();
   await expect(page).toHaveURL(/section=crm$/);

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
-import { BOOKING_TOOLS, bookingToolName } from "@prepwon/domain";
-import { BOOKING_TOOL_LOGOS, TOOLS, type Tool } from "@/lib/integrations";
+import { bookingToolName } from "@prepwon/domain";
+import { TOOLS, type Tool } from "@/lib/integrations";
+import { bookingsArrive, openTool, signedInTools } from "@/lib/booking-setup";
 import { connectedLabel, openSection } from "@/lib/connection-sections";
 import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
 import { headers } from "next/headers";
@@ -13,10 +14,8 @@ import { ChatAccounts } from "@/components/app/chat-accounts";
 import { loadChatChannels } from "@/lib/server/notice-channels";
 import { requireOrg } from "@/lib/server/session";
 import { connectTool, disconnectTool } from "./actions";
-import { BookingWebhook } from "./booking-webhook";
+import { BookingTools } from "./booking-tools";
 import { ConnectionSections } from "./connection-sections";
-
-const MEETING_APPS = [TOOLS.zoom, TOOLS.googleMeet, TOOLS.teams, TOOLS.webex];
 
 export const metadata: Metadata = { title: "Connections" };
 export const dynamic = "force-dynamic";
@@ -183,6 +182,15 @@ function ConnectionRow({ state, owner }: { state: ConnectionState; owner: boolea
   );
 }
 
+/** A booking tool's sign-in, under that tool's own heading. */
+function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
+  return (
+    <ul className="m-0 list-none border-t border-pw-line p-0">
+      <ConnectionRow state={state} owner={owner} />
+    </ul>
+  );
+}
+
 /** What Prepwon connects to, and which of them this company has connected (Crm.html, LaunchBot.html). */
 export default async function ConnectionsPage({ searchParams }: { searchParams: Search }) {
   const { org } = await requireOrg();
@@ -200,13 +208,19 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   ]);
   const connectedCount = states.filter((s) => s.state === "connected").length;
   const hookView = hook && "view" in hook ? hook.view : null;
-  const bookingCount = (hookView?.tool ? 1 : 0) + scheduling.states.filter((s) => s.state === "connected").length;
+  const signedIn = signedInTools(scheduling.states.filter((s) => s.state === "connected").map((s) => s.provider));
+  const bookingInUse = [...new Set([...(hookView?.tool ? [hookView.tool] : []), ...signedIn])];
+  const hubspot = states.find((s) => s.provider === "hubspot");
   const calendarView = calendars && "view" in calendars ? calendars.view : null;
   const calendarCount = calendarView?.calendars.filter((c) => c.status === "connected").length ?? 0;
   const chatView = chat && "view" in chat ? chat.view : null;
   const failed = typeof params.error === "string" ? params.error : "";
   const back = typeof params.back === "string" ? params.back : "";
   const owner = org.role === "owner";
+  const signInRow = (provider: Provider) => {
+    const state = scheduling.states.find((s) => s.provider === provider);
+    return state && <SignIn state={state} owner={owner} />;
+  };
   const chatNotice =
     typeof params.slack === "string" ? (SLACK_RESULT[params.slack] ?? SLACK_RESULT.failed!) : params.chat === "removed" ? CHAT_REMOVED : params.chat === "failed" ? CHAT_FAILED : null;
 
@@ -214,7 +228,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
     <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
       <PageTitle
         title="Connections"
-        lede="Connect the tools your team already uses, each with its own sign-in. Every report, call and outcome lands on the right contact."
+        lede="Connect the tools your team already uses."
       />
       {!owner && (
         <p role="status" className="m-0 rounded-pw-10 bg-pw-panel px-4 py-3 text-sm font-semibold text-pw-ink2">
@@ -252,30 +266,26 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
           {
             id: "booking",
             title: "Booking Tools",
-            status: hookView?.tool ? `${bookingToolName(hookView.tool) ?? "Booking Tool"} · ${connectedLabel(bookingCount)}` : connectedLabel(bookingCount),
+            status: bookingInUse.length === 1 ? (bookingToolName(bookingInUse[0]) ?? connectedLabel(1)) : connectedLabel(bookingInUse.length),
+            attention: scheduling.states.some((s) => s.state === "needs-attention"),
             content: (
-              <>
-                <BookingWebhook owner={owner} ready={ready} view={hookView} error={hook && "error" in hook ? hook.error : null} />
-                <Panel aria-labelledby="tools-title">
-                  <PanelHead id="tools-title" title="Or Sign In To Your Booking Tool" aside="One sign-in for the whole company" />
-                  <ul className="m-0 list-none p-0">
-                    {scheduling.states.map((s) => (
-                      <ConnectionRow key={s.provider} state={s} owner={owner} />
-                    ))}
-                  </ul>
-                </Panel>
-                <Panel aria-labelledby="works-title">
-                  <PanelHead id="works-title" title="Booking Tools That Work" />
-                  <ul className="m-0 grid list-none grid-cols-1 gap-3 px-5 pb-5 min-[420px]:grid-cols-3">
-                    {BOOKING_TOOLS.filter((t) => BOOKING_TOOL_LOGOS[t.id]).map((t) => (
-                      <li key={t.id} className="flex min-w-0 items-center gap-2 text-sm text-pw-ink">
-                        <Logo src={BOOKING_TOOL_LOGOS[t.id]!.logo} alt="" />
-                        <span className="min-w-0 truncate">{t.name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
-              </>
+              <BookingTools
+                owner={owner}
+                ready={ready}
+                view={hookView}
+                error={hook && "error" in hook ? hook.error : null}
+                connected={[
+                  ...signedIn,
+                  ...(hookView?.tool && bookingsArrive(hookView.deliveries) ? [hookView.tool] : []),
+                  ...(hubspot?.state === "connected" ? ["hubspot"] : []),
+                ]}
+                initial={openTool(back || failed, bookingInUse)}
+                signIns={{
+                  acuity: signInRow("acuity_scheduling"),
+                  zoho: signInRow("zoho_bookings"),
+                  hubspot: hubspot && <SignIn state={hubspot} owner={owner} />,
+                }}
+              />
             ),
           },
           {
@@ -310,12 +320,12 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
             ),
           },
           {
-            id: "notices",
-            title: "Notices",
+            id: "channels",
+            title: "Channels",
             status: connectedLabel(chatView?.channels.length ?? 0),
             content: (
               <Panel aria-labelledby="msg-title">
-                <PanelHead id="msg-title" title="Notices" aside="Each rep connects their own" />
+                <PanelHead id="msg-title" title="Channels" aside="Each rep connects their own" />
                 <ChatAccounts view={chatView} />
               </Panel>
             ),
@@ -331,25 +341,6 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
                 <ul className="m-0 list-none p-0">
                   {payments.states.map((s) => (
                     <ConnectionRow key={s.provider} state={s} owner={owner} />
-                  ))}
-                </ul>
-              </Panel>
-            ),
-          },
-          {
-            id: "meetings",
-            title: "Meetings",
-            status: `${MEETING_APPS.length} Apps Supported`,
-            content: (
-              <Panel aria-labelledby="meet-title">
-                <PanelHead id="meet-title" title="Meetings" aside="Included in your plan" />
-                <p className="m-0 px-5 text-sm text-pw-ink2">The meeting bot joins calls on these apps by their meeting link.</p>
-                <ul className="m-0 grid list-none grid-cols-1 gap-3 px-5 py-4 min-[420px]:grid-cols-2">
-                  {MEETING_APPS.map((t) => (
-                    <li key={t.name} className="flex items-center gap-2 text-sm text-pw-ink">
-                      <Logo src={t.logo} alt="" />
-                      {t.name}
-                    </li>
                   ))}
                 </ul>
               </Panel>

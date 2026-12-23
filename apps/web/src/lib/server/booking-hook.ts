@@ -46,8 +46,8 @@ export async function loadHook(
 export interface HookChange {
   tool: string;
   mapping: BookingMapping;
-  /** Left out keeps the saved secret. */
-  signingSecret?: string;
+  /** Left out keeps the saved secret; null clears it. */
+  signingSecret?: string | null;
 }
 
 /**

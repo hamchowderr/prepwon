@@ -15,7 +15,7 @@ export interface ConnectionSection {
 
 /**
  * Connections, one section at a time: a list of sections on the left (a grid
- * above the content on phones), each with what is connected. The open section
+ * above the content on phones, two then three), each with what is connected. The open section
  * is kept in the address so a reload or a sign-in coming back lands on it.
  */
 export function ConnectionSections({ sections, initial }: { sections: ConnectionSection[]; initial: string }) {
@@ -36,13 +36,13 @@ export function ConnectionSections({ sections, initial }: { sections: Connection
     >
       <TabsList
         aria-label="Connection Sections"
-        className="grid h-auto w-full grid-cols-2 gap-1 rounded-pw-14 bg-pw-panel p-1.5 sm:grid-cols-3 lg:sticky lg:top-4 lg:grid-cols-1"
+        className="grid h-auto w-full grid-cols-6 gap-1 rounded-pw-14 bg-pw-panel p-1.5 lg:sticky lg:top-4 lg:grid-cols-1"
       >
         {sections.map((s) => (
           <TabsTrigger
             key={s.id}
             value={s.id}
-            className="flex h-auto w-full flex-col items-start gap-0 rounded-pw-10 px-3 py-2 text-left whitespace-normal text-pw-ink2 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
+            className="col-span-2 flex h-auto w-full flex-col items-start gap-0 rounded-pw-10 px-3 py-2 text-left whitespace-normal text-pw-ink2 nth-[-n+2]:col-span-3 lg:col-span-1 lg:nth-[-n+2]:col-span-1 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none dark:data-[state=active]:border-transparent"
           >
             <span className="text-sm font-bold">{s.title}</span>
             <span className={s.attention ? "text-xs font-semibold text-pw-warn" : "text-xs font-normal text-pw-ink3"}>{s.status}</span>
