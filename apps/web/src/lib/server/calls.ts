@@ -22,6 +22,8 @@ export interface BookedCall {
   startsAt: string | null;
   /** Set when the meeting was cancelled in the booking tool or the rep's calendar. */
   cancelledAt: string | null;
+  /** The call is behind the rep: its recording ended, or it started more than an hour ago. */
+  over: boolean;
   report: { status: ReportStatus; content: Report | null } | null;
   bot: { callId: string; status: BotStatus; joinAt: string | null; note: string | null } | null;
 }
@@ -39,7 +41,7 @@ function parse<T>(v: unknown): T | null {
   }
 }
 
-function toCall(r: Row): BookedCall {
+function toCall(r: Row, now: Date): BookedCall {
   const payload = parse<{ prospectName?: string; prospectEmail?: string; website?: string }>(r.payload) ?? {};
   return {
     bookingId: String(r.id),
@@ -51,28 +53,39 @@ function toCall(r: Row): BookedCall {
     meetingUrl: str(r.meeting_url),
     startsAt: str(r.starts_at),
     cancelledAt: str(r.cancelled_at),
+    over: r.recorded === 1 || (typeof r.starts_at === "string" && r.starts_at < upcomingCutoff(now)),
     report: r.report_status ? { status: r.report_status as ReportStatus, content: parse<Report>(r.report_content) } : null,
     bot: r.call_status ? { callId: String(r.call_id), status: r.call_status as BotStatus, joinAt: str(r.join_at), note: str(r.call_note) } : null,
   };
 }
 
+/**
+ * SQL that is 1 once the call's recording ended. Recall's end-of-recording event writes the notes row.
+ * A row from before the call's time belongs to an earlier meeting that was then moved.
+ */
+export const recordingEnded = (match: string, startsAt: string) =>
+  `EXISTS (SELECT 1 FROM call_notes n WHERE ${match} AND julianday(n.created_at) >= julianday(${startsAt}, '-15 minutes'))`;
+const RECORDED = recordingEnded("n.booking_id = b.id", "b.starts_at");
+
 const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
   r.status AS report_status, ${content},
+  ${RECORDED} AS recorded,
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
   FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;
 const SELECT = select("r.content AS report_content");
 
-/** A call counts as coming up until an hour after it starts. */
-export const UPCOMING_GRACE_MS = 60 * 60 * 1000;
+/** With no recording to say it ended, a call counts as coming up until an hour after it starts. */
+const UPCOMING_GRACE_MS = 60 * 60 * 1000;
+const upcomingCutoff = (now: Date) => new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
 
 /** Coming-up calls soonest first, then past and cancelled calls newest first. */
 export async function bookedCalls(db: Client, now: Date = new Date(), limit = 100): Promise<{ upcoming: BookedCall[]; past: BookedCall[] }> {
-  const cutoff = new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
+  const cutoff = upcomingCutoff(now);
   const [up, past] = await Promise.all([
-    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
-    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NOT NULL OR b.starts_at IS NULL OR b.starts_at < ? ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? AND NOT ${RECORDED} ORDER BY b.starts_at ASC LIMIT ?`, args: [cutoff, limit] }),
+    db.execute({ sql: `${SELECT} WHERE b.cancelled_at IS NOT NULL OR b.starts_at IS NULL OR b.starts_at < ? OR ${RECORDED} ORDER BY b.starts_at DESC LIMIT ?`, args: [cutoff, limit] }),
   ]);
-  return { upcoming: up.rows.map((r) => toCall(r as Row)), past: past.rows.map((r) => toCall(r as Row)) };
+  return { upcoming: up.rows.map((r) => toCall(r as Row, now)), past: past.rows.map((r) => toCall(r as Row, now)) };
 }
 
 /** A call for a list: the company its report found, without the report itself. */
@@ -80,10 +93,9 @@ export type ListedCall = BookedCall & { company: string | null };
 
 /** Every call, in `bookedCalls` order. The reports' text stays in the database, so a long history loads quickly. */
 export async function allCalls(db: Client, now: Date = new Date()): Promise<{ upcoming: ListedCall[]; past: ListedCall[] }> {
-  const cutoff = new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
   const { rows } = await db.execute(`${select("json_extract(r.content, '$.company.name') AS company")} ORDER BY b.starts_at DESC`);
-  const calls = rows.map((r) => ({ ...toCall(r as Row), company: str(r.company) }));
-  const isUpcoming = (c: ListedCall) => !c.cancelledAt && c.startsAt !== null && c.startsAt >= cutoff;
+  const calls = rows.map((r) => ({ ...toCall(r as Row, now), company: str(r.company) }));
+  const isUpcoming = (c: ListedCall) => !c.cancelledAt && c.startsAt !== null && !c.over;
   return { upcoming: calls.filter(isUpcoming).reverse(), past: calls.filter((c) => !isUpcoming(c)) };
 }
 
@@ -104,9 +116,9 @@ export async function hasBookings(db: Client): Promise<boolean> {
 }
 
 /** One booking with its report, or null. */
-export async function bookedCall(db: Client, bookingId: string): Promise<BookedCall | null> {
+export async function bookedCall(db: Client, bookingId: string, now: Date = new Date()): Promise<BookedCall | null> {
   const r = (await db.execute({ sql: `${SELECT} WHERE b.id = ?`, args: [bookingId] })).rows[0];
-  return r ? toCall(r as Row) : null;
+  return r ? toCall(r as Row, now) : null;
 }
 
 /** The call to show first: the next one coming up, else the latest past one, else null (the org has none yet). */
