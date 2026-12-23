@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CompanyAction } from '../src/app.ts';
-import { type BrandReader, fetchPicture, isPublicAddress, lookStore, MAX_LOGO_CHARS, readSiteLook, type SiteLook } from '../src/company/look.ts';
+import { isPublicAddress } from '@prepwon/crm';
+import { type BrandReader, fetchPicture, lookStore, MAX_LOGO_CHARS, readSiteLook, type SiteLook } from '../src/company/look.ts';
 import { PUBLIC_URL, signIn, testServer } from './helpers.ts';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';

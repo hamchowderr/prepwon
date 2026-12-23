@@ -6,7 +6,7 @@ import type { ChatPlatform, ChatView } from "./server/notice-channels";
 /**
  * The Connections page as a directory: every tool this server can connect,
  * grouped by what it does, each with its state. A tool the server cannot
- * connect is left out, so everything listed works.
+ * connect is left out; one still being built is listed as Coming Soon.
  */
 export type CardStatus = { tone: "good" | "warn" | "plain"; label: string };
 export interface ConnectionCard {
@@ -14,6 +14,8 @@ export interface ConnectionCard {
   name: string;
   logo: string;
   status: CardStatus;
+  /** Still being built: shown, but there is nothing to open. */
+  soon?: true;
 }
 export interface ConnectionGroup {
   id: "calendar" | "payments" | "crm" | "channels";
@@ -26,12 +28,16 @@ export const CONNECTED: CardStatus = { tone: "good", label: "Connected" };
 export const ATTENTION: CardStatus = { tone: "warn", label: "Needs Attention" };
 export const NOT_CONNECTED: CardStatus = { tone: "plain", label: "Not Connected" };
 
+/** Replaced by a real connection once Discord notices work. */
+const DISCORD: ConnectionCard = { id: "discord", ...TOOLS.discord, status: { tone: "plain", label: "Coming Soon" }, soon: true };
+
 export const CALENDAR_TOOLS: Record<CalendarPlatform, Tool> = { google_calendar: TOOLS.googleCalendar, microsoft_outlook: TOOLS.outlookCalendar };
 export const CHAT_TOOLS: Record<ChatPlatform, Tool> = { slack: TOOLS.slack, teams: TOOLS.teams, telegram: TOOLS.telegram };
 export const PROVIDER_TOOLS: Record<Provider, Tool> = {
   gohighlevel: TOOLS.gohighlevel,
   hubspot: TOOLS.hubspot,
   salesforce: TOOLS.salesforce,
+  fluentcrm: TOOLS.fluentcrm,
   stripe: TOOLS.stripe,
 };
 
@@ -75,6 +81,8 @@ export function directory({ crm, payments, calendars, chat }: DirectoryInput): C
         .map((p) => ({ id: p, ...CHAT_TOOLS[p], status: chat!.channels.some((c) => c.platform === p) ? CONNECTED : NOT_CONNECTED })),
     },
   ];
+  const channels = groups.at(-1)!;
+  if (channels.cards.length) channels.cards.push(DISCORD);
   return groups.filter((g) => g.cards.length > 0);
 }
 
@@ -85,5 +93,5 @@ export function directory({ crm, payments, calendars, chat }: DirectoryInput): C
 export function openCard(params: Record<string, string | string[] | undefined>, groups: ConnectionGroup[]): ConnectionCard | null {
   const one = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : "");
   const id = one("open") || (one("slack") && "slack") || one("error") || one("back");
-  return groups.flatMap((g) => g.cards).find((c) => c.id === id) ?? null;
+  return groups.flatMap((g) => g.cards).find((c) => c.id === id && !c.soon) ?? null;
 }

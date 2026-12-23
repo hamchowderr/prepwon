@@ -436,4 +436,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
   `INSERT INTO report_versions (id, booking_id, status, content, made_at)
     SELECT id, booking_id, status, content, updated_at FROM reports WHERE status != 'researching' AND json_array_length(content, '$.facts') > 0`,
   'UPDATE reports SET version_id = id WHERE id IN (SELECT id FROM report_versions)',
+  // The company's own FluentCRM, one row. `access` is its WordPress sign-in, encrypted for this company only.
+  `CREATE TABLE fluentcrm_connection (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    site TEXT NOT NULL,
+    access TEXT NOT NULL,
+    connected_at TEXT NOT NULL
+  )`,
 ];

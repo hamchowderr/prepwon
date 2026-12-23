@@ -164,8 +164,8 @@ export const mastra = createMastra(handlers, {
     publicUrl: config.publicUrl,
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
     usage,
-    // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
-    crmFor: crmFromEnv(process.env, control) ?? undefined,
+    // FluentCRM on the company's own site, or COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
+    crmFor: crmFromEnv(process.env, control, config.authSecret),
   }),
   afterCallWorkflow: createAfterCallWorkflow({
     control,
@@ -176,6 +176,6 @@ export const mastra = createMastra(handlers, {
     followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
     followUpWriter: followUpAgent,
     followUpEmail: { emailAgent: followUpEmailAgent, secret: config.authSecret, appUrl },
-    crmFor: crmFromEnv(process.env, control) ?? undefined,
+    crmFor: crmFromEnv(process.env, control, config.authSecret),
   }),
 });

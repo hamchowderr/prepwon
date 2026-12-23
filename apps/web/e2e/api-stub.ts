@@ -105,6 +105,31 @@ const STUB_FOUND = [
   { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
 
+/** Application passwords the stand-in WordPress site accepts, each with its id. */
+const sitePasswords = new Map<string, string>();
+
+function fluentCrmSite(host: string, method: string, path: string, authorization = ""): [number, unknown] {
+  const at = `https://${host}`;
+  if (path === "/") {
+    const endpoints = { authorization: `${at}/wp-admin/authorize-application.php` };
+    return [200, { url: at, home: at, namespaces: ["wp/v2", ...(host.startsWith("crm.") ? ["fluent-crm/v2"] : [])], authentication: { "application-passwords": { endpoints } } }];
+  }
+  const used = Buffer.from(authorization.replace("Basic ", ""), "base64").toString().split(":")[1] ?? "";
+  if (!sitePasswords.has(used)) return [401, { code: "rest_forbidden" }];
+  const own = "/wp/v2/users/me/application-passwords";
+  if (path === `${own}/introspect`) return [200, { uuid: sitePasswords.get(used) }];
+  if (path === own && method === "POST") {
+    const password = `kept-${sitePasswords.size}-${Date.now()}`;
+    sitePasswords.set(password, `id-${password}`);
+    return [201, { password }];
+  }
+  if (method === "DELETE") {
+    sitePasswords.delete(path.split("/").pop()!.replace("id-", ""));
+    return [200, { deleted: true }];
+  }
+  return [200, path.startsWith("/fluent-crm/v2/custom-fields") ? { fields: [] } : { subscribers: { data: [] } }];
+}
+
 type StubFollowUp = {
   status: "draft" | "published";
   page: FollowUpPage;
@@ -306,6 +331,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           auth_config: { id: a.config, auth_scheme: "OAUTH2", is_composio_managed: true, is_disabled: false },
         }));
       return send(200, { items, next_cursor: null, total_pages: 1 });
+    }
+    // A company's own WordPress site (e2e/fake-site-fetch.ts): crm.* runs FluentCRM, anything else is WordPress without it.
+    const site = url.pathname.match(/^\/__site\/([^/]+)\/wp-json(\/.*)$/);
+    if (site) return send(...fluentCrmSite(site[1]!, req.method ?? "GET", site[2]!, req.headers.authorization));
+    // What approving Prepwon on the site does: a password that works. DELETE: the site drops every one it had.
+    if (url.pathname === "/__site-passwords") {
+      const password = url.searchParams.get("password");
+      if (req.method === "DELETE") sitePasswords.clear();
+      else if (password) sitePasswords.set(password, `id-${password}`);
+      return send(200, { kinds: [...sitePasswords.keys()].map((k) => k.split("-")[0]) });
     }
     // GoHighLevel through Composio: an agency with several sub-accounts answers nothing until one is named.
     if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/proxy$/.test(url.pathname)) {
