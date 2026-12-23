@@ -131,29 +131,12 @@ export function MonthView({
     [currentDate, weekStartsOn, locale],
   );
 
-  // Derive the display month from the center of the visible rows.
-  // This determines the header title and adjacent-month dimming.
-  const displayMonth = useMemo(() => {
-    const middleRow = weekRows[Math.floor(weekRows.length / 2)];
-    if (!middleRow) return startOfMonth(currentDate);
-    // Use the Thursday of the middle row (ISO convention for determining the week's month)
-    const midDate = middleRow.days[Math.min(4, middleRow.days.length - 1)].date;
-    return startOfMonth(midDate);
-  }, [weekRows, currentDate]);
-
   // Tell the provider which view is on screen. `reportView` changes with the
   // provider's state, so this also re-checks after every switch. A layout
   // effect: the provider adopts month view before the first paint.
   useLayoutEffect(() => {
     reportView({ view: "month" });
   }, [reportView]);
-
-  // Report the display month to the provider (header and sidebar sync). Not
-  // while it is adopting this view: the date is about to change.
-  useEffect(() => {
-    if (!isProviderInSync) return;
-    reportDisplayMonth(displayMonth);
-  }, [isProviderInSync, displayMonth, reportDisplayMonth]);
 
   // Weekday columns in display order, starting on `weekStartsOn`, named in
   // the calendar's locale ("Sun", "Mon") like the rows' days
@@ -247,6 +230,28 @@ export function MonthView({
       disabled: isDragging || isResizing || isDrawing,
     });
 
+  /** Rows the scroll has moved past, down positive */
+  const scrolledRows =
+    rowHeight > 0 ? Math.round(-scrollOffset / rowHeight) : 0;
+
+  // Derive the display month from the center of the visible rows.
+  // This determines the header title and adjacent-month dimming, and follows
+  // the scroll as each row passes.
+  const displayMonth = useMemo(() => {
+    const middleRow = weekRows[Math.floor(weekRows.length / 2)];
+    if (!middleRow) return startOfMonth(currentDate);
+    // Use the Thursday of the middle row (ISO convention for determining the week's month)
+    const midDate = middleRow.days[Math.min(4, middleRow.days.length - 1)].date;
+    return startOfMonth(addWeeks(midDate, scrolledRows));
+  }, [weekRows, currentDate, scrolledRows]);
+
+  // Report the display month to the provider (header and sidebar sync). Not
+  // while it is adopting this view: the date is about to change.
+  useEffect(() => {
+    if (!isProviderInSync) return;
+    reportDisplayMonth(displayMonth);
+  }, [isProviderInSync, displayMonth, reportDisplayMonth]);
+
   // Detect external currentDate changes (button/keyboard nav) and trigger slide animation
   const prevDateRef = useRef(currentDate);
   const wasProviderInSyncRef = useRef(isProviderInSync);
@@ -309,26 +314,19 @@ export function MonthView({
     revealDay,
   });
 
-  // Symmetric buffer: extends in both directions (mirrors week view's dynamicBuffer)
-  const extraScrollRows =
-    rowHeight > 0 ? Math.ceil(Math.abs(scrollOffset) / rowHeight) : 0;
-  const dynamicBuffer = BUFFER_ROWS + extraScrollRows;
-
-  // Build buffered week rows: dynamicBuffer above + MONTH_VIEW_ROWS + dynamicBuffer below
+  // The rows on screen and BUFFER_ROWS on each side of them. They follow the
+  // scroll, so a long scroll draws no more rows than a short one.
   const bufferedWeekRows = useMemo(() => {
-    if (weekRows.length === 0) return weekRows;
-    const rows: MonthWeekRow[] = [];
-    const firstDate = weekRows[0].days[0].date;
-    for (let i = dynamicBuffer; i > 0; i--) {
-      rows.push(generateWeekRow(addWeeks(firstDate, -i), weekStartsOn, locale));
-    }
-    rows.push(...weekRows);
-    const lastDate = weekRows[weekRows.length - 1].days[0].date;
-    for (let i = 1; i <= dynamicBuffer; i++) {
-      rows.push(generateWeekRow(addWeeks(lastDate, i), weekStartsOn, locale));
-    }
-    return rows;
-  }, [weekRows, dynamicBuffer, weekStartsOn, locale]);
+    const firstDate = weekRows[0]?.days[0]?.date;
+    if (!firstDate) return weekRows;
+    return Array.from({ length: weekRows.length + BUFFER_ROWS * 2 }, (_, i) =>
+      generateWeekRow(
+        addWeeks(firstDate, scrolledRows - BUFFER_ROWS + i),
+        weekStartsOn,
+        locale,
+      ),
+    );
+  }, [weekRows, scrolledRows, weekStartsOn, locale]);
 
   // What the grid draws: repeating events on each of their dates in the
   // buffered rows, generated for them and never stored (ADR-007)
@@ -367,8 +365,8 @@ export function MonthView({
     ],
   );
 
-  // Base offset hides the top buffer; scrollOffset + slideOffset shift within
-  const baseTranslateY = -(dynamicBuffer * rowHeight);
+  // Base offset puts the current date's row first; scrollOffset + slideOffset shift from it
+  const baseTranslateY = (scrolledRows - BUFFER_ROWS) * rowHeight;
   const transformY = baseTranslateY + scrollOffset + slideOffset;
   const scrollStyle: React.CSSProperties = {
     transform: `translateY(${transformY}px)`,
@@ -491,7 +489,7 @@ export function MonthView({
             onEventPopoverExpand={onEventPopoverExpand}
             onEventPopoverClose={closeEventPopover}
             visibleRowCount={visibleRowCount}
-            visibleRowStart={dynamicBuffer}
+            visibleRowStart={BUFFER_ROWS}
             scrollStyle={scrollStyle}
             gridRef={gridRef}
           />

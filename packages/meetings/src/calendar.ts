@@ -17,7 +17,7 @@ import { isMeetingLink } from './platform'
 export type RecordRule = { kind: 'external' | 'tagged' | 'off'; tag: string; internalDomains: string[] }
 
 export type Decision = { record: true } | { record: false; reason: SkipReason }
-export type SkipReason = 'skipped' | 'deleted' | 'cancelled' | 'past' | 'no_link' | 'declined' | 'guest_declined' | 'internal_only' | 'not_tagged' | 'rule_off'
+export type SkipReason = 'skipped' | 'not_sales' | 'deleted' | 'cancelled' | 'past' | 'no_link' | 'declined' | 'guest_declined' | 'internal_only' | 'not_tagged' | 'rule_off'
 
 export type Guest = { email: string; name: string | null; /** Set when this guest said no. */ declined?: true }
 

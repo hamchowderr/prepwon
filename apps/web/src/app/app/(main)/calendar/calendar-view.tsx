@@ -115,9 +115,10 @@ function MeetingCalendar({ events }: { events: CalendarEvent[] }) {
               Which Meetings Get A Bot
             </PopoverTrigger>
             <PopoverContent className="w-80 text-sm text-pw-ink2">
-              A bot joins meetings with a meeting link and at least one guest from outside your company. Meetings with only your
-              team, and meetings you declined, are skipped. A report is written only for sales calls: one to three guests from one
-              company, not a repeating meeting. Phone and in-person calls get a report and no bot. Click a meeting to skip it or mark it either way.
+              Sales calls get a report and a bot: one to three guests from one company outside yours, not a repeating meeting.
+              Group calls, shows, weekly check-ins, team meetings and meetings you declined get neither. Phone and in-person calls
+              get a report and no bot. Click a meeting to mark it either way, or to add a bot. When you mark one Not A Sales Call,
+              later meetings with the same guest are left out too.
             </PopoverContent>
           </Popover>
           <Link href="/app/connections" className="text-xs font-semibold whitespace-nowrap text-pw-ink2 underline hover:text-pw-ink">
@@ -177,14 +178,14 @@ function SkipButton({ ev, scope, undo, children }: { ev: CalendarEvent; scope: "
   );
 }
 
-/** Marks a meeting a sales call or not. Going back to Prepwon's guess is the same as the opposite answer. */
-function SalesButton({ ev }: { ev: CalendarEvent }) {
-  const label = ev.salesCall ? "Not A Sales Call" : "Sales Call";
+/** Marks a meeting a sales call or not, or adds a bot alone. Going back to Prepwon's guess is the same as the opposite answer. */
+function MarkButton({ ev, mark }: { ev: CalendarEvent; mark: "yes" | "no" | "bot" }) {
+  const label = { yes: "Sales Call", no: "Not A Sales Call", bot: "Add Bot" }[mark];
   return (
     <form action={markSalesCall}>
       <input type="hidden" name="calendar" value={ev.calendarId ?? ""} />
       <input type="hidden" name="event" value={ev.id} />
-      <input type="hidden" name="sales" value={ev.salesCall ? "no" : "yes"} />
+      <input type="hidden" name="sales" value={mark} />
       <button type="submit" aria-label={`${label}: ${ev.title}`} className={ACTION}>
         {label}
       </button>
@@ -235,11 +236,14 @@ function MeetingDetails({ event }: EventDetailsRenderProps<MeetingItem>) {
             </SkipButton>
           ) : happens(ev) ? (
             <>
-              <SalesButton ev={ev} />
-              <SkipButton ev={ev} scope="event">
-                Skip
-              </SkipButton>
-              {ev.seriesId && (
+              <MarkButton ev={ev} mark={ev.salesCall ? "no" : "yes"} />
+              {!ev.decision.record && ev.decision.reason === "not_sales" && <MarkButton ev={ev} mark="bot" />}
+              {(ev.decision.record || ev.salesCall) && (
+                <SkipButton ev={ev} scope="event">
+                  Skip
+                </SkipButton>
+              )}
+              {ev.seriesId && (ev.decision.record || ev.salesCall) && (
                 <SkipButton ev={ev} scope="series">
                   Skip Series
                 </SkipButton>

@@ -74,15 +74,15 @@ describe("connecting and disconnecting", () => {
 
   it("marks a meeting a sales call or not, or back to the guess", async () => {
     const ok = vi.fn(async () => Response.json({ ok: true }));
-    expect(await setSales("org_1", "cal_1", "ev 1", true, "c=1", env, ok)).toEqual({ ok: true });
+    expect(await setSales("org_1", "cal_1", "ev 1", { sales: true }, "c=1", env, ok)).toEqual({ ok: true });
     expect(ok).toHaveBeenCalledWith(
       "https://api.example/orgs/org_1/calendars/cal_1/events/ev%201/sales",
       expect.objectContaining({ method: "POST", body: JSON.stringify({ sales: true }) }),
     );
-    expect(await setSales("org_1", "cal_1", "ev1", null, null, env, ok)).toEqual({ ok: true });
+    expect(await setSales("org_1", "cal_1", "ev1", { sales: null }, null, env, ok)).toEqual({ ok: true });
     expect(ok).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ body: JSON.stringify({ sales: null }) }));
     const gone = vi.fn(async () => Response.json({ error: "not_found" }, { status: 404 }));
-    expect(await setSales("org_1", "cal_1", "ev1", false, null, env, gone)).toEqual({ error: "That meeting is no longer on your calendar." });
+    expect(await setSales("org_1", "cal_1", "ev1", { sales: false }, null, env, gone)).toEqual({ error: "That meeting is no longer on your calendar." });
   });
 
   it("knows the two platforms only", () => {
