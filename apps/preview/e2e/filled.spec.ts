@@ -39,6 +39,13 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(page.getByText('Coastal Shine Cleaning').filter({ visible: true }).first()).toBeVisible();
 
     await page.goto('/app/deals');
+    // The filled-in page fits a laptop, with the older deals a page away.
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+    const deals = page.getByRole('region', { name: 'Every Deal' });
+    await expect(deals.getByRole('listitem')).toHaveCount(5);
+    await deals.getByRole('link', { name: 'Next Page' }).click();
+    await expect(deals.getByText('Oakline Property Management')).toBeVisible();
+    await deals.getByRole('link', { name: 'Previous Page' }).click();
     await page.getByRole('link', { name: /Gloss Garage Detailing/ }).first().click();
     await expect(page.getByText('Accepted').first()).toBeVisible();
     const prospectPage = await page.locator('a[href*="/f/"]').first().getAttribute('href');
