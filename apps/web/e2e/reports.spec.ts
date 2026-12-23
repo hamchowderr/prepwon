@@ -1,8 +1,14 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { LEVER_INFO, matchIndustry, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
+import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { base, seedBooking, signUp } from "./helpers";
+
+/** Every field a report lists under The Business. */
+const FIELDS = [
+  "services", "target_customers", "location", "how_customers_buy", "site_links", "site_speed", "search_rankings", "rating", "review_themes", "owner_replies",
+  "tools_used", "google_ads", "prices_payment", "clear_next_step", "services_not_promoted", "reviews_on_site", "lead_tracking", "reply_speed", "profile_upkeep", "hiring",
+];
 
 /** Marks the booking cancelled, as the server does when the booking tool or the rep's calendar calls it off. */
 async function cancelBooking(company: string) {
@@ -57,22 +63,26 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(row).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search Reports" }).fill("ridge");
   await expect(row).toBeVisible();
-  await page.getByRole("button", { name: "Being Written" }).click();
-  await expect(row).toHaveCount(0);
-  await page.getByRole("button", { name: "Ready" }).click();
+  // One report has one status, so there is no status filter to pick from.
+  await expect(page.getByRole("group", { name: "Report status" })).toHaveCount(0);
   await row.click();
   await page.waitForURL(`${base()}/app/report/bk1`);
 
-  // A report's parts are tabs: switching one never scrolls the page.
+  // The whole report is on one page; the only other view is After The Call.
   await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
   await expect(page.getByText("Report Ready")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Likely Problems To Confirm" })).toBeVisible();
-  await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toBeVisible();
-  await page.getByRole("tab", { name: "Numbers To Ask" }).click();
-  await expect(page.getByText("Missed-Call Text Back")).toBeVisible();
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  await page.getByRole("tab", { name: "The Business" }).click();
-  await expect(page.getByRole("tab", { name: "The Business" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab")).toHaveText(["Report", "After The Call"]);
+  await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toHaveCount(1);
+  for (const name of ["Where To Start", "Questions To Ask", "Numbers To Ask For", "The Business"]) await expect(page.getByRole("region", { name })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Where To Start" })).toContainText("Missed-Call Text Back");
+  await expect(page.getByRole("region", { name: "The Business" })).toContainText("Not Found: Team Size");
+  // What was read opens where it was read, at the quoted words; the website opens the website.
+  await expect(page.locator("#main").getByRole("link", { name: "ridgeroofing.example", exact: true })).toHaveAttribute("href", "https://ridgeroofing.example");
+  await expect(page.getByRole("link", { name: /Contact form only/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message");
+  await expect(page.getByRole("link", { name: /Leave a message and we will call you back/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message%20and,will%20call%20you%20back");
+  await page.getByRole("tab", { name: "After The Call" }).click();
+  await expect(page.getByRole("form", { name: "Call Outcome" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Questions To Ask" })).toHaveCount(0);
   await expect(page.locator("#main").getByText("Sample", { exact: true })).toHaveCount(0);
   // Upcoming calls live on Home and Calls, not in the sidebar.
   await expect(page.locator("[data-sidebar=sidebar]").getByText("Coming Up")).toHaveCount(0);
@@ -135,9 +145,9 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} at ${width}px`).toBe(true);
-      // The tabs wrap on a phone: their last row ends above the open tab's content.
-      const last = (await page.getByRole("tab").last().boundingBox())!;
-      expect(last.y + last.height, `${name} tabs at ${width}px`).toBeLessThanOrEqual((await page.getByRole("tabpanel").boundingBox())!.y);
+      // No empty side: the report's panels reach the page's right padding.
+      const [main, business] = [(await page.locator("#main").boundingBox())!, (await page.getByRole("region", { name: "The Business" }).boundingBox())!];
+      expect(main.x + main.width - (business.x + business.width), `${name} right gap at ${width}px`).toBeLessThanOrEqual(32);
       if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${width}.png`, fullPage: true });
     }
   };
@@ -145,7 +155,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   // A report saved before there were kinds shows neither.
   await page.goto(`${base()}/app/report/bk1`);
   await expect(page.getByText("a 10% lift here adds about $41,600 a year")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
+  await expect(page.getByText("Ask First", { exact: true })).toHaveCount(0);
 
   // Questions for the industry open the report, with the mix among them and not in a card of its own.
   const roofing = matchIndustry("roofing")!;
@@ -155,20 +165,20 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
   });
   await page.reload();
-  const questions = page.getByRole("list", { name: "Questions To Open With" }).getByRole("listitem");
-  await expect(questions).toHaveCount(5);
+  const questions = page.getByRole("list", { name: "Questions To Ask" }).getByRole("listitem");
+  // Five to open with, then the problem they left out.
+  await expect(questions).toHaveCount(6);
+  await expect(questions.nth(5)).toContainText("From The Research");
   await expect(questions.nth(0)).toContainText("How does your work split between insurance claims");
   await expect(questions.nth(1)).toContainText("Staff Or Capacity");
   await expect(questions.nth(2)).toContainText("Usual In Their Industry");
   await expect(page.getByText("Words They Use")).toBeVisible();
   await expect(page.getByText("What Puts Them Off")).toBeVisible();
   await shoot("report-questions");
-  await page.getByRole("tab", { name: "Problems To Confirm" }).click();
-  await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
 
   await save({ questions: undefined, talk: undefined, variant: null, askFirst: "How does your work split between insurance claims, retail replacement and commercial roofing?" });
   await page.reload();
-  await expect(page.getByRole("region", { name: "Ask First" })).toContainText("How does your work split between insurance claims");
+  await expect(page.getByRole("listitem").filter({ hasText: "Ask First" })).toContainText("How does your work split between insurance claims");
   await shoot("report-ask-first");
 
   await save({
@@ -177,18 +187,50 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     focus: { lever: "conv", name: "Conversion", gain: null, playbook: "Roofing", source: "Published figures" },
     numbersToAsk: [
       { lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?", usual: null },
-      { lever: "sale", name: "Average Sale", question: "What is a typical job worth?", usual: 1525 },
+      { lever: "sale", name: "Average Sale", question: "What is a typical job worth?", usual: 1525, usualSource: "https://figures.example/sales" },
       { lever: "margin", name: LEVER_INFO.margin.name, question: NUMBER_QUESTIONS.margin, usual: null },
     ],
   });
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Ask First" })).toHaveCount(0);
+  await expect(page.getByText("Ask First", { exact: true })).toHaveCount(0);
   await expect(page.getByText("From your Roofing playbook, Commercial Roofing. Some usual numbers are not published")).toBeVisible();
-  await page.getByRole("tab", { name: "Numbers To Ask" }).click();
-  await expect(page.getByText("Usual $1,525")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Usual \$1,525/ })).toHaveAttribute("href", "https://figures.example/sales");
   await expect(page.getByText("Ask", { exact: true })).toHaveCount(2);
   const margin = page.getByRole("listitem").filter({ hasText: "Kept From Each Sale Before Overhead" });
   await expect(margin).toContainText("left after the labor and materials for that job?");
   await expect(margin).not.toContainText(/profit/i);
   await shoot("report-kind");
+
+  // A report with everything the research can find: every fact and 8 problems fits two screens, the rest one click away.
+  const problem = (i: number) => ({
+    lever: (["conv", "leads", "tx", "sale"] as const)[i % 4]!,
+    problem: `Part ${i + 1} of how enquiries are handled may leave some people waiting for a reply.`,
+    quote: "Leave a message and we will call you back within one business day",
+    source: "https://ridgeroofing.example/contact",
+    ask: `When enquiry number ${i + 1} comes in while everyone is on a roof, what happens next?`,
+    basis: i % 3 ? "business" : "industry",
+  });
+  const problems = Array.from({ length: 8 }, (_, i) => problem(i));
+  await save({
+    problems,
+    questions: pickQuestions(roofing, problems as Parameters<typeof pickQuestions>[1]),
+    talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
+    numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], usual: null })),
+    facts: FIELDS.map((field, i) => ({ field, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
+    notFound: [],
+  });
+  await page.reload();
+  await shoot("report-full");
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), "a full report's height at 1440px").toBeLessThanOrEqual(1800);
+  const last = page.getByText("When enquiry number 8 comes in", { exact: false });
+  await expect(last).toBeHidden();
+  await page.getByText("5 More Questions").click();
+  await expect(last).toBeVisible();
+  // Every fact sits in its category's box, the same five whatever the industry.
+  const business = page.getByRole("region", { name: "The Business" });
+  await expect(business.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
+  const website = page.getByRole("region", { name: "Website And Booking" });
+  await expect(website.getByText("Fact 13:")).toBeHidden();
+  await website.getByText("3 More").click();
+  await expect(website.getByText("Fact 13:")).toBeVisible();
 });

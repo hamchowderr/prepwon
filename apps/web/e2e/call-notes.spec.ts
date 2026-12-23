@@ -26,6 +26,12 @@ test("notes written after a call show on its report, and the notice links there 
   // The same things practice looks for, with both results side by side.
   const review = page.getByRole("region", { name: "Real Call Review" });
   await expect(review.getByText("3 of 5 numbers · Rep spoke 41% of the words")).toBeVisible();
+  // The review is the longest part, so it spans the page instead of leaving a column empty beside it.
+  const [outcomeBox, notesBox, reviewBox] = await Promise.all(
+    [page.getByRole("heading", { name: "Call Outcome" }), page.getByRole("heading", { name: "Call Notes" }), review].map((l) => l.boundingBox()),
+  );
+  expect(reviewBox!.x).toBeLessThan(outcomeBox!.x);
+  expect(reviewBox!.x + reviewBox!.width).toBeGreaterThan(notesBox!.x);
   const row = (name: string) => review.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const problem = row("Problem · Conversion");
   await expect(problem.getByLabel("Missed in practice")).toBeVisible();
