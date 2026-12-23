@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -99,7 +99,20 @@ describe("booked calls", () => {
     await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, run, created_at, updated_at) VALUES ('rk', 'kept', 'ready', ?, ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Kept Co" }, facts: [] }), JSON.stringify({ failed: "The research did not finish." })] });
     expect((await bookedCall(db, "kept"))!.report).toMatchObject({ status: "ready", content: { company: { name: "Kept Co" } }, failed: "The research did not finish." });
     await db.execute({ sql: "UPDATE reports SET content = ?, run = NULL", args: [JSON.stringify({ version: 1, notes: ["x"] })] });
-    expect((await bookedCall(db, "kept"))!.report).toEqual({ status: "ready", content: null, failed: null });
+    expect((await bookedCall(db, "kept"))!.report).toMatchObject({ status: "ready", content: null, failed: null, stalled: false });
+  });
+
+  it("reads the step a run is on, what the last one changed, and a run that was cut off", async () => {
+    const { db, book } = await orgDb();
+    await book("going", "2026-12-17T12:05:00Z", "Gia Going");
+    const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, run, created_at, updated_at) VALUES ('rg', 'going', 'researching', ?, 'x', ?)", args: [JSON.stringify({ was: "ready", step: "answer" }), ago(2)] });
+    expect((await bookedCall(db, "going", NOW))!.report).toMatchObject({ status: "researching", step: "answer", stalled: false });
+    await db.execute({ sql: "UPDATE reports SET updated_at = ?", args: [ago(16)] });
+    expect((await bookedCall(db, "going", NOW))!.report!.stalled).toBe(true);
+    const changes = { at: ago(1), found: ["Hiring"], changed: [], gone: [] };
+    await db.execute({ sql: "UPDATE reports SET status = 'ready', run = ?", args: [JSON.stringify({ changes })] });
+    expect((await bookedCall(db, "going", NOW))!.report).toMatchObject({ stalled: false, step: null, changes });
   });
 
   it("moves a cancelled call out of the coming-up list and never shows it as live", async () => {
@@ -256,6 +269,17 @@ describe("adding a bot", () => {
     expect(await addBot("o", "b", null, env, answer({ status: "no_bot", note: "Minutes used up." }))).toEqual({ error: "Minutes used up." });
     expect(await addBot("o", "b", null, env, answer({ error: "over", message: "This meeting is over." }, 409))).toEqual({ error: "This meeting is over." });
     expect(await addBot("o", "b", null, env, answer({ error: "x", message: "internal detail" }, 500))).toEqual({ error: "The bot could not be added. Try again in a moment." });
+  });
+
+  it("asks for calls to be removed or put back, and says when it could not", async () => {
+    const ok = answer({ ok: true });
+    expect(await removeCalls("org_1", ["a", "b"], { notSales: true }, "c=1", env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(
+      "https://api.example/orgs/org_1/bookings/remove",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ ids: ["a", "b"], notSales: true }) }),
+    );
+    expect(await removeCalls("o", ["a"], {}, null, env, answer({ error: "calendar_failed" }, 502))).toEqual({ error: "This could not be removed. Try again in a moment." });
+    expect(await removeCalls("o", ["a"], { undo: true }, null, env, answer({}, 502))).toEqual({ error: "This could not be undone. Try again in a moment." });
   });
 
   it("draws each bot state", () => {

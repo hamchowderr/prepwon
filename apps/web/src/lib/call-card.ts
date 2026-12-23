@@ -1,8 +1,15 @@
 import type { DealStage, Lever } from "@prepwon/domain";
 
+/** Problems a card shows in full; the rest are behind its Problems item. */
+export const CARD_PROBLEMS = 3;
+
 /** What a call's card shows besides its name, time and bot. A count or state is left off the card when there is none. */
 export interface CallFacts {
   industry: string | null;
+  /** What the business does, from the report. */
+  about: string | null;
+  /** The report's first problems, up to `CARD_PROBLEMS`. */
+  topProblems: string[];
   /** The lever the report says to start with. */
   start: Lever | null;
   questions: number;
@@ -14,7 +21,7 @@ export interface CallFacts {
   crm: "pending" | "done" | "failed" | null;
 }
 
-export const NO_FACTS: CallFacts = { industry: null, start: null, questions: 0, problems: 0, practice: 0, deal: null, notes: null, followUp: null, crm: null };
+export const NO_FACTS: CallFacts = { industry: null, about: null, topProblems: [], start: null, questions: 0, problems: 0, practice: 0, deal: null, notes: null, followUp: null, crm: null };
 
 /** The words behind a card's items, read when a rep points at the card. */
 export interface CallPeek {

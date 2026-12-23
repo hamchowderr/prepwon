@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { stubAddBot } from "./helpers";
+import { stubAddBot, stubRemoveCalls } from "./helpers";
 import {
   applyExtraction,
   type BlockKey,
@@ -399,6 +399,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(...(await stubAddBot(bot[1]!, bot[2]!)));
     }
+    const removed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/remove$/);
+    if (removed && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      await stubRemoveCalls(removed[1]!, JSON.parse(body));
+      return send(200, { ok: true });
+    }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -489,7 +495,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       try {
         const db = await control.openOrgDb(again[1]!);
         if (website) await db.execute({ sql: "UPDATE bookings SET prospect_website = ? WHERE id = ?", args: [`https://${website}`, again[2]!] });
-        await db.execute({ sql: "UPDATE reports SET status = 'researching' WHERE booking_id = ?", args: [again[2]!] });
+        await db.execute({ sql: "UPDATE reports SET status = 'researching', run = json_object('was', status), updated_at = ? WHERE booking_id = ?", args: [new Date().toISOString(), again[2]!] });
       } finally {
         control.close();
       }

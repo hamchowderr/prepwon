@@ -56,7 +56,7 @@ export async function seedPastCall(company: string) {
       notFound: [],
       problems: [],
       focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: "Roofing", source: "Usual figures" },
-      fixes: [],
+      fixes: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500 }],
       numbersToAsk: [],
       notes: [],
     };
@@ -282,6 +282,22 @@ export async function seedManyCalls(company: string, count: number) {
   }
 }
 
+/** `count` more cancelled calls. */
+export async function seedCancelledCalls(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb((await control.listOrgs()).find((o) => o.name === company)!.id);
+    for (let i = 1; i <= count; i++)
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at, cancelled_at) VALUES (?, 'x', ?, ?, ?, 'x')",
+        args: [`off${i}`, JSON.stringify({ prospectName: `Cancelled ${i}` }), `owner@off${i}.example`, new Date(Date.now() - i * 86_400_000).toISOString()],
+      });
+  } finally {
+    control.close();
+  }
+}
+
 /** Bots for `seedCallsList`'s calls: `cl1` has a link and no bot, `cl2` has neither, `cl3` is over and had one. */
 export async function seedCallBots(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
@@ -309,7 +325,7 @@ export async function seedCallFacts(company: string) {
       JSON.stringify({
         version: 1,
         prospect: { name, email: "", website: "" },
-        company: { name, domain: null, description: null },
+        company: { name, domain: null, description: `${name} is a family business with two crews, open six days a week and booking most of its work by phone.` },
         industry,
         facts: [],
         notFound: [],
@@ -317,7 +333,7 @@ export async function seedCallFacts(company: string) {
           { from: "usual", ask: "Who answers the phone when you are on a roof?", why: "Missed calls are common." },
           { from: "mix", ask: "How does your work split between repairs and new roofs?", why: "They price differently." },
         ],
-        problems: [{ lever: "conv", problem: "Calls during jobs may go to voicemail.", quote: "Leave a message", source: "https://ridgeroofing.example", ask: "What happens to that call?", basis: "business" }],
+        problems: [{ lever: "sale", problem: "Quotes may go out as one price with no choices.", quote: "Free quotes", source: "https://ridgeroofing.example", ask: "What does a quote look like?", basis: "business" }, { lever: "conv", problem: "Calls during jobs may go to voicemail.", quote: "Leave a message", source: "https://ridgeroofing.example", ask: "What happens to that call?", basis: "business" }],
         focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: industry, source: "Usual figures" },
         fixes: [],
         numbersToAsk: [],
@@ -362,6 +378,18 @@ export async function stubAddBot(orgId: string, bookingId: string): Promise<[num
     if (!booking.meeting_url) return [409, { error: "no_link", message: "This meeting has no Zoom, Google Meet or Teams link. Add one to it on your calendar." }];
     await db.execute({ sql: "UPDATE calls SET status = 'scheduled', join_at = ? WHERE booking_id = ?", args: [booking.starts_at!, bookingId] });
     return [200, { status: "scheduled", note: null }];
+  } finally {
+    control.close();
+  }
+}
+
+/** Hides or shows calls in the org's database, as the API server does. */
+export async function stubRemoveCalls(orgId: string, { ids, notSales, undo }: { ids: string[]; notSales?: boolean; undo?: boolean }) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb(orgId);
+    for (const id of ids) await db.execute({ sql: "UPDATE bookings SET hidden = ? WHERE id = ?", args: [undo ? null : notSales ? "not_sales" : "removed", id] });
   } finally {
     control.close();
   }

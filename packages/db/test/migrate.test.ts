@@ -78,6 +78,25 @@ describe('migrate', () => {
     expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'o1', bookings_secret: null }]);
   });
 
+  it("makes each finished report its call's first saved run", async () => {
+    const client = open(tempDir());
+    await migrate(client, ORG_MIGRATIONS.slice(0, ORG_MIGRATIONS.findIndex((m) => m.startsWith('CREATE TABLE report_versions'))));
+    const add = async (id: string, status: string, content: string | null) => {
+      await client.execute({ sql: "INSERT INTO bookings (id, created_at, payload) VALUES (?, 'x', '{}')", args: [`b-${id}`] });
+      await client.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES (?, ?, ?, ?, 'x', '2026-12-20')", args: [id, `b-${id}`, status, content] });
+    };
+    await add('found', 'ready', '{"facts":[{}]}');
+    await add('empty', 'incomplete', '{"facts":[]}');
+    await add('old-crash', 'incomplete', '{"notes":["x"]}');
+    await add('running', 'researching', null);
+
+    await migrate(client, ORG_MIGRATIONS);
+    const { rows } = await client.execute('SELECT id, booking_id, status, content, made_at FROM report_versions');
+    expect(rows.map((r) => ({ ...r }))).toEqual([{ id: 'found', booking_id: 'b-found', status: 'ready', content: '{"facts":[{}]}', made_at: '2026-12-20' }]);
+    const reports = await client.execute('SELECT id, version_id FROM reports ORDER BY id');
+    expect(reports.rows.map((r) => r.version_id)).toEqual([null, 'found', null, null]);
+  });
+
   it('gives untouched playbook copies the new margin, and leaves one the org set', async () => {
     const client = open(tempDir());
     await migrate(client, ORG_MIGRATIONS.slice(0, ORG_MIGRATIONS.findIndex((m) => m.startsWith('UPDATE playbooks'))));

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { rerunCallReview } from "@/lib/server/call-notes";
 import { rerunReport, sendTypedNotes } from "@/lib/server/calls";
 import { saveOutcome } from "@/lib/server/deals";
+import { chooseVersion } from "@/lib/server/report-versions";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 
@@ -53,6 +54,15 @@ export async function runReportAgain(form: FormData): Promise<void> {
   const done = await rerunReport(org.id, bookingId, (await headers()).get("cookie"));
   revalidatePath(`/app/report/${bookingId}`);
   redirect(`/app/report/${encodeURIComponent(bookingId)}${"error" in done ? `?rerun=failed` : ""}`);
+}
+
+/** Makes an earlier run of the report the one this call uses. False when it could not be. */
+export async function pickReportVersion(bookingId: string, versionId: string): Promise<boolean> {
+  const { org } = await requireOrg();
+  const { control } = await services();
+  const done = await chooseVersion(await control.openOrgDb(org.id), String(bookingId), String(versionId));
+  revalidatePath("/app", "layout");
+  return done;
 }
 
 /** Writes a real call's failed review again; the page shows it being written. */

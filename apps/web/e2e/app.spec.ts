@@ -214,17 +214,15 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   const html = page.locator("html");
   const cssVar = (name: string) => html.evaluate((h, n) => h.style.getPropertyValue(n), name);
   const group = (name: string, scope: Page | Locator = page) => scope.getByRole("radiogroup", { name, exact: true });
-  const choose = async (label: string, option: string, scope: Page | Locator = page) => {
-    await scope.getByRole("combobox", { name: label, exact: true }).click();
-    await page.getByRole("option", { name: option, exact: true }).click();
-  };
+  // Settings lays every option open; the header's panel holds the same ones in menus.
+  const choose = (label: string, option: string) => group(label).getByRole("radio", { name: option, exact: true }).click();
   const resetButton = page.getByRole("button", { name: "Reset to Default" });
-  // Two even columns: Random and Reset end level with Scale, the last control on the left.
+  // Two even columns: Random and Reset end level with Chart Colors, the last setting on the left.
   const bottom = async (l: Locator) => {
     const box = await l.boundingBox();
     return box ? box.y + box.height : 0;
   };
-  expect(Math.abs((await bottom(resetButton)) - (await bottom(group("Scale"))))).toBeLessThanOrEqual(1);
+  expect(Math.abs((await bottom(resetButton)) - (await bottom(group("Chart Colors"))))).toBeLessThanOrEqual(1);
 
   await choose("Theme Preset", "Slate");
   await expect(html).toHaveAttribute("data-pw-preset", "slate");
@@ -258,7 +256,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await applied();
   if (shots) await shot(page, `${shots}/settings-appearance-custom.png`);
   // Chart colours colour the usage meters.
-  await page.getByRole("tab", { name: "Account" }).click();
+  await page.getByRole("tab", { name: "Account And Team" }).click();
   const meter = page.locator('[data-slot="progress-indicator"]').first();
   expect(
     await meter.evaluate((m) => {
@@ -288,6 +286,10 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   // The palette button in the header opens the panel beside the page, with nothing over it.
   await page.getByRole("button", { name: "Customize" }).click();
   const panel = page.getByRole("dialog", { name: "Customize" });
+  await panel.getByRole("combobox", { name: "Theme Preset" }).click();
+  await page.getByRole("option", { name: "Ocean", exact: true }).click();
+  await expect(html).toHaveAttribute("data-pw-preset", "ocean");
+  await expect(group("Theme Preset").getByRole("radio", { name: "Ocean" })).toHaveAttribute("aria-checked", "true");
   await group("Sidebar Variant", panel).getByRole("radio", { name: "Floating" }).click();
   await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
   await group("Content Layout", panel).getByRole("radio", { name: "Centered" }).click();

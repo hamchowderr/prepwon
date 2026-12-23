@@ -55,7 +55,9 @@ describe('report research', () => {
     const server = await testServer();
     const searches: { query: string; options: SearchOptions }[] = [];
     const mastra = createMastra(server.handlers, { reportResearchWorkflow: createReportResearchWorkflow(sources(searches)) });
-    const r = await runReportResearch(mastra, { website: HOME }, 'run-1-research');
+    const steps: string[] = [];
+    const r = await runReportResearch(mastra, { website: HOME }, 'run-1-research', (step) => steps.push(step));
+    expect(steps).toEqual(['read', 'answer', 'rankings']);
 
     expect(r.company).toEqual({ companyName: 'Example Roofing', domain: 'example-roofing.com', website: HOME, description: 'Roof repair and replacement in Springfield.', confidence: 0.8 });
     expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'rating', 'reply_speed']);

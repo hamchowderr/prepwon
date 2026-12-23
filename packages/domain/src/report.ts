@@ -1,8 +1,23 @@
 /**
  * The pre-call report, as the booking workflow stores it in `reports.content`.
- * The server writes it; the app reads it. Types only.
+ * The server writes it; the app reads it.
  */
 import type { FixStage, Lever, NumberKey } from './levers.ts'
+
+/** What a running report is doing, in order. */
+export type ReportStep = 'read' | 'answer' | 'rankings' | 'problems'
+
+/** What a report made again found that the one before did not (`found`), lost (`gone`) or measured differently, by label. */
+export interface ReportChanges {
+  /** When the run ended, ISO. */
+  at: string
+  found: string[]
+  changed: string[]
+  gone: string[]
+}
+
+/** A run with no step finished for this long was cut off, so it can be started again. */
+export const RUN_STALLED_MS = 15 * 60 * 1000
 
 /** A likely problem to confirm on the call, tied to a lever and a quote from the research. */
 export interface Problem {

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { bookedCalls, hasBookings } from "@/lib/server/calls";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
-import { ReportList } from "./report-list";
-import { SampleReport } from "./sample-report";
+import { ReportList } from "../report-list";
+import { SampleReport } from "../sample-report";
 
 export const metadata: Metadata = { title: "Report" };
 export const dynamic = "force-dynamic";

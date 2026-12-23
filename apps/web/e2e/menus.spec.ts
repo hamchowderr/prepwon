@@ -74,7 +74,7 @@ test("a click never draws an outline, the keyboard still does", async ({ page })
   await page.goto(`${base()}/app/settings`);
   // Escape first: a key press used to make the browser outline everything clicked after it.
   await page.keyboard.press("Escape");
-  for (const tab of ["Team", "Appearance", "Account"]) {
+  for (const tab of ["Prospect Page", "Appearance", "Account And Team"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(250);
     expect(await ringed(page), `after clicking ${tab}`).toEqual([]);

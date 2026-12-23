@@ -4,7 +4,7 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import { type ControlDb, lastCallFor } from '@prepwon/db';
-import { matchIndustry, withoutAnswered } from '@prepwon/domain';
+import { matchIndustry, type ReportStep, withoutAnswered } from '@prepwon/domain';
 import type { RecallClient } from '@prepwon/meetings';
 import { withModelMeter } from '@prepwon/models';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { bookingBot } from '../bookings/bot.ts';
 import { buildReport, type FindPlaybook, type Report } from './build.ts';
 import type { ReportResearch } from './checklist.ts';
-import { endBrokenRun, failedReason, keepsEarlier, type ReportRun, RESEARCH_FAILED, savedReport } from './keep.ts';
+import { changesSince, endBrokenRun, failedReason, keepsEarlier, markStep, type ReportRun, RESEARCH_FAILED, savedReport } from './keep.ts';
 import { reportFields, reportNote } from './note.ts';
 import { type Problem, problemsPrompt, problemsSchema, verifyProblems } from './problems.ts';
 import { type Research, runReportResearch } from './research.ts';
@@ -123,9 +123,12 @@ export function createBookingWorkflow(deps: BookingDeps) {
       if (cap) return { ...inputData, research: null, notes: [cap.message] };
       await deps.usage?.add(inputData.orgId, 'research_runs', 1);
       // A run that has a report to replace reads every page again.
-      const fresh = !!(await savedReport(await deps.control.openOrgDb(inputData.orgId), inputData.bookingId))?.content;
+      const db = await deps.control.openOrgDb(inputData.orgId);
+      const fresh = !!(await savedReport(db, inputData.bookingId))?.content;
+      // Progress only informs, so a failed write never stops the research.
+      const onStep = (step: ReportStep) => void markStep(db, inputData.bookingId, step).catch((error: unknown) => console.warn(`[BOOKING] progress not saved: ${errorText(error)}`));
       try {
-        const output = await metered(inputData.orgId, () => research(mastra, { website: inputData.prospect.website, fresh }, `${runId}-research`));
+        const output = await metered(inputData.orgId, () => research(mastra, { website: inputData.prospect.website, fresh }, `${runId}-research`, onStep));
         return { ...inputData, research: output, notes: [] };
       } catch (error) {
         console.warn(`[BOOKING] research failed for ${inputData.bookingId}: ${errorText(error)}`);
@@ -142,6 +145,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
     execute: async ({ inputData, mastra }) => {
       const r = inputData.research;
       if (!r || Object.keys(r.enrichments).length === 0) return { ...inputData, problems: [], problemsFailed: false };
+      await markStep(await deps.control.openOrgDb(inputData.orgId), inputData.bookingId, 'problems');
       const usual = matchIndustry(industryIn(r))?.talk.problems ?? [];
       try {
         const res = await metered(inputData.orgId, () =>
@@ -163,7 +167,7 @@ export function createBookingWorkflow(deps: BookingDeps) {
     retries: 2,
     inputSchema: WithProblems,
     outputSchema: Saved,
-    execute: async ({ inputData }) => {
+    execute: async ({ inputData, runId }) => {
       const { research: r, problems, problemsFailed, notes, ...booking } = inputData;
       const industry = industryIn(r);
       const siteText = r?.siteText ?? '';
@@ -174,11 +178,22 @@ export function createBookingWorkflow(deps: BookingDeps) {
       // A run that found less than the saved report leaves it in place and says why.
       const earlier = await savedReport(db, booking.bookingId);
       const kept = earlier && keepsEarlier(earlier.content, report, problemsFailed) ? earlier : null;
-      const saved = kept ? { status: kept.status, content: kept.content, run: { failed: failedReason(report) } satisfies ReportRun } : { status, content: report, run: null };
-      const { rows } = await db.execute({
-        sql: `UPDATE reports SET status = ?, content = ?, run = ?, updated_at = ? WHERE booking_id = ? RETURNING id`,
-        args: [saved.status, JSON.stringify(saved.content), saved.run && JSON.stringify(saved.run), now().toISOString(), booking.bookingId],
-      });
+      const changes = kept ? null : changesSince(earlier?.content, report, now());
+      const run: ReportRun | null = kept ? { failed: failedReason(report) } : changes && { changes };
+      const saved = kept ? { status: kept.status, content: kept.content } : { status, content: report };
+      const at = now().toISOString();
+      // A run that found something is kept, to go back to, and is the one in use. One id per run, so a repeated step saves it once.
+      const versionId = !kept && report.facts.length > 0 ? runId : null;
+      const update = {
+        sql: `UPDATE reports SET status = ?, content = ?, run = ?, updated_at = ?, version_id = coalesce(?, version_id) WHERE booking_id = ? RETURNING id`,
+        args: [saved.status, JSON.stringify(saved.content), run && JSON.stringify(run), at, versionId, booking.bookingId],
+      };
+      const keep = {
+        sql: 'INSERT INTO report_versions (id, booking_id, status, content, made_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
+        args: [versionId, booking.bookingId, status, JSON.stringify(report), at],
+      };
+      const done = await db.batch(versionId ? [update, keep] : [update], 'write');
+      const { rows } = done[0]!;
       return { ...booking, reportId: String(rows[0]!.id), status: saved.status };
     },
   });

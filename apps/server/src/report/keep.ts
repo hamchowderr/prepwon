@@ -1,16 +1,51 @@
 import type { Client } from '@libsql/client';
 
+import type { ReportChanges, ReportStep } from '@prepwon/domain';
+
 import { buildReport, type Report } from './build.ts';
+import { REPORT_CHECKLIST } from './plan.ts';
 
 export type ReportStatus = 'ready' | 'incomplete';
 
 /**
- * `reports.run`: while a report is made again, the status it had (`was`); after
- * a run that could not replace it, why (`failed`). Null after a run that did.
+ * `reports.run`. While a report is made: the step it is on, and the status it
+ * had (`was`) when it is made again. After: why the run could not replace the
+ * earlier report (`failed`), or what it found that differs (`changes`).
  */
 export interface ReportRun {
   was?: ReportStatus;
+  step?: ReportStep;
   failed?: string;
+  changes?: ReportChanges;
+}
+
+/** Marks the step a running report is on. Does nothing once the run is over. */
+export async function markStep(db: Client, bookingId: string, step: ReportStep): Promise<void> {
+  await db.execute({
+    sql: `UPDATE reports SET run = json_set(coalesce(run, '{}'), '$.step', ?), updated_at = ? WHERE booking_id = ? AND status = 'researching'`,
+    args: [step, new Date().toISOString(), bookingId],
+  });
+}
+
+const digits = (v: unknown) => String(v).match(/\d[\d.,]*/g)?.join(' ') ?? '';
+
+/**
+ * What a new report found that the one before did not, and the other way round.
+ * The model words the same fact differently each time, so only what is measured
+ * in code, and the rating's numbers, can count as changed.
+ */
+export function changesSince(earlier: Report | null | undefined, next: Report, at: Date): ReportChanges | null {
+  if (!earlier?.facts?.length || earlier.prospect.website !== next.prospect.website) return null;
+  const before = new Map(earlier.facts.map((f) => [f.field, f]));
+  const after = new Set(next.facts.map((f) => f.field));
+  const measured = new Set(REPORT_CHECKLIST.filter((f) => f.measured).map((f) => f.name));
+  const differs = (field: string, a: unknown, b: unknown) => (field === 'rating' ? digits(a) !== digits(b) : measured.has(field) && String(a) !== String(b));
+  return {
+    at: at.toISOString(),
+    found: next.facts.filter((f) => !before.has(f.field)).map((f) => f.label),
+    changed: next.facts.filter((f) => before.has(f.field) && differs(f.field, before.get(f.field)!.value, f.value)).map((f) => f.label),
+    gone: earlier.facts.filter((f) => !after.has(f.field)).map((f) => f.label),
+  };
 }
 
 /** The note on a report whose research failed. */

@@ -8,14 +8,14 @@
 import type { Crm } from '@prepwon/crm';
 import { matchIndustry } from '@prepwon/domain';
 import { RecallClient } from '@prepwon/meetings';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
 import { insertBooking } from '../src/bookings/intake.ts';
 import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
 import type { ReportResearch } from '../src/report/checklist.ts';
-import { keepsEarlier } from '../src/report/keep.ts';
-import { REPORT_CHECKLIST } from '../src/report/plan.ts';
+import { changesSince, keepsEarlier } from '../src/report/keep.ts';
+import { FIELD_LABELS, REPORT_CHECKLIST } from '../src/report/plan.ts';
 import { problemsPrompt, verifyProblems } from '../src/report/problems.ts';
 import { runReportResearch } from '../src/report/research.ts';
 import { botJoinAt } from '../src/bookings/bot.ts';
@@ -608,10 +608,97 @@ describe('running a report again', () => {
     expect(await again()).toBe(JSON.stringify({ failed: 'The research found nothing this time.' }));
     expect(await t.report(bookingId)).toEqual(before);
 
-    // A run that works clears the reason.
+    // A run that works clears the reason and says nothing changed.
     next = () => good;
-    expect(await again()).toBeNull();
+    expect(JSON.parse(String(await again()))).toEqual({ changes: { at: NOW.toISOString(), found: [], changed: [], gone: [] } });
     expect(await t.report(bookingId)).toEqual(before);
+  });
+
+  it('saves the step it is on, and what it found that the last run did not', async () => {
+    const steps: unknown[] = [];
+    let t!: Awaited<ReturnType<typeof setup>>;
+    const run = async () => {
+      const r = (await t.db.execute('SELECT run FROM reports')).rows[0]!.run;
+      return r == null ? null : JSON.parse(String(r));
+    };
+    t = await setup({
+      research: async (_m, _input, _id, onStep) => {
+        for (const step of ['read', 'answer', 'rankings'] as const) {
+          onStep!(step);
+          await vi.waitFor(async () => expect((await run())?.step).toBe(step));
+          steps.push(await run());
+        }
+        const { services: _services, ...rest } = recorded.enrichments;
+        return steps.length > 3 ? recorded : { ...recorded, enrichments: rest };
+      },
+    });
+    const bookingId = await t.post();
+    expect(steps).toEqual([{ step: 'read' }, { step: 'answer' }, { step: 'rankings' }]);
+    // The first run has nothing to compare with.
+    expect(await run()).toBeNull();
+
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    await rerun(t, bookingId, rep.cookie);
+    await Promise.all(t.pending.splice(0));
+    expect(steps.at(-1)).toEqual({ was: 'ready', step: 'rankings' });
+    expect((await run()).changes).toMatchObject({ found: [FIELD_LABELS.services], changed: [], gone: [] });
+  });
+
+  it('counts only measured facts and the rating as changed', () => {
+    const report = (rating: string, services: string, links: string) => ({
+      ...buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, notes: [] }),
+      facts: Object.entries({ rating, services, site_links: links }).map(([field, value]) => ({ field, label: field, value, source: null, quote: null })),
+    });
+    const changed = (a: Report, b: Report) => changesSince(a, b, NOW)!.changed;
+    expect(changed(report('4.3 from 87 reviews', 'Roofs', 'All work'), report('Rated 4.3 by 87 reviews', 'Roofing', 'All work'))).toEqual([]);
+    expect(changed(report('4.3 from 87 reviews', 'Roofs', 'All work'), report('4.4 from 90 reviews', 'Roofs', '1 broken'))).toEqual(['rating', 'site_links']);
+  });
+
+  it('keeps every run that found something, and uses the newest', async () => {
+    let next: () => ReportResearch = () => recorded;
+    const t = await setup({ research: async () => next() });
+    const bookingId = await t.post();
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    const again = async () => {
+      await rerun(t, bookingId, rep.cookie);
+      await Promise.all(t.pending.splice(0));
+    };
+    const versions = async () => (await t.db.execute('SELECT id, status, content FROM report_versions ORDER BY rowid')).rows;
+    const used = async () => (await t.db.execute('SELECT version_id FROM reports')).rows[0]!.version_id;
+    expect(await used()).toBe((await versions())[0]!.id);
+
+    const { services: _services, ...rest } = recorded.enrichments;
+    next = () => ({ ...recorded, enrichments: rest });
+    await again();
+    const two = await versions();
+    expect(two).toHaveLength(2);
+    expect(await used()).toBe(two[1]!.id);
+    expect(JSON.parse(String(two[1]!.content))).toEqual((await t.report(bookingId)).content);
+
+    // A run that found nothing is not one to go back to.
+    next = () => {
+      throw new Error('down');
+    };
+    await again();
+    expect(await versions()).toHaveLength(2);
+    expect(await used()).toBe(two[1]!.id);
+  });
+
+  it('starts again a run a server restart cut off, once it has stood still', async () => {
+    const t = await setup();
+    const bookingId = await t.post();
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    const cutOff = (minutes: number) =>
+      t.db.execute({ sql: `UPDATE reports SET status = 'researching', run = '{"was":"ready","step":"read"}', updated_at = ?`, args: [new Date(Date.now() - minutes * 60_000).toISOString()] });
+    await cutOff(5);
+    expect((await rerun(t, bookingId, rep.cookie)).status).toBe(409);
+    await cutOff(16);
+    expect((await rerun(t, bookingId, rep.cookie)).status).toBe(202);
+    await Promise.all(t.pending.splice(0));
+    expect((await t.report(bookingId)).status).toBe('ready');
   });
 
   it('reads the pages again only when a report was made before', async () => {
