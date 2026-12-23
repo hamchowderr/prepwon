@@ -466,3 +466,20 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
     control.close();
   }
 }
+
+/** A calendar the company has connected, as the server's calendar sign-in writes it. */
+export async function seedCalendar(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    await db.execute({
+      sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal-1', 'rep', 'google_calendar', 'rep@agency.example', 'connected', ?, ?)",
+      args: [at, at],
+    });
+  } finally {
+    control.close();
+  }
+}

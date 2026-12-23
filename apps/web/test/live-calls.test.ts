@@ -67,6 +67,23 @@ describe("liveCalls", () => {
     expect(calls[0]).toMatchObject({ source: "booking", rep: null, email: "earlier@prospect.example", bookingId: "earlier" });
   });
 
+  it("drops a call once its recording ends", async () => {
+    const { db, book, bot, calendar, calBot } = await orgDb();
+    await calendar("cal", "owner-1", "rep@agency.example");
+    await book("a", "2026-12-17T11:30:00Z", "Ann Over");
+    await bot("c-a", "a");
+    await book("b", "2026-12-17T11:30:00Z", "Bo On");
+    await bot("c-b", "b");
+    await calBot("k-over", "cal", "2026-12-17T11:35:00Z");
+    await calBot("k-on", "cal", "2026-12-17T11:35:00Z");
+    for (const [id, source, booking] of [["c-a", "booking", "a"], ["k-over", "calendar", null]] as const)
+      await db.execute({
+        sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at) VALUES (?, ?, ?, 'bot', 'transcribing', ?, ?)",
+        args: [id, source, booking, "2026-12-17T11:55:00Z", "2026-12-17T11:55:00Z"],
+      });
+    expect((await liveCalls(db, OWNER, NOW)).map((c) => c.callId)).toEqual(["c-b", "k-on"]);
+  });
+
   it("names a call by the company its report found, as the Calls page does", async () => {
     const { db, book, bot, calendar, calBot } = await orgDb();
     await book("rr", "2026-12-17T11:50:00Z", "Dana Ortiz");
