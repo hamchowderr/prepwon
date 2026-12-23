@@ -23,6 +23,8 @@ export type UsualProblem = {
   ask: string
   /** The variants it applies to, by id. Left out when it applies to all of them. */
   kinds?: string[]
+  /** The variants it does not fit, by id. */
+  except?: string[]
 }
 
 export type IndustryTalk = {
@@ -30,6 +32,10 @@ export type IndustryTalk = {
   limit: { ask: string; why: string }
   /** What the owner counts their room for more work in. */
   unit: CapacityUnit
+  /** The unit of a variant the one above does not fit, by variant id. */
+  units?: Record<string, CapacityUnit>
+  /** The same question in the words of a variant the one above does not fit, by variant id. */
+  limits?: Record<string, { ask: string; why: string }>
   /** The most common first. */
   problems: UsualProblem[]
   words: { word: string; means: string }[]
@@ -61,6 +67,9 @@ export function reportComparisons(report: Pick<Report, 'industry' | 'variant'>):
   return comparisonsFor(template.id, kind?.id ?? null)
 }
 
+/** What this business counts its room for more work in. */
+export const unitOf = ({ talk, kind }: IndustryMatch): CapacityUnit => (kind !== null && talk.units?.[kind]) || talk.unit
+
 export const MAX_QUESTIONS = 5
 
 /**
@@ -71,12 +80,12 @@ export const MAX_QUESTIONS = 5
 export function pickQuestions({ talk, kind, mix }: Omit<IndustryMatch, 'comparisons'>, found: Problem[]): ReportQuestion[] {
   const evidence = [...found.filter((p) => p.basis === 'business'), ...found.filter((p) => p.basis !== 'business')]
   const asked = new Set(evidence.map((p) => p.usual))
-  const left = talk.problems.filter((p) => !asked.has(p.id))
+  const left = talk.problems.filter((p) => !asked.has(p.id) && !(kind !== null && p.except?.includes(kind)))
   // What only this kind of business has comes before what the whole industry shares.
   const usual = [...left.filter((p) => kind !== null && p.kinds?.includes(kind)), ...left.filter((p) => !p.kinds)]
   const all: ReportQuestion[] = [
     ...(mix ? [{ from: 'mix' as const, ask: mix, why: 'Their site does not show which is most of the work, and the usual numbers differ for each.' }] : []),
-    { from: 'limit', ...talk.limit },
+    { from: 'limit', ...((kind !== null && talk.limits?.[kind]) || talk.limit) },
     ...evidence.map((p) => ({ from: 'research' as const, ask: p.ask, why: p.problem })),
     ...usual.map((p) => ({ from: 'usual' as const, ask: p.ask, why: p.problem })),
   ]

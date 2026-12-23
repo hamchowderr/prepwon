@@ -22,6 +22,13 @@ export type PlaybookVariant = {
   sources: Record<Lever, string | null> & { stay?: string }
   /** For context only: the formula never reads it. */
   net?: NetProfit
+  /**
+   * A business of its own, such as a vet beside medical clinics. It is picked only
+   * when the industry names it, and never offered as part of another's mix.
+   */
+  namedOnly?: boolean
+  /** Words that rule it out: a remodeler who also paints is a remodeler. */
+  unless?: string[]
 }
 
 type Published = Partial<Record<Lever | 'stay', [value: number, source: string]>>
@@ -39,6 +46,9 @@ function variant(id: string, name: string, match: string[], { tx, net, ...publis
     ...(net && { net: { value: net[0], source: net[1] } }),
   }
 }
+
+/** A business of its own inside an industry (see `namedOnly`), with no published numbers. */
+const named = (id: string, name: string, match: string[], unless?: string[]): PlaybookVariant => ({ ...variant(id, name, match), namedOnly: true, ...(unless && { unless }) })
 
 const HVAC_SURVEY = 'https://www.achrnews.com/articles/165799-survey-reveals-strategies-to-boost-hvac-close-rates-by-double-digits'
 const OWNER_OPERATORS = 'https://www.ooida.com/wp-content/uploads/2022/05/2022-Owner-Operator-Survey.pdf'
@@ -114,14 +124,16 @@ export const PLAYBOOK_VARIANTS: Record<string, PlaybookVariant[]> = {
       margin: [0.495, STORE_SURVEY],
       net: [0.106, STORE_SURVEY],
     }),
+    named('software', 'Software Company', ['saas', 'software company', 'software as a service', 'software developer', 'software development', 'app developer']),
   ],
   restaurant: [
-    variant('meals', 'Restaurant Meals', ['restaurant', 'reservation', 'order online', 'happy hour', 'dinner menu', 'lunch menu', 'dine in', 'takeout', 'brunch'], {
+    variant('meals', 'Restaurant Meals', ['restaurant', 'reservation', 'order online', 'happy hour', 'dinner menu', 'lunch menu', 'dine in', 'takeout', 'brunch', 'cafe', 'coffee shop', 'bakery', 'bistro', 'pizzeria'], {
       net: [0.028, 'https://restaurant.org/research-and-media/media/press-releases/new-resource-from-national-restaurant-association-provides-insights-into-operational-realities/'],
     }),
     variant('events', 'Catering And Events', ['catering', 'caterer', 'private event', 'private dining', 'wedding', 'corporate event', 'banquet'], {
       sale: [3000, 'https://tripleseat.com/blog/a-look-back-at-2024-in-events-celebrating-tripleseat-customers-generating-billions-in-event-revenue/'],
     }),
+    named('hotel', 'Hotel', ['hotel', 'motel', 'bed and breakfast', 'guest house']),
   ],
   moving: [
     variant('local', 'Local Moves', ['local', 'apartment mov', 'same day mov', 'in town mov'], {
@@ -138,6 +150,11 @@ export const PLAYBOOK_VARIANTS: Record<string, PlaybookVariant[]> = {
       sale: [99, 'https://www.elationhealth.com/resources/blogs/the-state-of-dpc-what-a-new-report-reveals-about-its-growth-and-sustainability'],
     }),
     variant('specialty', 'Specialty Clinic', ['dermatolog', 'orthopedic', 'cardiolog', 'gastroenterolog', 'urolog', 'ophthalmolog', 'endocrinolog', 'hormone therapy', 'functional medicine', 'specialty clinic'], { conv: [0.54, CLINIC_LEADS] }),
+    named('chiro', 'Chiropractor', ['chiropract']),
+    named('vet', 'Veterinary Clinic', ['veterinar', 'animal hospital', 'vet clinic']),
+  ],
+  contractor: [
+    named('trade', 'Trade Contractor', ['electrician', 'electrical', 'landscap', 'lawn care', 'flooring', 'painter', 'painting', 'handyman', 'fencing', 'fence', 'concrete', 'drywall', 'carpent', 'masonry', 'tiling', 'pool builder', 'tree service', 'window installation', 'garage door', 'paving'], ['remodel', 'renovation', 'general contractor', 'design build', 'home addition']),
   ],
   roofing: [
     // Homes are both insurance and retail work, so "residential" alone does not tell them apart.
@@ -164,7 +181,7 @@ export const PLAYBOOK_VARIANTS: Record<string, PlaybookVariant[]> = {
     variant('rental', 'Chair Rental', ['chair rental', 'booth rental', 'booth rent', 'rent a chair', 'salon suite', 'suites for rent'], { tx: 52, sale: [225, 'https://www.vagaro.com/learn/salon-booth-rental-pricing-cost-guide'] }),
   ],
   gym: [
-    variant('coached', 'Coached Gym', ['crossfit', 'personal training', 'semi private', 'small group training', 'group class', 'strength coach', 'coaches', 'bootcamp', 'pilates'], {
+    variant('coached', 'Coached Gym', ['crossfit', 'personal training', 'semi private', 'small group training', 'group class', 'strength coach', 'coaches', 'bootcamp', 'pilates', 'yoga', 'martial arts', 'personal trainer'], {
       leads: [240, GYM_DATA],
       tx: 12,
       sale: [159, GYM_DATA],
@@ -181,6 +198,7 @@ const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `
 
 /** How often a variant's words appear, each at a word start; a longer phrase counts once, not also as the shorter one inside it. */
 function mentions(text: string, v: PlaybookVariant): number {
+  if (v.unless?.some((u) => text.includes(` ${words(u).trim()}`))) return 0
   const terms = v.match.map((m) => words(m).trim()).sort((a, b) => b.length - a.length)
   return terms.length ? (text.match(new RegExp(` (?:${terms.join('|')})`, 'g')) ?? []).length : 0
 }
@@ -197,13 +215,14 @@ export function pickVariant(variants: PlaybookVariant[], industry: string | null
   const named = variants.filter((v) => mentions(words(industry ?? ''), v) > 0)
   if (named.length) return named.length === 1 ? named[0]! : null
   const text = words(siteText)
-  const [first, second] = variants.map((v) => ({ v, n: mentions(text, v) })).sort((a, b) => b.n - a.n)
+  const [first, second] = variants.filter((v) => !v.namedOnly).map((v) => ({ v, n: mentions(text, v) })).sort((a, b) => b.n - a.n)
   return first && first.n > 0 && first.n >= CLEAR_LEAD * (second?.n ?? 0) ? first.v : null
 }
 
 /** The question that finds the mix, as a rep would say it. Null when there is nothing to split. */
 export function mixQuestion(variants: PlaybookVariant[]): string | null {
-  if (variants.length < 2) return null
-  const names = variants.map((v) => v.name.toLowerCase())
+  const parts = variants.filter((v) => !v.namedOnly)
+  if (parts.length < 2) return null
+  const names = parts.map((v) => v.name.toLowerCase())
   return `How does your work split between ${names.slice(0, -1).join(', ')} and ${names.at(-1)}?`
 }

@@ -3,12 +3,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { ControlDb } from '@prepwon/db';
 import type { RecallClient } from '@prepwon/meetings';
 
-import { botJoinAt } from '../report/workflow.ts';
+import type { UsageMeter } from '../usage/caps.ts';
+import { bookingBot, botJoinAt } from './bot.ts';
 
 export interface ChangeDeps {
   control: ControlDb;
   recall: Pick<RecallClient, 'createBot' | 'deleteBot'> | null;
   publicUrl: string;
+  usage?: Pick<UsageMeter, 'check'>;
   now?: () => Date;
 }
 
@@ -19,8 +21,8 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  * Keeps a booking's own meeting bot in step when the booking moves or is
  * cancelled. A bot shared with the rep's calendar is left alone: Recall moves
  * or removes calendar bots with their event. A meeting that gains a link on the
- * calendar takes that event's bot; one that loses its link is left with none. A booking whose workflow has not
- * scheduled its bot yet needs nothing: the workflow reads the booking's time
+ * calendar takes that event's bot; one that loses its link is left with none. A
+ * booking whose workflow has not tried for a bot yet needs nothing: the workflow reads the booking's time
  * then, and skips a cancelled booking.
  */
 export function bookingChanges(deps: ChangeDeps) {
@@ -51,6 +53,8 @@ export function bookingChanges(deps: ChangeDeps) {
       if (call && change === 'cancelled' && call.status !== 'no_bot') {
         await db.execute({ sql: "UPDATE calls SET status = 'no_bot', note = ? WHERE id = ?", args: ['The meeting was cancelled.', String(call.id)] });
       }
+      // It is back on, or has a new time or link: a call that had no bot can have one now.
+      if (call && change === 'moved') await bookingBot({ ...deps, now }).retry(orgId, bookingId);
       return;
     }
     const callId = String(call.id);

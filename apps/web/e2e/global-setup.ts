@@ -64,6 +64,8 @@ export default async function globalSetup() {
     PREPWON_DATA_DIR: join(data, "orgs"),
     PREPWON_TEST_MAILBOX: mailbox,
     PREPWON_API_URL: api.url,
+    GRAVATAR_URL: api.url,
+    SITE_ICON_URL: api.url,
     // CRM and payment sign-ins go to the stand-in too, never to Composio.
     COMPOSIO_API_KEY: "test",
     COMPOSIO_BASE_URL: api.url,

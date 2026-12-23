@@ -9,5 +9,6 @@ describe("capacityName", () => {
   });
   it("leaves the week out for what is held until it ends", () => {
     expect(capacityName("room", INDUSTRY_TALK.property!.unit)).toBe("Doors When Full");
+    expect(capacityName("room", INDUSTRY_TALK.restaurant!.units!.hotel!)).toBe("Room Nights A Week When Full");
   });
 });

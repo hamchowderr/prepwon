@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageTitle } from "@/components/app/parts";
+import { PageTitle, pageFrame } from "@/components/app/parts";
 import { isAdmin, waitlistView } from "@/lib/server/beta-admin";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
@@ -16,7 +16,7 @@ export default async function BetaWaitlistPage() {
   if (!isAdmin(config.adminEmails, user.email)) notFound();
   const view = await waitlistView(beta);
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle
         title="Beta Waitlist"
         lede="People who asked to join prepwon. Approve lets them sign in and emails them the link."
