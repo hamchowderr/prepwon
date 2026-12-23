@@ -85,7 +85,7 @@ export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Dat
 /** A booking's practice calls that connected, newest first. A null booking gives the calls made from an industry. */
 export async function practiceCalls(db: Db, bookingId: string | null, viewer: Viewer, now = Date.now()): Promise<PracticeCall[]> {
   const { rows } = await db.execute({
-    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id IS ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC LIMIT 20`,
+    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id IS ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC`,
     args: [bookingId, viewer.owner, viewer.userId],
   });
   return rows.map((r) => toPracticeCall(r, now));

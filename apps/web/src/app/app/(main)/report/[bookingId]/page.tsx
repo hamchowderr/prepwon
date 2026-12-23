@@ -29,10 +29,10 @@ export default async function BookingReportPage({
   searchParams,
 }: {
   params: Promise<{ bookingId: string }>;
-  searchParams: Promise<{ rerun?: string }>;
+  searchParams: Promise<{ rerun?: string; calls?: string }>;
 }) {
   const { bookingId } = await params;
-  const { rerun } = await searchParams;
+  const { rerun, calls } = await searchParams;
   const { user, org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -66,7 +66,7 @@ export default async function BookingReportPage({
   const names = practiced.some((c) => c.userId !== user.id)
     ? Object.fromEntries((await teamView(control, org.id)).members.map((m) => [m.userId, m.name || m.email]))
     : {};
-  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} /> : null;
+  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} query={{ calls }} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
   const actions =
     call.report?.status !== "researching" && !call.cancelledAt ? (

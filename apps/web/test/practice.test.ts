@@ -123,6 +123,12 @@ describe("past practice calls", () => {
     expect((await practiceCall(db, "b", { userId: "boss", owner: true }, NOW))?.review).toEqual({ repPercent: 50 });
   });
 
+  it("keeps every call reachable, however many there are", async () => {
+    const { db, add } = await orgDb();
+    for (let i = 0; i < 23; i++) await add(`n${i}`, "rep", 30 + i, "short");
+    expect(await practiceCalls(db, "bk1", { userId: "rep", owner: false }, NOW)).toHaveLength(23);
+  });
+
   it("gives everything said on one call, and nothing while its words are not in", async () => {
     const { db, add } = await orgDb();
     await add("a", "rep", 50, "short");

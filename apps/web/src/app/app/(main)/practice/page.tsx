@@ -14,7 +14,8 @@ export const metadata: Metadata = { title: "Practice" };
 export const dynamic = "force-dynamic";
 
 /** Practice without a booking: pick who to call and start. Past calls are listed below. */
-export default async function PracticePage() {
+export default async function PracticePage({ searchParams }: { searchParams: Promise<{ calls?: string; team?: string }> }) {
+  const query = await searchParams;
   const { user, org } = await requireOrg();
   const { control } = await services();
   const viewer = { userId: user.id, owner: org.role === "owner" };
@@ -35,8 +36,8 @@ export default async function PracticePage() {
         best={bestByIndustry(mine)}
       />
       <PracticeProgressPanel progress={progress.get(user.id)} />
-      {others.length > 0 && <TeamProgressPanel people={others.map((m) => ({ ...m, progress: progress.get(m.id) }))} />}
-      {calls.length > 0 && <PracticeCallsPanel calls={calls} names={names} />}
+      {others.length > 0 && <TeamProgressPanel people={others.map((m) => ({ ...m, progress: progress.get(m.id) }))} query={query} />}
+      {calls.length > 0 && <PracticeCallsPanel calls={calls} names={names} query={query} />}
     </div>
   );
 }

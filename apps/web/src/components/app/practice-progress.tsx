@@ -1,6 +1,8 @@
 import { NUMBER_QUESTIONS, practiceProgress, type PracticeProgress, PROGRESS_MIN_CALLS } from "@prepwon/domain";
 import { LEVER_NAMES } from "@/lib/levers";
+import { pageOf } from "@/lib/paging";
 import { cn } from "@/lib/utils";
+import { Pager } from "./pager";
 import { Panel, PanelHead } from "./parts";
 
 /** One bar for each of the five numbers, the problem and the next step: side by side on a wide screen, in rows on a narrow one. */
@@ -59,12 +61,19 @@ export function PracticeProgressPanel({ progress }: { progress: PracticeProgress
 }
 
 /** The same counts for everyone else in the company, for its owner. */
-export function TeamProgressPanel({ people }: { people: { id: string; name: string; progress: PracticeProgress | undefined }[] }) {
+export function TeamProgressPanel({
+  people,
+  query,
+}: {
+  people: { id: string; name: string; progress: PracticeProgress | undefined }[];
+  query: Record<string, string | undefined>;
+}) {
+  const { rows, ...page } = pageOf(people, query.team);
   return (
     <Panel aria-labelledby="team-progress-title">
       <PanelHead id="team-progress-title" title="Team Progress" />
       <ul className="m-0 list-none px-4 pb-2 sm:px-5">
-        {people.map(({ id, name, progress: p }) => (
+        {rows.map(({ id, name, progress: p }) => (
           <li key={id} className="flex flex-col gap-3 border-t border-pw-line py-4 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h3 className="m-0 min-w-0 text-sm font-bold break-words text-pw-ink">{name}</h3>
@@ -74,6 +83,7 @@ export function TeamProgressPanel({ people }: { people: { id: string; name: stri
           </li>
         ))}
       </ul>
+      <Pager of={page} param="team" query={query} label="Team Progress" />
     </Panel>
   );
 }

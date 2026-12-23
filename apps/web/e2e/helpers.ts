@@ -113,7 +113,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
 }
 
 /** Four reviewed practice calls by the owner, and two by a teammate added here. */
-export async function seedProgress(company: string) {
+export async function seedProgress(company: string, bookingId: string | null = null) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
@@ -143,8 +143,8 @@ export async function seedProgress(company: string) {
       };
       const started = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, seconds, created_at, started_at, review_status, review, reviewed_at) VALUES (?, NULL, ?, 'done', ?, 300, ?, ?, 'ready', ?, ?)",
-        args: [`pp-${i}`, userId, JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "busy" }), started, started, JSON.stringify(review), started],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, seconds, created_at, started_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, 300, ?, ?, 'ready', ?, ?)",
+        args: [`pp-${i}`, bookingId, userId, JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "busy" }), started, started, JSON.stringify(review), started],
       });
     }
   } finally {
