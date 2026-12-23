@@ -2,12 +2,11 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/app/parts";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { type CardStatus, type ConnectionCard, type ConnectionGroup, gridColumns } from "@/lib/connection-directory";
+import { type CardStatus, type ConnectionCard, type ConnectionGroup } from "@/lib/connection-directory";
 import { cn } from "@/lib/utils";
 
 const DOT: Record<CardStatus["tone"], string> = { good: "bg-pw-good", warn: "bg-pw-warn", plain: "bg-pw-line" };
 const TEXT: Record<CardStatus["tone"], string> = { good: "text-pw-good", warn: "text-pw-warn", plain: "text-pw-ink3" };
-const COLUMNS = { 1: "", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" } as const;
 
 function Card({ card }: { card: ConnectionCard }) {
   return (
@@ -33,16 +32,16 @@ function Card({ card }: { card: ConnectionCard }) {
   );
 }
 
-function Group({ group, columns, className }: { group: ConnectionGroup; columns: 1 | 2 | 3; className?: string }) {
+function Group({ group }: { group: ConnectionGroup }) {
   return (
-    <section aria-labelledby={`group-${group.id}`} className={cn("flex min-w-0 flex-col gap-2", className)}>
+    <section aria-labelledby={`group-${group.id}`} className="flex min-w-0 flex-col gap-2">
       <div>
         <h2 id={`group-${group.id}`} className="m-0 text-base font-extrabold text-pw-ink">
           {group.title}
         </h2>
         {group.note && <p className="m-0 text-sm text-pw-ink2">{group.note}</p>}
       </div>
-      <ItemGroup aria-labelledby={`group-${group.id}`} className={cn("grid gap-2", COLUMNS[columns])}>
+      <ItemGroup aria-labelledby={`group-${group.id}`} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {group.cards.map((c) => (
           <Card key={c.id} card={c} />
         ))}
@@ -51,23 +50,7 @@ function Group({ group, columns, className }: { group: ConnectionGroup; columns:
   );
 }
 
-/** Every tool the company can connect, grouped, each opening its own page. Two calendars and one payment tool share a row. */
+/** Every tool the company can connect, grouped, each opening its own page. Every group has its own row, and every card is the same size however many it holds. */
 export function Directory({ groups }: { groups: ConnectionGroup[] }) {
-  const calendar = groups.find((g) => g.id === "calendar");
-  const payments = groups.find((g) => g.id === "payments");
-  const shared = calendar?.cards.length === 2 && payments?.cards.length === 1;
-  const rest = shared ? groups.filter((g) => g !== calendar && g !== payments) : groups;
-  return (
-    <>
-      {shared && (
-        <div className="grid gap-4 lg:grid-cols-3 lg:items-end lg:gap-x-2">
-          <Group group={calendar} columns={2} className="lg:col-span-2" />
-          <Group group={payments} columns={1} />
-        </div>
-      )}
-      {rest.map((g) => (
-        <Group key={g.id} group={g} columns={gridColumns(g.cards.length)} />
-      ))}
-    </>
-  );
+  return groups.map((g) => <Group key={g.id} group={g} />);
 }
