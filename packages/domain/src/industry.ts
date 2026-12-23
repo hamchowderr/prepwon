@@ -4,6 +4,7 @@
  * The text lives in `industry-talk.ts`, by playbook id. Browser-safe.
  */
 import type { CapacityUnit } from './capacity.ts'
+import { type Comparison, comparisonsFor } from './comparisons.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
 import type { FixStage, Lever } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
@@ -41,8 +42,8 @@ export type IndustryTalk = {
   putsOff: string[]
 }
 
-/** An industry's talk, with the kind of business this one is (a variant id), or the question that finds it. */
-export type IndustryMatch = { talk: IndustryTalk; kind: string | null; mix: string | null }
+/** An industry's talk, with the kind of business this one is (a variant id), or the question that finds it, and the published numbers it can be held beside. */
+export type IndustryMatch = { talk: IndustryTalk; kind: string | null; mix: string | null; comparisons: Comparison[] }
 
 /**
  * The talk for a researched industry, or null when the library has none. It reads
@@ -54,7 +55,7 @@ export function matchIndustry(industry: string | null, siteText = ''): IndustryM
   if (!talk) return null
   const variants = template.variants ?? []
   const kind = pickVariant(variants, industry, siteText)
-  return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants) }
+  return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants), comparisons: comparisonsFor(template.id, kind?.id ?? null) }
 }
 
 /** What this business counts its room for more work in. */
@@ -67,7 +68,7 @@ export const MAX_QUESTIONS = 5
  * then whether staff or capacity is the limit, then the problems the research
  * found evidence for (this business's own first), then the usual ones for its kind and its industry.
  */
-export function pickQuestions({ talk, kind, mix }: IndustryMatch, found: Problem[]): ReportQuestion[] {
+export function pickQuestions({ talk, kind, mix }: Omit<IndustryMatch, 'comparisons'>, found: Problem[]): ReportQuestion[] {
   const evidence = [...found.filter((p) => p.basis === 'business'), ...found.filter((p) => p.basis !== 'business')]
   const asked = new Set(evidence.map((p) => p.usual))
   const left = talk.problems.filter((p) => !asked.has(p.id) && !(kind !== null && p.except?.includes(kind)))
