@@ -139,23 +139,6 @@ export const CALL_STEPS = [
   },
 ];
 
-export const BUSINESS_FACTS = [
-  { label: "Industry", value: "Flooring contractor, residential" },
-  { label: "Sells", value: "Hardwood, LVP, tile, refinishing" },
-  { label: "Area", value: "Boise, Meridian, Nampa" },
-  { label: "Reviews", value: "4.6 on Google, 38 reviews" },
-  { label: "Signals", value: "Runs Google Ads; hiring an estimator" },
-];
-
-export const WEBSITE_RUNS = [
-  { name: "WordPress", kind: "Website", found: true },
-  { name: "Google Ads tag", kind: "Ads", found: true },
-  { name: "Meta Pixel", kind: "Ads", found: true },
-  { name: "Call tracking", kind: "Calls", found: true },
-  { name: "Online booking", kind: "Scheduling", found: false },
-  { name: "Chat or text widget", kind: "Lead capture", found: false },
-];
-
 export interface Service {
   name: string;
   does: string;
