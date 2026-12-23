@@ -68,7 +68,7 @@ export async function seedPastCall(company: string) {
 }
 
 /** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. */
-export async function seedCallNotes(company: string) {
+export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -83,15 +83,72 @@ export async function seedCallNotes(company: string) {
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
     };
+    const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
+    const review = {
+      repPercent: 41,
+      problems: [
+        { ...ask("conv", "When you are on a roof and the phone rings, what happens to that call?", "What happens when the phone rings and you are on a roof?", "Half of them go to voicemail, and most never call back."), text: "Calls during jobs may go to voicemail." },
+        { ...ask("sale", "What does a customer see when you send a quote?"), text: "Quotes may go out as one price with no choices." },
+      ],
+      numbers: [
+        ask("leads", "About how many enquiries do you get in a month?", "How many calls do you get in a month?", "Eighty or so in the busy season."),
+        ask("conv", "Out of ten enquiries, how many become customers?", "And how many of those turn into jobs?", "Maybe three in ten."),
+        ask("tx", "How many times does a customer buy from you in a year?"),
+        ask("sale", "What does a typical sale come to?", "What does a roof usually come to?", "Around twelve thousand."),
+        ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
+      ],
+      nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
+    };
     await db.execute({
-      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
-      args: [JSON.stringify(notes), at, at],
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at, review_status, review, reviewed_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?, ?, ?, ?)",
+      args: [JSON.stringify(notes), at, at, reviewStatus, reviewStatus === "ready" ? JSON.stringify(review) : null, at],
     });
     await db.execute({
       sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES ('n1', NULL, 'notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1', ?)",
       args: [at],
     });
   } finally {
+    control.close();
+  }
+}
+
+/** Four reviewed practice calls by the owner, and two by a teammate added here. */
+export async function seedProgress(company: string, bookingId: string | null = null) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const owner = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
+    const mate = `mate-${org.id}`;
+    const at = new Date().toISOString();
+    await raw.execute({ sql: "INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, 'Sam Rivera', ?, 1, ?, ?)", args: [mate, `${mate}@agency.example`, at, at] });
+    await raw.execute({ sql: "INSERT INTO org_members (org_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)", args: [org.id, mate, at] });
+    const db = await control.openOrgDb(org.id);
+    const quote = { rep: "How many?", owner: "Sixty." };
+    const calls: [string, string[], boolean][] = [
+      [owner, ["leads", "conv", "sale"], true],
+      [owner, ["leads", "conv", "tx", "sale"], true],
+      [owner, ["leads", "tx", "sale"], false],
+      [owner, ["leads", "margin"], true],
+      [mate, ["leads"], false],
+      [mate, ["leads", "sale"], true],
+    ];
+    for (const [i, [userId, found, rest]] of calls.entries()) {
+      const review = {
+        repPercent: 50,
+        numbers: ["leads", "conv", "tx", "sale", "margin"].map((lever) => ({ lever, question: "Ask?", found: found.includes(lever) ? quote : null })),
+        problem: { lever: "conv", text: "Calls are missed.", question: "Ask?", found: rest ? quote : null },
+        nextStep: rest ? quote : null,
+      };
+      const started = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
+      await db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, seconds, created_at, started_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, 300, ?, ?, 'ready', ?, ?)",
+        args: [`pp-${i}`, bookingId, userId, JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "busy" }), started, started, JSON.stringify(review), started],
+      });
+    }
+  } finally {
+    raw.close();
     control.close();
   }
 }
@@ -143,6 +200,137 @@ export async function seedCallsList(company: string) {
     });
     await db.execute({
       sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('kb-own', 'ev-own', 'cal-own', 'scheduled', 'cl2', ?, ?)",
+      args: [at, at],
+    });
+  } finally {
+    raw.close();
+    control.close();
+  }
+}
+
+/** `count` more upcoming calls, after `seedCallsList`'s, named Prospect 1, 2 and so on. */
+export async function seedManyCalls(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    for (let i = 1; i <= count; i++)
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES (?, ?, ?, ?, '', 'https://meet.google.com/abc-defg-hij', ?)",
+        args: [`many${i}`, new Date().toISOString(), JSON.stringify({ prospectName: `Prospect ${i}` }), `owner@prospect${i}.example`, new Date(Date.now() + (72 + i) * 3_600_000).toISOString()],
+      });
+  } finally {
+    control.close();
+  }
+}
+
+/** Bots for `seedCallsList`'s calls: `cl1` has a link and no bot, `cl2` has neither, `cl3` is over and had one. */
+export async function seedCallBots(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute("UPDATE bookings SET meeting_url = 'https://meet.google.com/abc-defg-hij' WHERE id IN ('cl1', 'cl3')");
+    for (const [id, status] of [["cl1", "no_bot"], ["cl2", "failed"], ["cl3", "scheduled"]] as const)
+      await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES (?, ?, ?, ?)", args: [`call-${id}`, id, status, new Date().toISOString()] });
+  } finally {
+    control.close();
+  }
+}
+
+/** Everything a card can show, on `seedCallsList`'s calls: a report, practice and CRM on `cl1`; notes, a won deal and an accepted follow-up on `cl3`. */
+export async function seedCallFacts(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const report = (name: string, industry: string) =>
+      JSON.stringify({
+        version: 1,
+        prospect: { name, email: "", website: "" },
+        company: { name, domain: null, description: null },
+        industry,
+        facts: [],
+        notFound: [],
+        questions: [
+          { from: "usual", ask: "Who answers the phone when you are on a roof?", why: "Missed calls are common." },
+          { from: "mix", ask: "How does your work split between repairs and new roofs?", why: "They price differently." },
+        ],
+        problems: [{ lever: "conv", problem: "Calls during jobs may go to voicemail.", quote: "Leave a message", source: "https://ridgeroofing.example", ask: "What happens to that call?", basis: "business" }],
+        focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: industry, source: "Usual figures" },
+        fixes: [],
+        numbersToAsk: [],
+        notes: [],
+      });
+    for (const [id, name, industry] of [["cl1", "Ridge Roofing Co", "Roofing"], ["cl3", "Park Dental", "Dental"]] as const) {
+      await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES (?, ?, 'ready', ?, ?, ?)", args: [`rep-${id}`, id, report(name, industry), at, at] });
+      await db.execute({ sql: "INSERT INTO crm_syncs (booking_id, status, created_at, updated_at) VALUES (?, 'done', ?, ?)", args: [id, at, at] });
+    }
+    for (const id of ["p1", "p2"])
+      await db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, seconds, created_at, started_at) VALUES (?, 'cl1', 'rep', 'done', '{}', 300, ?, ?)",
+        args: [id, at, at],
+      });
+    await db.execute({
+      sql: "INSERT INTO deals (booking_id, stage, next_step, next_at, value, updated_by, created_at, updated_at) VALUES ('cl3', 'won', 'Kickoff', '2027-01-05', 4500, 'rep', ?, ?)",
+      args: [at, at],
+    });
+    const notes = { summary: "Lee wants fewer no-shows.", goal: null, problems: [], agreed: [], nextSteps: [{ step: "Send the agreement", owner: "rep", when: null }], openQuestions: [] };
+    await db.execute({
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('cn3', 'booking', 'cl3', 'bot3', 'ready', ?, ?, ?)",
+      args: [JSON.stringify(notes), at, at],
+    });
+    await db.execute({
+      sql: "INSERT INTO follow_ups (booking_id, status, published_at, accepted_at, accepted_name, email_subject, created_at, updated_at) VALUES ('cl3', 'published', ?, ?, 'Lee Park', 'Your plan', ?, ?)",
+      args: [at, at, at, at],
+    });
+    for (let i = 0; i < 3; i++) await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES ('cl3', 'open', ?)", args: [new Date(Date.now() - i * 3_600_000).toISOString()] });
+  } finally {
+    control.close();
+  }
+}
+
+/** What the API server answers when a rep adds a bot, with the call's row written as it would. */
+export async function stubAddBot(orgId: string, bookingId: string): Promise<[number, object]> {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb(orgId);
+    const booking = (await db.execute({ sql: "SELECT meeting_url, starts_at FROM bookings WHERE id = ?", args: [bookingId] })).rows[0];
+    if (!booking) return [404, { error: "not_found" }];
+    if (!booking.meeting_url) return [409, { error: "no_link", message: "This meeting has no Zoom, Google Meet or Teams link. Add one to it on your calendar." }];
+    await db.execute({ sql: "UPDATE calls SET status = 'scheduled', join_at = ? WHERE booking_id = ?", args: [booking.starts_at!, bookingId] });
+    return [200, { status: "scheduled", note: null }];
+  } finally {
+    control.close();
+  }
+}
+
+/** A second member of the company, with the upcoming call `cl1` on their calendar. */
+export async function seedTeammateCall(company: string, name: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const at = new Date().toISOString();
+    const id = `mate-${org.id}`;
+    await raw.execute({
+      sql: "INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)",
+      args: [id, name, `${id}@agency.example`, at, at],
+    });
+    await raw.execute({ sql: "INSERT INTO org_members (org_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)", args: [org.id, id, at] });
+    const db = await control.openOrgDb(org.id);
+    await db.execute({
+      sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal-mate', ?, 'google_calendar', ?, 'connected', ?, ?)",
+      args: [id, `${id}@agency.example`, at, at],
+    });
+    await db.execute({
+      sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('kb-mate', 'ev-mate', 'cal-mate', 'scheduled', 'cl1', ?, ?)",
       args: [at, at],
     });
   } finally {
@@ -230,8 +418,8 @@ export async function moveCall(company: string, minutes: number) {
   }
 }
 
-/** Practice calls the owner made for bk1: one reviewed, one whose review failed, one too short. */
-export async function seedPracticeCalls(company: string) {
+/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short. */
+export async function seedPracticeCalls(company: string, bookingId: string | null = "bk1") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
@@ -252,6 +440,15 @@ export async function seedPracticeCalls(company: string) {
       problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
       nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },
     };
+    const said = (rep: boolean, text: string, at: number) => ({ speaker: rep ? "You" : "Robin Example", text, at, rep });
+    const transcript = JSON.stringify([
+      said(false, "Hello, Robin Example speaking.", 1),
+      said(true, "Thanks for taking my call.", 4),
+      said(true, "How many calls come in each month?", 65),
+      said(false, "About sixty, give or take.", 69),
+      said(true, "Shall I call you Friday at ten?", 340),
+      said(false, "Friday at ten works.", 344),
+    ]);
     const calls = [
       ["pc-ready", 372, "ready", JSON.stringify(review)],
       ["pc-failed", 240, "failed", null],
@@ -260,8 +457,8 @@ export async function seedPracticeCalls(company: string) {
     for (const [i, [id, seconds, status, content]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, 'bk1', ?, 'done', '{}', '[]', ?, ?, ?, ?, ?, ?, ?)",
-        args: [id, userId, seconds, at, at, at, status, content, at],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at],
       });
     }
   } finally {

@@ -86,6 +86,9 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   // A tap leaves no ring on what was tapped.
   await phone.getByRole("tab", { name: "With This Plan" }).click();
   expect(await phone.getByRole("tab", { name: "With This Plan" }).evaluate((e) => getComputedStyle(e).outlineStyle)).toBe("none");
+  // The keyboard still shows where it is.
+  await phone.keyboard.press("ArrowLeft");
+  await expect(phone.getByRole("tab", { name: "Today" })).toHaveCSS("outline-style", "solid");
   await phone.context().close();
 
   const still = await visit(browser, link, 390, true);

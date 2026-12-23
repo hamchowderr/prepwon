@@ -1,10 +1,13 @@
-import type { PracticeQuote, PracticeReview } from "@prepwon/domain";
+import type { Line, PracticeQuote, PracticeReview } from "@prepwon/domain";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
-import { clock } from "@/lib/practice";
+import { pageOf } from "@/lib/paging";
+import { clock, NEXT_STEP_QUESTION, numbersFound, quotedAt } from "@/lib/practice";
 import type { PracticeCall, ReviewState } from "@/lib/server/practice";
+import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
+import { Pager } from "./pager";
 import { Chip, Panel, PanelHead } from "./parts";
 import { Refresh } from "./refresh";
 
@@ -37,8 +40,38 @@ function Mark({ found }: { found: boolean }) {
   );
 }
 
+/** From a quote to its place in the conversation. */
+function InTheCall({ quote, lines, className }: { quote: PracticeQuote; lines: Line[]; className?: string }) {
+  const at = quotedAt(lines, quote);
+  if (at === null) return null;
+  return (
+    <a href={`#line-${at}`} className={cn("self-start text-sm font-semibold underline", className)}>
+      Read It In The Call · {clock(Math.floor(lines[at]!.at))}
+    </a>
+  );
+}
+
+/** Everything said on the call. A quote's link lands on its line, which is marked. */
+export function PracticeConversation({ lines }: { lines: Line[] }) {
+  return (
+    <Panel aria-labelledby="conversation-title">
+      <PanelHead id="conversation-title" title="The Full Conversation" />
+      <ol className="m-0 list-none px-2 pb-3 sm:px-3">
+        {lines.map((l, i) => (
+          <li key={i} id={`line-${i}`} className="flex scroll-mt-20 gap-3 rounded-pw-10 px-2 py-2 text-[0.9375rem] target:bg-pw-hl">
+            <span className="w-10 flex-none text-xs leading-6 text-pw-ink3 tabular-nums">{clock(Math.floor(l.at))}</span>
+            <p className="m-0 min-w-0 break-words text-pw-ink2">
+              <b className="text-pw-ink">{l.rep ? "You" : "Owner"}:</b> {l.text}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
 /** The rep's line and the owner's reply, or the question that would have got one. */
-function Result({ found, question }: { found: PracticeQuote | null; question: string }) {
+function Result({ found, question, lines }: { found: PracticeQuote | null; question: string; lines: Line[] }) {
   if (!found)
     return (
       <p className="m-0 text-[0.9375rem] break-words text-pw-ink2">
@@ -53,14 +86,13 @@ function Result({ found, question }: { found: PracticeQuote | null; question: st
       <p className="m-0">
         <b className="text-pw-ink">Owner:</b> “{found.owner}”
       </p>
+      <InTheCall quote={found} lines={lines} className="text-pw-ink" />
     </div>
   );
 }
 
-const numbersFound = (r: PracticeReview) => r.numbers.filter((n) => n.found).length;
-
 /** What the rep found, what they missed with the question to ask next time, and what the owner was hiding. */
-export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
+export function PracticeReviewView({ review: r, lines }: { review: PracticeReview; lines: Line[] }) {
   return (
     <>
       <section aria-labelledby="problem-title" className="flex flex-col gap-3 rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
@@ -79,6 +111,7 @@ export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
             </>
           )}
         </p>
+        {r.problem.found && <InTheCall quote={r.problem.found} lines={lines} />}
       </section>
 
       <Panel aria-labelledby="numbers-title">
@@ -89,7 +122,7 @@ export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
               <Mark found={!!n.found} />
               <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="m-0 text-sm font-bold text-pw-ink">{LEVER_NAMES[n.lever]}</h3>
-                <Result found={n.found} question={n.question} />
+                <Result found={n.found} question={n.question} lines={lines} />
               </div>
             </li>
           ))}
@@ -101,7 +134,7 @@ export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
           <PanelHead id="next-title" title="Next Step" />
           <div className="flex gap-3 px-4 pb-4 sm:px-5">
             <Mark found={!!r.nextStep} />
-            <Result found={r.nextStep} question="Can we set a time to go through it this week?" />
+            <Result found={r.nextStep} question={NEXT_STEP_QUESTION} lines={lines} />
           </div>
         </Panel>
         <Panel aria-labelledby="talk-title">
@@ -123,25 +156,32 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
   failed: "Review Failed",
 };
 
-/** A booking's practice calls, on its report. `names` holds the reps' names when an owner sees everyone's. */
-export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
+/** A booking's practice calls on its report, or the ones made from an industry. `names` holds the reps' names when an owner sees everyone's. */
+export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
+  const { rows, ...page } = pageOf(calls, query.calls);
   return (
     <Panel aria-labelledby="practice-title">
       <PanelHead id="practice-title" title="Practice Calls" />
       <ul className="m-0 list-none px-4 pb-2 sm:px-5">
-        {calls.map((c) => (
+        {rows.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0">
-            <Link href={`/app/practice/${c.bookingId}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
+            <Link href={`/app/practice/${c.bookingId ?? "industry"}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
+              {c.bookingId === null && c.owner.industry && <>{c.owner.industry} · </>}
               <LocalTime iso={c.startedAt} />
               {names[c.userId] && <> · {names[c.userId]}</>}
               {c.seconds !== null && <> · {clock(c.seconds)}</>}
             </Link>
-            <span className="flex flex-wrap gap-2">
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {c.review ? (
                 <>
-                  <Chip>
+                  <span className="flex items-center gap-2 text-xs font-bold text-pw-ink2">
+                    <span className="flex gap-1" aria-hidden="true">
+                      {c.review.numbers.map((n) => (
+                        <span key={n.lever} title={LEVER_NAMES[n.lever]} className={cn("h-1.5 w-4 rounded-full", n.found ? "bg-pw-accent" : "bg-pw-line")} />
+                      ))}
+                    </span>
                     {numbersFound(c.review)} Of {c.review.numbers.length} Numbers
-                  </Chip>
+                  </span>
                   <Chip tone={c.review.problem.found ? "good" : "warn"}>{c.review.problem.found ? "Problem Found" : "Problem Missed"}</Chip>
                 </>
               ) : (
@@ -151,6 +191,7 @@ export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; na
           </li>
         ))}
       </ul>
+      <Pager of={page} param="calls" query={query} label="Practice Calls" />
     </Panel>
   );
 }
