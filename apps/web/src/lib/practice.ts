@@ -1,4 +1,4 @@
-import { type Line, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeQuote, type PracticeReview } from "@prepwon/domain";
+import { type Lever, type Line, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeQuote, type PracticeReview } from "@prepwon/domain";
 
 /** The industry and mood in a practice call's address, or null when either is not one we have. */
 export function practiceChoice(industry: string | undefined, mood: string | undefined) {
@@ -40,6 +40,30 @@ export function quotedAt(lines: Line[], quote: PracticeQuote): number | null {
     }
   }
   return best?.start ?? null;
+}
+
+/** What to ask when no next step was agreed. */
+export const NEXT_STEP_QUESTION = "Can we set a time to go through it this week?";
+
+/** What the user has not got in practice, to ask on the real call. */
+export interface PracticeMisses {
+  /** This booking's own practice, or how many recent calls in its industry when it was never practiced. */
+  from: "booking" | number;
+  numbers: { lever: Lever; question: string }[];
+  /** The question that finds the owner's problem. Only from this booking's own practice: another owner has another problem. */
+  problem: string | null;
+  nextStep: boolean;
+}
+
+/** The parts missed on most of these calls, or null when there are none. */
+export function practiceMisses(from: "booking" | "industry", reviews: PracticeReview[]): PracticeMisses | null {
+  const [latest] = reviews;
+  if (!latest) return null;
+  const mostly = (missed: (r: PracticeReview) => boolean) => reviews.filter(missed).length * 2 > reviews.length;
+  const numbers = latest.numbers.filter(({ lever }) => mostly((r) => !r.numbers.find((n) => n.lever === lever)?.found)).map(({ lever, question }) => ({ lever, question }));
+  const problem = from === "booking" && !latest.problem.found ? latest.problem.question : null;
+  const nextStep = mostly((r) => !r.nextStep);
+  return numbers.length || problem || nextStep ? { from: from === "booking" ? from : reviews.length, numbers, problem, nextStep } : null;
 }
 
 /** Seconds as a call timer shows them: 75 is "1:15". */

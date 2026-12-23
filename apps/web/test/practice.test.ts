@@ -3,12 +3,23 @@ import { type ControlDb, openControlDb } from "@prepwon/db";
 import type { Line, PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startNow, startOnArrival } from "@/lib/practice-start";
-import { bestByIndustry, clock, practiceAgain, practiceChoice, quotedAt } from "@/lib/practice";
-import { practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
+import { bestByIndustry, clock, practiceAgain, practiceChoice, practiceMisses, quotedAt } from "@/lib/practice";
+import { missedInPractice, practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
 const env = { PREPWON_API_URL: "https://api.test" };
 const answers = (status: number, body: unknown) => vi.fn<typeof fetch>(async () => Response.json(body, { status }));
+
+/** A review that found these numbers, and the problem and next step if asked. */
+function reviewed(found: string[], { problem = false, nextStep = false } = {}): PracticeReview {
+  const quote = { rep: "Q", owner: "A" };
+  return {
+    repPercent: 50,
+    numbers: (["leads", "conv", "tx", "sale", "margin"] as const).map((lever) => ({ lever, question: `Ask ${lever}?`, found: found.includes(lever) ? quote : null })),
+    problem: { lever: "conv", text: "Calls are missed.", question: "Ask the problem?", found: problem ? quote : null },
+    nextStep: nextStep ? quote : null,
+  };
+}
 
 describe("practice calls in the web app", () => {
   it("asks the server whether a call can start", async () => {
@@ -61,6 +72,17 @@ describe("practice calls in the web app", () => {
     expect(quotedAt([], { rep: "How many?", owner: "Sixty." })).toBeNull();
   });
 
+  it("counts a part as missed when most of the calls missed it, and a problem only from the booking's own practice", () => {
+    const all = reviewed(["leads", "conv", "tx", "sale", "margin"], { problem: true, nextStep: true });
+    expect(practiceMisses("booking", [])).toBeNull();
+    expect(practiceMisses("booking", [all])).toBeNull();
+    const poor = reviewed(["leads"]);
+    expect(practiceMisses("booking", [poor])).toMatchObject({ from: "booking", numbers: [{ lever: "conv" }, { lever: "tx" }, { lever: "sale" }, { lever: "margin", question: "Ask margin?" }], problem: "Ask the problem?", nextStep: true });
+    expect(practiceMisses("industry", [all, poor])).toBeNull();
+    expect(practiceMisses("industry", [all, poor, poor])).toMatchObject({ from: 3, problem: null, nextStep: true });
+    expect(practiceMisses("industry", [all, poor, poor])?.numbers.map((n) => n.lever)).toEqual(["conv", "tx", "sale", "margin"]);
+  });
+
   it("shows seconds as a call timer", () => {
     expect([0, 9, 75, 900].map(clock)).toEqual(["0:00", "0:09", "1:15", "15:00"]);
   });
@@ -110,6 +132,31 @@ describe("past practice calls", () => {
     await db.execute({ sql: "UPDATE practice_calls SET transcript = ? WHERE id = 'a'", args: [JSON.stringify(lines)] });
     expect((await practiceCall(db, "a", viewer, NOW))?.lines).toEqual(lines);
     expect(await practiceCall(db, "a", { userId: "other", owner: false }, NOW)).toBeNull();
+  });
+
+  it("takes what was missed from the user's latest practice of the booking, else from their calls in its industry", async () => {
+    const { db } = await orgDb();
+    let n = 0;
+    const add = (userId: string, bookingId: string | null, industry: string, startedAgo: number, review: PracticeReview) =>
+      db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, 'ready', ?, ?)",
+        args: [`m${n++}`, bookingId, userId, JSON.stringify({ industry }), ago(startedAgo), ago(startedAgo), JSON.stringify(review), ago(startedAgo)],
+      });
+    const missed = async (userId = "rep", industry: string | null = "Residential roofing contractor") => (await missedInPractice(db, { bookingId: "bk1", industry, userId }))?.numbers.map((m) => m.lever) ?? null;
+    expect(await missed()).toBeNull();
+    await add("rep", null, "Dental", 10, reviewed([]));
+    expect(await missed()).toBeNull();
+    // Only the latest three in the industry count.
+    await add("rep", null, "Roofing", 90, reviewed([]));
+    for (const at of [80, 70, 60]) await add("rep", null, "Roofing", at, reviewed(["leads", "conv", "tx", "sale"]));
+    expect(await missed()).toEqual(["margin"]);
+    expect(await missed("rep", null)).toBeNull();
+    expect(await missed("teammate")).toBeNull();
+    // Practicing this booking replaces them, and a better call takes the marks away.
+    await add("rep", "bk1", "Roofing", 50, reviewed(["margin"]));
+    expect(await missed()).toEqual(["leads", "conv", "tx", "sale"]);
+    await add("rep", "bk1", "Roofing", 40, reviewed(["leads", "conv", "tx", "sale", "margin"], { problem: true, nextStep: true }));
+    expect(await missed()).toBeNull();
   });
 
   it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {

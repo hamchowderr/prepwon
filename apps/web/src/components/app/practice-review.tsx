@@ -2,7 +2,7 @@ import type { Line, PracticeQuote, PracticeReview } from "@prepwon/domain";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
-import { clock, numbersFound, quotedAt } from "@/lib/practice";
+import { clock, NEXT_STEP_QUESTION, numbersFound, quotedAt } from "@/lib/practice";
 import type { PracticeCall, ReviewState } from "@/lib/server/practice";
 import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
@@ -132,7 +132,7 @@ export function PracticeReviewView({ review: r, lines }: { review: PracticeRevie
           <PanelHead id="next-title" title="Next Step" />
           <div className="flex gap-3 px-4 pb-4 sm:px-5">
             <Mark found={!!r.nextStep} />
-            <Result found={r.nextStep} question="Can we set a time to go through it this week?" lines={lines} />
+            <Result found={r.nextStep} question={NEXT_STEP_QUESTION} lines={lines} />
           </div>
         </Panel>
         <Panel aria-labelledby="talk-title">

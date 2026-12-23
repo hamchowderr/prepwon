@@ -4,6 +4,7 @@ import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/compon
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
 import { LEVER_NAMES } from "@/lib/levers";
+import { NEXT_STEP_QUESTION, type PracticeMisses } from "@/lib/practice";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
@@ -60,6 +61,37 @@ const QUESTION_CHIPS: Record<ReportQuestion["from"], { label: string; tone?: "ac
   usual: { label: "Usual In Their Industry" },
 };
 
+const MISSED_CHIP = <Chip tone="warn">Missed In Practice</Chip>;
+
+/** Puts what was missed first, keeping the order otherwise. */
+const missedFirst = <T,>(list: T[], missed: (item: T) => boolean): T[] => [...list.filter(missed), ...list.filter((i) => !missed(i))];
+
+/** What the signed-in user did not get in practice, with the question to ask for each. Nobody else sees it. */
+function MissedPanel({ missed: m }: { missed: PracticeMisses }) {
+  const rows = [
+    ...(m.problem ? [{ name: "Their Problem", question: m.problem }] : []),
+    ...m.numbers.map((n) => ({ name: LEVER_NAMES[n.lever], question: n.question })),
+    ...(m.nextStep ? [{ name: "Next Step", question: NEXT_STEP_QUESTION }] : []),
+  ];
+  return (
+    <Panel aria-labelledby="missed-title">
+      <PanelHead
+        id="missed-title"
+        title="Missed In Practice"
+        aside={m.from === "booking" ? "From your last practice of this call" : m.from === 1 ? "From your last practice call in this industry" : `From your last ${m.from} practice calls in this industry`}
+      />
+      <ul className="m-0 list-none px-4 pb-2 sm:px-5">
+        {rows.map((r) => (
+          <li key={r.name} className="flex flex-col gap-0.5 border-t border-pw-line py-2 first:border-t-0 lg:flex-row lg:items-baseline lg:gap-4">
+            <span className="flex-none text-sm font-bold text-pw-ink lg:w-56">{r.name}</span>
+            <span className="text-[0.9375rem] text-pw-ink2">“{r.question}”</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
 
@@ -71,12 +103,15 @@ export function ReportView({
   call,
   practice = false,
   actions,
+  missed = null,
   practiceCalls,
   afterCall,
 }: {
   call: BookedCall;
   practice?: boolean;
   actions?: React.ReactNode;
+  /** What the user missed in practice, marked until the meeting is over. */
+  missed?: PracticeMisses | null;
   practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
 }) {
@@ -84,6 +119,9 @@ export function ReportView({
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
   const questions = report?.questions ?? [];
+  const ahead = report && !call.cancelledAt && !isOver(call) ? missed : null;
+  const missedProblem = (p: { ask: string }) => p.ask === ahead?.problem;
+  const missedNumber = (n: { lever: string }) => !!ahead?.numbers.some((m) => m.lever === n.lever);
 
   return (
     <div className="flex flex-col gap-5">
@@ -135,6 +173,8 @@ export function ReportView({
         </div>
       </div>
 
+      {ahead && <MissedPanel missed={ahead} />}
+
       <Tabs defaultValue={afterCall && (isOver(call) || !report) ? "after" : questions.length ? "questions" : "problems"} className="gap-4">
         <TabsList aria-label="Report" className="max-w-full flex-wrap justify-start gap-1 rounded-pw-14 bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto sm:rounded-full">
           {questions.length > 0 && (
@@ -170,8 +210,9 @@ export function ReportView({
               <ol aria-label="Questions To Open With" className="m-0 list-none px-5 pb-2">
                 {questions.map((q) => (
                   <li key={q.ask} className="flex flex-col gap-1.5 border-t border-pw-line py-4 first:border-t-0">
-                    <div>
+                    <div className="flex flex-wrap gap-2">
                       <Chip tone={QUESTION_CHIPS[q.from].tone}>{QUESTION_CHIPS[q.from].label}</Chip>
+                      {missedProblem(q) && MISSED_CHIP}
                     </div>
                     <p className="m-0 font-serif text-xl leading-snug text-pw-ink">“{q.ask}”</p>
                     <p className="m-0 text-sm text-pw-ink2">{q.why}</p>
@@ -240,11 +281,12 @@ export function ReportView({
                   <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">The research did not point to a problem. Ask the numbers and listen for one.</p>
                 ) : (
                   <ol className="m-0 list-none px-5 pb-2">
-                    {report.problems.map((p, i) => (
+                    {missedFirst(report.problems, missedProblem).map((p, i) => (
                       <li key={`${p.lever}-${i}`} className="flex flex-col gap-1.5 border-t border-pw-line py-4 first:border-t-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <Chip tone="accent">{LEVER_NAMES[p.lever]}</Chip>
                           <Chip>{p.basis === "business" ? "This Business" : "Their Industry"}</Chip>
+                          {missedProblem(p) && MISSED_CHIP}
                         </div>
                         <p className="m-0 text-[0.9375rem] text-pw-ink">{p.problem}</p>
                         <p className="m-0 font-serif text-xl leading-snug text-pw-ink">“{p.ask}”</p>
@@ -271,10 +313,11 @@ export function ReportView({
               <Panel className="self-start">
                 <PanelHead title="Numbers To Ask For" aside="The profit formula runs on what they say" />
                 <ul className="m-0 list-none px-5 pb-2">
-                  {report.numbersToAsk.map((n) => (
+                  {missedFirst(report.numbersToAsk, missedNumber).map((n) => (
                     <li key={n.lever} className="flex flex-col gap-0.5 border-t border-pw-line py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-4">
                       <span className="w-40 flex-none text-sm font-bold text-pw-ink">{n.name}</span>
                       <span className="text-[0.9375rem] text-pw-ink2">{n.question}</span>
+                      {missedNumber(n) && <span className="flex-none">{MISSED_CHIP}</span>}
                       {n.usual !== undefined && (
                         <span className="text-sm whitespace-nowrap text-pw-ink3 sm:ml-auto">{n.usual === null ? "Ask" : `Usual ${fmt(n.lever, n.usual)}`}</span>
                       )}
