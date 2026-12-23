@@ -24,6 +24,7 @@ import { type ModelMeter, withModelMeter } from '@prepwon/models';
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
 import { callNotesAgent } from './aftercall/notes.ts';
 import { NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NAMES, SLACK_CALLBACK_PATH } from './notices/channels.ts';
+import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
@@ -87,6 +88,8 @@ export interface ServerDeps {
   afterCall?: AfterCallEvents;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
+  /** Tells reps when a prospect opens or accepts a follow-up page. Without it, no one is told. */
+  notify?: Notify;
   /** Practice calls through LiveKit. Without it, those routes answer 503. */
   practice?: PracticeConfig | null;
   /** Finds the lines practice reviews are built from. Default: the practice review agent. */
@@ -203,6 +206,7 @@ export function createHandlers({
   payLinks,
   afterCall,
   noticeChannels,
+  notify,
   practice,
   practiceReader,
   usage,
@@ -260,6 +264,7 @@ export function createHandlers({
       secret: screenSecret ?? '',
       appUrl: appUrl ?? publicUrl ?? '',
       payLinks,
+      notify,
     }),
     // Reps start their own practice calls, so members may write there.
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage, reader: practiceReader ?? practiceReviewAgent }),
@@ -389,7 +394,7 @@ export function createHandlers({
       const owner = a.role === 'owner';
 
       if (!calendarId && !action && a.method === 'GET') {
-        return json({ platforms: calendars.platforms, calendars: await calendars.list(orgId, owner ? null : a.userId) });
+        return json({ platforms: calendars.platforms, calendars: (await calendars.list(orgId, owner ? null : a.userId)).map((c) => ({ ...c, mine: c.userId === a.userId })) });
       }
       if (action === 'connect' && a.method === 'POST') {
         const b = await readBody(request, calendarConnectInput);
@@ -691,6 +696,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.practice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/practice', { method: 'ALL', ...open, handler: (c) => handlers.practiceIndustry(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/practice/:practiceId/review', {
       method: 'POST',
       ...open,

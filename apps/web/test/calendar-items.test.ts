@@ -28,6 +28,10 @@ describe("meetingColor", () => {
     expect(meetingColor(ev({ bot: "failed" }))).toBe("red");
     expect(meetingColor(ev({ decision: { record: false, reason: "internal_only" }, salesCall: false }))).toBe("gray");
     expect(meetingColor(ev({ skipped: "event" }))).toBe("gray");
+    const phone = { decision: { record: false, reason: "no_link" } as const, bot: null };
+    expect(meetingColor(ev(phone))).toBe("purple");
+    expect(meetingColor(ev({ ...phone, salesCall: false }))).toBe("gray");
+    expect(meetingColor(ev({ ...phone, skipped: "event" }))).toBe("gray");
   });
 });
 

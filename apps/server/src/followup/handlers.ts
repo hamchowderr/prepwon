@@ -5,6 +5,7 @@ import type { ControlDb } from '@prepwon/db';
 import { type FollowUpPage, priceLines, SECTION_HEADINGS, SECTION_KINDS, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
+import type { Notify } from '../notices/store.ts';
 import { draftFollowUp } from './draft.ts';
 import { draftFollowUpEmail } from './email.ts';
 import type { PayLinksFor } from './pay.ts';
@@ -34,6 +35,8 @@ export interface FollowUpDeps {
   appUrl: string;
   /** Makes pay links in the org's own Stripe; absent when the server has no Stripe connection set up. */
   payLinks?: PayLinksFor | null;
+  /** Tells the rep about the prospect's first open and their accept. */
+  notify?: Notify;
 }
 
 /** Whether the org's Stripe can make pay links: off on this server, not connected, or connected. */
@@ -79,7 +82,7 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-export function createFollowUpHandlers({ control, access, files, agent, emailAgent, secret, appUrl, payLinks }: FollowUpDeps): FollowUpHandlers {
+export function createFollowUpHandlers({ control, access, files, agent, emailAgent, secret, appUrl, payLinks, notify }: FollowUpDeps): FollowUpHandlers {
   const link = (orgId: string, bookingId: string) => `${appUrl}/f/${orgId}/${bookingId}?token=${followUpToken(secret, orgId, bookingId)}`;
 
   /** The org's Stripe link maker; a Composio failure reads as not connected rather than failing the request. */
@@ -122,6 +125,22 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
       console.error(`[FOLLOW-UP] pay link failed for ${f.bookingId}: ${error instanceof Error ? error.message : String(error)}`);
       return "Stripe didn't make a pay link just now. Try again, or paste a link of your own.";
     }
+  }
+
+  /**
+   * Tells the call's rep, or everyone when no one calendar holds the call,
+   * without making the prospect wait. The name is the booking's, never what
+   * the visitor typed.
+   */
+  function tell(orgId: string, store: FollowUpStore, f: FollowUp, kind: 'page_opened' | 'page_accepted') {
+    if (!notify) return;
+    const { name, company } = f.page.to;
+    const who = company && company !== name ? `${name} at ${company}` : name;
+    const text = kind === 'page_opened' ? `${who} opened the page you sent.` : `${who} accepted your plan.`;
+    void store
+      .rep(f.bookingId)
+      .then((userId) => notify(orgId, { userId, kind, text, link: `/app/report/${f.bookingId}` }))
+      .catch((error: unknown) => console.error(`[FOLLOW-UP] notice failed for ${f.bookingId}: ${error instanceof Error ? error.message : String(error)}`));
   }
 
   return {
@@ -212,7 +231,8 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
     },
 
     async followUpPublic(request, orgId, bookingId, accept) {
-      const token = new URL(request.url).searchParams.get('token') ?? '';
+      const params = new URL(request.url).searchParams;
+      const token = params.get('token') ?? '';
       if (!secret || !files || !sameToken(token, followUpToken(secret, orgId, bookingId))) return json({ error: 'not_found' }, 404);
       if (!(await control.getOrg(orgId))) return json({ error: 'not_found' }, 404);
       const store = followUpStore(await control.openOrgDb(orgId), files, orgId);
@@ -221,13 +241,15 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
 
       if (!accept) {
         if (request.method.toUpperCase() !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-        await store.opened(bookingId);
+        // A chat app fetching the link's preview, or someone at the agency checking the page, is not the prospect.
+        const prospect = params.get('preview') !== '1' && 'error' in (await access(request, orgId));
+        if (prospect && (await store.opened(bookingId))) tell(orgId, store, f, 'page_opened');
         return json({ page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.pay?.url ?? null });
       }
       if (request.method.toUpperCase() !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const parsed = acceptInput.safeParse(await readJson(request));
       if (!parsed.success) return json({ error: 'invalid', message: 'Type your name to accept' }, 400);
-      await store.accept(bookingId, parsed.data.name);
+      if (await store.accept(bookingId, parsed.data.name)) tell(orgId, store, f, 'page_accepted');
       const after = await store.read(bookingId);
       return json({ acceptedAt: after?.acceptedAt ?? null, acceptedName: after?.acceptedName ?? null, payUrl: after?.pay?.url ?? null });
     },

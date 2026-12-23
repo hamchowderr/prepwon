@@ -259,8 +259,8 @@ export async function moveCall(company: string, minutes: number) {
   }
 }
 
-/** Practice calls the owner made for bk1: one reviewed, one whose review failed, one too short. */
-export async function seedPracticeCalls(company: string) {
+/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short. */
+export async function seedPracticeCalls(company: string, bookingId: string | null = "bk1") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
@@ -281,6 +281,15 @@ export async function seedPracticeCalls(company: string) {
       problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
       nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },
     };
+    const said = (rep: boolean, text: string, at: number) => ({ speaker: rep ? "You" : "Robin Example", text, at, rep });
+    const transcript = JSON.stringify([
+      said(false, "Hello, Robin Example speaking.", 1),
+      said(true, "Thanks for taking my call.", 4),
+      said(true, "How many calls come in each month?", 65),
+      said(false, "About sixty, give or take.", 69),
+      said(true, "Shall I call you Friday at ten?", 340),
+      said(false, "Friday at ten works.", 344),
+    ]);
     const calls = [
       ["pc-ready", 372, "ready", JSON.stringify(review)],
       ["pc-failed", 240, "failed", null],
@@ -289,8 +298,8 @@ export async function seedPracticeCalls(company: string) {
     for (const [i, [id, seconds, status, content]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, 'bk1', ?, 'done', '{}', '[]', ?, ?, ?, ?, ?, ?, ?)",
-        args: [id, userId, seconds, at, at, at, status, content, at],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at],
       });
     }
   } finally {

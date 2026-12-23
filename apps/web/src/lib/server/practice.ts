@@ -1,5 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
-import type { PracticeReview } from "@prepwon/domain";
+import { type Line, matchPlaybook, PLAYBOOK_TEMPLATES, type PracticeReview } from "@prepwon/domain";
+import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -7,15 +8,15 @@ type Env = Record<string, string | undefined>;
 /** `ready`: a practice call can start. `waiting`: the report is not made yet. `off`: practice calls are not set up. */
 export type PracticeState = "ready" | "waiting" | "off";
 
-/** Asks the API server whether a rep can practice this booking's call. */
+/** Asks the API server whether a rep can practice this booking's call, or an industry's with a null booking. */
 export async function practiceState(
   orgId: string,
-  bookingId: string,
+  bookingId: string | null,
   cookie: string | null,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
 ): Promise<PracticeState> {
-  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/practice`, { cookie }, env, fetcher);
+  const res = await forward(`/orgs/${orgId}${bookingId === null ? "" : `/bookings/${encodeURIComponent(bookingId)}`}/practice`, { cookie }, env, fetcher);
   if (!res.ok) return "off";
   return ((await res.json()) as { ready: boolean }).ready ? "ready" : "waiting";
 }
@@ -37,6 +38,8 @@ export type ReviewState = "arriving" | "lost" | "writing" | "ready" | "failed" |
 export interface PracticeCall {
   id: string;
   bookingId: string | null;
+  /** Who the owner was; null parts on a call saved without them. */
+  owner: { name: string | null; industry: string | null; manner: string | null };
   userId: string;
   startedAt: string;
   seconds: number | null;
@@ -50,6 +53,8 @@ const LOST_MS = 20 * 60_000;
 /** The server lets a review be run again after two minutes. */
 const STUCK_MS = 2 * 60_000;
 
+const text = (v: unknown) => (typeof v === "string" ? v : null);
+
 function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
   const since = (v: unknown) => now - Date.parse(String(v));
   const saved = r.review_status as "writing" | "ready" | "failed" | "short" | null;
@@ -59,6 +64,7 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
   return {
     id: String(r.id),
     bookingId: r.booking_id === null ? null : String(r.booking_id),
+    owner: { name: text(r.owner_name), industry: text(r.owner_industry), manner: text(r.owner_manner) },
     userId: String(r.user_id),
     startedAt: String(r.started_at ?? r.created_at),
     seconds: typeof r.seconds === "number" ? r.seconds : null,
@@ -67,21 +73,44 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
   };
 }
 
-const COLUMNS = "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at";
+const COLUMNS =
+  "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
 
-/** One practice call the viewer may see, or null. */
-export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<PracticeCall | null> {
-  const r = (await db.execute({ sql: `SELECT ${COLUMNS} FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
-  return r ? toPracticeCall(r, now) : null;
+/** One practice call the viewer may see, with everything said on it, or null. */
+export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[] }) | null> {
+  const r = (await db.execute({ sql: `SELECT ${COLUMNS}, transcript FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
+  return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]) } : null;
 }
 
-/** A booking's practice calls that connected, newest first. */
-export async function practiceCalls(db: Db, bookingId: string, viewer: Viewer, now = Date.now()): Promise<PracticeCall[]> {
+/** A booking's practice calls that connected, newest first. A null booking gives the calls made from an industry. */
+export async function practiceCalls(db: Db, bookingId: string | null, viewer: Viewer, now = Date.now()): Promise<PracticeCall[]> {
   const { rows } = await db.execute({
-    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id = ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC LIMIT 20`,
+    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id IS ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC LIMIT 20`,
     args: [bookingId, viewer.owner, viewer.userId],
   });
   return rows.map((r) => toPracticeCall(r, now));
+}
+
+/** How many calls in the industry stand in for a booking that was never practiced. */
+const STAND_IN_CALLS = 3;
+
+/**
+ * What the user missed in practice and should ask on this booking's call: from
+ * their latest reviewed practice of it, or from their latest calls in its industry.
+ */
+export async function missedInPractice(db: Db, { bookingId, industry, userId }: { bookingId: string; industry: string | null; userId: string }): Promise<PracticeMisses | null> {
+  const { rows } = await db.execute({
+    sql: `SELECT booking_id, review, json_extract(owner, '$.industry') AS industry FROM practice_calls
+      WHERE user_id = ? AND review_status = 'ready' ORDER BY booking_id IS ? DESC, started_at DESC LIMIT 100`,
+    args: [userId, bookingId],
+  });
+  const review = (r: (typeof rows)[number]) => JSON.parse(String(r.review)) as PracticeReview;
+  if (rows[0]?.booking_id === bookingId) return practiceMisses("booking", [review(rows[0])]);
+  // A report's industry is free text, so both sides are compared by the playbook they match.
+  const playbook = (name: unknown) => (typeof name === "string" ? matchPlaybook(name, PLAYBOOK_TEMPLATES)?.id : undefined);
+  const wanted = playbook(industry);
+  if (!wanted) return null;
+  return practiceMisses("industry", rows.filter((r) => playbook(r.industry) === wanted).slice(0, STAND_IN_CALLS).map(review));
 }
 
 /** Asks the API server to write a failed review again. */
