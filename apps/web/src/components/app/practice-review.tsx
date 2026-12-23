@@ -53,25 +53,6 @@ function InTheCall({ quote, lines, className }: { quote: PracticeQuote; lines: L
   );
 }
 
-/** Everything said on the call. A quote's link lands on its line, which is marked. */
-export function PracticeConversation({ lines }: { lines: Line[] }) {
-  return (
-    <Panel aria-labelledby="conversation-title">
-      <PanelHead id="conversation-title" title="The Full Conversation" />
-      <ol className="m-0 list-none px-2 pb-3 sm:px-3">
-        {lines.map((l, i) => (
-          <li key={i} id={`line-${i}`} className="flex scroll-mt-20 gap-3 rounded-pw-10 px-2 py-2 text-[0.9375rem] target:bg-pw-hl">
-            <span className="w-10 flex-none text-xs leading-6 text-pw-ink3 tabular-nums">{clock(Math.floor(l.at))}</span>
-            <p className="m-0 min-w-0 break-words text-pw-ink2">
-              <b className="text-pw-ink">{l.rep ? "You" : "Owner"}:</b> {l.text}
-            </p>
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  );
-}
-
 /** The rep's line and the owner's reply, or the question that would have got one. */
 function Result({ found, question, lines }: { found: PracticeQuote | null; question: string; lines: Line[] }) {
   if (!found)

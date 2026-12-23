@@ -517,16 +517,46 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     }
     if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/practice$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
-      if (req.method === "GET") return send(200, { ready: true });
+      if (req.method === "GET") return send(200, { ready: true, audio: true });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
     }
     // Practice with no booking: the server makes the owner up and answers who they are.
     if (/^\/orgs\/[^/]+\/practice$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
-      if (req.method === "GET") return send(200, { ready: true });
+      if (req.method === "GET") return send(200, { ready: true, audio: true });
       const { industry, manner } = JSON.parse(body) as { industry?: string; manner?: string };
       if (industry !== "dental" || manner !== "burned") return send(400, { error: "invalid" });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token", owner: { name: "Robin Example", business: "Example Dental" } });
+    }
+    // A call's sound: ten seconds of silence that begin two seconds into the call.
+    if (url.pathname === "/silence.wav") {
+      const pcm = Buffer.alloc(8000 * 10, 128);
+      const head = Buffer.alloc(44);
+      head.write("RIFF", 0);
+      head.writeUInt32LE(36 + pcm.length, 4);
+      head.write("WAVEfmt ", 8);
+      head.writeUInt32LE(16, 16);
+      head.writeUInt16LE(1, 20);
+      head.writeUInt16LE(1, 22);
+      head.writeUInt32LE(8000, 24);
+      head.writeUInt32LE(8000, 28);
+      head.writeUInt16LE(1, 32);
+      head.writeUInt16LE(8, 34);
+      head.write("data", 36);
+      head.writeUInt32LE(pcm.length, 40);
+      const file = Buffer.concat([head, pcm]);
+      const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
+      const from = Number(range?.[1] ?? 0);
+      const to = range?.[2] ? Number(range[2]) : file.length - 1;
+      res.writeHead(range ? 206 : 200, { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range && { "content-range": `bytes ${from}-${to}/${file.length}` }) });
+      return void res.end(file.subarray(from, to + 1));
+    }
+    const heard = url.pathname.match(/^\/orgs\/[^/]+\/practice\/([^/]+)\/audio$/);
+    if (heard) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "DELETE") return send(204, null);
+      if (heard[1] === "pc-failed") return send(200, { state: "failed" });
+      return send(200, { state: "ready", url: `http://${req.headers.host}/silence.wav`, offset: 2 });
     }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

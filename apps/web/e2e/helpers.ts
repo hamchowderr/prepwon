@@ -565,16 +565,16 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
       said(false, "Friday at ten works.", 344),
     ]);
     const calls = [
-      ["pc-ready", 372, "ready", JSON.stringify(review)],
-      ["pc-failed", 240, "failed", null],
-      ["pc-short", 21, "short", null],
-      ["pc-unheard", 182, "short", null],
+      ["pc-ready", 372, "ready", JSON.stringify(review), "recording"],
+      ["pc-failed", 240, "failed", null, "recording"],
+      ["pc-short", 21, "short", null, null],
+      ["pc-unheard", 182, "short", null, null],
     ] as const;
-    for (const [i, [id, seconds, status, content]] of calls.entries()) {
+    for (const [i, [id, seconds, status, content, sound]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at, audio_status) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at, sound],
       });
     }
   } finally {

@@ -1,12 +1,13 @@
 import { PRACTICE_INDUSTRIES, PRACTICE_MANNERS } from "@prepwon/domain";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { PageTitle } from "@/components/app/parts";
 import { PracticePicker } from "@/components/app/practice-picker";
 import { PracticeProgressPanel, TeamProgressPanel } from "@/components/app/practice-progress";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { bestByIndustry } from "@/lib/practice";
 import { callsToPractice } from "@/lib/server/calls";
-import { practiceCalls, progressByUser } from "@/lib/server/practice";
+import { practiceCalls, practiceState, progressByUser } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
@@ -22,7 +23,7 @@ export default async function PracticePage({ searchParams }: { searchParams: Pro
   const { control } = await services();
   const viewer = { userId: user.id, owner: org.role === "owner" };
   const db = await control.openOrgDb(org.id);
-  const [coming, calls, progress, team] = await Promise.all([callsToPractice(db), practiceCalls(db, null, viewer), progressByUser(db, viewer), viewer.owner ? teamView(control, org.id) : null]);
+  const [{ audio }, coming, calls, progress, team] = await Promise.all([practiceState(org.id, null, (await headers()).get("cookie")), callsToPractice(db), practiceCalls(db, null, viewer), progressByUser(db, viewer), viewer.owner ? teamView(control, org.id) : null]);
   const members = (team?.members ?? []).map((m) => ({ id: m.userId, name: m.name || m.email }));
   const others = members.filter((m) => m.id !== user.id);
   const names = Object.fromEntries(others.map((m) => [m.id, m.name]));
@@ -39,6 +40,7 @@ export default async function PracticePage({ searchParams }: { searchParams: Pro
     <div className="flex flex-col gap-4 p-4 sm:px-5">
       <PageTitle title="Practice" lede="Prepwon plays one of your prospects, or an owner from any industry." />
       <PracticePicker
+        audio={audio}
         prospects={prospects}
         industry={PRACTICE_INDUSTRIES.find((i) => i.name === last?.industry)?.id ?? "roofing"}
         mood={PRACTICE_MANNERS.find((m) => m.id === last?.manner)?.id ?? PRACTICE_MANNERS[0].id}

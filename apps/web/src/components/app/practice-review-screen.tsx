@@ -4,9 +4,10 @@ import { runReviewAgain } from "@/app/app/practice/actions";
 import { clock } from "@/lib/practice";
 import type { PracticeCall } from "@/lib/server/practice";
 import { cn } from "@/lib/utils";
+import { CallConversation, type SoundState } from "./call-conversation";
 import { LocalTime } from "./local-time";
 import { PageTitle, primaryAction, secondaryAction } from "./parts";
-import { PracticeConversation, PracticeReviewView, ReviewPending } from "./practice-review";
+import { PracticeReviewView, ReviewPending } from "./practice-review";
 
 /** One practice call's review, or where it stands. */
 export function PracticeReviewScreen({
@@ -17,7 +18,7 @@ export function PracticeReviewScreen({
   under,
   rerun,
 }: {
-  practice: PracticeCall & { lines: Line[] };
+  practice: PracticeCall & { lines: Line[]; sound: SoundState | null };
   /** The owner on the call. */
   who: string;
   back: { href: string; label: string };
@@ -67,7 +68,7 @@ export function PracticeReviewScreen({
             </ReviewPending>
           )}
         </div>
-        {practice.lines.length > 0 && <PracticeConversation lines={practice.lines} />}
+        {practice.lines.length > 0 && <CallConversation lines={practice.lines} sound={practice.sound && { address: `/api/practice/audio/${encodeURIComponent(practiceId)}`, state: practice.sound }} />}
       </div>
     </main>
   );

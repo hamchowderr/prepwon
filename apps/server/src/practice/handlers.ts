@@ -27,6 +27,7 @@ import { AccessToken, RoomAgentDispatch, RoomConfiguration, TokenVerifier, Track
 import { z } from 'zod';
 
 import type { UsageMeter } from '../usage/caps.ts';
+import type { PracticeAudio } from './audio.ts';
 import { findInPractice, type PracticeReader } from './review.ts';
 
 /**
@@ -66,6 +67,8 @@ export interface PracticeHandlers {
   beginPractice(request: Request): Promise<Response>;
   /** The voice worker sends the finished call. */
   finishPractice(request: Request): Promise<Response>;
+  /** A call's sound, for the rep who made it or an owner: GET answers where it stands and an address that plays it, DELETE removes it for good. */
+  practiceAudio(request: Request, orgId: string, practiceId: string): Promise<Response>;
   /** Runs a failed review again, for the rep who made the call or an owner. */
   rerunPracticeReview(request: Request, orgId: string, practiceId: string): Promise<Response>;
 }
@@ -74,6 +77,8 @@ export interface PracticeHandlerDeps {
   control: ControlDb;
   access: (request: Request, orgId: string) => Promise<{ userId: string; method: string; role: string } | { error: Response }>;
   practice?: PracticeConfig | null;
+  /** Records calls. Without it they keep their words only. */
+  audio?: PracticeAudio | null;
   usage?: UsageMeter;
   /** Finds the lines a review is built from. */
   reader: PracticeReader;
@@ -106,7 +111,7 @@ function roomToken(practice: PracticeConfig, roomName: string, userId: string): 
   return token.toJwt();
 }
 
-export function createPracticeHandlers({ control, access, practice, usage, reader, now = () => new Date(), random }: PracticeHandlerDeps): PracticeHandlers {
+export function createPracticeHandlers({ control, access, practice, audio, usage, reader, now = () => new Date(), random }: PracticeHandlerDeps): PracticeHandlers {
   const unavailable = () => json({ error: 'unavailable', message: 'Practice calls are not set up on this server' }, 503);
 
   /**
@@ -127,6 +132,18 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
     } catch {
       return { error: json({ error: 'invalid' }, 400) };
     }
+  }
+
+  const fileOf = (orgId: string, id: string) => `practice/${orgId}/${id}.mp3`;
+
+  /** Records the call. The call goes on without its sound when that fails. */
+  async function record(recorder: PracticeAudio, orgId: string, id: string, roomName: string): Promise<void> {
+    const recordingId = await recorder.start(roomName, fileOf(orgId, id)).catch((error: unknown) => {
+      console.error(`[PRACTICE] sound not recorded for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    });
+    const db = await control.openOrgDb(orgId);
+    await db.execute({ sql: 'UPDATE practice_calls SET audio_status = ?, audio_id = ? WHERE id = ?', args: [recordingId ? 'recording' : 'failed', recordingId, id] });
   }
 
   /** Writes a finished call's review. A failure is kept on the call, so the rep can run it again. */
@@ -221,7 +238,7 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
         args: [bookingId],
       });
       if (!rows[0]) return json({ error: 'not_found' }, 404);
-      if (a.method === 'GET') return json({ ready: rows[0].content != null });
+      if (a.method === 'GET') return json({ ready: rows[0].content != null, audio: Boolean(audio) });
       if (rows[0].content == null) return json({ error: 'not_ready', message: 'Practice opens once this report is ready' }, 409);
       const over = await capped(orgId);
       if (over) return over;
@@ -237,7 +254,7 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
       if ('error' in a) return a.error;
       if (a.method !== 'POST' && a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       if (!practice) return unavailable();
-      if (a.method === 'GET') return json({ ready: true });
+      if (a.method === 'GET') return json({ ready: true, audio: Boolean(audio) });
       const picked = choice.safeParse(await request.json().catch(() => null));
       if (!picked.success) return json({ error: 'invalid' }, 400);
       const over = await capped(orgId);
@@ -266,6 +283,41 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
       return json({ ...(await open(practice, db, { orgId, userId: a.userId, bookingId: null, owner })), owner: { name, business } }, 201);
     },
 
+    async practiceAudio(request, orgId, id) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      if (a.method !== 'GET' && a.method !== 'DELETE') return json({ error: 'method_not_allowed' }, 405);
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({ sql: 'SELECT user_id, started_at, audio_status, audio_id, audio_offset FROM practice_calls WHERE id = ?', args: [id] });
+      const call = rows[0];
+      if (!call?.audio_status || (call.user_id !== a.userId && a.role !== 'owner')) return json({ error: 'not_found' }, 404);
+      if (!audio) return unavailable();
+      const file = fileOf(orgId, id);
+      try {
+        if (a.method === 'DELETE') {
+          if (call.audio_status !== 'ready') return json({ error: 'not_ready' }, 409);
+          await audio.remove(file);
+          await db.execute({ sql: "UPDATE practice_calls SET audio_status = 'deleted' WHERE id = ?", args: [id] });
+          return new Response(null, { status: 204 });
+        }
+        let state = String(call.audio_status);
+        let offset = Number(call.audio_offset ?? 0);
+        // LiveKit finishes the file a few seconds after the call, so it is looked for when someone wants to play it.
+        if (state === 'recording') {
+          const found = await audio.look(String(call.audio_id), file);
+          if (found.state !== 'recording') {
+            state = found.state;
+            if (found.state === 'ready' && found.startedAt) offset = Math.max(0, (found.startedAt.getTime() - Date.parse(String(call.started_at))) / 1000);
+            await db.execute({ sql: "UPDATE practice_calls SET audio_status = ?, audio_offset = ? WHERE id = ? AND audio_status = 'recording'", args: [state, offset, id] });
+          }
+        }
+        return json(state === 'ready' ? { state, url: await audio.link(file), offset } : { state });
+      } catch (error) {
+        console.error(`[PRACTICE] sound not reached for ${id}: ${error instanceof Error ? error.message : String(error)}`);
+        return json({ error: 'unavailable', message: 'The sound could not be reached' }, 502);
+      }
+    },
+
     async rerunPracticeReview(request, orgId, id) {
       const a = await access(request, orgId);
       if ('error' in a) return a.error;
@@ -291,11 +343,15 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
         args: [sent.data.room, hash(sent.data.room), at],
       });
       if (!rows[0]) return json({ error: 'forbidden' }, 403);
-      const db = await control.openOrgDb(String(rows[0].org_id));
+      const orgId = String(rows[0].org_id);
+      const id = String(rows[0].practice_id);
+      const db = await control.openOrgDb(orgId);
       const call = await db.execute({
         sql: "UPDATE practice_calls SET status = 'live', started_at = ? WHERE id = ? RETURNING owner",
-        args: [at, String(rows[0].practice_id)],
+        args: [at, id],
       });
+      // Not waited for: the owner answers at once.
+      if (audio) void record(audio, orgId, id, sent.data.room).catch((error: unknown) => console.error(`[PRACTICE] sound not saved for ${id}: ${error instanceof Error ? error.message : String(error)}`));
       const owner = JSON.parse(String(call.rows[0]!.owner)) as PracticeOwner;
       return json({ prompt: practicePrompt(owner), opening: practiceOpening(owner) } satisfies PracticeBrief);
     },

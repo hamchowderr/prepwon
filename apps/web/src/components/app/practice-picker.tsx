@@ -12,6 +12,7 @@ import { LocalTime } from "@/components/app/local-time";
 import { Panel, PanelHead, primaryAction } from "@/components/app/parts";
 import { Input } from "@/components/ui/input";
 import { pageOf } from "@/lib/paging";
+import { practiceNotice } from "@/lib/practice";
 import { startOnArrival } from "@/lib/practice-start";
 import { cn } from "@/lib/utils";
 
@@ -53,11 +54,14 @@ const INDUSTRY_TILES = [...PRACTICE_INDUSTRIES, { id: "surprise", name: "Surpris
 
 /** Who to call: the prospects coming up and every industry on one side, and the owner about to pick up on the other. */
 export function PracticePicker({
+  audio,
   prospects,
   industry,
   mood: lastMood,
   best,
 }: {
+  /** The server keeps a call's sound too. */
+  audio: boolean;
   /** Soonest first. The next one is picked to start with. */
   prospects: PracticeProspect[];
   industry: PracticeIndustry;
@@ -210,7 +214,7 @@ export function PracticePicker({
           <Phone className="size-4" aria-hidden="true" />
           {going ? "Starting…" : "Start The Call"}
         </button>
-        <p className="m-0 text-xs text-pw-ink3">You talk to an AI playing the owner. What you both say is saved as text, with no audio, and the call ends at 15 minutes.</p>
+        <p className="m-0 text-xs text-pw-ink3">{practiceNotice(audio)}</p>
       </Panel>
     </div>
   );

@@ -468,4 +468,9 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'INSERT INTO notice_channels_next (user_id, platform, destination, install, label, created_at) SELECT user_id, platform, destination, install, label, created_at FROM notice_channels',
   'DROP TABLE notice_channels',
   'ALTER TABLE notice_channels_next RENAME TO notice_channels',
+  // A practice call's sound, null when none was recorded. `audio_id` is LiveKit's recording; `audio_offset` is how many
+  // seconds into the call it began. The file's place follows from the org and the call.
+  "ALTER TABLE practice_calls ADD COLUMN audio_status TEXT CHECK (audio_status IN ('recording', 'ready', 'failed', 'deleted'))",
+  'ALTER TABLE practice_calls ADD COLUMN audio_id TEXT',
+  'ALTER TABLE practice_calls ADD COLUMN audio_offset REAL',
 ];

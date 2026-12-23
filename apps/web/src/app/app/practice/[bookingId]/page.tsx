@@ -20,12 +20,13 @@ export default async function PracticePage({ params }: { params: Promise<{ booki
   const { control } = await services();
   const call = await bookedCall(await control.openOrgDb(org.id), bookingId);
   if (!call) notFound();
-  const state = await practiceState(org.id, bookingId, (await headers()).get("cookie"));
+  const { state, audio } = await practiceState(org.id, bookingId, (await headers()).get("cookie"));
   const report = call.report?.content;
   const back = { href: `/app/report/${bookingId}`, label: "Back To The Report" };
   if (state !== "ready" || !report) return <PracticeClosed waiting={state !== "off"} back={back} />;
   return (
     <PracticeRoom
+      audio={audio}
       start={{ url: `/api/practice/${bookingId}` }}
       back={back}
       reviews={`/app/practice/${bookingId}`}
