@@ -1,5 +1,8 @@
 import { cn } from "@/lib/utils";
 
+/** Every app page's frame: the same small margins and gaps, so pages line up and nothing floats in empty space. */
+export const pageFrame = "flex flex-col gap-4 p-4 sm:px-5";
+
 /** A flat card: surface colour, 1px line, 14px corners. */
 export function Panel({
   className,
@@ -25,7 +28,7 @@ export function PanelHead({
   id?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4 pb-3 sm:px-5", className)}>
+    <div className={cn("flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-3 pb-2 sm:px-5", className)}>
       <h2 id={id} className="m-0 text-base font-extrabold text-pw-ink">
         {title}
       </h2>
@@ -76,10 +79,10 @@ export function SampleNote({ children, className }: { children?: React.ReactNode
 
 export function PageTitle({ title, lede, aside }: { title: React.ReactNode; lede?: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex max-w-[48rem] flex-col gap-2">
-        <h1 className="m-0 font-serif text-[2rem] leading-[1.1] font-medium text-pw-ink sm:text-[2.5rem]">{title}</h1>
-        {lede && <p className="m-0 text-[0.9375rem] text-pw-ink2">{lede}</p>}
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex max-w-[48rem] flex-col gap-0.5">
+        <h1 className="m-0 font-serif text-[1.75rem] leading-[1.15] font-medium text-pw-ink">{title}</h1>
+        {lede && <p className="m-0 text-sm text-pw-ink2">{lede}</p>}
       </div>
       {aside}
     </div>
@@ -99,4 +102,4 @@ export function Logo({ src, alt, size = 20 }: { src: string; alt: string; size?:
 export const primaryAction =
   "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-pw-6 border-0 bg-pw-accent px-4 text-sm font-bold text-pw-on-accent no-underline transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 export const secondaryAction =
-  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-pw-6 border border-pw-ink3 bg-transparent px-4 text-sm font-bold text-pw-ink no-underline transition-colors hover:bg-pw-hl disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-pw-6 border border-pw-line bg-transparent px-4 text-sm font-bold text-pw-ink no-underline transition-colors hover:bg-pw-hl disabled:cursor-not-allowed disabled:opacity-60";

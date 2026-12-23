@@ -3,8 +3,8 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
-import { type Report, reportQuestions } from '@prepwon/domain';
-import { readableTranscript, type RecallClient } from '@prepwon/meetings';
+import { markSides, type Report, reportQuestions } from '@prepwon/domain';
+import { readableTranscript, type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
 
 import { draftFollowUp } from '../followup/draft.ts';
@@ -12,12 +12,14 @@ import { followUpStore, type PageFiles } from '../followup/store.ts';
 import { type EmailWriterDeps, writeFollowUpEmail } from '../followup/write-email.ts';
 import type { Notify } from '../notices/store.ts';
 import { type CallNotes, callNotesNote, writeCallNotes } from './notes.ts';
+import { type CallReader, reviewCall } from './review.ts';
 
 export interface AfterCallDeps {
   control: ControlDb;
   /** Reads recordings' transcripts; without it only calls the rep typed notes for can run. */
   recall?: RecallClient;
   notesWriter: Pick<Agent, 'generate'>;
+  callReader: CallReader;
   notify: Notify;
   /** Follow-up pages; without them no draft is made. */
   followUpFiles?: PageFiles;
@@ -59,9 +61,10 @@ export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report
 
 /**
  * After the call: read the transcript Recall made from the recording, or what
- * the rep typed when there is none, write the rep's notes, draft the follow-up page from them, add the notes to the
- * connected CRM and tell the rep. Each step retries alone; a follow-up or CRM
- * failure keeps the notes.
+ * the rep typed when there is none, write the rep's notes, draft the follow-up
+ * page from them, add the notes to the connected CRM, check a recorded call the
+ * way practice is checked and tell the rep. Each step retries alone; a
+ * follow-up, CRM or review failure keeps the notes.
  */
 export function createAfterCallWorkflow(deps: AfterCallDeps) {
   const now = deps.now ?? (() => new Date());
@@ -72,6 +75,13 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       sql: `UPDATE call_notes SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`,
       args: [...keys.map((k) => fields[k] ?? null), now().toISOString(), callId],
     });
+  };
+
+  /** The call's lines, with the company's own people marked as the rep. */
+  const sides = async (orgId: string, bookingId: unknown, parts: Parameters<typeof spokenLines>[0]) => {
+    const team = await deps.control.client.execute({ sql: 'SELECT u.name FROM org_members m JOIN auth_user u ON u.id = m.user_id WHERE m.org_id = ?', args: [orgId] });
+    const booking = typeof bookingId === 'string' ? (await (await deps.control.openOrgDb(orgId)).execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [bookingId] })).rows[0] : undefined;
+    return markSides(spokenLines(parts), team.rows.map((r) => String(r.name ?? '')), parse<{ prospectName?: string }>(booking?.payload)?.prospectName ?? null);
   };
 
   const load = createStep({
@@ -91,9 +101,10 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         const t = await deps.recall.getTranscript(String(row.transcript_id));
         const url = t.data?.download_url;
         if (!url) throw new Error('The transcript has no download link yet');
-        transcript = readableTranscript(await deps.recall.downloadTranscript(url));
+        const parts = await deps.recall.downloadTranscript(url);
+        transcript = readableTranscript(parts);
         if (!transcript) throw new Error('The transcript is empty: nobody spoke while the bot recorded.');
-        await set(orgId, callId, { transcript });
+        await set(orgId, callId, { transcript, lines: JSON.stringify(await sides(orgId, row.booking_id, parts)) });
       }
       return { ...who, transcript, typed: false };
     },
@@ -195,6 +206,16 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     },
   });
 
+  const review = createStep({
+    id: 'review-call',
+    inputSchema: Done,
+    outputSchema: Done,
+    execute: async ({ inputData }) => {
+      await reviewCall({ control: deps.control, reader: deps.callReader, now }, inputData.orgId, inputData.callId);
+      return inputData;
+    },
+  });
+
   const finish = createStep({
     id: 'notify',
     inputSchema: Done,
@@ -214,7 +235,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     },
   });
 
-  return createWorkflow({ id: 'afterCall', inputSchema: AfterCallInput, outputSchema: Done }).then(load).then(notes).then(followUp).then(crm).then(finish).commit();
+  return createWorkflow({ id: 'afterCall', inputSchema: AfterCallInput, outputSchema: Done }).then(load).then(notes).then(followUp).then(crm).then(review).then(finish).commit();
 }
 
 /**

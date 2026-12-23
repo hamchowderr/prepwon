@@ -1,6 +1,6 @@
 import type { Client } from "@libsql/client";
 import { callName } from "@/lib/call-name";
-import { LIVE_WINDOW, platformName } from "./calls";
+import { LIVE_WINDOW, platformName, recordingEnded } from "./calls";
 
 /** A call a meeting bot is on now, or joins soon: a booking's bot or a calendar meeting's bot. */
 export interface LiveCall {
@@ -49,7 +49,7 @@ function bookedName(r: Row): string {
 
 /**
  * Every call with a bot that started in the last two hours or starts in the
- * next 15 minutes, soonest first, for the whole team.
+ * next 15 minutes, soonest first, for the whole team. A call leaves the list when its recording ends.
  */
 export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date()): Promise<LiveCall[]> {
   const from = new Date(now.getTime() - LIVE_WINDOW.afterMs).toISOString();
@@ -59,7 +59,8 @@ export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date
       sql: `SELECT c.id AS call_id, b.id AS booking_id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at,
           (SELECT content FROM reports WHERE booking_id = b.id LIMIT 1) AS report
         FROM calls c JOIN bookings b ON b.id = c.booking_id
-        WHERE c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ?`,
+        WHERE c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ?
+          AND NOT ${recordingEnded("n.booking_id = b.id", "b.starts_at")}`,
       args: [from, to],
     }),
     db.execute({
@@ -67,7 +68,8 @@ export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date
           b.payload, b.prospect_email, b.prospect_website, b.cancelled_at,
           (SELECT content FROM reports WHERE booking_id = b.id LIMIT 1) AS report
         FROM calendar_bots k LEFT JOIN calendars cal ON cal.id = k.calendar_id LEFT JOIN bookings b ON b.id = k.booking_id
-        WHERE k.status = 'scheduled' AND k.starts_at >= ? AND k.starts_at <= ?`,
+        WHERE k.status = 'scheduled' AND k.starts_at >= ? AND k.starts_at <= ?
+          AND NOT ${recordingEnded("(n.id = k.id OR n.booking_id = k.booking_id)", "k.starts_at")}`,
       args: [from, to],
     }),
   ]);

@@ -4,6 +4,7 @@ import { type OutcomeErrors, type OutcomeFields, parseOutcome } from "@prepwon/d
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { rerunCallReview } from "@/lib/server/call-notes";
 import { rerunReport, sendTypedNotes } from "@/lib/server/calls";
 import { saveOutcome } from "@/lib/server/deals";
 import { services } from "@/lib/server/services";
@@ -52,4 +53,13 @@ export async function runReportAgain(form: FormData): Promise<void> {
   const done = await rerunReport(org.id, bookingId, (await headers()).get("cookie"));
   revalidatePath(`/app/report/${bookingId}`);
   redirect(`/app/report/${encodeURIComponent(bookingId)}${"error" in done ? `?rerun=failed` : ""}`);
+}
+
+/** Writes a real call's failed review again; the page shows it being written. */
+export async function runCallReviewAgain(form: FormData): Promise<void> {
+  const { org } = await requireOrg();
+  const bookingId = String(form.get("bookingId") ?? "");
+  const ok = await rerunCallReview(org.id, bookingId, (await headers()).get("cookie"));
+  revalidatePath(`/app/report/${bookingId}`);
+  redirect(`/app/report/${encodeURIComponent(bookingId)}${ok ? "" : "?rerun=review"}`);
 }

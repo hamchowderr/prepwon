@@ -245,7 +245,7 @@ describe('library', () => {
     expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)?.name).toBe(name);
   });
 
-  it.each(['electrician', 'landscaping'])('has no playbook for %s', (industry) => {
+  it.each(['bank', 'public school'])('has no playbook for %s', (industry) => {
     expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)).toBeNull();
   });
 

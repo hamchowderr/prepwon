@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NoticesPanel } from "@/components/app/call-notes";
 import { HomeFirstSteps, HomeOverviewView } from "@/components/app/home-overview";
 import { homeOverview } from "@/lib/home";
+import { firstStepsDone } from "@/lib/server/first-steps";
 import { noticesFor } from "@/lib/server/call-notes";
 import { bookedCalls } from "@/lib/server/calls";
 import { listDeals } from "@/lib/server/deals";
@@ -18,11 +19,11 @@ export default async function HomePage() {
   const db = await control.openOrgDb(org.id);
   const now = new Date();
   const [{ upcoming, past }, deals, notices] = await Promise.all([bookedCalls(db, now, 50), listDeals(db), noticesFor(db, user.id)]);
-  if (upcoming.length === 0 && past.length === 0) return <HomeFirstSteps />;
+  if (upcoming.length === 0 && past.length === 0) return <HomeFirstSteps done={await firstStepsDone(db)} />;
   return (
     <>
       {notices.length > 0 && (
-        <div className="px-5 pt-6 sm:px-8">
+        <div className="px-4 pt-4 sm:px-5">
           <NoticesPanel notices={notices.slice(0, 3)} />
         </div>
       )}

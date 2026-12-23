@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { PLAYBOOK_TEMPLATES, practiceOpening, practiceOwner, practicePrompt, practiceReview, type Report } from '../src/index.ts'
+import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, practiceOpening, practiceOwner, practiceProgress, practicePrompt, callReview, practiceReview, type PracticeReview, type Report } from '../src/index.ts'
 
 const report = (over: Partial<Report> = {}): Report => ({
   version: 1,
@@ -25,7 +25,7 @@ describe('the owner of a practice call', () => {
       name: 'Ada Lee',
       business: 'Example Roofing',
       industry: 'Roofing',
-      manner: 'burned',
+      manner: 'busy',
       problem: { lever: 'conv', text: 'Quotes are never followed up', ask: 'What happens after a quote?' },
       numbers: { leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: 0.3 },
     })
@@ -75,6 +75,15 @@ describe('the owner of a practice call', () => {
     expect(prompt).not.toContain('cents of every dollar')
   })
 
+  it('holds back the number the rep misses most, unless it does not know it', () => {
+    const owner = practiceOwner(report(), usual, () => 0.5)
+    expect(practicePrompt(owner)).not.toContain('Hold back most')
+    expect(practicePrompt({ ...owner, guarded: 'margin' })).toContain('Hold back most on what is left of a sale')
+    expect(practicePrompt({ ...owner, guarded: 'margin' })).toContain('as soon as they ask for it directly')
+    expect(practicePrompt({ ...owner, guarded: 'margin', numbers: { ...owner.numbers!, margin: null } })).not.toContain('Hold back most')
+    expect(practicePrompt({ ...owner, guarded: 'leads', numbers: null })).not.toContain('Hold back most')
+  })
+
   it('drops braces and line breaks that came from a website', () => {
     const owner = practiceOwner(report({ prospect: { name: '{{x}}\nAda', email: '', website: '' } }), usual)
     expect(practiceOpening(owner)).toBe('Hello, x Ada speaking.')
@@ -122,5 +131,97 @@ describe('the review of a practice call', () => {
       expect([r.numbers[0]!.found, r.problem.found], `${rep} and ${ownerLine}`).toEqual([null, null])
     }
     expect(practiceReview(owner, [], none)).toMatchObject({ repPercent: 0, nextStep: null })
+  })
+
+  it('checks a real call against each problem its report listed', () => {
+    const problems = [{ lever: 'conv', problem: 'Calls go to voicemail.', ask: 'What happens to a missed call?' }, { lever: 'sale', problem: 'Quotes are thin.', ask: '' }] as never
+    const r = callReview(problems, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problems: [{ problem: 0, rep: 3, owner: 4 }, { problem: 1, rep: 4, owner: 3 }, { problem: 9, rep: 3, owner: 4 }], nextStep: null })
+    expect(r.numbers[0]!.found).toEqual({ rep: lines[1]!.text, owner: lines[2]!.text })
+    expect(r.problems).toMatchObject([
+      { text: 'Calls go to voicemail.', question: 'What happens to a missed call?', found: { rep: lines[3]!.text, owner: lines[4]!.text } },
+      { text: 'Quotes are thin.', found: null },
+    ])
+    expect(r.problems[1]!.question).toBeTruthy()
+    expect(callReview([], [], { numbers: [], problems: [], nextStep: null })).toMatchObject({ repPercent: 0, problems: [] })
+  })
+})
+
+describe('an owner made up from an industry', () => {
+  it('covers the 17 industries', () => expect(PRACTICE_INDUSTRIES).toHaveLength(17))
+
+  describe.each(PRACTICE_INDUSTRIES)('$name', ({ id, name, trade }) => {
+    const talk = INDUSTRY_TALK[id]!
+
+    it('has a usual problem of the industry, a made-up name and business, and its numbers', () => {
+      for (const r of [0, 0.3, 0.5, 0.999]) {
+        const owner = industryOwner(id, 'busy', { random: () => r })
+        expect(owner).toMatchObject({ industry: name, manner: 'busy' })
+        const [first, ...last] = owner.name.split(' ')
+        expect(MADE_UP.first).toContain(first)
+        expect(MADE_UP.last).toContain(last.join(' '))
+        expect(MADE_UP.business).toContain(owner.business.slice(0, -trade.length - 1))
+        const usual = talk.problems.find((p) => p.problem === owner.problem.text)!
+        expect(usual.kinds).toBeUndefined()
+        expect(owner.problem).toEqual({ lever: usual.stage === 'stay' ? 'tx' : usual.stage, text: usual.problem, ask: usual.ask })
+        expect(owner.numbers!.sale).toBeGreaterThan(0)
+      }
+    })
+
+    it('never has the same problem twice in a row', () => {
+      let last: string | null = null
+      for (let i = 0; i < 40; i++) {
+        const text: string = industryOwner(id, 'vague', { last }).problem.text
+        expect(text).not.toBe(last)
+        last = text
+      }
+    })
+
+    it("is told the trade's words and what puts it off", () => {
+      const prompt = practicePrompt(industryOwner(id, 'burned'))
+      for (const w of talk.words) expect(prompt).toContain(`${w.word} (${w.means})`)
+      for (const off of talk.putsOff) expect(prompt).toContain(off)
+      expect(prompt).not.toContain('undefined')
+    })
+
+    it('gives the rep questions about the industry', () => {
+      const asks = industryQuestions(id)
+      expect(asks[0]).toBe(talk.limit.ask)
+      expect(asks.length).toBeGreaterThanOrEqual(4)
+    })
+  })
+
+  it("uses the company's own numbers when given", () => {
+    const usual = { leads: 1200, conv: 0.2, tx: 1, sale: 15000, margin: 0.3 }
+    const { numbers, problem } = industryOwner('roofing', 'busy', { usual, random: () => 0.5 })
+    expect({ ...numbers, [problem.lever]: usual[problem.lever] }).toEqual(usual)
+  })
+})
+
+describe('progress over practice calls', () => {
+  const quote = { rep: 'Q', owner: 'A' }
+  const call = (found: string[], rest = false): PracticeReview => ({
+    repPercent: 50,
+    numbers: (['leads', 'conv', 'tx', 'sale', 'margin'] as const).map((lever) => ({ lever, question: '', found: found.includes(lever) ? quote : null })),
+    problem: { lever: 'conv', text: '', question: '', found: rest ? quote : null },
+    nextStep: rest ? quote : null,
+  })
+  const every = ['leads', 'conv', 'tx', 'sale', 'margin']
+
+  it('counts the latest ten calls and names the number missed most', () => {
+    const p = practiceProgress([...Array.from({ length: 9 }, () => call(['leads', 'conv', 'tx', 'margin'], true)), call(every), call(every)])
+    expect(p).toEqual({
+      calls: 10,
+      numbers: [{ lever: 'leads', found: 10 }, { lever: 'conv', found: 10 }, { lever: 'tx', found: 10 }, { lever: 'sale', found: 1 }, { lever: 'margin', found: 10 }],
+      problem: 9,
+      nextStep: 9,
+      weakest: 'sale',
+    })
+  })
+
+  it('names none under three calls, or when none was missed', () => {
+    expect(practiceProgress([])).toMatchObject({ calls: 0, weakest: null })
+    expect(practiceProgress([call([]), call([])]).weakest).toBeNull()
+    expect(practiceProgress([call([]), call([]), call([])]).weakest).toBe('leads')
+    expect(practiceProgress([call(every), call(every), call(every)]).weakest).toBeNull()
   })
 })

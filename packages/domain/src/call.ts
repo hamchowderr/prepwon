@@ -91,6 +91,29 @@ export function isRep(speaker: { name: string; isHost: boolean }, repName: strin
   return speaker.name.toLowerCase().includes(first)
 }
 
+/** A line from a recording, before the two sides are told apart. */
+export type SpokenLine = { speaker: string; isHost: boolean; text: string; at: number }
+
+/**
+ * Marks which lines are the rep's. A speaker named like the prospect is the
+ * owner's side and one named like a teammate is the rep's, by full name before
+ * first name. The meeting's host counts as the rep only when nobody is named like a teammate.
+ */
+export function markSides(lines: SpokenLine[], team: string[], prospect: string | null): Line[] {
+  const parts = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const full = (a: string, b: string) => parts(a).join(' ') === parts(b).join(' ')
+  const first = (speaker: string, name: string) => parts(speaker).includes(parts(name)[0] ?? '')
+  const names = team.filter((n) => n.trim())
+  const owner = prospect?.trim() || null
+  const side = (speaker: string): boolean | null => {
+    if (names.some((n) => full(speaker, n))) return true
+    if (owner && (full(speaker, owner) || first(speaker, owner))) return false
+    return names.some((n) => first(speaker, n)) ? true : null
+  }
+  const named = lines.some((l) => side(l.speaker))
+  return lines.map(({ speaker, isHost, text, at }) => ({ speaker, text, at, rep: side(speaker) ?? (!named && isHost) }))
+}
+
 /** Plausible ranges after normalizing; anything outside is dropped as a mishearing. */
 export const SAID_RANGE: Record<HeardKey, [number, number]> = {
   leads: [1, 1_000_000],

@@ -6,6 +6,7 @@ describe("activeNav", () => {
     expect(activeNav("/app")?.title).toBe("Home");
     expect(activeNav("/app/calls")?.title).toBe("Calls");
     expect(activeNav("/app/calls/abc")?.title).toBe("Calls");
+    expect(activeNav("/app/practice")?.title).toBe("Practice");
     expect(activeNav("/app/callsx")).toBeUndefined();
     expect(activeNav("/app/setup")).toBeUndefined();
   });
