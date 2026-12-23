@@ -91,6 +91,12 @@ const STUB_SERVICES = [
   { id: "sv2", name: "Review Requests", price: 900 },
 ];
 
+const STUB_FOUND = [
+  { name: "Missed-Call Text Back", does: "Texts anyone whose call was missed.", lever: "leads", source: "https://agency.example/services" },
+  { name: "Website Design", does: "Builds a new website.", lever: "conv", source: "https://agency.example/services" },
+  { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
+];
+
 type StubFollowUp = {
   status: "draft" | "published";
   page: FollowUpPage;
@@ -149,6 +155,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
   // The rep's sales-call marks per calendar, by event id.
+  const companies = new Map<string, Record<string, unknown>>();
+  const companyReads = new Map<string, number>();
   const salesMarks = new Map<string, Map<string, boolean>>();
   const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -323,6 +331,27 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         return res.end();
       }
       return send(405, { error: "method_not_allowed" });
+    }
+    // What the company sells, drafted from its website. The first read fails, as a site that is down for a moment does.
+    const company = url.pathname.match(/^\/orgs\/([^/]+)\/company(?:\/(draft|approve))?$/);
+    if (company) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, action] = company as unknown as [string, string, string | undefined];
+      const profile = companies.get(orgId);
+      if (action === "draft") {
+        const n = (companyReads.get(orgId) ?? 0) + 1;
+        companyReads.set(orgId, n);
+        await new Promise((r) => setTimeout(r, 400));
+        if (n === 1) return send(502, { error: "draft_failed" });
+        const next = { ...profile, draft: { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND }, draftedAt: new Date().toISOString() };
+        companies.set(orgId, next);
+        return send(201, next);
+      }
+      if (!action && req.method === "GET") return send(200, profile ?? { website: null, draft: null, approved: null });
+      if (!profile) return send(404, { error: "not_found" });
+      const next = action === "approve" ? { ...profile, approved: profile.draft, approvedAt: new Date().toISOString() } : { ...profile, draft: { ...(profile.draft as object), ...(JSON.parse(body) as object) } };
+      companies.set(orgId, next);
+      return send(200, next);
     }
     // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
     const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);

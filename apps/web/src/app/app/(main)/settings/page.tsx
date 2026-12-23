@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { PageTitle, Panel, PanelHead, pageFrame } from "@/components/app/parts";
+import Link from "next/link";
+import { PageTitle, Panel, PanelHead, pageFrame, secondaryAction } from "@/components/app/parts";
+import { canReadWebsite } from "@/lib/server/company";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
@@ -36,7 +38,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </div>
         ))}
       </dl>
-      <div className="border-t border-pw-line px-5 py-4">
+      <div className="flex flex-wrap gap-3 border-t border-pw-line px-5 py-4">
+        {org.role === "owner" && org.website && canReadWebsite() && (
+          <Link href="/app/setup/services" className={secondaryAction}>
+            Read Your Website Again
+          </Link>
+        )}
         <SignOutButton />
       </div>
     </Panel>

@@ -31,6 +31,7 @@ export function BotChip({ call }: { call: BookedCall }) {
   const bot = call.bot;
   if (call.cancelledAt) return <Chip tone="warn">Meeting Cancelled</Chip>;
   if (!bot || bot.status === "pending") return <Chip>Bot Not Scheduled</Chip>;
+  if (bot.status === "scheduled" && call.over) return <Chip>Call Over</Chip>;
   if (bot.status === "scheduled")
     return (
       <Chip tone="live">
@@ -97,7 +98,7 @@ const tabTrigger =
 
 /**
  * One booked call's pre-call report, as the booking workflow stored it, in tabs so each part fits the screen.
- * `practice` offers a practice call until the meeting is over. `actions` sits under the status chips; `practiceCalls` and `afterCall` (outcome, notes, follow-up) get their own tabs.
+ * `practice` offers a practice call until the meeting is over, when the page opens on `afterCall`. `actions` sits under the status chips; `practiceCalls` and `afterCall` (outcome, notes, follow-up) get their own tabs.
  */
 export function ReportView({
   call,
@@ -119,7 +120,7 @@ export function ReportView({
   const platform = platformName(call.meetingUrl);
   const title = report?.company.name || call.prospect.name;
   const questions = report?.questions ?? [];
-  const ahead = report && !call.cancelledAt && !isOver(call) ? missed : null;
+  const ahead = report && !call.cancelledAt && !call.over ? missed : null;
   const missedProblem = (p: { ask: string }) => p.ask === ahead?.problem;
   const missedNumber = (n: { lever: string }) => !!ahead?.numbers.some((m) => m.lever === n.lever);
 
@@ -153,17 +154,17 @@ export function ReportView({
             <ReportChip call={call} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {call.bot?.status === "scheduled" && (
+            {call.bot?.status === "scheduled" && !call.over && (
               <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
                 Open Live Call
               </Link>
             )}
-            {practice && !call.cancelledAt && !isOver(call) && (
+            {practice && !call.cancelledAt && !call.over && (
               <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
                 Practice This Call
               </Link>
             )}
-            {call.meetingUrl && (
+            {call.meetingUrl && !call.over && (
               <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
                 Open The Meeting Link
               </a>
@@ -175,7 +176,7 @@ export function ReportView({
 
       {ahead && <MissedPanel missed={ahead} />}
 
-      <Tabs defaultValue={afterCall && (isOver(call) || !report) ? "after" : questions.length ? "questions" : "problems"} className="gap-4">
+      <Tabs defaultValue={afterCall && (call.over || !report) ? "after" : questions.length ? "questions" : "problems"} className="gap-4">
         <TabsList aria-label="Report" className="max-w-full flex-wrap justify-start gap-1 rounded-pw-14 bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto sm:rounded-full">
           {questions.length > 0 && (
             <TabsTrigger value="questions" className={tabTrigger}>
@@ -405,11 +406,6 @@ export function ReportView({
       </Tabs>
     </div>
   );
-}
-
-/** A call that started more than an hour ago opens on After The Call. */
-function isOver(call: BookedCall): boolean {
-  return !!call.startsAt && Date.parse(call.startsAt) < Date.now() - 60 * 60 * 1000;
 }
 
 function NoReport({ call }: { call: BookedCall }) {
