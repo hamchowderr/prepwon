@@ -3,21 +3,25 @@ import { base, seedCallBots, seedCallFacts, seedCallsList, seedCancelledCalls, s
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
-/** Nothing in a card spills out, and no gap inside it is taller than a line of text. */
+/** Nothing in a card spills out, cards side by side are the same height, and the fullest in each row has no gap taller than a line of text. */
 async function fitsItsContent(cards: Locator, width: number) {
   const boxes = await cards.evaluateAll((els) =>
     els.map((el) => {
+      const card = el.getBoundingClientRect();
       const parts = [...el.children].map((c) => c.getBoundingClientRect()).sort((a, b) => a.top - b.top);
-      const edges = [el.getBoundingClientRect().top, ...parts.flatMap((p) => [p.top, p.bottom]), el.getBoundingClientRect().bottom];
+      const edges = [card.top, ...parts.flatMap((p) => [p.top, p.bottom]), card.bottom];
       let gap = 0;
       for (let i = 0; i < edges.length; i += 2) gap = Math.max(gap, edges[i + 1]! - edges[i]!);
-      return { gap, spills: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth };
+      return { top: Math.round(card.top), height: card.height, gap, spills: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth };
     }),
   );
   expect(boxes.length).toBeGreaterThan(0);
-  for (const box of boxes) {
-    expect(box.spills, `fits at ${width}px`).toBe(false);
-    expect(box.gap, `no empty space at ${width}px`).toBeLessThanOrEqual(24);
+  for (const box of boxes) expect(box.spills, `fits at ${width}px`).toBe(false);
+  for (const top of new Set(boxes.map((b) => b.top))) {
+    const row = boxes.filter((b) => b.top === top);
+    const heights = row.map((b) => b.height);
+    expect(Math.max(...heights) - Math.min(...heights), `even row at ${width}px`).toBeLessThanOrEqual(1);
+    expect(Math.min(...row.map((b) => b.gap)), `no empty space at ${width}px`).toBeLessThanOrEqual(24);
   }
 }
 
@@ -169,6 +173,9 @@ test("A card shows all Prepwon has on a call, and pointing at an item shows the 
   // The guest's own picture; a guest without one shows initials.
   await expect(card.locator("[data-slot=avatar-image]")).toBeVisible();
   await expect(page.getByRole("list", { name: "Upcoming calls" }).locator("> li").nth(1).locator("[data-slot=avatar-fallback]").first()).toBeVisible();
+
+  // A researched call beside one with no report yet still makes an even row.
+  await fitsItsContent(page.getByRole("list", { name: "Upcoming calls" }).locator("> li"), 1440);
 
   await card.getByRole("button", { name: /Questions/ }).hover();
   const questions = page.getByRole("dialog", { name: "Questions: Ridge Roofing Co" });

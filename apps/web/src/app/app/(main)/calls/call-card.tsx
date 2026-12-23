@@ -159,7 +159,7 @@ function DealChip({ facts }: { facts: CallFacts }) {
 
 /**
  * One call: its guest, when it is, what Prepwon has on it, and its bot. The card
- * is as tall as what it holds, so one with no research yet is short. Clicking the card opens the report; pointing at (or tapping) an item
+ * is as tall as the fullest one in its row, with the counts and the bot at its foot. Clicking the card opens the report; pointing at (or tapping) an item
  * shows the words behind it.
  */
 export function CallCard({ call: c, removing, onRemove }: { call: CallRow; removing: boolean; onRemove: (notSales: boolean) => void }) {
@@ -260,28 +260,32 @@ export function CallCard({ call: c, removing, onRemove }: { call: CallRow; remov
           </b>
         </Line>
       )}
-      {items.length > 0 && (
-        <span className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-          {items.map((i) => (
-            <Peek
-              key={i.id}
-              label={`${i.label}: ${c.name}`}
-              className="flex min-w-0 items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 hover:text-pw-ink"
-              trigger={
-                <>
-                  <i.icon className={cn("size-4 shrink-0", i.tone === "good" ? "text-pw-good" : i.tone === "warn" ? "text-pw-warn" : "text-pw-accent")} aria-hidden="true" />
-                  {i.count !== undefined && <b className="text-pw-ink">{i.count}</b>}
-                  <span className="truncate">{i.label}</span>
-                </>
-              }
-            >
-              <b className="text-pw-ink">{i.label}</b>
-              {peek === null ? "Loading" : peek === "failed" ? "This could not be loaded. Try again in a moment." : i.body(peek)}
-            </Peek>
-          ))}
-        </span>
+      {(items.length > 0 || c.bot) && (
+        <div className="mt-auto flex min-w-0 flex-col gap-2">
+          {items.length > 0 && (
+            <span className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+              {items.map((i) => (
+                <Peek
+                  key={i.id}
+                  label={`${i.label}: ${c.name}`}
+                  className="flex min-w-0 items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 hover:text-pw-ink"
+                  trigger={
+                    <>
+                      <i.icon className={cn("size-4 shrink-0", i.tone === "good" ? "text-pw-good" : i.tone === "warn" ? "text-pw-warn" : "text-pw-accent")} aria-hidden="true" />
+                      {i.count !== undefined && <b className="text-pw-ink">{i.count}</b>}
+                      <span className="truncate">{i.label}</span>
+                    </>
+                  }
+                >
+                  <b className="text-pw-ink">{i.label}</b>
+                  {peek === null ? "Loading" : peek === "failed" ? "This could not be loaded. Try again in a moment." : i.body(peek)}
+                </Peek>
+              ))}
+            </span>
+          )}
+          {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
+        </div>
       )}
-      {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
     </li>
   );
 }

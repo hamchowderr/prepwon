@@ -120,7 +120,7 @@ export function CallList({ rows }: { rows: CallRow[] }) {
         </Panel>
       ) : (
         <div className="@container">
-          <ul className="m-0 grid list-none grid-cols-1 items-start gap-3 p-0 @[41rem]:grid-cols-2 @[62rem]:grid-cols-3 @[82rem]:grid-cols-4" aria-label={`${GROUPS.find((g) => g.id === group)!.label} calls`}>
+          <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 @[41rem]:grid-cols-2 @[62rem]:grid-cols-3 @[82rem]:grid-cols-4" aria-label={`${GROUPS.find((g) => g.id === group)!.label} calls`}>
             {shown.map((c) => (
               <CallCard
                 key={c.bookingId}
