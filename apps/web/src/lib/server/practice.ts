@@ -1,6 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import { type Line, matchPlaybook, MIN_REVIEW_SECONDS, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
-import type { SoundState } from "@/components/app/call-conversation";
+import type { SoundState } from "@/components/app/call-player";
 import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 

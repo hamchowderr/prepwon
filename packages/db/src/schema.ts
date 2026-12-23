@@ -415,4 +415,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   "ALTER TABLE practice_calls ADD COLUMN audio_status TEXT CHECK (audio_status IN ('recording', 'ready', 'failed', 'deleted'))",
   'ALTER TABLE practice_calls ADD COLUMN audio_id TEXT',
   'ALTER TABLE practice_calls ADD COLUMN audio_offset REAL',
+  // When an owner deleted a real call's recording from Recall. Its words, notes and review stay.
+  'ALTER TABLE call_notes ADD COLUMN recording_deleted_at TEXT',
 ];

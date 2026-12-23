@@ -40,6 +40,11 @@ export type RecallBot = {
   recordings?: { id: string; media_shortcuts?: { transcript?: { id: string; data?: { download_url?: string } } | null } }[]
 }
 
+type RecallMedia = { data?: { download_url?: string | null } | null } | null
+
+/** A recording. The download URLs are signed, need no API key and end after a while: ask again for a fresh one. */
+export type RecallRecording = { id: string; media_shortcuts?: { audio_mixed?: RecallMedia; video_mixed?: RecallMedia } | null }
+
 /** A Calendar V2 calendar: one connected Google or Outlook mailbox. */
 export type RecallCalendar = {
   id: string
@@ -219,6 +224,15 @@ export class RecallClient {
 
   stopCameraPage(botId: string): Promise<unknown> {
     return this.call('DELETE', `/bot/${encodeURIComponent(botId)}/output_media/`, { camera: true })
+  }
+
+  getRecording(recordingId: string): Promise<RecallRecording> {
+    return this.call('GET', `/recording/${encodeURIComponent(recordingId)}/`)
+  }
+
+  /** Deletes a recording and all its media at Recall, for good. */
+  deleteRecording(recordingId: string): Promise<unknown> {
+    return this.call('DELETE', `/recording/${encodeURIComponent(recordingId)}/`)
   }
 
   /** Post-meeting transcript of a finished recording, by Recall.ai Transcription. */

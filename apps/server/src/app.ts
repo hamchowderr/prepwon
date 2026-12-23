@@ -41,6 +41,7 @@ import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
+import { type CallRecordingDeps, type CallRecordingHandlers, createCallRecordingHandlers } from './aftercall/recording.ts';
 import { type CallReader, callReviewAgent, type CallReviewHandlers, createCallReviewHandlers } from './aftercall/review.ts';
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
@@ -109,6 +110,8 @@ export interface ServerDeps {
   /** Tells reps when a prospect opens or accepts a follow-up page. Without it, no one is told. */
   notify?: Notify;
   /** Practice calls through LiveKit. Without it, those routes answer 503. */
+  /** Where real calls' recordings are played from and deleted. */
+  recordings?: CallRecordingDeps['recordings'];
   practice?: PracticeConfig | null;
   /** Records practice calls. */
   practiceAudio?: PracticeAudio | null;
@@ -120,7 +123,7 @@ export interface ServerDeps {
   usage?: UsageMeter;
 }
 
-export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers, CallRecordingHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -257,6 +260,7 @@ export function createHandlers({
   startAfterCall,
   noticeChannels,
   notify,
+  recordings,
   practice,
   practiceAudio,
   practiceReader,
@@ -319,6 +323,7 @@ export function createHandlers({
       notify,
     }),
     // Reps start their own practice calls, so members may write there.
+    ...createCallRecordingHandlers({ control, access, recordings }),
     ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, audio: practiceAudio, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
@@ -835,6 +840,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.rerunCallReview(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/recording', {
+      method: 'ALL',
+      ...open,
+      handler: (c) => handlers.callRecording(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute('/orgs/:orgId/practice', { method: 'ALL', ...open, handler: (c) => handlers.practiceIndustry(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/practice/:practiceId/audio', {

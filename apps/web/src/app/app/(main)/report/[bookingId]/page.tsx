@@ -9,6 +9,7 @@ import { runReportAgain } from "./actions";
 import { WebsiteForm } from "./website-form";
 import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsStrip } from "@/components/app/practice-review";
+import { RealCallSound } from "@/components/app/real-call-sound";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -102,26 +103,28 @@ export default async function BookingReportPage({
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
-    <div className="flex flex-col gap-4">
-      <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
-        <div className="flex min-w-0 flex-col gap-4">
-          {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
-          {outcome}
+    <RealCallSound address={notes?.recorded ? `/api/calls/${encodeURIComponent(bookingId)}/recording` : null} mayDelete={org.role === "owner"}>
+      <div className="flex flex-col gap-4">
+        <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
+          <div className="flex min-w-0 flex-col gap-4">
+            {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
+            {outcome}
+          </div>
+          {notes && (
+            <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
+              <CallNotesPanel notes={notes} />
+            </div>
+          )}
+          {hasFollowUp && (
+            <div className={cn("min-w-0", written && longRight)}>
+              <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} />
+            </div>
+          )}
         </div>
-        {notes && (
-          <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
-            <CallNotesPanel notes={notes} />
-          </div>
-        )}
-        {hasFollowUp && (
-          <div className={cn("min-w-0", written && longRight)}>
-            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} />
-          </div>
-        )}
+        {/* Below the others: it is the longest part, and beside them it would leave their column empty. */}
+        {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
       </div>
-      {/* Full width: it is the longest part, and beside the others it would leave their column empty. */}
-      {notes?.review && <CallReviewPanel review={notes.review} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
-    </div>
+    </RealCallSound>
   );
   return (
     <div className={pageFrame}>

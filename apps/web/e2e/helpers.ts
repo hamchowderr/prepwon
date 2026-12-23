@@ -124,8 +124,8 @@ export async function finishTypedNotes(company: string) {
   }
 }
 
-/** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. */
-export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready") {
+/** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. `recorded`: Recall still has the call. */
+export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready", recorded = false) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -156,9 +156,13 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       ],
       nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
     };
+    const lines = [
+      { speaker: "Rep", rep: true, text: "How many calls do you get in a month?", at: 4 },
+      { speaker: "Dana Ortiz", rep: false, text: "Eighty or so in the busy season.", at: 6 },
+    ];
     await db.execute({
-      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at, review_status, review, reviewed_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?, ?, ?, ?)",
-      args: [JSON.stringify(notes), at, at, reviewStatus, reviewStatus === "ready" ? JSON.stringify(review) : null, at],
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at, review_status, review, reviewed_at, recording_id, lines) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?, ?, ?, ?, ?, ?)",
+      args: [JSON.stringify(notes), at, at, reviewStatus, reviewStatus === "ready" ? JSON.stringify(review) : null, at, recorded ? "rec-1" : null, recorded ? JSON.stringify(lines) : null],
     });
     await db.execute({
       sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES ('n1', NULL, 'notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1', ?)",

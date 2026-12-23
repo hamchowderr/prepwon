@@ -123,6 +123,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
         })
     : undefined,
   startAfterCall,
+  recordings: recall,
   // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),
   // PRACTICE_AUDIO_R2_*: their sound, recorded by LiveKit into Cloudflare R2.
