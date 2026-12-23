@@ -30,7 +30,7 @@ export default async function PracticePage() {
   const mood = PRACTICE_MANNERS.find((m) => m.id === mine?.manner)?.id ?? PRACTICE_MANNERS[0].id;
   return (
     <div className="flex max-w-4xl flex-col gap-5 px-4 py-6 sm:px-6">
-      <PageTitle title="Practice" lede="Talk to an AI business owner in any industry. The owner has a different problem on each call, and the review shows what you found and missed." />
+      <PageTitle title="Practice" lede="Rehearse a sales call before the real one. Prepwon plays the business owner, with a different problem on each call. The review shows what you found and missed." />
       <Panel aria-labelledby="new-practice">
         <PanelHead id="new-practice" title="New Practice Call" />
         <form action="/app/practice/industry" className="flex flex-col gap-5 px-4 pb-5 sm:px-5">
