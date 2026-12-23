@@ -145,7 +145,7 @@ test("a report lists its practice calls, and a review shows what was found and m
   const list = page.getByRole("region", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");
-  await expect(list.getByText("Problem Missed")).toBeVisible();
+  await expect(list.getByRole("listitem").nth(2)).toContainText("Too Short");
   await list.getByRole("link").first().click();
   await page.waitForURL(/\/app\/practice\/bk1\/pc-ready$/);
 
@@ -170,7 +170,7 @@ test("a report lists its practice calls, and a review shows what was found and m
   }
 });
 
-test("a failed review can be written again, and a short call says so", async ({ page }) => {
+test("a failed review can be written again, and a short or silent call says so", async ({ page }) => {
   await seedPracticeCalls(await ready(page, "Unlucky Agency"));
   await page.goto(`${base()}/app/practice/bk1/pc-failed`);
   await expect(page.getByRole("heading", { name: "The Review Was Not Written" })).toBeVisible();
@@ -179,6 +179,9 @@ test("a failed review can be written again, and a short call says so", async ({ 
   await page.goto(`${base()}/app/practice/bk1/pc-short`);
   await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
   await expect(page.getByRole("region", { name: "The Full Conversation" })).toContainText("Thanks for taking my call.");
+  await page.goto(`${base()}/app/practice/bk1/pc-unheard`);
+  await expect(page.getByRole("heading", { name: "You Were Not Heard" })).toBeVisible();
+  await expect(page.getByText("Allow the microphone for this site")).toBeVisible();
   expect((await page.goto(`${base()}/app/practice/bk1/pc-none`))?.status()).toBe(404);
 });
 
@@ -237,7 +240,7 @@ test("past calls with no booking are listed, reviewed and practiced again", asyn
   await expect(page.getByRole("radio", { name: /^Dental/ })).toBeChecked();
   await expect(page.getByText("Best: 1 Of 5")).toHaveCount(1);
   const list = page.getByRole("region", { name: "Practice Calls" });
-  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("listitem")).toHaveCount(4);
   await expect(list.getByRole("listitem").first()).toContainText("Dental");
   await list.getByRole("link").first().click();
   await page.waitForURL(/\/app\/practice\/industry\/pc-ready$/);
@@ -288,12 +291,19 @@ test("the Practice page asks for more calls first, then shows what is missed mos
   }
 });
 
-test("paging a report's practice calls stays on the report", async ({ page }) => {
-  const company = await ready(page, "Paging Agency");
+test("a report shows its newest practice calls small, with the rest one click away", async ({ page }) => {
+  const company = await ready(page, "Many Calls Agency");
   await seedProgress(company, "bk1");
   await page.goto(`${base()}/app/report/bk1`);
-  const list = page.getByRole("region", { name: "Practice Calls" });
-  await list.getByRole("link", { name: "Next Page" }).click();
-  await expect(list.getByText("6 to 6 of 6")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Report", exact: true })).toHaveAttribute("aria-selected", "true");
+  const calls = page.getByRole("region", { name: "Practice Calls" });
+  await expect(calls.getByRole("link")).toHaveCount(3);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-few.png` });
+  expect((await calls.boundingBox())!.height).toBeLessThan(90);
+  await calls.getByText("3 More").click();
+  await expect(calls.getByRole("link")).toHaveCount(6);
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `practice calls at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-many-${width}.png` });
+  }
 });

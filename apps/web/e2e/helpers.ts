@@ -478,7 +478,7 @@ export async function moveCall(company: string, minutes: number) {
   }
 }
 
-/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short. */
+/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short, one where the rep was not heard. */
 export async function seedPracticeCalls(company: string, bookingId: string | null = "bk1") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
@@ -513,6 +513,7 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
       ["pc-ready", 372, "ready", JSON.stringify(review)],
       ["pc-failed", 240, "failed", null],
       ["pc-short", 21, "short", null],
+      ["pc-unheard", 182, "short", null],
     ] as const;
     for (const [i, [id, seconds, status, content]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();

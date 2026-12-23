@@ -8,7 +8,7 @@ import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
 import { WebsiteForm } from "./website-form";
 import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
-import { PracticeCallsPanel } from "@/components/app/practice-review";
+import { PracticeCallsStrip } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -35,10 +35,10 @@ export default async function BookingReportPage({
   searchParams,
 }: {
   params: Promise<{ bookingId: string }>;
-  searchParams: Promise<{ rerun?: string; calls?: string }>;
+  searchParams: Promise<{ rerun?: string }>;
 }) {
   const { bookingId } = await params;
-  const { rerun, calls } = await searchParams;
+  const { rerun } = await searchParams;
   const { user, org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -72,11 +72,11 @@ export default async function BookingReportPage({
       <OutcomeForm bookingId={bookingId} deal={deal} />
     </Panel>
   );
-  // An owner sees the whole company's practice calls, so each one says whose it is.
+  // An owner sees the whole company's practice calls, so another person's says whose it is.
   const names = practiced.some((c) => c.userId !== user.id)
-    ? Object.fromEntries((await teamView(control, org.id)).members.map((m) => [m.userId, m.name || m.email]))
+    ? Object.fromEntries((await teamView(control, org.id)).members.filter((m) => m.userId !== user.id).map((m) => [m.userId, m.name || m.email]))
     : {};
-  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} query={{ calls }} /> : null;
+  const practicePanel = practiced.length > 0 ? <PracticeCallsStrip calls={practiced} names={names} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
   const actions =
     call.report?.status !== "researching" && !call.cancelledAt ? (

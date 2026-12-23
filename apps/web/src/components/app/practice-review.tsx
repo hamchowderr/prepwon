@@ -1,5 +1,5 @@
 import type { Line, PracticeQuote, PracticeReview } from "@prepwon/domain";
-import { CircleCheck, CircleDashed } from "lucide-react";
+import { CircleCheck, CircleDashed, Mic } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
 import { pageOf } from "@/lib/paging";
@@ -14,7 +14,8 @@ import { Refresh } from "./refresh";
 const PENDING: Record<Exclude<ReviewState, "ready">, { title: string; text: string }> = {
   arriving: { title: "Waiting For The Call", text: "The review starts once the call's words arrive. It shows here by itself." },
   writing: { title: "Writing The Review", text: "The call is being compared with the owner you spoke to. It shows here by itself." },
-  short: { title: "Too Short To Review", text: "A call needs at least a minute and something said by you. Practice again and ask about their business." },
+  short: { title: "Too Short To Review", text: "A call needs at least a minute. Practice again and ask about their business." },
+  unheard: { title: "You Were Not Heard", text: "Nothing you said came through on this call. Allow the microphone for this site, check that it is not muted, and practice again." },
   lost: { title: "No Review For This Call", text: "The call's words never arrived, so there is nothing to review." },
   failed: { title: "The Review Was Not Written", text: "The call is saved, so the review can be written again without another call." },
 };
@@ -152,11 +153,12 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
   arriving: "Waiting For The Call",
   writing: "Writing The Review",
   short: "Too Short",
+  unheard: "Not Heard",
   lost: "No Review",
   failed: "Review Failed",
 };
 
-/** A booking's practice calls on its report, or the ones made from an industry. `names` holds the reps' names when an owner sees everyone's. */
+/** The practice calls made from an industry. `names` holds the reps' names when an owner sees everyone's. */
 export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
   const { rows, ...page } = pageOf(calls, query.calls);
   return (
@@ -193,5 +195,49 @@ export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCal
       </ul>
       <Pager of={page} param="calls" query={query} label="Practice Calls" />
     </Panel>
+  );
+}
+
+/** Practice calls shown before the rest fold away. */
+const FIRST_CALLS = 3;
+
+function CallPills({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
+  return (
+    <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+      {calls.map((c) => (
+        <li key={c.id} className="min-w-0">
+          <Link
+            href={`/app/practice/${c.bookingId}/${c.id}`}
+            className="inline-flex min-h-8 flex-wrap items-center gap-x-1.5 rounded-pw-8 border border-pw-line px-2.5 py-1 text-xs font-semibold break-words text-pw-ink no-underline transition-colors hover:bg-pw-hl"
+          >
+            <LocalTime iso={c.startedAt} weekday={false} />
+            {names[c.userId] && <span>· {names[c.userId]}</span>}
+            <span className="text-pw-ink2">· {c.review ? `${numbersFound(c.review)} Of ${c.review.numbers.length} Numbers` : LIST_STATE[c.state as Exclude<ReviewState, "ready">]}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A booking's practice calls at the top of its report, as small links to their reviews. `names` holds other people's names, when an owner sees theirs. */
+export function PracticeCallsStrip({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
+  const more = calls.slice(FIRST_CALLS);
+  return (
+    <section aria-label="Practice Calls" className="-mt-2 flex flex-wrap items-start gap-x-3 gap-y-2">
+      <h2 className="m-0 flex min-h-8 items-center gap-1.5 text-xs font-bold text-pw-ink2">
+        <Mic className="size-3.5" aria-hidden="true" />
+        Practice Calls
+      </h2>
+      <CallPills calls={calls.slice(0, FIRST_CALLS)} names={names} />
+      {more.length > 0 && (
+        <details className="open:basis-full">
+          <summary className="flex min-h-8 cursor-pointer items-center text-xs font-bold text-pw-ink underline">{more.length} More</summary>
+          <div className="pt-2">
+            <CallPills calls={more} names={names} />
+          </div>
+        </details>
+      )}
+    </section>
   );
 }

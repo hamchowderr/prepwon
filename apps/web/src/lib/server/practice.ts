@@ -1,5 +1,5 @@
 import type { ControlDb } from "@prepwon/db";
-import { type Line, matchPlaybook, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
+import { type Line, matchPlaybook, MIN_REVIEW_SECONDS, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
 import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 
@@ -31,9 +31,10 @@ export interface Viewer {
 
 /**
  * `arriving`: the call ended (or is still going) and its words are not in yet.
+ * `short`: under a minute. `unheard`: long enough, but nothing the rep said came through.
  * `lost`: they never came. `stuck` reviews count as `failed`, so they can be run again.
  */
-export type ReviewState = "arriving" | "lost" | "writing" | "ready" | "failed" | "short";
+export type ReviewState = "arriving" | "lost" | "writing" | "ready" | "failed" | "short" | "unheard";
 
 export interface PracticeCall {
   id: string;
@@ -60,6 +61,8 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
   const saved = r.review_status as "writing" | "ready" | "failed" | "short" | null;
   let state: ReviewState;
   if (saved === "writing") state = since(r.reviewed_at) > STUCK_MS ? "failed" : "writing";
+  // The server gives both the one status.
+  else if (saved === "short" && typeof r.seconds === "number" && r.seconds >= MIN_REVIEW_SECONDS) state = "unheard";
   else state = saved ?? (since(r.started_at ?? r.created_at) > LOST_MS ? "lost" : "arriving");
   return {
     id: String(r.id),

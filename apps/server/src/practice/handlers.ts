@@ -6,6 +6,7 @@ import {
   type Line,
   matchPlaybook,
   MAX_PRACTICE_SECONDS,
+  MIN_REVIEW_SECONDS,
   PRACTICE_INDUSTRIES,
   PRACTICE_MANNERS,
   PRACTICE_VOICE_AGENT,
@@ -53,8 +54,6 @@ export function practiceFromEnv(env: NodeJS.ProcessEnv): PracticeConfig | null {
 /** How long a started call's room can be joined. */
 export const PRACTICE_JOIN_MS = 2 * 60_000;
 export const MAX_PRACTICE_BYTES = 4 * 1024 * 1024;
-/** A shorter call has nothing worth reviewing. */
-export const MIN_REVIEW_SECONDS = 60;
 /** A review still being written after this long was cut off, and can be run again. */
 export const REVIEW_STUCK_MS = 2 * 60_000;
 

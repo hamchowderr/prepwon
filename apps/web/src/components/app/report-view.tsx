@@ -96,10 +96,10 @@ function MissedPanel({ missed: m }: { missed: PracticeMisses }) {
         title="Missed In Practice"
         aside={m.from === "booking" ? "From your last practice of this call" : m.from === 1 ? "From your last practice call in this industry" : `From your last ${m.from} practice calls in this industry`}
       />
-      <ul className="m-0 list-none px-4 pb-2 sm:px-5">
+      <ul className="m-0 list-none gap-x-8 px-4 pb-2 sm:px-5 lg:columns-2">
         {rows.map((r) => (
-          <li key={r.name} className="flex flex-col gap-0.5 border-t border-pw-line py-2 first:border-t-0 lg:flex-row lg:items-baseline lg:gap-4">
-            <span className="flex-none text-sm font-bold text-pw-ink lg:w-56">{r.name}</span>
+          <li key={r.name} className="flex break-inside-avoid flex-col pb-2">
+            <span className="text-sm font-bold text-pw-ink">{r.name}</span>
             <span className="text-[0.9375rem] text-pw-ink2">“{r.question}”</span>
           </li>
         ))}
@@ -143,7 +143,7 @@ export function ReportView({
   const website = websiteHref(call.prospect.website ?? "");
   const title = report?.company.name || call.prospect.name;
   const ahead = call.cancelledAt || call.over ? null : missed;
-  const body = report ? <ReportBody report={report} missed={ahead} practiceCalls={practiceCalls} /> : <NoReport call={call} practiceCalls={practiceCalls} />;
+  const body = report ? <ReportBody report={report} missed={ahead} /> : <NoReport call={call} />;
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
@@ -202,6 +202,7 @@ export function ReportView({
         </div>
         {!afterCall && buttons}
       </div>
+      {practiceCalls}
 
       {askWebsite}
 
@@ -236,7 +237,7 @@ export function ReportView({
 }
 
 /** The report's parts, most used first: where to start, what to ask how they talk, then what the research read. */
-function ReportBody({ report, missed, practiceCalls }: { report: Report; missed: PracticeMisses | null; practiceCalls?: React.ReactNode }) {
+function ReportBody({ report, missed }: { report: Report; missed: PracticeMisses | null }) {
   const points = talkingPoints(report);
   const groups = factGroups(report);
   const about = report.facts.find((f) => f.field === "company_description");
@@ -327,8 +328,6 @@ function ReportBody({ report, missed, practiceCalls }: { report: Report; missed:
           </Panel>
         </div>
       )}
-
-      {practiceCalls}
 
       <Panel aria-labelledby="business-title">
         <PanelHead id="business-title" title="The Business"
@@ -510,7 +509,7 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
   );
 }
 
-function NoReport({ call, practiceCalls }: { call: BookedCall; practiceCalls?: React.ReactNode }) {
+function NoReport({ call }: { call: BookedCall }) {
   return (
     <div className="flex flex-col gap-4">
       <Panel className="p-5">
@@ -520,7 +519,6 @@ function NoReport({ call, practiceCalls }: { call: BookedCall; practiceCalls?: R
             : "This booking has no report yet."}
         </p>
       </Panel>
-      {practiceCalls}
     </div>
   );
 }
