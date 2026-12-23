@@ -205,6 +205,12 @@ export function ReportView({
 
       {askWebsite}
 
+      {call.report?.failed && (
+        <Panel role="status" className="px-4 py-3 text-sm text-pw-ink2 sm:px-5">
+          <b className="text-pw-ink">The last run did not replace this report.</b> {call.report.failed} What you see is the earlier report.
+        </Panel>
+      )}
+
       {afterCall ? (
         <Tabs defaultValue={call.over || !report ? "after" : "report"} className="gap-4">
           {/* One row where it fits, so the buttons do not take a row of their own. */}

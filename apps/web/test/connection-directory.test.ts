@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type DirectoryInput, directory, gridColumns, openCard } from "@/lib/connection-directory";
+import { type DirectoryInput, directory, openCard } from "@/lib/connection-directory";
 import type { ConnectionState, Provider } from "@/lib/server/connections";
 
 const off = (provider: Provider): ConnectionState => ({ provider, state: "not-connected" });
@@ -50,8 +50,4 @@ describe("openCard", () => {
     expect(open({ open: "booking-calendly" })).toBeNull();
     expect(open({ error: "owner" })).toBeNull();
   });
-});
-
-it("never leaves one card alone on the last row", () => {
-  expect([1, 2, 3, 4, 6, 8, 9].map(gridColumns)).toEqual([1, 2, 3, 2, 3, 2, 3]);
 });

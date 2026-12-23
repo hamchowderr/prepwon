@@ -24,7 +24,8 @@ export interface BookedCall {
   cancelledAt: string | null;
   /** The call is behind the rep: its recording ended, or it started more than an hour ago. */
   over: boolean;
-  report: { status: ReportStatus; content: Report | null } | null;
+  /** `failed`: why the last run could not replace this report. */
+  report: { status: ReportStatus; content: Report | null; failed?: string | null } | null;
   bot: { callId: string; status: BotStatus; joinAt: string | null; note: string | null } | null;
 }
 
@@ -41,6 +42,12 @@ function parse<T>(v: unknown): T | null {
   }
 }
 
+/** The stored report, or null for one that holds only notes, as runs that broke once saved. */
+function toReport(v: unknown): Report | null {
+  const report = parse<Report>(v);
+  return report?.company ? report : null;
+}
+
 function toCall(r: Row, now: Date): BookedCall {
   const payload = parse<{ prospectName?: string; prospectEmail?: string; website?: string }>(r.payload) ?? {};
   return {
@@ -54,7 +61,7 @@ function toCall(r: Row, now: Date): BookedCall {
     startsAt: str(r.starts_at),
     cancelledAt: str(r.cancelled_at),
     over: r.recorded === 1 || (typeof r.starts_at === "string" && r.starts_at < upcomingCutoff(now)),
-    report: r.report_status ? { status: r.report_status as ReportStatus, content: parse<Report>(r.report_content) } : null,
+    report: r.report_status ? { status: r.report_status as ReportStatus, content: toReport(r.report_content), failed: parse<{ failed?: string }>(r.report_run)?.failed ?? null } : null,
     bot: r.call_status ? { callId: String(r.call_id), status: r.call_status as BotStatus, joinAt: str(r.join_at), note: str(r.call_note) } : null,
   };
 }
@@ -68,7 +75,7 @@ export const recordingEnded = (match: string, startsAt: string) =>
 const RECORDED = recordingEnded("n.booking_id = b.id", "b.starts_at");
 
 const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
-  r.status AS report_status, ${content},
+  r.status AS report_status, r.run AS report_run, ${content},
   ${RECORDED} AS recorded,
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
   FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;

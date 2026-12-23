@@ -593,9 +593,9 @@ export function createHandlers({
         if (!website) return json({ error: 'invalid', message: "Type the business's own website, like ridgeroofing.com." }, 400);
         if (!(await siteExists(new URL(website).hostname))) return json({ error: 'invalid', message: 'There is no website at that address. Check the spelling.' }, 400);
       }
-      // Claim the report: a second press while it runs finds it researching and starts nothing.
+      // Claim the report, noting the status it had: a second press while it runs finds it researching and starts nothing.
       const claimed = await db.execute({
-        sql: "UPDATE reports SET status = 'researching', updated_at = ? WHERE booking_id = ? AND status != 'researching' RETURNING id",
+        sql: "UPDATE reports SET status = 'researching', run = json_object('was', status), updated_at = ? WHERE booking_id = ? AND status != 'researching' RETURNING id",
         args: [new Date().toISOString(), bookingId],
       });
       if (row.status != null && !claimed.rows[0]) return json({ error: 'running', message: 'This report is being made' }, 409);
