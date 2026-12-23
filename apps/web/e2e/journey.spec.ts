@@ -49,7 +49,7 @@ test("a new agency signs up, gets a booking, runs the call and logs the deal", a
   await page.goto(`${base()}/app/calls`);
   await page.locator("#main").getByRole("link", { name: /Ridge Roofing Co/ }).click();
   await page.waitForURL(`${base()}/app/report/bk1`);
-  await expect(page.getByRole("heading", { name: "Likely Problems To Confirm" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Questions To Ask" })).toBeVisible();
   await real(page, "/app/report/bk1");
 
   // The call starts: Live Calls lists it and its room opens.

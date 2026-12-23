@@ -126,17 +126,22 @@ test("a reached monthly cap says when practice is back", async ({ page }) => {
 test("a report lists its practice calls, and a review shows what was found and missed", async ({ page }) => {
   await seedPracticeCalls(await ready(page, "Reviewed Agency"));
   await page.goto(`${base()}/app/report/bk1`);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-missed.png`, fullPage: true });
   const missed = page.getByRole("region", { name: "Missed In Practice" });
   await expect(missed.getByText("From your last practice of this call")).toBeVisible();
   await expect(missed.getByRole("listitem")).toHaveCount(5);
   await expect(missed.getByRole("listitem").first()).toHaveText("Their Problem“When you are on a roof and the phone rings, what happens to that call?”");
   await expect(missed).not.toContainText("How many enquiries");
-  await expect(page.getByRole("tabpanel").getByText("Missed In Practice")).toHaveCount(1);
+  // The missed question and the missed numbers carry the mark too, with the missed number moved above the one that was found.
+  await expect(page.getByRole("region", { name: "Questions To Ask" }).getByText("Missed In Practice")).toHaveCount(1);
+  const toAsk = page.getByRole("region", { name: "Numbers To Ask For" }).getByRole("listitem");
+  await expect(toAsk.filter({ hasText: "Missed In Practice" })).toHaveCount(1);
+  await expect(toAsk.first()).toContainText("Average SaleMissed In Practice");
+  await expect(toAsk.nth(1)).toContainText("Leads");
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `report at ${width}px`).toBe(true);
   }
-  await page.getByRole("tab", { name: "Practice Calls" }).click();
   const list = page.getByRole("region", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");
@@ -283,13 +288,12 @@ test("the Practice page asks for more calls first, then shows what is missed mos
   }
 });
 
-test("paging a report's practice calls stays on the Practice Calls tab", async ({ page }) => {
+test("paging a report's practice calls stays on the report", async ({ page }) => {
   const company = await ready(page, "Paging Agency");
   await seedProgress(company, "bk1");
   await page.goto(`${base()}/app/report/bk1`);
-  await page.getByRole("tab", { name: "Practice Calls" }).click();
   const list = page.getByRole("region", { name: "Practice Calls" });
   await list.getByRole("link", { name: "Next Page" }).click();
   await expect(list.getByText("6 to 6 of 6")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Practice Calls" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Report", exact: true })).toHaveAttribute("aria-selected", "true");
 });
