@@ -100,7 +100,7 @@ export default async function BookingReportPage({
     </div>
   );
   return (
-    <div className="px-5 py-5 sm:px-6">
+    <div className="p-4 sm:px-5">
       <ReportView call={call} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );

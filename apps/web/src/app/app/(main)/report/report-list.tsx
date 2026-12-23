@@ -89,7 +89,7 @@ export function ReportList({ upcoming, past }: { upcoming: ReportRow[]; past: Re
   const up = upcoming.filter((r) => matches(r, text, filter));
   const done = past.filter((r) => matches(r, text, filter));
   return (
-    <div className="flex flex-col gap-4 px-5 py-5 sm:px-6">
+    <div className="flex flex-col gap-4 p-4 sm:px-5">
       <PageTitle title="Reports" lede="One report for each booked sales call, written before the call." />
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative min-w-0 flex-1 basis-60">
