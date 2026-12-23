@@ -68,6 +68,12 @@ export interface BetaPlace {
 /** How many places each friend who joins with your link moves you up (owner's pick, 2026-12-21). */
 export const SPOTS_PER_FRIEND = 5;
 
+/** Someone's share code and how many friends joined with it. */
+export interface Share {
+  code: string;
+  friends: number;
+}
+
 export class BetaError extends Error {}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -124,6 +130,30 @@ export function betaStore(client: Client, now: () => Date = () => new Date()) {
     return rows[0] ? toSignup(rows[0]) : null;
   }
 
+  /** A friend's code as stored, or null when nobody has it or it is this person's own. */
+  async function friendCode(ref: string | null | undefined, address: string): Promise<string | null> {
+    const code = ref?.trim().toLowerCase() ?? '';
+    if (!CODE.test(code)) return null;
+    const { rows } = await client.execute({
+      sql: `SELECT email FROM beta_signups WHERE referral_code = ?
+            UNION SELECT email FROM member_shares WHERE referral_code = ?`,
+      args: [code, code],
+    });
+    return rows.length > 0 && rows.every((r) => String(r.email) !== address) ? code : null;
+  }
+
+  /** Runs a write that saves a new share code, again with another code when that one is taken. */
+  async function withNewCode(write: (code: string) => Promise<unknown>): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await write(newCode());
+        return;
+      } catch (error) {
+        if (attempt >= 3 || !String(error).includes('referral_code')) throw error;
+      }
+    }
+  }
+
   /** Everyone still waiting, by place. */
   async function queue(): Promise<BetaPlace[]> {
     const { rows } = await client.execute(
@@ -162,31 +192,20 @@ export function betaStore(client: Client, now: () => Date = () => new Date()) {
       const address = normalizeEmail(email);
       if (!EMAIL.test(address) || address.length > 254) throw new BetaError('Enter an email address, like you@yourcompany.com.');
       const site = website?.trim().slice(0, MAX_WEBSITE) || null;
-      const code = ref?.trim().toLowerCase() ?? '';
       const { builds, calls, crm } = cleanBetaAnswers(answers);
-      let referredBy: string | null = null;
-      if (CODE.test(code)) {
-        const { rows } = await client.execute({ sql: 'SELECT email FROM beta_signups WHERE referral_code = ?', args: [code] });
-        if (rows[0] && String(rows[0].email) !== address) referredBy = code;
-      }
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await client.execute({
-            sql: `INSERT INTO beta_signups (email, website, created_at, referral_code, referred_by, builds, calls_per_month, crm)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                  ON CONFLICT (email) DO UPDATE SET website = COALESCE(beta_signups.website, excluded.website),
-                    referral_code = COALESCE(beta_signups.referral_code, excluded.referral_code),
-                    builds = COALESCE(beta_signups.builds, excluded.builds),
-                    calls_per_month = COALESCE(beta_signups.calls_per_month, excluded.calls_per_month),
-                    crm = COALESCE(beta_signups.crm, excluded.crm)`,
-            args: [address, site, now().toISOString(), newCode(), referredBy, builds, calls, crm],
-          });
-          break;
-        } catch (error) {
-          // A new code that happens to match another row's: try a fresh one.
-          if (attempt >= 3 || !String(error).includes('referral_code')) throw error;
-        }
-      }
+      const referredBy = await friendCode(ref, address);
+      await withNewCode((code) =>
+        client.execute({
+          sql: `INSERT INTO beta_signups (email, website, created_at, referral_code, referred_by, builds, calls_per_month, crm)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (email) DO UPDATE SET website = COALESCE(beta_signups.website, excluded.website),
+                  referral_code = COALESCE(beta_signups.referral_code, excluded.referral_code),
+                  builds = COALESCE(beta_signups.builds, excluded.builds),
+                  calls_per_month = COALESCE(beta_signups.calls_per_month, excluded.calls_per_month),
+                  crm = COALESCE(beta_signups.crm, excluded.crm)`,
+          args: [address, site, now().toISOString(), code, referredBy, builds, calls, crm],
+        }),
+      );
       return (await get(address))!;
     },
 
@@ -196,6 +215,56 @@ export function betaStore(client: Client, now: () => Date = () => new Date()) {
     async placeOf(email: string): Promise<BetaPlace | null> {
       const address = normalizeEmail(email);
       return (await queue()).find((p) => p.signup.email === address) ?? null;
+    },
+
+    /**
+     * The share code of someone who can sign in: the one from their waitlist
+     * row, or one made for them now. Counts friends on the waitlist and friends
+     * who signed up directly.
+     */
+    async shareOf(email: string): Promise<Share> {
+      const address = normalizeEmail(email);
+      let code = (await get(address))?.referralCode ?? null;
+      if (!code) {
+        await withNewCode((fresh) =>
+          client.execute({
+            sql: 'INSERT INTO member_shares (email, referral_code, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING',
+            args: [address, fresh, now().toISOString()],
+          }),
+        );
+        const { rows } = await client.execute({ sql: 'SELECT referral_code FROM member_shares WHERE email = ?', args: [address] });
+        code = String(rows[0]!.referral_code);
+      }
+      // Someone can have a code in both tables; links with either one count.
+      const { rows } = await client.execute({
+        sql: `WITH mine AS (SELECT referral_code FROM beta_signups WHERE email = ?1 UNION SELECT referral_code FROM member_shares WHERE email = ?1)
+              SELECT COUNT(*) AS friends FROM (
+                SELECT email FROM beta_signups WHERE referred_by IN (SELECT referral_code FROM mine)
+                UNION SELECT email FROM member_shares WHERE referred_by IN (SELECT referral_code FROM mine)
+              ) WHERE email <> ?1`,
+        args: [address],
+      });
+      return { code, friends: Number(rows[0]!.friends) };
+    },
+
+    /**
+     * Credits the friend whose link brought someone who signed up directly,
+     * without the waitlist. The first one counts; a waitlist row already says
+     * who referred them. An unknown code or your own credits nobody.
+     */
+    async creditSignUp(email: string, ref: string): Promise<boolean> {
+      const address = normalizeEmail(email);
+      const referredBy = await friendCode(ref, address);
+      if (!referredBy || (await get(address))) return false;
+      let added = 0;
+      await withNewCode(async (code) => {
+        const done = await client.execute({
+          sql: 'INSERT INTO member_shares (email, referral_code, referred_by, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING',
+          args: [address, code, referredBy, now().toISOString()],
+        });
+        added = done.rowsAffected;
+      });
+      return added === 1;
     },
 
     /** Everyone on the list, newest first, optionally only one status. */

@@ -30,6 +30,7 @@ export {
   betaStore,
   cleanBetaAnswers,
   rankWaiting,
+  type Share,
   SPOTS_PER_FRIEND,
 } from './beta.ts';
 export { INVITE_DAYS, type Invite, type Member, normalizeEmail, TeamError, type TeamStore, teamStore } from './team.ts';
