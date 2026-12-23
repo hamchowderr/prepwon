@@ -2,8 +2,9 @@ import type { PracticeQuote, PracticeReview } from "@prepwon/domain";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
-import { clock } from "@/lib/practice";
+import { clock, numbersFound } from "@/lib/practice";
 import type { PracticeCall, ReviewState } from "@/lib/server/practice";
+import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
 import { Chip, Panel, PanelHead } from "./parts";
 import { Refresh } from "./refresh";
@@ -56,8 +57,6 @@ function Result({ found, question }: { found: PracticeQuote | null; question: st
     </div>
   );
 }
-
-const numbersFound = (r: PracticeReview) => r.numbers.filter((n) => n.found).length;
 
 /** What the rep found, what they missed with the question to ask next time, and what the owner was hiding. */
 export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
@@ -123,7 +122,7 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
   failed: "Review Failed",
 };
 
-/** A booking's practice calls, on its report. `names` holds the reps' names when an owner sees everyone's. */
+/** A booking's practice calls on its report, or the ones made from an industry. `names` holds the reps' names when an owner sees everyone's. */
 export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
   return (
     <Panel aria-labelledby="practice-title">
@@ -131,17 +130,23 @@ export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; na
       <ul className="m-0 list-none px-4 pb-2 sm:px-5">
         {calls.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0">
-            <Link href={`/app/practice/${c.bookingId}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
+            <Link href={`/app/practice/${c.bookingId ?? "industry"}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
+              {c.bookingId === null && c.owner.industry && <>{c.owner.industry} · </>}
               <LocalTime iso={c.startedAt} />
               {names[c.userId] && <> · {names[c.userId]}</>}
               {c.seconds !== null && <> · {clock(c.seconds)}</>}
             </Link>
-            <span className="flex flex-wrap gap-2">
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {c.review ? (
                 <>
-                  <Chip>
+                  <span className="flex items-center gap-2 text-xs font-bold text-pw-ink2">
+                    <span className="flex gap-1" aria-hidden="true">
+                      {c.review.numbers.map((n) => (
+                        <span key={n.lever} title={LEVER_NAMES[n.lever]} className={cn("h-1.5 w-4 rounded-full", n.found ? "bg-pw-accent" : "bg-pw-line")} />
+                      ))}
+                    </span>
                     {numbersFound(c.review)} Of {c.review.numbers.length} Numbers
-                  </Chip>
+                  </span>
                   <Chip tone={c.review.problem.found ? "good" : "warn"}>{c.review.problem.found ? "Problem Found" : "Problem Missed"}</Chip>
                 </>
               ) : (

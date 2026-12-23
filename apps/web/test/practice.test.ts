@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
+import type { PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clock } from "@/lib/practice";
+import { startNow, startOnArrival } from "@/lib/practice-start";
+import { bestByIndustry, clock, practiceAgain, practiceChoice } from "@/lib/practice";
 import { practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
@@ -16,6 +18,8 @@ describe("practice calls in the web app", () => {
     expect(await practiceState("org_1", "bk1", null, env, answers(200, { ready: false }))).toBe("waiting");
     expect(await practiceState("org_1", "bk1", null, env, answers(503, {}))).toBe("off");
     expect(await practiceState("org_1", "bk1", null, {})).toBe("off");
+    expect(await practiceState("org_1", null, "c=1", env, ready)).toBe("ready");
+    expect(String(ready.mock.calls[1]![0])).toBe("https://api.test/orgs/org_1/practice");
   });
 
   it("asks the server to write a review again", async () => {
@@ -23,6 +27,29 @@ describe("practice calls in the web app", () => {
     expect(await rerunReview("org_1", "pc1", "c=1", env, ok)).toBe(true);
     expect(String(ok.mock.calls[0]![0])).toBe("https://api.test/orgs/org_1/practice/pc1/review");
     expect(await rerunReview("org_1", "pc1", "c=1", env, answers(409, {}))).toBe(false);
+  });
+
+  it("reads the industry and mood in an address, and refuses ones it does not have", () => {
+    expect(practiceChoice("roofing", "busy")).toMatchObject({ industry: { id: "roofing", name: "Roofing" }, manner: { id: "busy", mood: "Busy" } });
+    for (const [industry, mood] of [["mortgage", "busy"], ["roofing", "angry"], [undefined, undefined]]) expect(practiceChoice(industry, mood)).toBeNull();
+  });
+
+  it("goes back to the same industry and mood, or to the picker when they are not known", () => {
+    expect(practiceAgain({ industry: "Med Spas", manner: "burned" })).toMatch(/^\/app\/practice\/industry\?industry=[\w-]+&mood=burned$/);
+    expect(practiceAgain({ industry: null, manner: null })).toBe("/app/practice");
+  });
+
+  it("starts a call once, and only at the address it was asked for", () => {
+    startOnArrival("/a");
+    expect([startNow("/a"), startNow("/a")]).toEqual([true, false]);
+    startOnArrival("/a");
+    expect([startNow("/b"), startNow("/a")]).toEqual([false, false]);
+  });
+
+  it("keeps the best call in each industry", () => {
+    const review = (found: number) => ({ numbers: [0, 1, 2, 3, 4].map((i) => ({ found: i < found ? {} : null })) }) as unknown as PracticeReview;
+    const call = (industry: string | null, r: PracticeReview | null) => ({ owner: { industry }, review: r });
+    expect(bestByIndustry([call("Dental", review(2)), call("Dental", review(4)), call("Dental", null), call("Gyms", review(0)), call(null, review(5))])).toEqual({ Dental: 4, Gyms: 0 });
   });
 
   it("shows seconds as a call timer", () => {
@@ -63,6 +90,18 @@ describe("past practice calls", () => {
     expect(await ids({ userId: "boss", owner: true })).toEqual(["b", "a"]);
     expect(await practiceCall(db, "b", { userId: "rep", owner: false }, NOW)).toBeNull();
     expect((await practiceCall(db, "b", { userId: "boss", owner: true }, NOW))?.review).toEqual({ repPercent: 50 });
+  });
+
+  it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {
+    const { db, add } = await orgDb();
+    await add("booked", "rep", 50, "ready");
+    await db.execute({
+      sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at) VALUES ('open', NULL, 'rep', 'live', ?, ?, ?)",
+      args: [JSON.stringify({ name: "Avery Example", industry: "Roofing", manner: "busy" }), ago(5), ago(5)],
+    });
+    const viewer = { userId: "rep", owner: false };
+    expect((await practiceCalls(db, null, viewer, NOW)).map((c) => [c.id, c.bookingId, c.owner])).toEqual([["open", null, { name: "Avery Example", industry: "Roofing", manner: "busy" }]]);
+    expect((await practiceCalls(db, "bk1", viewer, NOW)).map((c) => [c.id, c.owner])).toEqual([["booked", { name: null, industry: null, manner: null }]]);
   });
 
   it("says where each review stands", async () => {

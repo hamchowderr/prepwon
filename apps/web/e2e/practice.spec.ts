@@ -17,7 +17,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Dana Ortiz" })).toBeVisible();
 
   // The notice comes before the call, and the report's questions sit beside it.
-  await expect(page.getByText("You talk to an AI playing the owner. The call is recorded")).toBeVisible();
+  await expect(page.getByText("You talk to an AI playing the owner. What you both say is saved as text, with no audio")).toBeVisible();
   await expect(page.getByText("When you are on a roof and the phone rings, what happens to that call?")).toBeVisible();
   await expect(page.getByText("About how many enquiries do you get in a month?")).toBeVisible();
 
@@ -157,4 +157,74 @@ test("a failed review can be written again, and a short call says so", async ({ 
   await page.goto(`${base()}/app/practice/bk1/pc-short`);
   await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
   expect((await page.goto(`${base()}/app/practice/bk1/pc-none`))?.status()).toBe(404);
+});
+
+test("a rep practices with an owner from any industry", async ({ page }) => {
+  await signUp(page, `practice-${Date.now()}-${Math.floor(Math.random() * 1e6)}@agency.example`, `Open Agency ${Date.now()}`);
+  await page.goto(`${base()}/app`);
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Practice", level: 1 })).toBeVisible();
+  const industries = page.getByRole("radiogroup", { name: "Who Do You Want To Call?" });
+  await expect(industries.getByRole("radio")).toHaveCount(18);
+  const card = page.getByRole("region", { name: "Roofing" });
+  await expect(card.getByText("Talks freely")).toBeVisible();
+  await industries.getByText("Dental").click();
+  await page.getByText("Doubtful").click();
+  await expect(page.getByRole("region", { name: "Dental" }).getByText("Paid an agency before")).toBeVisible();
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `picker at ${width}px`).toBe(true);
+  }
+  // One click starts the call. Who answers is not known until it does.
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await page.waitForURL(/\/app\/practice\/industry\?industry=dental&mood=burned$/);
+  await expect(page.getByRole("heading", { name: "Questions For Dental" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Robin Example" })).toBeVisible();
+  await expect(page.getByText("Example Dental")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.evaluate(noSideScroll)).toBe(true);
+  await page.getByRole("button", { name: "End Call" }).click();
+  await expect(page.getByRole("link", { name: "See The Review" })).toHaveAttribute("href", /\/app\/practice\/industry\/pc_\d+$/);
+
+  // Reloading the call's address must not start another call.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Dental", exact: true })).toBeVisible();
+});
+
+test("Surprise Me calls one of the industries", async ({ page }) => {
+  await ready(page);
+  await page.goto(`${base()}/app/practice`);
+  await page.getByText("Surprise Me").click();
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await page.waitForURL(/\/app\/practice\/industry\?industry=[a-z]+&mood=vague$/);
+  await expect(page.getByRole("heading", { name: /^Questions For / })).toBeVisible();
+});
+
+test("an address with an industry we do not have goes to the picker", async ({ page }) => {
+  await ready(page);
+  await page.goto(`${base()}/app/practice/industry?industry=nothing&mood=busy`);
+  await page.waitForURL(/\/app\/practice$/);
+});
+
+test("past calls with no booking are listed, reviewed and practiced again", async ({ page }) => {
+  await seedPracticeCalls(await ready(page, "Regular Agency"), null);
+  await page.goto(`${base()}/app/practice`);
+  await expect(page.getByRole("radio", { name: /^Dental/ })).toBeChecked();
+  await expect(page.getByText("Best: 1 Of 5")).toHaveCount(1);
+  const list = page.getByRole("region", { name: "Practice Calls" });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("listitem").first()).toContainText("Dental");
+  await list.getByRole("link").first().click();
+  await page.waitForURL(/\/app\/practice\/industry\/pc-ready$/);
+  await expect(page.getByText("Robin Example · Dental")).toBeVisible();
+  await expect(page.getByRole("region", { name: "The Five Numbers" })).toContainText("You asked for 1 of 5");
+  await expect(page.getByRole("link", { name: "Practice Again" })).toHaveAttribute("href", "/app/practice/industry?industry=dental&mood=burned");
+  await page.goto(`${base()}/app/practice/industry/pc-failed`);
+  await page.getByRole("button", { name: "Write The Review Again" }).click();
+  await page.waitForURL(/\/app\/practice\/industry\/pc-failed/);
+  await expect(page.getByText("It could not be started.")).toHaveCount(0);
+  // A booking's calls stay on its own report.
+  expect((await page.goto(`${base()}/app/practice/bk1/pc-ready`))?.status()).toBe(404);
 });

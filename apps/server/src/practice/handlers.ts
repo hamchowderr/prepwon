@@ -2,9 +2,12 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { type ControlDb, orgLibrary } from '@prepwon/db';
 import {
+  industryOwner,
   type Line,
   matchPlaybook,
   MAX_PRACTICE_SECONDS,
+  PRACTICE_INDUSTRIES,
+  PRACTICE_MANNERS,
   PRACTICE_VOICE_AGENT,
   type PracticeBrief,
   practiceOpening,
@@ -55,6 +58,8 @@ export const REVIEW_STUCK_MS = 2 * 60_000;
 export interface PracticeHandlers {
   /** Practice for a booking: GET says whether it can start; POST starts a call and answers with a token for its room. */
   practice(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  /** Practice with no booking: POST `{ industry, manner }` starts a call with an owner made up for it, and also says who they are. GET answers when practice is on. */
+  practiceIndustry(request: Request, orgId: string): Promise<Response>;
   /** The voice worker asks who to play in a room. Answers once per room. */
   beginPractice(request: Request): Promise<Response>;
   /** The voice worker sends the finished call. */
@@ -76,6 +81,7 @@ export interface PracticeHandlerDeps {
 
 const room = z.string().min(1).max(200);
 const beginning = z.object({ room });
+const choice = z.object({ industry: z.enum(PRACTICE_INDUSTRIES.map((i) => i.id)), manner: z.enum(PRACTICE_MANNERS.map((m) => m.id)) });
 const finished = z.object({
   room,
   seconds: z.number().nonnegative(),
@@ -163,6 +169,34 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
     if (reviewStatus === 'writing') startReview(orgId, id);
   }
 
+  type OrgDb = Awaited<ReturnType<ControlDb['openOrgDb']>>;
+
+  /** Answers when the company's practice minutes are used up. */
+  async function capped(orgId: string): Promise<Response | null> {
+    const cap = await usage?.check(orgId, 'practice_minutes');
+    return cap ? json({ error: 'cap_reached', message: cap.message }, 429) : null;
+  }
+
+  /** Keeps a new call with its owner, and gives what the rep's browser needs to join its room. */
+  async function open(config: PracticeConfig, db: OrgDb, { orgId, userId, bookingId, owner }: { orgId: string; userId: string; bookingId: string | null; owner: PracticeOwner }) {
+    const id = randomUUID();
+    const roomName = `practice-${randomBytes(32).toString('base64url')}`;
+    const at = now();
+    const expiresAt = new Date(at.getTime() + PRACTICE_JOIN_MS).toISOString();
+    await db.execute({
+      sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at) VALUES (?, ?, ?, 'waiting', ?, ?)",
+      args: [id, bookingId, userId, JSON.stringify(owner), at.toISOString()],
+    });
+    await control.client.batch(
+      [
+        { sql: 'DELETE FROM practice_links WHERE call_id IS NULL AND expires_at <= ?', args: [at.toISOString()] },
+        { sql: 'INSERT INTO practice_links (code_hash, org_id, practice_id, expires_at) VALUES (?, ?, ?, ?)', args: [hash(roomName), orgId, id, expiresAt] },
+      ],
+      'write',
+    );
+    return { id, serverUrl: config.url, token: await roomToken(config, roomName, userId) };
+  }
+
   return {
     async practice(request, orgId, bookingId) {
       const a = await access(request, orgId);
@@ -177,28 +211,43 @@ export function createPracticeHandlers({ control, access, practice, usage, reade
       if (!rows[0]) return json({ error: 'not_found' }, 404);
       if (a.method === 'GET') return json({ ready: rows[0].content != null });
       if (rows[0].content == null) return json({ error: 'not_ready', message: 'Practice opens once this report is ready' }, 409);
-      const cap = await usage?.check(orgId, 'practice_minutes');
-      if (cap) return json({ error: 'cap_reached', message: cap.message }, 429);
+      const over = await capped(orgId);
+      if (over) return over;
 
       const report = JSON.parse(String(rows[0].content)) as Report;
       const usual = matchPlaybook(report.industry, await orgLibrary(db).playbooks())?.numbers ?? null;
       const owner = practiceOwner(report, usual, random);
-      const id = randomUUID();
-      const roomName = `practice-${randomBytes(32).toString('base64url')}`;
-      const at = now();
-      const expiresAt = new Date(at.getTime() + PRACTICE_JOIN_MS).toISOString();
-      await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at) VALUES (?, ?, ?, 'waiting', ?, ?)",
-        args: [id, bookingId, a.userId, JSON.stringify(owner), at.toISOString()],
+      return json(await open(practice, db, { orgId, userId: a.userId, bookingId, owner }), 201);
+    },
+
+    async practiceIndustry(request, orgId) {
+      const a = await access(request, orgId);
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST' && a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      if (!practice) return unavailable();
+      if (a.method === 'GET') return json({ ready: true });
+      const picked = choice.safeParse(await request.json().catch(() => null));
+      if (!picked.success) return json({ error: 'invalid' }, 400);
+      const over = await capped(orgId);
+      if (over) return over;
+
+      const { industry, manner } = picked.data;
+      const db = await control.openOrgDb(orgId);
+      const [playbooks, before] = await Promise.all([
+        orgLibrary(db).playbooks(),
+        db.execute({
+          sql: "SELECT json_extract(owner, '$.problem.text') AS problem FROM practice_calls WHERE booking_id IS NULL AND user_id = ? AND json_extract(owner, '$.industry') = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+          args: [a.userId, PRACTICE_INDUSTRIES.find((i) => i.id === industry)!.name],
+        }),
+      ]);
+      const last = before.rows[0]?.problem;
+      const owner = industryOwner(industry, manner, {
+        usual: playbooks.find((p) => p.templateId === industry)?.numbers,
+        last: last == null ? null : String(last),
+        random,
       });
-      await control.client.batch(
-        [
-          { sql: 'DELETE FROM practice_links WHERE call_id IS NULL AND expires_at <= ?', args: [at.toISOString()] },
-          { sql: 'INSERT INTO practice_links (code_hash, org_id, practice_id, expires_at) VALUES (?, ?, ?, ?)', args: [hash(roomName), orgId, id, expiresAt] },
-        ],
-        'write',
-      );
-      return json({ id, serverUrl: practice.url, token: await roomToken(practice, roomName, a.userId) }, 201);
+      const { name, business } = owner;
+      return json({ ...(await open(practice, db, { orgId, userId: a.userId, bookingId: null, owner })), owner: { name, business } }, 201);
     },
 
     async rerunPracticeReview(request, orgId, id) {
