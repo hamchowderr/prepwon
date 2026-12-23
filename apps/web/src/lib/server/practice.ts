@@ -1,5 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
-import type { Line, PracticeReview } from "@prepwon/domain";
+import { type Line, matchPlaybook, PLAYBOOK_TEMPLATES, type PracticeReview } from "@prepwon/domain";
+import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -88,6 +89,28 @@ export async function practiceCalls(db: Db, bookingId: string | null, viewer: Vi
     args: [bookingId, viewer.owner, viewer.userId],
   });
   return rows.map((r) => toPracticeCall(r, now));
+}
+
+/** How many calls in the industry stand in for a booking that was never practiced. */
+const STAND_IN_CALLS = 3;
+
+/**
+ * What the user missed in practice and should ask on this booking's call: from
+ * their latest reviewed practice of it, or from their latest calls in its industry.
+ */
+export async function missedInPractice(db: Db, { bookingId, industry, userId }: { bookingId: string; industry: string | null; userId: string }): Promise<PracticeMisses | null> {
+  const { rows } = await db.execute({
+    sql: `SELECT booking_id, review, json_extract(owner, '$.industry') AS industry FROM practice_calls
+      WHERE user_id = ? AND review_status = 'ready' ORDER BY booking_id IS ? DESC, started_at DESC LIMIT 100`,
+    args: [userId, bookingId],
+  });
+  const review = (r: (typeof rows)[number]) => JSON.parse(String(r.review)) as PracticeReview;
+  if (rows[0]?.booking_id === bookingId) return practiceMisses("booking", [review(rows[0])]);
+  // A report's industry is free text, so both sides are compared by the playbook they match.
+  const playbook = (name: unknown) => (typeof name === "string" ? matchPlaybook(name, PLAYBOOK_TEMPLATES)?.id : undefined);
+  const wanted = playbook(industry);
+  if (!wanted) return null;
+  return practiceMisses("industry", rows.filter((r) => playbook(r.industry) === wanted).slice(0, STAND_IN_CALLS).map(review));
 }
 
 /** Asks the API server to write a failed review again. */

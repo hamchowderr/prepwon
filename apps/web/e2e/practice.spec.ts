@@ -126,6 +126,16 @@ test("a reached monthly cap says when practice is back", async ({ page }) => {
 test("a report lists its practice calls, and a review shows what was found and missed", async ({ page }) => {
   await seedPracticeCalls(await ready(page, "Reviewed Agency"));
   await page.goto(`${base()}/app/report/bk1`);
+  const missed = page.getByRole("region", { name: "Missed In Practice" });
+  await expect(missed.getByText("From your last practice of this call")).toBeVisible();
+  await expect(missed.getByRole("listitem")).toHaveCount(5);
+  await expect(missed.getByRole("listitem").first()).toHaveText("Their Problem“When you are on a roof and the phone rings, what happens to that call?”");
+  await expect(missed).not.toContainText("How many enquiries");
+  await expect(page.getByRole("tabpanel").getByText("Missed In Practice")).toHaveCount(1);
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `report at ${width}px`).toBe(true);
+  }
   await page.getByRole("tab", { name: "Practice Calls" }).click();
   const list = page.getByRole("region", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
