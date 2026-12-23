@@ -50,6 +50,23 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     expect(errors).toEqual([]);
   });
 
+test('the Calls page fits the window at any text size', async ({ page }) => {
+  await open(page);
+  await page.goto('/app/calls');
+  await expect(page.getByText('Likely Problems').first()).toBeVisible();
+  const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  for (const scale of ['sm', '', 'lg']) {
+    await page.evaluate((s) => document.documentElement.setAttribute('data-pw-scale', s), scale);
+    for (const [width, height] of [[1920, 960], [1680, 900], [1440, 780], [1280, 720]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const tab of ['Upcoming', 'Past', 'Cancelled']) {
+        await page.getByRole('button', { name: new RegExp(`^${tab}`) }).click();
+        await expect.poll(scrolls, `${tab} at ${width} by ${height}, text ${scale || 'normal'}`).toBeLessThanOrEqual(0);
+      }
+    }
+  }
+});
+
 test('a practice call runs to its review', async ({ page }) => {
   test.slow();
   await open(page);
