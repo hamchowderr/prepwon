@@ -31,7 +31,7 @@ import type { BotResult } from './bookings/bot.ts';
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
-import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
+import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers, readJson } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
 import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
@@ -50,6 +50,7 @@ import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
 import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
+import { saveTypedNotes, typedNotesInput } from './aftercall/typed.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
 import { siteUrl } from './site.ts';
 import type { UsageMeter } from './usage/caps.ts';
@@ -93,6 +94,8 @@ export interface ServerDeps {
   payLinks?: PayLinksFor | null;
   /** Recall's recording and transcript events: notes after the call. Without it, those events are ignored. */
   afterCall?: AfterCallEvents;
+  /** Writes the notes and the page draft of one call. Without it, typed notes answer 503. */
+  startAfterCall?: (orgId: string, callId: string) => Promise<unknown>;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
   /** Tells reps when a prospect opens or accepts a follow-up page. Without it, no one is told. */
@@ -134,6 +137,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
   rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  /** Takes what the rep typed about a call with no recording. Answers 202 and writes the notes and the page in the background. */
+  typedNotes(request: Request, orgId: string, bookingId: string): Promise<Response>;
   /** Adds a meeting bot to a call that has none. */
   addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
@@ -217,6 +222,7 @@ export function createHandlers({
   followUpEmailWriter,
   payLinks,
   afterCall,
+  startAfterCall,
   noticeChannels,
   notify,
   practice,
@@ -538,6 +544,23 @@ export function createHandlers({
       return json({ status: 'researching' }, 202);
     },
 
+    async typedNotes(request, orgId, bookingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!startAfterCall) return json({ error: 'unavailable', message: 'Call notes are not set up on this server' }, 503);
+      const parsed = typedNotesInput.safeParse(await readJson(request));
+      if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Write what was said on the call first' }, 400);
+      const db = await control.openOrgDb(orgId);
+      if (!(await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ?', args: [bookingId] })).rows[0]) return json({ error: 'not_found' }, 404);
+      const callId = await saveTypedNotes(db, { bookingId, userId: a.userId, text: parsed.data.text });
+      if (!callId) return json({ error: 'exists', message: 'This call already has notes' }, 409);
+      startAfterCall(orgId, callId).catch((error: unknown) => {
+        console.error(`[AFTER-CALL] typed notes failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      return json({ status: 'writing' }, 202);
+    },
+
     async addBot(request, orgId, bookingId) {
       const a = await access(request, orgId, { memberWrites: true });
       if ('error' in a) return a.error;
@@ -722,6 +745,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/notes', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.typedNotes(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute('/orgs/:orgId/bookings/:bookingId/bot', {
       method: 'POST',

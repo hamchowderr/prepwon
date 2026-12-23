@@ -8,8 +8,9 @@ import { runReportAgain } from "./actions";
 import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
+import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
-import { bookedCall } from "@/lib/server/calls";
+import { bookedCall, noRecordingComing } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
@@ -81,7 +82,10 @@ export default async function BookingReportPage({
         {rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
       </>
     ) : null;
-  const hasFollowUp = res.status !== 503;
+  // With no recording to write from, the rep's own words are what the notes and the page come from.
+  const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
+  const writing = notes?.status === "writing" && !followUp?.followUp;
+  const hasFollowUp = res.status !== 503 && !writing;
   // A written follow-up page is long, so it gets its own column; until then the notes do. Only the placement changes,
   // never the order in the page, so saving the outcome keeps what the rep is typing in the follow-up.
   const longRight = "lg:col-start-2 lg:row-span-2 lg:row-start-1";
@@ -92,7 +96,10 @@ export default async function BookingReportPage({
   const afterCall = (
     <div className="flex flex-col gap-4">
       <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
-        <div className="min-w-0">{outcome}</div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
+          {outcome}
+        </div>
         {notes && (
           <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
             <CallNotesPanel notes={notes} />
@@ -100,7 +107,7 @@ export default async function BookingReportPage({
         )}
         {hasFollowUp && (
           <div className={cn("min-w-0", written && longRight)}>
-            <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />
+            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} />
           </div>
         )}
       </div>

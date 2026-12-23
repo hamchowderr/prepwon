@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, nextCall, platformName, rerunReport, rowBot } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, nextCall, noRecordingComing, platformName, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -140,6 +140,30 @@ describe("running a report again", () => {
     expect(await rerunReport("org_1", "bk1", null, env, cancelled)).toEqual({ error: "This meeting was cancelled." });
     const broken = vi.fn(async () => new Response("oops", { status: 500 }));
     expect(await rerunReport("org_1", "bk1", null, env, broken)).toEqual({ error: "The report could not be started again. Try again in a moment." });
+  });
+});
+
+describe("a call nobody recorded", () => {
+  const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+  const bot = (status: "scheduled" | "no_bot" | "failed") => ({ callId: "c1", status, joinAt: null, note: null });
+  it("asks for notes once the call started, and waits for a bot that may still be in it", () => {
+    expect(noRecordingComing({ startsAt: at(-1), cancelledAt: null, bot: bot("no_bot") }, NOW)).toBe(false);
+    expect(noRecordingComing({ startsAt: at(0.2), cancelledAt: null, bot: bot("no_bot") }, NOW)).toBe(true);
+    expect(noRecordingComing({ startsAt: at(0.2), cancelledAt: null, bot: null }, NOW)).toBe(true);
+    expect(noRecordingComing({ startsAt: at(1), cancelledAt: null, bot: bot("scheduled") }, NOW)).toBe(false);
+    expect(noRecordingComing({ startsAt: at(3), cancelledAt: null, bot: bot("scheduled") }, NOW)).toBe(true);
+    expect(noRecordingComing({ startsAt: at(3), cancelledAt: at(4), bot: null }, NOW)).toBe(false);
+  });
+  it("sends the notes and passes on what was wrong with them", async () => {
+    const env = { PREPWON_API_URL: "https://api.test" };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ status: "writing" }, { status: 202 }));
+    expect(await sendTypedNotes("org1", "bk1", "What Dana said", "c=1", env, fetcher)).toEqual({ ok: true });
+    expect(fetcher.mock.calls[0]![0]).toBe("https://api.test/orgs/org1/bookings/bk1/notes");
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toEqual({ text: "What Dana said" });
+    const refuse = async () => Response.json({ message: "This call already has notes" }, { status: 409 });
+    expect(await sendTypedNotes("org1", "bk1", "x", null, env, refuse)).toEqual({ error: "This call already has notes." });
+    const down = async () => Response.json({ message: "boom" }, { status: 500 });
+    expect(await sendTypedNotes("org1", "bk1", "x", null, env, down)).toEqual({ error: "Your notes could not be saved. Try again in a moment." });
   });
 });
 

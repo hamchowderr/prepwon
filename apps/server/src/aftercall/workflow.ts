@@ -15,7 +15,8 @@ import { type CallReader, reviewCall } from './review.ts';
 
 export interface AfterCallDeps {
   control: ControlDb;
-  recall: RecallClient;
+  /** Reads recordings' transcripts; without it only calls the rep typed notes for can run. */
+  recall?: RecallClient;
   notesWriter: Pick<Agent, 'generate'>;
   callReader: CallReader;
   notify: Notify;
@@ -32,6 +33,8 @@ const Loaded = AfterCallInput.extend({
   bookingId: z.string().nullable(),
   userId: z.string().nullable(),
   transcript: z.string(),
+  /** The transcript is what the rep typed, not a recording. */
+  typed: z.boolean(),
 });
 const Written = Loaded.extend({ notes: z.custom<CallNotes>() });
 const Drafted = Written.extend({ followUp: z.enum(['drafted', 'kept', 'skipped', 'failed']) });
@@ -54,10 +57,11 @@ const parse = <T>(v: unknown): T | null => {
 export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report/${bookingId}` : '/app/calls');
 
 /**
- * After the call: read the transcript Recall made from the recording, write the
- * rep's notes, draft the follow-up page from them, add the notes to the
- * connected CRM, check the call the way practice is checked and tell the rep.
- * Each step retries alone; a follow-up, CRM or review failure keeps the notes.
+ * After the call: read the transcript Recall made from the recording, or what
+ * the rep typed when there is none, write the rep's notes, draft the follow-up
+ * page from them, add the notes to the connected CRM, check a recorded call the
+ * way practice is checked and tell the rep. Each step retries alone; a
+ * follow-up, CRM or review failure keeps the notes.
  */
 export function createAfterCallWorkflow(deps: AfterCallDeps) {
   const now = deps.now ?? (() => new Date());
@@ -86,7 +90,9 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       const { orgId, callId } = inputData;
       const db = await deps.control.openOrgDb(orgId);
       const row = (await db.execute({ sql: 'SELECT * FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
-      if (!row?.transcript_id) throw new Error(`No transcript for call ${callId}`);
+      const who = { orgId, callId, bookingId: (row?.booking_id as string | null) ?? null, userId: (row?.user_id as string | null) ?? null };
+      if (typeof row?.typed === 'string') return { ...who, transcript: row.typed, typed: true };
+      if (!row?.transcript_id || !deps.recall) throw new Error(`No transcript for call ${callId}`);
       let transcript = typeof row.transcript === 'string' ? row.transcript : '';
       if (!transcript) {
         const t = await deps.recall.getTranscript(String(row.transcript_id));
@@ -97,7 +103,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         if (!transcript) throw new Error('The transcript is empty: nobody spoke while the bot recorded.');
         await set(orgId, callId, { transcript, lines: JSON.stringify(await sides(orgId, row.booking_id, parts)) });
       }
-      return { orgId, callId, bookingId: (row.booking_id as string | null) ?? null, userId: (row.user_id as string | null) ?? null, transcript };
+      return { ...who, transcript, typed: false };
     },
   });
 
@@ -120,6 +126,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         prospect: { name: payload.prospectName ?? null, company: report?.company?.name || null },
         reportProblems: report?.problems?.map((p) => p.problem) ?? [],
         transcript: inputData.transcript,
+        typed: inputData.typed,
       });
       await set(orgId, callId, { notes: JSON.stringify(written) });
       return { ...inputData, notes: written };

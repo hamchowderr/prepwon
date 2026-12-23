@@ -75,6 +75,9 @@ const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'ca
 // PREPWON_LIMIT_MODEL_TOKENS, PREPWON_LIMIT_PRACTICE_MINUTES (unset: no cap); a company's own caps in the control table org_limits.
 let usage!: UsageMeter;
 const meterFor = (orgId: string) => usage.model(orgId);
+// Notes, a follow-up draft and a CRM note, from a recording or from what the rep typed.
+const startAfterCall = (orgId: string, callId: string): Promise<unknown> =>
+  withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId));
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
   usage: (control) => (usage = usageMeter({ control, defaults: usageLimitsFromEnv(process.env), notify: notifierFor(control) })),
   onBooking,
@@ -112,9 +115,10 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
           recall,
           notify: notifierFor(control),
           usage,
-          start: (orgId, callId) => withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId)),
+          start: startAfterCall,
         })
     : undefined,
+  startAfterCall,
   // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),
   noticeChannels: (control) =>
@@ -160,16 +164,14 @@ export const mastra = createMastra(handlers, {
     // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
     crmFor: crmFromEnv(process.env, control) ?? undefined,
   }),
-  afterCallWorkflow: recall
-    ? createAfterCallWorkflow({
-        control,
-        recall,
-        notesWriter: callNotesAgent,
-        callReader: callReviewAgent,
-        notify: notifierFor(control),
-        followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
-        followUpWriter: followUpAgent,
-        crmFor: crmFromEnv(process.env, control) ?? undefined,
-      })
-    : undefined,
+  afterCallWorkflow: createAfterCallWorkflow({
+    control,
+    recall: recall ?? undefined,
+    notesWriter: callNotesAgent,
+    callReader: callReviewAgent,
+    notify: notifierFor(control),
+    followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
+    followUpWriter: followUpAgent,
+    crmFor: crmFromEnv(process.env, control) ?? undefined,
+  }),
 });

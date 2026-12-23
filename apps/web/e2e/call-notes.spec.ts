@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
+import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
 
 test("notes written after a call show on its report, and the notice links there from Home", async ({ page }) => {
   test.setTimeout(90_000);
@@ -52,6 +52,32 @@ test("notes written after a call show on its report, and the notice links there 
     }
   }
   expect(errors).toEqual([]);
+});
+
+test("a call nobody recorded asks for what was said, then writes the notes and offers the page", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Typed Agency ${Date.now()}`;
+  await signUp(page, `typed-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+
+  const form = page.getByRole("region", { name: "What Was Said On The Call" });
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Write what was said on the call first.");
+  await form.getByRole("textbox").fill("Dana wants both crews full by spring. Half the calls go to voicemail.");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/typed-notes.png`, fullPage: true });
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+
+  const notes = page.getByRole("region", { name: "Call Notes" });
+  await expect(notes.getByText("from what you typed", { exact: false })).toBeVisible();
+  await expect(form).toHaveCount(0);
+  // Pressing Write here would race the page being written.
+  await expect(page.getByRole("button", { name: "Write The Follow-Up Page" })).toHaveCount(0);
+
+  // The page looks again by itself: no reload.
+  await finishTypedNotes(company);
+  await expect(notes.getByText("Ready", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Write The Follow-Up Page" })).toBeVisible();
 });
 
 test("a real call's failed review can be written again, and says so when it cannot start", async ({ page }) => {

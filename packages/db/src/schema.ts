@@ -397,4 +397,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // What the rep typed about a call with no usable recording. Kept apart from `transcript`, so nothing in it is quoted as the owner's words.
+  'ALTER TABLE call_notes ADD COLUMN typed TEXT',
 ];

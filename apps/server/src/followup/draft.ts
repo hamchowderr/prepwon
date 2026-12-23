@@ -124,6 +124,8 @@ export interface FollowUpInput {
   notes?: CallNotes | null;
   /** The recording's transcript, "Name: words" lines, when there is one. */
   transcript?: string | null;
+  /** What the rep typed about a call with no recording. Never evidence for a quote. */
+  typed?: string | null;
 }
 
 const comparisonsFor = (input: FollowUpInput): Comparison[] => (input.report ? reportComparisons(input.report) : []);
@@ -164,6 +166,7 @@ export function followUpPrompt(input: FollowUpInput): string {
     const gap = call?.gap ? `Gap found: (${call.gap.lever}) ${safe(call.gap.evidence)}\n` : '';
     parts.push(`<call>\n${goal}${gap}${lines}\n</call>`);
   }
+  if (input.typed) parts.push(`<call>\nTyped by the agency after the call, from memory. None of it is the owner's exact words, so quote nothing from it:\n${safe(input.typed)}\n</call>`);
   if (input.notes) {
     const n = input.notes;
     const steps = n.nextSteps.map((x) => `- (${x.owner === 'rep' ? 'Agency' : 'Owner'}) ${safe(x.step)}${x.when ? ` (${safe(x.when)})` : ''}`);
