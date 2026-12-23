@@ -625,26 +625,31 @@ export function TimeGrid({
     VISIBLE_DAYS,
   ]);
 
-  // Dynamic buffer: extends in BUFFER_STEP chunks based on scroll distance
-  const extraScrollDays =
-    dayColumnWidth > 0 && BUFFER_STEP > 0
-      ? Math.ceil(Math.abs(scrollOffset) / dayColumnWidth / BUFFER_STEP) *
-        BUFFER_STEP
-      : 0;
-  const dynamicBuffer = BUFFER_DAYS + extraScrollDays;
-  const totalDays = dynamicBuffer + VISIBLE_DAYS + dynamicBuffer;
+  // The drawn days follow the scroll in BUFFER_STEP chunks, so a long scroll
+  // draws no more columns than a short one
+  const bufferShift = Math.trunc(scrollDaysDelta / BUFFER_STEP) * BUFFER_STEP;
+  const totalDays = BUFFER_DAYS + VISIBLE_DAYS + BUFFER_DAYS;
+  /** Column of the first day on screen, scrolled days included */
+  const visibleStartIndex = BUFFER_DAYS + scrollDaysDelta - bufferShift;
 
-  // Extended buffered days for scroll (grows dynamically with scroll distance)
+  // The days on screen and the buffer on each side of them
   const bufferedBaseDays = React.useMemo(
     () =>
       generateBufferedDays(
-        currentDate,
-        dynamicBuffer,
+        addShownDays(currentDate, bufferShift, showWeekends),
+        BUFFER_DAYS,
         VISIBLE_DAYS,
         showWeekends,
         locale,
       ),
-    [currentDate, dynamicBuffer, VISIBLE_DAYS, showWeekends, locale],
+    [
+      currentDate,
+      bufferShift,
+      BUFFER_DAYS,
+      VISIBLE_DAYS,
+      showWeekends,
+      locale,
+    ],
   );
 
   const bufferedDays = withIsToday(bufferedBaseDays, today);
@@ -742,8 +747,8 @@ export function TimeGrid({
     triggerSlideAnimation(daysDiff);
   }, [currentDate, isProviderInSync, showWeekends, triggerSlideAnimation]);
 
-  // The base translateX centers on the visible days (skip dynamicBuffer columns)
-  const baseTranslateX = -(dynamicBuffer * dayColumnWidth);
+  // The base translateX puts the current date's column first
+  const baseTranslateX = (bufferShift - BUFFER_DAYS) * dayColumnWidth;
   const transformX = baseTranslateX + scrollOffset + slideOffset;
 
   const scrollStyle: React.CSSProperties = {
@@ -854,7 +859,7 @@ export function TimeGrid({
               showEventPopover={showEventPopover}
               onEventPopoverExpand={onEventPopoverExpand}
               onEventPopoverClose={closeEventPopover}
-              visibleStartIndex={dynamicBuffer}
+              visibleStartIndex={visibleStartIndex}
               visibleCount={VISIBLE_DAYS}
               dayColumnWidth={dayColumnWidth}
               highlightedDate={highlightedDate}
@@ -924,7 +929,7 @@ export function TimeGrid({
                   highlightedDate={highlightedDate}
                   personEvents={personEvents}
                   freeTimes={freeTimes}
-                  visibleStartIndex={dynamicBuffer}
+                  visibleStartIndex={visibleStartIndex}
                   visibleCount={VISIBLE_DAYS}
                 />
                 {/* Marking open times while scheduling, over the events */}
@@ -932,7 +937,7 @@ export function TimeGrid({
                   <AvailabilityLayer
                     days={bufferedDays}
                     hourHeight={hourHeight}
-                    visibleStartIndex={dynamicBuffer}
+                    visibleStartIndex={visibleStartIndex}
                     visibleCount={VISIBLE_DAYS}
                   />
                 )}
