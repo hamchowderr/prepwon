@@ -29,6 +29,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: npm run test:e2e -w @prepwon/web
+      # Walks the preview on the web build the step above made.
+      - run: npm run test:e2e -w @prepwon/preview
   deploy:
     # Ships main to Coolify once check and e2e pass; a red main deploys nothing.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -40,9 +42,9 @@ jobs:
     env:
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
       # The API server, the web app, then the practice call voice worker.
-      APPS: xifzhkru7ww62y4cli2jfpon,rg4d9bzzqgsstll4cdqlny6o,rl1nt5lhfo07ohceltldqpvz
+      APPS: xifzhkru7ww62y4cli2jfpon,rg4d9bzzqgsstll4cdqlny6o,rl1nt5lhfo07ohceltldqpvz,pptmjy7zskxofnpa8hmspapi
     steps:
-      - name: Deploy API, web and voice on Coolify
+      - name: Deploy API, web, voice and preview on Coolify
         run: |
           if [ -z "$COOLIFY_TOKEN" ]; then
             echo "::warning::COOLIFY_TOKEN is not set, so main was not deployed."
