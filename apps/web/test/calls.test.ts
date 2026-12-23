@@ -44,6 +44,18 @@ describe("booked calls", () => {
     expect(await hasBookings(db)).toBe(true);
   });
 
+  it("leaves out bookings ruled out, skipped or removed, and keeps really cancelled ones", async () => {
+    const { db, book } = await orgDb();
+    for (const id of ["on", "off", "coach", "skipped", "removed"]) await book(id, "2026-12-19T15:00:00Z", id);
+    await db.execute("UPDATE bookings SET cancelled_at = 'x' WHERE id != 'on'");
+    for (const [id, why] of [["coach", "not_sales"], ["skipped", "skipped"], ["removed", "removed"]] as const) await db.execute({ sql: "UPDATE bookings SET hidden = ? WHERE id = ?", args: [why, id] });
+    for (const list of [await bookedCalls(db, NOW), await allCalls(db, NOW)]) {
+      expect(list.upcoming.map((c) => c.bookingId)).toEqual(["on"]);
+      expect(list.past.map((c) => c.bookingId)).toEqual(["off"]);
+    }
+    expect(await hasBookings(db)).toBe(true);
+  });
+
   it("says whose calendar each booking is on", async () => {
     const { db } = await orgDb();
     for (const [id, user] of [["cal-a", "u1"], ["cal-b", "u2"]] as const)
@@ -79,6 +91,28 @@ describe("booked calls", () => {
     expect((await nextCall(db, new Date("2027-01-01T00:00:00Z")))!.bookingId).toBe("later");
     expect((await bookedCall(db, "old"))!.prospect.name).toBe("Olive Old");
     expect(await bookedCall(db, "missing")).toBeNull();
+  });
+
+  it("says why the last run did not replace a report, and reads one that holds only notes as none", async () => {
+    const { db, book } = await orgDb();
+    await book("kept", "2026-12-17T12:05:00Z", "Kim Kept");
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, run, created_at, updated_at) VALUES ('rk', 'kept', 'ready', ?, ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Kept Co" }, facts: [] }), JSON.stringify({ failed: "The research did not finish." })] });
+    expect((await bookedCall(db, "kept"))!.report).toMatchObject({ status: "ready", content: { company: { name: "Kept Co" } }, failed: "The research did not finish." });
+    await db.execute({ sql: "UPDATE reports SET content = ?, run = NULL", args: [JSON.stringify({ version: 1, notes: ["x"] })] });
+    expect((await bookedCall(db, "kept"))!.report).toMatchObject({ status: "ready", content: null, failed: null, stalled: false });
+  });
+
+  it("reads the step a run is on, what the last one changed, and a run that was cut off", async () => {
+    const { db, book } = await orgDb();
+    await book("going", "2026-12-17T12:05:00Z", "Gia Going");
+    const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, run, created_at, updated_at) VALUES ('rg', 'going', 'researching', ?, 'x', ?)", args: [JSON.stringify({ was: "ready", step: "answer" }), ago(2)] });
+    expect((await bookedCall(db, "going", NOW))!.report).toMatchObject({ status: "researching", step: "answer", stalled: false });
+    await db.execute({ sql: "UPDATE reports SET updated_at = ?", args: [ago(16)] });
+    expect((await bookedCall(db, "going", NOW))!.report!.stalled).toBe(true);
+    const changes = { at: ago(1), found: ["Hiring"], changed: [], gone: [] };
+    await db.execute({ sql: "UPDATE reports SET status = 'ready', run = ?", args: [JSON.stringify({ changes })] });
+    expect((await bookedCall(db, "going", NOW))!.report).toMatchObject({ stalled: false, step: null, changes });
   });
 
   it("moves a cancelled call out of the coming-up list and never shows it as live", async () => {

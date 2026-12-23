@@ -5,7 +5,7 @@ async function invite(page: Page, email: string, role: "Member" | "Owner") {
   await page.goto(`${base()}/app/settings?tab=team`);
   const form = page.getByRole("form", { name: "Invite A Teammate" });
   await form.getByLabel("Teammate's Email").fill(email);
-  await form.getByLabel("Role").selectOption({ label: role });
+  await form.getByRole("radio", { name: role }).check();
   await form.getByRole("button", { name: "Send Invite" }).click();
   await expect(page.getByRole("status").filter({ hasText: `Invite sent to ${email}.` })).toBeVisible();
   await expect(page.getByRole("list", { name: "Pending Invites" })).toContainText(email);
@@ -96,4 +96,19 @@ test("an invited teammate joins as a member, sees the company, and cannot change
   expect(spill).toBe(0);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/settings-team-390.png`, fullPage: true });
   expect(errors).toEqual([]);
+});
+
+test("a long team shows five at a time and stays on Account And Team", async ({ page }) => {
+  const stamp = Date.now();
+  await signUp(page, `long-${stamp}@agency.example`, `Long Agency ${stamp}`);
+  for (let i = 1; i <= 6; i++) await invite(page, `mate${i}-${stamp}@agency.example`, "Member");
+  const waiting = page.getByRole("list", { name: "Pending Invites" }).getByRole("listitem");
+  await expect(waiting).toHaveCount(5);
+  await page.getByRole("navigation", { name: "Pending Invites Pages" }).getByRole("link", { name: "Next Page" }).click();
+  await expect(waiting).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "Account And Team" })).toHaveAttribute("aria-selected", "true");
+  // Cancelling the only one there goes back to the page before it.
+  await waiting.getByRole("button", { name: /^Cancel invite/ }).click();
+  await expect(waiting).toHaveCount(5);
+  await expect(page.getByRole("navigation", { name: "Pending Invites Pages" })).toHaveCount(0);
 });

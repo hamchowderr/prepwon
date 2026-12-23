@@ -213,7 +213,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // The rep's sales-call marks per calendar, by event id.
   const companies = new Map<string, Record<string, unknown>>();
   const companyReads = new Map<string, number>();
-  const salesMarks = new Map<string, Map<string, boolean>>();
+  const salesMarks = new Map<string, Map<string, { sales: boolean; bot: boolean }>>();
   const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
     const skipped = skips.get(calendarId) ?? new Set<string>();
@@ -223,7 +223,10 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       // The server's guess: a one-off meeting with outside guests (the stub's meetings each have one company).
       const happens = ev.decision.record || ev.decision.reason === "no_link";
       const guess = happens && !ev.seriesId;
-      const sales = { salesMark: mark, salesCall: happens && (mark ?? guess) };
+      const salesCall = happens && (mark?.sales ?? guess);
+      const sales = { salesMark: mark?.sales ?? null, salesCall };
+      // Only a sales call gets a bot, unless the rep asked for one.
+      if (ev.decision.record && !salesCall && !mark?.bot) ev = { ...ev, decision: { record: false, reason: "not_sales" }, bot: null };
       return scope ? { ...ev, ...sales, skipped: scope, decision: { record: false, reason: "skipped" }, bot: null, salesCall: false } : { ...ev, ...sales, skipped: null };
     };
     return [
@@ -333,10 +336,10 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const [, orgId, calendarId, eventId] = salesPath as unknown as [string, string, string, string];
       if (!(calendars.get(orgId) ?? []).some((c) => c.id === calendarId)) return send(404, { error: "not_found" });
       if (!calendarEvents(calendarId).some((e) => e.id === eventId)) return send(404, { error: "not_found" });
-      const sales = (JSON.parse(body || "{}") as { sales?: boolean | null }).sales ?? null;
-      const marks = salesMarks.get(calendarId) ?? new Map<string, boolean>();
+      const { sales = null, bot = false } = JSON.parse(body || "{}") as { sales?: boolean | null; bot?: boolean };
+      const marks = salesMarks.get(calendarId) ?? new Map<string, { sales: boolean; bot: boolean }>();
       if (sales === null) marks.delete(eventId);
-      else marks.set(eventId, sales);
+      else marks.set(eventId, { sales, bot });
       salesMarks.set(calendarId, marks);
       return send(200, { ok: true });
     }
@@ -451,7 +454,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       try {
         const db = await control.openOrgDb(again[1]!);
         if (website) await db.execute({ sql: "UPDATE bookings SET prospect_website = ? WHERE id = ?", args: [`https://${website}`, again[2]!] });
-        await db.execute({ sql: "UPDATE reports SET status = 'researching' WHERE booking_id = ?", args: [again[2]!] });
+        await db.execute({ sql: "UPDATE reports SET status = 'researching', run = json_object('was', status), updated_at = ? WHERE booking_id = ?", args: [new Date().toISOString(), again[2]!] });
       } finally {
         control.close();
       }

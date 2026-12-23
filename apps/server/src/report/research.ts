@@ -1,7 +1,7 @@
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
-import { matchPlaybook, PLAYBOOK_TEMPLATES } from '@prepwon/domain';
-import { firecrawlSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
+import { matchPlaybook, PLAYBOOK_TEMPLATES, type ReportStep } from '@prepwon/domain';
+import { firecrawlSources, freshSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
 import { z } from 'zod';
 
 import { REPORT_CHECKLIST } from './plan.ts';
@@ -16,8 +16,12 @@ const siteText = (g: Gathered) =>
     .map((d) => `${d.title}\n${d.text.slice(0, 2000)}`)
     .join('\n');
 
-export const ReportResearchInput = z.object({ website: z.string().url() });
-const GatheredOutput = z.object({ gathered: z.custom<Gathered>(), industry: z.string().nullable() });
+export const ReportResearchInput = z.object({
+  website: z.string().url(),
+  /** Read every page again: the report was made before. */
+  fresh: z.boolean().optional(),
+});
+const GatheredOutput = z.object({ gathered: z.custom<Gathered>(), industry: z.string().nullable(), fresh: z.boolean().optional() });
 
 /**
  * The research for one report: fixed steps in code gather the same sources
@@ -25,13 +29,15 @@ const GatheredOutput = z.object({ gathered: z.custom<Gathered>(), industry: z.st
  * {@link MAX_SEARCHES} web searches set to the business's city.
  */
 export function createReportResearchWorkflow(sources: Sources = firecrawlSources()) {
+  const sourcesFor = (fresh: boolean | undefined) => (fresh ? freshSources(sources) : sources);
+
   const gatherStep = createStep({
     id: 'gather-sources',
     inputSchema: ReportResearchInput,
     outputSchema: GatheredOutput,
     execute: async ({ inputData }) => {
-      const gathered = await gather(inputData.website, sources, { directoriesFor: (text) => industryOf(text)?.directories ?? [] });
-      return { gathered, industry: industryOf(siteText(gathered))?.name ?? null };
+      const gathered = await gather(inputData.website, sourcesFor(inputData.fresh), { directoriesFor: (text) => industryOf(text)?.directories ?? [] });
+      return { gathered, industry: industryOf(siteText(gathered))?.name ?? null, fresh: inputData.fresh };
     },
   });
 
@@ -39,10 +45,10 @@ export function createReportResearchWorkflow(sources: Sources = firecrawlSources
     id: 'fill-checklist',
     inputSchema: GatheredOutput,
     outputSchema: z.custom<ReportResearch>(),
-    execute: async ({ inputData: { gathered, industry }, mastra }) => {
+    execute: async ({ inputData: { gathered, industry, fresh }, mastra }) => {
       const docs = [...gathered.docs];
       const res = await mastra.getAgent('reportChecklist').generate(checklistPrompt(gathered, industry), {
-        toolsets: { report: { search: citySearchTool(sources, gathered, docs) } },
+        toolsets: { report: { search: citySearchTool(sourcesFor(fresh), gathered, docs) } },
         structuredOutput: { schema: checklistSchema },
         maxSteps: 6,
       });
@@ -95,15 +101,24 @@ const SEARCH_RANKINGS_ASK = REPORT_CHECKLIST.find((f) => f.name === 'search_rank
 
 /**
  * Runs the research for one business. `runId` is fixed per booking run, so a
- * restarted booking step reuses research that already finished.
+ * restarted booking step reuses research that already finished. `onStep` hears
+ * each step as it starts.
  */
-export type Research = (mastra: Mastra, input: z.infer<typeof ReportResearchInput>, runId: string) => Promise<ReportResearch>;
+export type Research = (mastra: Mastra, input: z.infer<typeof ReportResearchInput>, runId: string, onStep?: (step: ReportStep) => void) => Promise<ReportResearch>;
 
-export const runReportResearch: Research = async (mastra, input, runId) => {
+const STEPS: Record<string, ReportStep> = { 'gather-sources': 'read', 'fill-checklist': 'answer', 'search-rankings': 'rankings' };
+
+export const runReportResearch: Research = async (mastra, input, runId, onStep) => {
   const workflow = mastra.getWorkflow('reportResearch');
   const earlier = await workflow.getWorkflowRunById(runId, { fields: ['result'] });
   if (earlier?.status === 'success' && earlier.result) return earlier.result as ReportResearch;
   const run = await workflow.createRun({ runId });
+  if (onStep) {
+    run.watch((event) => {
+      const step = event.type === 'workflow-step-start' ? STEPS[event.payload.id] : undefined;
+      if (step) onStep(step);
+    });
+  }
   const result = await run.start({ inputData: input });
   if (result.status !== 'success') throw new Error(`Research ${result.status}`);
   return result.result as ReportResearch;
