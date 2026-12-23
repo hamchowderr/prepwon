@@ -163,11 +163,22 @@ describe('live call replay', () => {
       ['Missed-Call Text Back', 'strong'],
       ['Review Requests', 'possible'],
     ]);
-    expect(last.offers[0].offer).toEqual({ id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000 });
+    expect(last.offers[0].offer).toEqual({ id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000, monthly: null });
 
     // The rep's lines are labelled from the meeting host; the transcript keeps every line in order.
     expect(last.transcript.map((l: { rep: boolean }) => l.rep)).toEqual([true, false, true, false, true, false, false]);
     expect(last.prospect).toBe('Dana Owner');
+  });
+
+  it('offers a service with only a monthly price, and leaves out one with no price', async () => {
+    const t = await setup({
+      services: [
+        { id: 'm1', name: 'Voice Agent', lever: 'conv', price: null, monthly: 497 },
+        { id: 'm2', name: 'Online Booking', lever: 'conv', price: null, monthly: null },
+      ],
+    });
+    const offers = (await t.view(t.rep)).body.offers.filter((o: { offer: { id: string } }) => o.offer.id.startsWith('m'));
+    expect(offers.map((o: { offer: { name: string; monthly: number }; paybackDays: number | null }) => [o.offer.name, o.offer.monthly, o.paybackDays])).toEqual([['Voice Agent', 497, null]]);
   });
 
   it('values a rebooking fix on the customers they already have', async () => {
