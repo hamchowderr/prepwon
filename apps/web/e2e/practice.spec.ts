@@ -28,8 +28,8 @@ test("a rep practices a booked call from its report", async ({ page }) => {
   await expect(page.getByRole("main").locator("canvas")).toBeVisible();
 
   // Both sides' words show up as they are spoken.
-  await expect(page.getByText("Hello, Dana speaking.")).toBeVisible();
-  await expect(page.getByText("Hi Dana, how many enquiries do you get in a month?")).toBeVisible();
+  await expect(page.getByText("Hello, this is the owner.")).toBeVisible();
+  await expect(page.getByText("Hi there, how many enquiries do you get in a month?")).toBeVisible();
   await expect(page.getByText("About sixty, I think.")).toBeVisible();
 
   const mic = page.getByRole("group", { name: "Microphone" });

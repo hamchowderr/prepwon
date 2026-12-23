@@ -1,0 +1,29 @@
+{
+  "name": "@prepwon/preview",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:preview": "node build.mjs",
+    "start": "node dist/main.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@libsql/client": "^0.18.0",
+    "@mastra/core": "^1.89.0",
+    "@prepwon/crm": "*",
+    "@prepwon/db": "*",
+    "@prepwon/domain": "*",
+    "@prepwon/meetings": "*",
+    "@prepwon/server": "*",
+    "hono": "^4.13.27",
+    "livekit-server-sdk": "^2.21.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "esbuild": "^0.28.2"
+  }
+}

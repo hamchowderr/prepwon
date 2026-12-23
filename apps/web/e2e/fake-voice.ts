@@ -57,8 +57,8 @@ export function useVoiceCall({ token }: VoiceRoom): VoiceCall {
         else if (mode() === "asking") setTimeout(() => setOn(true), 3000);
         else setOn(true);
         setState("connected");
-        setSaid([[true, "Hello, Dana speaking."]]);
-        setTimeout(() => setSaid((lines) => [...lines, [false, "Hi Dana, how many enquiries do you get in a month?"], [true, "About sixty, I think."]]), 300);
+        setSaid([[true, "Hello, this is the owner."]]);
+        setTimeout(() => setSaid((lines) => [...lines, [false, "Hi there, how many enquiries do you get in a month?"], [true, "About sixty, I think."]]), 300);
       }, 300);
     },
   };

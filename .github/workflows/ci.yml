@@ -29,6 +29,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: npm run test:e2e -w @prepwon/web
+      # Walks the preview on the web build the step above made.
+      - run: npm run test:e2e -w @prepwon/preview
   deploy:
     # Ships main to Coolify once check and e2e pass; a red main deploys nothing.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

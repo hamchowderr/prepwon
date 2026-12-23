@@ -1,0 +1,82 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Client } from '@libsql/client';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+
+import { openApi, type PreviewApi } from '../src/api.ts';
+import { exampleAccounts } from '../src/composio.ts';
+import { fillExample } from '../src/seed.ts';
+
+const dataDir = mkdtempSync(join(tmpdir(), 'prepwon-preview-'));
+let api: PreviewApi;
+let db: Client;
+let orgId: string;
+
+const rows = async (sql: string) => (await db.execute(sql)).rows.map((r) => ({ ...r }) as Record<string, unknown>);
+
+beforeAll(async () => {
+  const accounts = exampleAccounts();
+  api = await openApi({ dataDir, authSecret: 'x'.repeat(32), publicUrl: 'https://preview.example' }, accounts);
+  // Better Auth makes this table in the web app; the preview starts that first.
+  await api.control.client.execute('CREATE TABLE IF NOT EXISTS auth_user (id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, emailVerified INTEGER, createdAt TEXT, updatedAt TEXT)');
+  ({ orgId } = await fillExample(api, accounts));
+  db = await api.control.openOrgDb(orgId);
+  // The coming calls' reports run on their own, as they do after a real sync.
+  await vi.waitFor(async () => {
+    const left = await rows("SELECT b.id FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.cancelled_at IS NULL AND COALESCE(r.status, '') != 'ready'");
+    if (left.length) throw new Error(`${left.length} reports not ready`);
+  }, { timeout: 30_000, interval: 200 });
+});
+
+afterAll(() => {
+  api.control.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+it('gives every call a report whose problems and industry were found', async () => {
+  const reports = (await rows('SELECT content FROM reports')).map((r) => JSON.parse(String(r.content)) as { company: { name: string }; industry: string; problems: unknown[]; focus: unknown });
+  expect(reports.length).toBeGreaterThanOrEqual(15);
+  for (const r of reports) expect({ name: r.company.name, problems: r.problems.length, focus: Boolean(r.focus) }).toEqual({ name: r.company.name, problems: 2, focus: true });
+});
+
+it('fills the Deals page with open, won and lost calls and one still to record', async () => {
+  const stages = Object.fromEntries((await rows('SELECT stage, COUNT(*) AS n FROM deals GROUP BY stage')).map((r) => [r.stage, r.n]));
+  expect(stages).toEqual({ open: 3, won: 4, lost: 2 });
+  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND b.starts_at < datetime('now', '-1 hour')")).toHaveLength(1);
+});
+
+it('writes notes, a review and a follow-up page for the recorded calls', async () => {
+  const notes = await rows('SELECT status, review_status, follow_up, error FROM call_notes');
+  expect(notes.filter((n) => n.status === 'ready')).toHaveLength(8);
+  expect(notes.filter((n) => n.status === 'failed')).toHaveLength(1);
+  expect(notes.filter((n) => n.review_status === 'ready')).toHaveLength(7);
+  // Each problem is shown with the question that found it, whatever order the report put them in.
+  for (const { review } of await rows('SELECT review FROM call_notes WHERE review IS NOT NULL'))
+    for (const p of (JSON.parse(String(review)) as { problems: { question: string; found: { rep: string } }[] }).problems) expect(p.found.rep).toBe(p.question);
+  const pages = await rows('SELECT status, accepted_name, email_subject FROM follow_ups');
+  expect(pages.filter((p) => p.status === 'published').length).toBeGreaterThanOrEqual(4);
+  expect(pages.filter((p) => p.accepted_name)).toHaveLength(1);
+  expect(pages.every((p) => p.email_subject)).toBe(true);
+});
+
+it('takes the coming calls from the calendar, and only the sales calls', async () => {
+  const [calendar] = await api.calendars.list(orgId, null);
+  const events = await api.calendars.upcoming(orgId, calendar!);
+  expect(events.length).toBeGreaterThan(10);
+  const coming = await rows("SELECT payload, cancelled_at FROM bookings WHERE starts_at > datetime('now')");
+  expect(coming.filter((b) => !b.cancelled_at).length).toBeGreaterThanOrEqual(4);
+  expect(coming.filter((b) => b.cancelled_at)).toHaveLength(1);
+});
+
+it('has practice calls to look back on and a call going on now', async () => {
+  const practice = await rows('SELECT review_status FROM practice_calls');
+  expect(practice.filter((p) => p.review_status === 'ready')).toHaveLength(8);
+  const [live] = await rows('SELECT state FROM live_calls');
+  expect((JSON.parse(String(live!.state)) as { transcript: unknown[] }).transcript.length).toBeGreaterThanOrEqual(7);
+});
+
+it('uses made-up addresses only', async () => {
+  const text = JSON.stringify(await rows('SELECT payload, prospect_email, prospect_website FROM bookings'));
+  for (const [host] of text.matchAll(/(?<=@|:\/\/)[a-z0-9.-]+/g)) expect(host).toMatch(/\.example$|^meet\.google\.com$/);
+});
