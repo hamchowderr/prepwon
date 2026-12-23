@@ -1795,13 +1795,21 @@ const UNTITLED_EVENT_LABEL = "Untitled event";
 /** Days a month-view event moves per Alt+ArrowUp/Down (one row) */
 const MONTH_KEYBOARD_STEP_DAYS = 7;
 
+/** One formatter per locale: making one is slow, and the views name every day on every scroll frame */
+const fullDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /** Day a date falls on, read in full: "Tuesday, October 31" in the calendar's locale */
 export function formatFullDate(date: Date, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale.code, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(date);
+  let formatter = fullDateFormatters.get(locale.code);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale.code, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
+    fullDateFormatters.set(locale.code, formatter);
+  }
+  return formatter.format(date);
 }
 
 /** Time with minutes, as read aloud: "3:00 PM", or "15:00" on a 24-hour clock */
