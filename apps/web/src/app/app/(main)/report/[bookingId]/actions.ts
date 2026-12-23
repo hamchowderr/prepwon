@@ -63,3 +63,16 @@ export async function runCallReviewAgain(form: FormData): Promise<void> {
   revalidatePath(`/app/report/${bookingId}`);
   redirect(`/app/report/${encodeURIComponent(bookingId)}${ok ? "" : "?rerun=review"}`);
 }
+
+export type WebsiteState = { error: string | null; website: string };
+
+/** Gives a booking the business's website and makes its report from it. A bad address changes nothing. */
+export async function researchWebsite(_prev: WebsiteState, form: FormData): Promise<WebsiteState> {
+  const { org } = await requireOrg();
+  const bookingId = String(form.get("bookingId") ?? "");
+  const website = String(form.get("website") ?? "").trim();
+  const done = await rerunReport(org.id, bookingId, (await headers()).get("cookie"), process.env, fetch, website);
+  if ("error" in done) return { error: done.error, website };
+  revalidatePath(`/app/report/${bookingId}`);
+  redirect(`/app/report/${encodeURIComponent(bookingId)}`);
+}

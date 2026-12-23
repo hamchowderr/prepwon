@@ -58,6 +58,14 @@ function asSite(value: string, ownDomains: string[]): string | null {
   return MANAGES_BOOKING.test(url.pathname) ? null : site
 }
 
+/** What a person typed as a business's website, tidied; null when it is not one: a mail provider, a social profile or a booking tool. */
+export function typedSite(value: string): string | null {
+  const site = asSite(value.trim(), [])
+  if (!site || !URL.canParse(site)) return null
+  const host = new URL(site).hostname.replace(/^www\./, '')
+  return isPersonalEmail(`x@${host}`) ? null : site
+}
+
 /**
  * The guest's name and website, as the invite gives them. An answer to a
  * website question counts for anyone. For a guest with a personal email, a

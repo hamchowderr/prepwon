@@ -6,12 +6,13 @@ import { LastCallPanel } from "@/components/app/last-call";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
+import { WebsiteForm } from "./website-form";
 import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
-import { bookedCall, noRecordingComing } from "@/lib/server/calls";
+import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
@@ -124,7 +125,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
 }

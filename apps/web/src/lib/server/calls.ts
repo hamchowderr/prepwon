@@ -115,6 +115,12 @@ export async function hasBookings(db: Client): Promise<boolean> {
   return (await db.execute("SELECT 1 FROM bookings LIMIT 1")).rows.length > 0;
 }
 
+/** Whether the research has nothing to go on: no website, or one that gave no facts at all. */
+export function needsWebsite(call: BookedCall): boolean {
+  if (call.cancelledAt || call.report?.status === "researching") return false;
+  return !call.prospect.website || (call.report?.status === "incomplete" && call.report.content?.facts.length === 0);
+}
+
 /** One booking with its report, or null. */
 export async function bookedCall(db: Client, bookingId: string, now: Date = new Date()): Promise<BookedCall | null> {
   const r = (await db.execute({ sql: `${SELECT} WHERE b.id = ?`, args: [bookingId] })).rows[0];
@@ -152,16 +158,22 @@ export function platformName(url: string | null): string | null {
   }
 }
 
-/** Asks the API server to run a booking's report again; it answers at once and researches in the background. */
+/** Asks the API server to run a booking's report again, from `website` when given; it answers at once and researches in the background. */
 export async function rerunReport(
   orgId: string,
   bookingId: string,
   cookie: string | null,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
+  website?: string,
 ): Promise<{ ok: true } | { error: string }> {
-  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/report`, { method: "POST", cookie }, env, fetcher);
+  const body = website === undefined ? undefined : JSON.stringify({ website });
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/report`, { method: "POST", cookie, body }, env, fetcher);
   if (res.ok) return { ok: true };
+  if (res.status === 400) {
+    const { message } = (await res.json().catch(() => ({}))) as { message?: string };
+    if (message) return { error: message };
+  }
   if (res.status === 409) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     return { error: body.error === "cancelled" ? "This meeting was cancelled." : "This report is being made right now." };

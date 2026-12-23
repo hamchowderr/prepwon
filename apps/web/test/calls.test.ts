@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, nextCall, noRecordingComing, platformName, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -140,6 +140,31 @@ describe("running a report again", () => {
     expect(await rerunReport("org_1", "bk1", null, env, cancelled)).toEqual({ error: "This meeting was cancelled." });
     const broken = vi.fn(async () => new Response("oops", { status: 500 }));
     expect(await rerunReport("org_1", "bk1", null, env, broken)).toEqual({ error: "The report could not be started again. Try again in a moment." });
+  });
+
+  it("sends the website a rep typed, and passes on what is wrong with it", async () => {
+    const ok = vi.fn(async () => Response.json({ status: "researching" }, { status: 202 }));
+    expect(await rerunReport("org_1", "bk1", "c=1", env, ok, "ridge.example")).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: JSON.stringify({ website: "ridge.example" }) }));
+    const bad = vi.fn(async () => Response.json({ error: "invalid", message: "There is no website at that address. Check the spelling." }, { status: 400 }));
+    expect(await rerunReport("org_1", "bk1", null, env, bad, "x")).toEqual({ error: "There is no website at that address. Check the spelling." });
+  });
+});
+
+describe("needsWebsite", () => {
+  const call = (website: string, status: "ready" | "incomplete" | "researching" | null, facts: unknown[] = [], cancelledAt: string | null = null) =>
+    ({ cancelledAt, prospect: { website }, report: status && { status, content: { facts } } }) as unknown as Parameters<typeof needsWebsite>[0];
+
+  it("asks when there is none, or when the one given told us nothing", () => {
+    expect(needsWebsite(call("", "incomplete"))).toBe(true);
+    expect(needsWebsite(call("", null))).toBe(true);
+    expect(needsWebsite(call("https://ridge.example", "incomplete"))).toBe(true);
+  });
+  it("does not ask while it runs, once there are facts, or for a cancelled meeting", () => {
+    expect(needsWebsite(call("", "researching"))).toBe(false);
+    expect(needsWebsite(call("https://ridge.example", "incomplete", [{}]))).toBe(false);
+    expect(needsWebsite(call("https://ridge.example", "ready"))).toBe(false);
+    expect(needsWebsite(call("", "incomplete", [], "2026-12-17T12:00:00Z"))).toBe(false);
   });
 });
 

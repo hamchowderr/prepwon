@@ -435,6 +435,21 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (req.method === "PUT") looks.set(look[1]!, JSON.parse(body) as PageLook);
       return send(200, { look: looks.get(look[1]!) ?? null });
     }
+    const again = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/report$/);
+    if (again && req.method === "POST") {
+      const website = body && (JSON.parse(body) as { website?: string }).website;
+      if (website && !website.endsWith("ridgeroofing.example")) return send(400, { error: "invalid", message: "There is no website at that address. Check the spelling." });
+      const data = process.env.PREPWON_E2E_DATA!;
+      const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+      try {
+        const db = await control.openOrgDb(again[1]!);
+        if (website) await db.execute({ sql: "UPDATE bookings SET prospect_website = ? WHERE id = ?", args: [`https://${website}`, again[2]!] });
+        await db.execute({ sql: "UPDATE reports SET status = 'researching' WHERE booking_id = ?", args: [again[2]!] });
+      } finally {
+        control.close();
+      }
+      return send(202, { status: "researching" });
+    }
     const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);
     if (usage && req.method === "GET") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

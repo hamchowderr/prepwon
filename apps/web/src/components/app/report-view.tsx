@@ -121,6 +121,7 @@ export function ReportView({
   practice = false,
   actions,
   missed = null,
+  website: askWebsite,
   practiceCalls,
   afterCall,
   lastCall,
@@ -130,6 +131,8 @@ export function ReportView({
   actions?: React.ReactNode;
   /** What the user missed in practice, marked until the meeting is over. */
   missed?: PracticeMisses | null;
+  /** Asks for the business's website, when the report needs one. */
+  website?: React.ReactNode;
   practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
   /** What the last call with this prospect settled; the report opens with it. */
@@ -199,6 +202,8 @@ export function ReportView({
         </div>
         {!afterCall && buttons}
       </div>
+
+      {askWebsite}
 
       {afterCall ? (
         <Tabs defaultValue={call.over || !report ? "after" : "report"} className="gap-4">

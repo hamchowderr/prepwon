@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { plainInvite, readInvite } from '../src/invite.ts'
+import { plainInvite, readInvite, typedSite } from '../src/invite.ts'
 
 /** The layout FluentBooking and Cal.com write: a heading, then its value on the next line. */
 const stacked = (answers: string) =>
@@ -56,5 +56,14 @@ describe('readInvite', () => {
   it('takes no heading or address for a name', () => {
     expect(read('Who:\ndana.roofs@gmail.com').name).toBeNull()
     expect(read('sam@agency.example\ndana.roofs@gmail.com').name).toBeNull()
+  })
+})
+
+describe('a website someone typed', () => {
+  it('takes a business address in any of its forms', () => {
+    expect(['ridgeroofing.com', ' https://www.ridgeroofing.com/ ', 'http://ridgeroofing.com'].map(typedSite)).toEqual(['https://ridgeroofing.com', 'https://www.ridgeroofing.com', 'https://ridgeroofing.com'])
+  })
+  it('refuses what is not the business itself', () => {
+    for (const v of ['', 'ridge roofing', 'dana@gmail.com', 'gmail.com', 'facebook.com/ridgeroofing', 'https://calendly.com/dana', 'javascript:alert(1)']) expect(typedSite(v), v).toBeNull()
   })
 })

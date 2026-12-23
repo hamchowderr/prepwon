@@ -234,3 +234,52 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await website.getByText("3 More").click();
   await expect(website.getByText("Fact 13:")).toBeVisible();
 });
+
+/** The booking as a calendar guest with a personal email leaves it: no website, and a report with nothing researched. */
+async function forgetWebsite(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute("UPDATE bookings SET prospect_website = NULL, prospect_email = 'dana.roofs@gmail.com', payload = json_set(payload, '$.website', '') WHERE id = 'bk1'");
+    await db.execute("UPDATE reports SET status = 'incomplete', content = json_set(content, '$.facts', json('[]'), '$.problems', json('[]'), '$.company.name', '') WHERE booking_id = 'bk1'");
+  } finally {
+    control.close();
+  }
+}
+
+test("a guest with a personal email gets a report once the rep adds their website", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const company = `Website Agency ${Date.now()}`;
+  await signUp(page, `website-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  const field = page.getByLabel("Business Website");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // A report that has its website does not ask for one.
+  await expect(field).toHaveCount(0);
+
+  await forgetWebsite(company);
+  await page.reload();
+  await expect(page.getByText("The guest booked with a personal email. Add their website to fill in this report.")).toBeVisible();
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width}`).toBe(0);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/website-${width}.png` });
+  }
+
+  await field.fill("ridgeroofng.example");
+  await page.getByRole("button", { name: "Research This Business" }).click();
+  await expect(page.getByText("There is no website at that address. Check the spelling.")).toBeVisible();
+  await expect(field).toHaveValue("ridgeroofng.example");
+  await expect(page.getByText("Report Incomplete")).toBeVisible();
+
+  await field.fill("ridgeroofing.example");
+  await page.getByRole("button", { name: "Research This Business" }).click();
+  await expect(page.getByText("Researching", { exact: true })).toBeVisible();
+  await expect(field).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "ridgeroofing.example" }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
