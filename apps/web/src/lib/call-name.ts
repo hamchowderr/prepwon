@@ -2,12 +2,18 @@
 export function callName(c: { company?: string | null; prospectName: string; email: string; website: string }): string {
   const company = c.company?.trim();
   if (company) return company;
-  const name = c.prospectName.trim();
-  const local = c.email.split("@")[0]?.toLowerCase() ?? "";
-  if (name && !name.includes("@") && name.toLowerCase() !== local) return name;
+  const person = personName(c.prospectName, c.email);
+  if (person) return person;
   const host = hostOf(c.website);
   if (host) return host;
-  return c.email || name || "Unnamed Prospect";
+  return c.email || c.prospectName.trim() || "Unnamed Prospect";
+}
+
+/** The guest's own name, or null when the booking only repeats their email. */
+export function personName(prospectName: string, email: string): string | null {
+  const name = prospectName.trim();
+  const local = email.split("@")[0]?.toLowerCase() ?? "";
+  return name && !name.includes("@") && name.toLowerCase() !== local ? name : null;
 }
 
 function hostOf(url: string): string | null {
@@ -20,7 +26,19 @@ function hostOf(url: string): string | null {
 }
 
 export type CallGroup = "upcoming" | "past" | "cancelled";
-export type CallScope = "team" | "mine";
+
+/** A teammate whose calendar holds the call. */
+export interface CallOwner {
+  name: string;
+  /** The signed-in rep. */
+  you: boolean;
+}
+
+/** A call's meeting bot: joining, being set up, none, or failed. */
+export interface RowBot {
+  state: "on" | "setup" | "none" | "failed";
+  joinAt: string | null;
+}
 
 export interface CallRowData {
   bookingId: string;
@@ -29,14 +47,13 @@ export interface CallRowData {
   startsAt: string | null;
   platform: string | null;
   group: CallGroup;
-  /** On the signed-in rep's own calendar. */
-  mine: boolean;
+  /** Whose calendar it is on; empty when it is on none, or when nobody else is on the team. */
+  owners: CallOwner[];
 }
 
-/** Whether a row is in the chosen group and scope and matches the search text. */
-export function callMatches(row: CallRowData, group: CallGroup, scope: CallScope, text: string): boolean {
+/** Whether a row is in the chosen group and matches the search text. */
+export function callMatches(row: CallRowData, group: CallGroup, text: string): boolean {
   if (row.group !== group) return false;
-  if (scope === "mine" && !row.mine) return false;
   const q = text.trim().toLowerCase();
   return !q || `${row.name} ${row.email}`.toLowerCase().includes(q);
 }

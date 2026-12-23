@@ -3,7 +3,7 @@
 import { Check, Circle, Play } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Chip, Panel, PanelHead, primaryAction, SampleNote, secondaryAction } from "@/components/app/parts";
+import { Chip, Panel, PanelHead, SampleNote, pageFrame, primaryAction, secondaryAction } from "@/components/app/parts";
 import { PAST_CALLS, SERVICES, SUMMARY, TRANSCRIPT } from "@/lib/sample";
 import { cn } from "@/lib/utils";
 
@@ -20,9 +20,9 @@ export function CallsView() {
   const lines = TRANSCRIPT.filter((t) => t.said.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <SampleNote />
-      <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <div role="tablist" aria-label="Calls" className="grid grid-cols-2 rounded-pw-10 border border-pw-line bg-pw-panel p-1">
             {(["live", "past"] as const).map((t) => (

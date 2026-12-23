@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, type UsualValues, type Values } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
 import { isRep } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
@@ -90,7 +90,8 @@ export function liveCalls(deps: LiveDeps) {
       const db = await deps.control.openOrgDb(orgId);
       const b = (await db.execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [ref.bookingId] })).rows[0];
       prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
-      unit = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null)?.talk.unit ?? null;
+      const match = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null);
+      unit = match && unitOf(match);
     }
     return newCall({ repName, prospect, unit });
   }

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { secondaryAction } from "@/components/app/parts";
+import { PracticeClosed } from "@/components/app/practice-closed";
 import { PracticeRoom } from "@/components/app/practice-room";
 import { safeId } from "@/lib/server/api";
 import { bookedCall } from "@/lib/server/calls";
@@ -23,28 +22,21 @@ export default async function PracticePage({ params }: { params: Promise<{ booki
   if (!call) notFound();
   const state = await practiceState(org.id, bookingId, (await headers()).get("cookie"));
   const report = call.report?.content;
-  if (state !== "ready" || !report) {
-    return (
-      <main id="main" className="mx-auto flex min-h-svh max-w-xl flex-col items-start justify-center gap-4 p-6">
-        <h1 className="m-0 font-serif text-3xl text-pw-ink">{state === "off" ? "Practice Calls Are Not Available" : "The Report Is Not Ready Yet"}</h1>
-        <p className="m-0 text-pw-ink2">
-          {state === "off"
-            ? "The practice call service did not answer. Try again in a moment."
-            : "The owner you practice with comes from the report. Practice opens once it is ready."}
-        </p>
-        <Link href={`/app/report/${bookingId}`} className={secondaryAction}>
-          Back To The Report
-        </Link>
-      </main>
-    );
-  }
+  const back = { href: `/app/report/${bookingId}`, label: "Back To The Report" };
+  if (state !== "ready" || !report) return <PracticeClosed waiting={state !== "off"} back={back} />;
   return (
     <PracticeRoom
-      bookingId={bookingId}
+      start={{ url: `/api/practice/${bookingId}` }}
+      back={back}
+      reviews={`/app/practice/${bookingId}`}
       owner={call.prospect.name}
       business={report.company.name}
-      problems={report.problems.map((p) => p.ask)}
-      numbers={report.numbersToAsk.map((n) => n.question)}
+      questions={{
+        title: "Questions From The Report",
+        problemsTitle: "Problems To Confirm",
+        problems: report.problems.map((p) => p.ask),
+        numbers: report.numbersToAsk.map((n) => n.question),
+      }}
     />
   );
 }
