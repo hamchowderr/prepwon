@@ -161,7 +161,7 @@ describe('an owner made up from an industry', () => {
         expect(MADE_UP.last).toContain(last.join(' '))
         expect(MADE_UP.business).toContain(owner.business.slice(0, -trade.length - 1))
         const usual = talk.problems.find((p) => p.problem === owner.problem.text)!
-        expect(usual.kinds).toBeUndefined()
+        expect(!usual.kinds || usual.scene?.numbers).toBeTruthy()
         expect(owner.problem).toEqual({ lever: usual.stage === 'stay' ? 'tx' : usual.stage, text: usual.problem, ask: usual.ask })
         expect(owner.numbers!.sale).toBeGreaterThan(0)
       }
@@ -194,6 +194,58 @@ describe('an owner made up from an industry', () => {
     const usual = { leads: 1200, conv: 0.2, tx: 1, sale: 15000, margin: 0.3 }
     const { numbers, problem } = industryOwner('roofing', 'busy', { usual, random: () => 0.5 })
     expect({ ...numbers, [problem.lever]: usual[problem.lever] }).toEqual(usual)
+  })
+})
+
+describe('an owner whose problem has a scene', () => {
+  const withScene = [['restaurant', 'rush-phone'], ['salon', 'no-shows'], ['online', 'left-carts']] as const
+  /** The owner with this problem, found by trying every pick. */
+  const ownerWith = (id: (typeof withScene)[number][0], problemId: string) => {
+    const p = INDUSTRY_TALK[id]!.problems.find((x) => x.id === problemId)!
+    for (let r = 0; r < 1; r += 0.01) {
+      const owner = industryOwner(id, 'busy', { random: () => r })
+      if (owner.problem.text === p.problem) return { owner, p, scene: p.scene! }
+    }
+    throw new Error(`${problemId} is never picked`)
+  }
+
+  it('is in restaurants, salons and online businesses, once each', () => {
+    const all = Object.entries(INDUSTRY_TALK).flatMap(([id, t]) => t.problems.filter((p) => p.scene).map((p) => [id, p.id]))
+    expect(all.sort()).toEqual([...withScene].map((x) => [...x]).sort())
+  })
+
+  it.each(withScene)('opens a %s call with the request, and tells %s only when asked', (id, problemId) => {
+    const { owner, scene } = ownerWith(id, problemId)
+    expect(practiceOpening(owner)).toBe(`Hello, ${owner.name} speaking. ${scene.wants}`)
+    const prompt = practicePrompt(owner)
+    expect(prompt).toContain(`only when the rep asks about it: ${scene.day}`)
+    expect(prompt).toContain(`only if the rep asks what you have tried or what worries you: ${scene.tried}`)
+    expect(prompt).toContain(scene.putsOff)
+    expect(prompt).not.toContain('undefined')
+    // Figures belong to the numbers, or the owner would say two that disagree.
+    expect(Object.values({ ...scene, numbers: '' }).join(' ')).not.toMatch(/\d/)
+  })
+
+  it.each(withScene)('reviews a %s call against %s and the question that finds it', (id, problemId) => {
+    const { owner, p } = ownerWith(id, problemId)
+    const r = practiceReview(owner, [], { numbers: [], problem: null, nextStep: null })
+    expect(r.problem).toEqual({ lever: p.stage, text: p.problem, question: p.ask, found: null })
+  })
+
+  it("has numbers of its own kind of business, not the whole industry's", () => {
+    const { owner } = ownerWith('online', 'left-carts')
+    const usual = PLAYBOOK_TEMPLATES.find((t) => t.id === 'online')!.values
+    expect(owner.numbers!.sale).toBeLessThan(usual.sale / 10)
+    expect(practicePrompt(owner)).toMatch(/People who put something in the cart: about [\d,]+ a month\.\nOf those, how many pay: about \d+ out of every 100\./)
+    expect(ownerWith('salon', 'no-shows').owner.counts).toBeUndefined()
+  })
+
+  it('changes nothing for a problem without one', () => {
+    const owner = industryOwner('roofing', 'busy', { random: () => 0 })
+    expect(owner).not.toHaveProperty('scene')
+    expect(practiceOpening(owner)).toBe(`Hello, ${owner.name} speaking.`)
+    expect(practicePrompt(owner)).toContain('\nEnquiries: about')
+    expect(practicePrompt(owner)).not.toContain('You opened the call')
   })
 })
 
