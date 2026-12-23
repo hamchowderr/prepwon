@@ -52,7 +52,7 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   // The services the company sells, with its own prices.
   await page.goto(`${base()}/app/playbooks`);
   const mine = page.getByRole("list", { name: "Your services" });
-  await expect(mine.getByRole("listitem")).toHaveCount(2);
+  await expect(mine.getByRole("listitem")).toHaveCount(3);
   await expect(page.getByLabel("Missed-Call Text Back price")).toHaveValue("1500");
 
   // A price saves when the owner leaves the box, and stays after a reload.
@@ -62,7 +62,7 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
 
   // Adding from the library moves the item into the company's own lists.
   await page.getByRole("button", { name: "Add Speed to Lead" }).click();
-  await expect(mine.getByRole("listitem")).toHaveCount(3);
+  await expect(mine.getByRole("listitem")).toHaveCount(4);
   await expect(page.getByLabel("Speed to Lead price")).toHaveValue("");
   await expect(page.getByRole("button", { name: "Add Speed to Lead" })).toHaveCount(0);
 
@@ -72,7 +72,7 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   await expect(page.getByRole("list", { name: "Your industries" })).toContainText("Covers Insurance Claims, Retail Replacement, Commercial Roofing");
 
   await page.getByRole("button", { name: "Remove Review Requests" }).click();
-  await expect(mine.getByRole("listitem")).toHaveCount(2);
+  await expect(mine.getByRole("listitem")).toHaveCount(3);
   await expect(mine).not.toContainText("Review Requests");
 
   for (const width of [360, 390, 768, 1440]) {

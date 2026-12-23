@@ -54,6 +54,9 @@ const INDUSTRIES: PlaybookTemplate[] = [
 
 export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = INDUSTRIES.map((p) => (PLAYBOOK_VARIANTS[p.id] ? { ...p, variants: PLAYBOOK_VARIANTS[p.id] } : p))
 
+export const DEMO_KINDS = ['text', 'booking'] as const
+export type DemoKind = (typeof DEMO_KINDS)[number]
+
 /** A kind of fix an automation or AI agency builds, tied to the lever it moves. No price: the org sets it. */
 export type ServiceTemplate = {
   id: string
@@ -61,24 +64,32 @@ export type ServiceTemplate = {
   lever: Lever
   /** 'stay' when it keeps existing customers, so it is valued on them once they are known. */
   stage?: FixStage
+  /** What the prospect can try on their page: a text conversation or a booking screen. Left out when neither shows it. */
+  demo?: DemoKind
   /** What it does for the client, in one sentence. */
   does: string
 }
 
 export const SERVICE_TEMPLATES: ServiceTemplate[] = [
-  { id: 'speed-to-lead', name: 'Speed to Lead', lever: 'conv', does: 'Replies to every new enquiry within minutes and books the next step.' },
-  { id: 'missed-call-text', name: 'Missed-Call Text Back', lever: 'leads', does: 'Texts anyone whose call was missed, with a link to book.' },
+  { id: 'speed-to-lead', name: 'Speed to Lead', lever: 'conv', demo: 'text', does: 'Replies to every new enquiry within minutes and books the next step.' },
+  { id: 'missed-call-text', name: 'Missed-Call Text Back', lever: 'leads', demo: 'text', does: 'Texts anyone whose call was missed, with a link to book.' },
   { id: 'voice-agent', name: 'Voice Agent', lever: 'leads', does: 'Answers calls after hours and when lines are busy, and books the appointment.' },
-  { id: 'online-booking', name: 'Online Booking', lever: 'conv', does: 'Lets a visitor pick a time without waiting for a call back.' },
-  { id: 'quote-follow-up', name: 'Quote Follow-Up', lever: 'conv', does: 'Follows up every open quote until it gets a yes or a no.' },
-  { id: 'reactivation', name: 'Past-Customer Reactivation', lever: 'tx', stage: 'stay', does: 'Brings past customers and old leads back with a reason to buy again.' },
-  { id: 'rebooking', name: 'Rebooking Reminders', lever: 'tx', stage: 'stay', does: 'Reminds customers when their next visit or service is due.' },
-  { id: 'review-requests', name: 'Review Requests', lever: 'leads', does: 'Asks every happy customer for a review at the right moment.' },
+  { id: 'online-booking', name: 'Online Booking', lever: 'conv', demo: 'booking', does: 'Lets a visitor pick a time without waiting for a call back.' },
+  { id: 'quote-follow-up', name: 'Quote Follow-Up', lever: 'conv', demo: 'text', does: 'Follows up every open quote until it gets a yes or a no.' },
+  { id: 'reactivation', name: 'Past-Customer Reactivation', lever: 'tx', stage: 'stay', demo: 'text', does: 'Brings past customers and old leads back with a reason to buy again.' },
+  { id: 'rebooking', name: 'Rebooking Reminders', lever: 'tx', stage: 'stay', demo: 'text', does: 'Reminds customers when their next visit or service is due.' },
+  { id: 'review-requests', name: 'Review Requests', lever: 'leads', demo: 'text', does: 'Asks every happy customer for a review at the right moment.' },
   { id: 'tiered-options', name: 'Tiered Options', lever: 'sale', does: 'Shows good, better and best choices with every price.' },
   { id: 'crm-reporting', name: 'CRM and Reporting', lever: 'margin', does: 'Puts every lead and sale in one place with a weekly report.' },
   { id: 'admin-automation', name: 'Admin Automation', lever: 'margin', does: 'Removes typing the same data into several tools.' },
   { id: 'custom-agent', name: 'Custom AI Agent', lever: 'margin', does: 'Takes over one repeated task the team does by hand today.' },
 ]
+
+/** The demo a service names: its template's, or 'any' for the org's own service, whose words say which fits. Null when there is none. */
+export function demoFor(templateId: string | null): DemoKind | 'any' | null {
+  const t = templateId === null ? null : SERVICE_TEMPLATES.find((x) => x.id === templateId)
+  return t ? (t.demo ?? null) : 'any'
+}
 
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
 

@@ -22,6 +22,7 @@ import {
   SECTION_HEADINGS,
   type SectionKind,
   type Values,
+  withDemosOf,
 } from "@prepwon/domain";
 
 /**
@@ -92,6 +93,7 @@ const REPLAY: Step[] = [
 const STUB_SERVICES = [
   { id: "sv1", name: "Missed-Call Text Back", price: 1500, does: "Every caller you miss gets a text with your booking link within a minute." },
   { id: "sv2", name: "Review Requests", price: 900, does: "A review request goes out the evening a job is done." },
+  { id: "sv3", name: "Online Booking", price: null, does: "Visitors pick an open time without waiting for a call back." },
 ];
 
 const STUB_FOUND = [
@@ -127,6 +129,10 @@ function draftPage(): FollowUpPage {
       compare: [
         { id: "calls-booked", name: "Calls That Become Jobs", theirs: 0.3, usual: 0.42, top: null, better: "higher", standing: "behind", who: "Trade businesses using one job-management system", year: 2022, source: "Call 12:10" },
         { id: "rebooked", name: "Leave With The Next Visit Booked", theirs: 0.75, usual: 0.76, top: 0.92, better: "higher", standing: "usual", who: "Businesses using one booking system", year: 2026, source: "Call 13:40" },
+      ],
+      tryIt: [
+        { serviceId: "sv1", service: "Missed-Call Text Back", kind: "text", message: "Sorry we missed your call. We can come and look at the roof this week. Would one of these work?", replies: null, answer: "You are set. Reply here any time to change it.", source: "Written for Missed-Call Text Back" },
+        { serviceId: "sv3", service: "Online Booking", kind: "booking", what: "Free roof inspection", source: "Written for Online Booking" },
       ],
       people: [
         { role: "owner", scene: "phone", who: "You", stops: "Calling strangers back at night", starts: "Reading one list of booked estimates", source: "Call 14:05" },
@@ -183,7 +189,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       // Stripe is not connected here: the rep pastes a pay link.
       stripe: "not-connected",
-      sources: f?.page.blocks ? blockSources(f.page.blocks) : [],
+      sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [],
     };
   };
 
@@ -529,7 +535,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         f.lastOpenedAt = new Date().toISOString();
       }
       const { blocks, hidden, ...rest } = f.page;
-      return send(200, { page: { ...rest, ...(blocks && { blocks: forProspect(blocks, hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered ? null : (f.pay?.url ?? null) });
+      return send(200, { page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered ? null : (f.pay?.url ?? null) });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

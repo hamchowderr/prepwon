@@ -15,6 +15,7 @@ import {
   reportComparisons,
   sharesIn,
   weekItAddsUp,
+  withDemosOf,
 } from '../src/index.ts'
 
 const unit = { one: 'appointment', many: 'appointments', per: 'week' as const }
@@ -31,14 +32,23 @@ const evidence = (over: Partial<BlockEvidence> = {}): BlockEvidence => ({
   putsOff: ['Being sold to'],
   openQuestions: ['Does online booking work with their system?'],
   nextSteps: [{ step: 'Check the booking system together', when: 'Thursday' }],
-  services: ['Rebooking Reminders'],
+  services: [
+    { id: 's1', name: 'Rebooking Reminders', demo: 'text' },
+    { id: 's2', name: 'Online Booking', demo: 'booking' },
+    { id: 's3', name: 'CRM and Reporting', demo: null },
+    { id: 's4', name: 'Our Own Service', demo: 'any' },
+  ],
   ...over,
 })
-const nothing: ProposedBlocks = { goalQuote: null, leak: null, comparisons: [], people: [], leftOut: [], questions: [], steps: [] }
+const nothing: ProposedBlocks = { goalQuote: null, leak: null, comparisons: [], demos: [], people: [], leftOut: [], questions: [], steps: [] }
 const all: ProposedBlocks = {
   goalQuote: 'I want the two chairs I have full first',
   leak: { quote: LEAVES, share: 0.25, what: 'finish a cleaning and leave without the next one booked' },
   comparisons: [{ id: 'rebooked', share: 0.75, quote: LEAVES }],
+  demos: [
+    { service: 's1', kind: 'text', words: 'Your next cleaning is due. Would one of these work?', replies: null, answer: 'You are set. Reply C to change it.' },
+    { service: 's2', kind: 'booking', words: 'First visit: cleaning and exam', replies: null, answer: null },
+  ],
   people: [{ role: 'office', scene: 'pile', who: 'Front Desk', quote: 'my front desk spends the day on phone tag', stops: 'Phone tag', starts: 'One short list' }],
   leftOut: [
     { name: 'An AI On Your Phones', why: 'Your desk already does this well.', putsOff: null, quote: 'No robots on my phones' },
@@ -62,12 +72,13 @@ describe('checkBlocks', () => {
     expect(b.leftOut!.map((x) => x.source)).toEqual(['Call 15:00: “No robots on my phones”', 'What puts owners in this industry off: Being sold to'])
     expect(b.questions).toEqual([{ question: 'Will this work with our system?', answer: null, source: 'Left open in the call notes: Does online booking work with their system?' }])
     expect(b.steps).toMatchObject([{ when: 'Thursday', title: 'We check your booking system' }])
-    expect(blockSources(b).map((s) => s.key)).toEqual(['goal', 'capacity', 'leak', 'compare', 'people', 'leftOut', 'questions', 'steps'])
+    expect(blockSources(b).map((s) => s.key)).toEqual(['goal', 'capacity', 'leak', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'])
   })
 
   it('drops anything whose quote the owner never said', () => {
     const b = checkBlocks(all, evidence({ owner: [{ text: 'Hello.', at: 1 }], capacity: null, openQuestions: [], nextSteps: [], putsOff: [] }))
-    expect(b).toEqual({})
+    // A demo quotes nobody: it shows the service, not the call.
+    expect(Object.keys(b)).toEqual(['tryIt'])
     expect(checkBlocks(nothing, evidence({ capacity: null }))).toEqual({})
   })
 
@@ -81,6 +92,26 @@ describe('checkBlocks', () => {
     const b = checkBlocks({ ...all, leak: { ...all.leak!, share: 0.4 }, comparisons: [{ id: 'rebooked', share: 0.9, quote: LEAVES }] }, evidence())
     expect(b.leak).toBeUndefined()
     expect(b.compare).toBeUndefined()
+  })
+
+  it('keeps a demo only when its service is on the page and names that kind, one of each kind', () => {
+    const [text, booking] = all.demos
+    const kinds = (demos: ProposedBlocks['demos']) => checkBlocks({ ...all, demos }, evidence()).tryIt?.map((d) => `${d.service} ${d.kind}`)
+    expect(kinds(all.demos)).toEqual(['Rebooking Reminders text', 'Online Booking booking'])
+    // A reminder is not a booking screen, a report has no demo, and one off the page shows nothing.
+    expect(kinds([{ ...booking!, service: 's1' }, { ...text!, service: 's3' }, { ...text!, service: 'gone' }])).toBeUndefined()
+    // The org's own service can be either.
+    expect(kinds([{ ...booking!, service: 's4' }, { ...text!, service: 's4' }, text!])).toEqual(['Our Own Service booking', 'Our Own Service text'])
+    // A conversation needs an answer, and something to tap.
+    expect(kinds([{ ...text!, answer: null }])).toBeUndefined()
+    expect(kinds([{ ...text!, replies: [' '] }])).toBeUndefined()
+  })
+
+  it('drops amounts from a demo, and the demo of a service taken off the page', () => {
+    const b = checkBlocks({ ...all, demos: [{ ...all.demos[0]!, words: 'Your cleaning is due. It is $90.' }] }, evidence())
+    expect(b.tryIt).toMatchObject([{ message: 'Your cleaning is due.', replies: null }])
+    expect(withDemosOf(b, ['s1']).tryIt).toHaveLength(1)
+    expect('tryIt' in withDemosOf(b, ['s2'])).toBe(false)
   })
 
   it('drops a comparison with no published number', () => {
@@ -132,7 +163,7 @@ describe("the owner's turns", () => {
 describe('the page', () => {
   it('gives the prospect no sources and no hidden parts', () => {
     const seen = forProspect(checkBlocks(all, evidence()), ['people'])
-    expect(Object.keys(seen)).toEqual(['goal', 'capacity', 'leak', 'compare', 'leftOut', 'questions', 'steps'])
+    expect(Object.keys(seen)).toEqual(['goal', 'capacity', 'leak', 'compare', 'tryIt', 'leftOut', 'questions', 'steps'])
     expect(JSON.stringify(seen)).not.toMatch(/source|Call \d|https:/)
   })
 

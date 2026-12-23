@@ -7,13 +7,14 @@ const shot = async (page: Page, name: string) => {
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
 /** A live page and its link, made by the rep. `off` are the parts the rep switches off first. */
-async function livePage(page: Page, off: string[] = []): Promise<string> {
+async function livePage(page: Page, off: string[] = [], services: string[] = []): Promise<string> {
   const company = `Plan Agency ${Date.now()}`;
   await signUp(page, `plan-${Date.now()}@agency.example`, company);
   await seedPastCall(company);
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
   await page.getByLabel("Review Requests").check();
+  for (const name of services) await page.getByLabel(name).check();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
   if (off.length > 0) await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   for (const name of off) await page.getByRole("switch", { name }).click();
@@ -93,7 +94,7 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await phone.context().close();
 
   const still = await visit(browser, link, 390, true);
-  for (const name of ["What Is In The Way", "How You Compare", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
+  for (const name of ["What Is In The Way", "How You Compare", "Try It As Your Customer", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
     const h = still.getByRole("heading", { name });
     await expect(h).toBeVisible();
     expect(await h.evaluate((e) => { let o = 1; for (let x: Element | null = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; })).toBe(1);
@@ -111,4 +112,48 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await expect(plain.getByText(/sit empty|a week/)).toHaveCount(0);
   await shot(plain, "plain-1440");
   await plain.context().close();
+});
+
+test("the prospect tries the texts and the booking as their own customer, and nothing leaves the page", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const link = await livePage(page, [], ["Online Booking"]);
+  const p = await visit(browser, link, 1440);
+  const calls: string[] = [];
+  p.on("request", (r) => r.method() !== "GET" && calls.push(r.url()));
+  const schedule = p.getByText("On Your Schedule").locator("..");
+  await p.getByRole("heading", { name: "Try It As Your Customer" }).scrollIntoViewIfNeeded();
+  await expect(schedule).toContainText("Empty until your customer picks a time");
+  await shot(p, "try-text");
+
+  await p.getByRole("button", { name: "Thursday at 2:00 PM" }).click();
+  await expect(schedule).toContainText("Thursday at 2:00 PM");
+  await expect(p.getByText("You are set. Reply here any time to change it.")).toBeVisible();
+  await p.getByRole("button", { name: "Start Again" }).click();
+  await expect(schedule).toContainText("Empty until");
+
+  await p.getByRole("tab", { name: "Online Booking" }).click();
+  await expect(p.getByText("Free roof inspection")).toBeVisible();
+  await expect(p.getByRole("button", { name: "Pick A Time" })).toBeDisabled();
+  await p.getByRole("button", { name: "Wednesday" }).click();
+  await p.getByRole("button", { name: "1:00 PM" }).click();
+  await shot(p, "try-booking");
+  await p.getByRole("button", { name: "Book This Time" }).click();
+  await expect(p.getByText("You Are Booked")).toBeVisible();
+  await expect(schedule).toContainText("Wednesday at 1:00 PM");
+  expect(calls).toEqual([]);
+
+  await p.setViewportSize({ width: 360, height: 800 });
+  expect(await sideways(p)).toBeLessThanOrEqual(0);
+  await shot(p, "try-360");
+  await p.context().close();
+
+  // Without a service that has one, the section is gone.
+  await page.getByLabel("Online Booking").uncheck();
+  await page.getByLabel("Missed-Call Text Back").uncheck();
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("button", { name: "Update The Page" })).toBeEnabled();
+  const without = await visit(browser, link, 1440);
+  await expect(without.getByRole("heading", { name: "What Changes For Each Person" })).toBeVisible();
+  await expect(without.getByRole("heading", { name: "Try It As Your Customer" })).toHaveCount(0);
+  await without.context().close();
 });

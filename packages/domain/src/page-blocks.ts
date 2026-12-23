@@ -8,8 +8,9 @@ import { type CapacitySums, type CapacityUnit, wasSaid } from './capacity.ts'
 import type { Line } from './call.ts'
 import { type Comparison, type Standing, standing } from './comparisons.ts'
 import { withoutAmounts } from './followup.ts'
+import type { DemoKind } from './library.ts'
 
-export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'compare', 'people', 'leftOut', 'questions', 'steps'] as const
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'] as const
 export type BlockKey = (typeof BLOCK_KEYS)[number]
 
 export const BLOCK_NAMES: Record<BlockKey, string> = {
@@ -17,6 +18,7 @@ export const BLOCK_NAMES: Record<BlockKey, string> = {
   capacity: 'Their Room For More Work',
   leak: 'What Is In The Way',
   compare: 'How They Compare',
+  tryIt: 'Try It As A Customer',
   people: 'What Changes For Each Person',
   leftOut: 'What You Left Out',
   questions: 'What They May Be Wondering',
@@ -33,6 +35,20 @@ export type PersonRole = (typeof PERSON_ROLES)[number]
 export const SCENES = ['pile', 'gaps', 'number', 'phone'] as const
 export type Scene = (typeof SCENES)[number]
 
+export type Demo = { serviceId: string; service: string } & (
+  | {
+      kind: 'text'
+      /** The text their customer gets. */
+      message: string
+      /** What the customer can answer. Null when they pick from example times. */
+      replies: string[] | null
+      /** What comes back once they answer. */
+      answer: string
+    }
+  /** `what` is the thing being booked. */
+  | { kind: 'booking'; what: string }
+)
+
 export type PageBlocks = {
   /** What they want, in their words. */
   goal?: Sourced & { quote: string }
@@ -41,6 +57,8 @@ export type PageBlocks = {
   /** Where customers slip away. `count` is how many a week, when their room gives one to work it out from. */
   leak?: Sourced & { quote: string; share: number; what: string; count: number | null; unit: CapacityUnit | null }
   compare?: (Sourced & { id: string; name: string; theirs: number; usual: number; top: number | null; better: Comparison['better']; standing: Standing; who: string; year: number })[]
+  /** What their customer would get, for a service on the page. Nothing in it sends or books. */
+  tryIt?: (Sourced & Demo)[]
   people?: (Sourced & { role: PersonRole; scene: Scene; who: string; stops: string; starts: string })[]
   leftOut?: (Sourced & { name: string; why: string })[]
   /** `answer` is null when nobody has one yet. */
@@ -53,6 +71,7 @@ export type ProposedBlocks = {
   goalQuote: string | null
   leak: { quote: string; share: number; what: string } | null
   comparisons: { id: string; share: number; quote: string }[]
+  demos: { service: string; kind: DemoKind; words: string; replies: string[] | null; answer: string | null }[]
   people: { role: PersonRole; scene: Scene; who: string; quote: string; stops: string; starts: string }[]
   leftOut: { name: string; why: string; putsOff: number | null; quote: string | null }[]
   questions: { question: string; answer: string | null; quote: string | null; open: number | null }[]
@@ -71,8 +90,8 @@ export type BlockEvidence = {
   /** From the call notes. */
   openQuestions: string[]
   nextSteps: { step: string; when: string | null }[]
-  /** Names of the services on the page: one cannot also be left out. */
-  services: string[]
+  /** The services on the page, with the demo each names. One on the page cannot also be left out. */
+  services: { id: string; name: string; demo: DemoKind | 'any' | null }[]
 }
 
 /** The owner's turns: their lines in a row are one, and a rep's line ends it. */
@@ -189,6 +208,25 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
   })
   if (compare.length) out.compare = compare
 
+  // One of each kind at most: a second text conversation shows the owner nothing new.
+  const kinds = new Set<DemoKind>()
+  const tryIt = p.demos.flatMap((d): NonNullable<PageBlocks['tryIt']> => {
+    const s = e.services.find((x) => x.id === d.service)
+    const words = text(d.words, 320)
+    if (!s || !words || kinds.has(d.kind) || (s.demo !== 'any' && s.demo !== d.kind)) return []
+    const base = { serviceId: s.id, service: s.name, source: `Written for ${s.name}: “${words}”` }
+    if (d.kind === 'booking') {
+      kinds.add(d.kind)
+      return [{ ...base, kind: d.kind, what: words.slice(0, 80) }]
+    }
+    const answer = text(d.answer ?? '', 240)
+    const replies = d.replies && d.replies.map((r) => text(r, 40)).filter(Boolean).slice(0, 3)
+    if (!answer || replies?.length === 0) return []
+    kinds.add(d.kind)
+    return [{ ...base, kind: d.kind, message: words, replies, answer, source: `${base.source}, then “${answer}”` }]
+  })
+  if (tryIt.length) out.tryIt = tryIt
+
   const roles = new Set<PersonRole>()
   const people = p.people.flatMap((x) => {
     const from = said(x.quote)
@@ -199,7 +237,7 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
   })
   if (people.length) out.people = people
 
-  const onPage = new Set(e.services.map((s) => s.toLowerCase()))
+  const onPage = new Set(e.services.map((s) => s.name.toLowerCase()))
   const leftOut = p.leftOut.flatMap((x) => {
     const puts = x.putsOff === null ? undefined : e.putsOff[x.putsOff]
     const from = said(x.quote) ?? (puts ? `What puts owners in this industry off: ${puts}` : null)
@@ -226,7 +264,8 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
   return out
 }
 
-type Unsourced<T> = T extends (infer U)[] ? Omit<U, 'source'>[] : Omit<T, 'source'>
+type Bare<T> = T extends unknown ? Omit<T, 'source'> : never
+type Unsourced<T> = T extends (infer U)[] ? Bare<U>[] : Bare<T>
 /** The parts as the prospect gets them. */
 export type ProspectBlocks = { [K in BlockKey]?: Unsourced<NonNullable<PageBlocks[K]>> }
 
@@ -239,6 +278,13 @@ export function forProspect(blocks: PageBlocks, hidden: BlockKey[] = []): Prospe
       return b && !hidden.includes(k) ? [[k, Array.isArray(b) ? b.map(strip) : strip(b)]] : []
     }),
   ) as ProspectBlocks
+}
+
+/** The parts, without the demo of a service that is no longer on the page. */
+export function withDemosOf(blocks: PageBlocks, serviceIds: string[]): PageBlocks {
+  const { tryIt, ...rest } = blocks
+  const left = tryIt?.filter((d) => serviceIds.includes(d.serviceId))
+  return left?.length ? { ...rest, tryIt: left } : rest
 }
 
 /** Where each part came from, for the rep. */

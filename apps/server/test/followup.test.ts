@@ -191,11 +191,13 @@ describe('follow-up pages', () => {
     await recorded(db);
     const drafted = (await (await rep_('POST', '/draft')).json()) as any;
     const blocks = drafted.followUp.page.blocks;
-    expect(Object.keys(blocks)).toEqual(['goal', 'leak', 'people', 'questions', 'steps']);
+    expect(Object.keys(blocks)).toEqual(['goal', 'leak', 'tryIt', 'people', 'questions', 'steps']);
     // The office manager line was the rep's, the warranty was never asked about, and the comparison is not published.
     expect(blocks.people.map((x: any) => x.role)).toEqual(['owner']);
     expect(blocks.questions.map((x: any) => x.question)).toEqual(['Will it text people twice?']);
     expect(blocks.steps).toHaveLength(1);
+    // One text conversation, though the draft proposed two.
+    expect(blocks.tryIt).toMatchObject([{ serviceId: 'sv1', kind: 'text', replies: null }]);
     expect(drafted.sources.map((s: any) => s.name)).toContain('What Is In The Way');
 
     const edit = { headline: 'Every call answered', intro: '', sections: [], serviceIds: ['sv1'], hidden: ['people'] };
@@ -204,9 +206,14 @@ describe('follow-up pages', () => {
     expect((await rep_('PUT', '', { ...edit, hidden: ['nope'] })).status).toBe(400);
     await rep_('POST', '/publish');
     const seen = ((await (await page()).json()) as any).page;
-    expect(Object.keys(seen.blocks)).toEqual(['goal', 'leak', 'questions', 'steps']);
+    expect(Object.keys(seen.blocks)).toEqual(['goal', 'leak', 'tryIt', 'questions', 'steps']);
     expect(seen.hidden).toBeUndefined();
     expect(JSON.stringify(seen)).not.toContain('source');
+
+    // Its service comes off the page, and the demo with it.
+    await rep_('PUT', '', { ...edit, serviceIds: ['sv2'] });
+    expect(((await (await page()).json()) as any).page.blocks.tryIt).toBeUndefined();
+    expect(((await (await rep_('GET')).json()) as any).sources.map((s: any) => s.name)).not.toContain('Try It As A Customer');
   });
 
   it('shows the model what it may compare with, leave out and answer', async () => {

@@ -9,6 +9,7 @@ import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
 import { Band, H, usd } from "@/components/plan/parts";
 import { People } from "@/components/plan/people";
+import { TryIt } from "@/components/plan/try-it";
 import CountUp from "@/components/react-bits/count-up";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Slider } from "@/components/ui/slider";
@@ -19,12 +20,12 @@ const FIGURES = 48;
 
 /**
  * The page a prospect gets after the call, in the order an owner thinks: what
- * they want, what is in the way, how they compare, what changes, what was left
+ * they want, what is in the way, how they compare, what a customer would get, what changes, what was left
  * out, the price, their questions and what happens after yes. A part the call
  * gave nothing for is not there.
  */
 export function PlanPage({ page, action, acceptedName, payUrl }: { page: ProspectPage; action: string; acceptedName: string | null; payUrl: string | null }) {
-  const { goal, capacity = null, leak, compare, people, leftOut, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
@@ -38,8 +39,10 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
 
   // Two tinted bands never touch, whichever of them are there.
   const tint = "bg-tint";
-  const compareTint = people_ ? "" : tint;
-  const chooseTint = leftOut?.length || !(people_ || (compare?.length && compareTint)) ? tint : "";
+  const tryTint = people_ ? "" : tint;
+  const compareTint = (tryIt?.length ? tryTint : people_) ? "" : tint;
+  const before = leftOut?.length ? "" : people_ ? tint : tryIt?.length ? tryTint : compare?.length ? compareTint : "";
+  const chooseTint = before ? "" : tint;
 
   return (
     <main id="main">
@@ -153,6 +156,12 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
         <Band className={compareTint || (leak || words("gap") ? "pt-0 md:pt-0" : "")}>
           <H>How You Compare</H>
           <Compare rows={compare} />
+        </Band>
+      )}
+
+      {tryIt && tryIt.length > 0 && (
+        <Band className={tryTint || ((compare?.length ? !compareTint : leak || words("gap")) ? "pt-0 md:pt-0" : "")}>
+          <TryIt demos={tryIt} business={page.to.company} />
         </Band>
       )}
 
