@@ -9,6 +9,8 @@ import { afterEach } from 'vitest';
  * database's file open until its prepared statements are garbage-collected, and Windows
  * cannot delete an open file. Each try collects garbage (the test workers run with
  * --expose-gc) and yields, so the statements' finalizers run and release the file.
+ * Upstream: tursodatabase/libsql-js#228, fixed by #236 in 0.6.0 pre-releases only; drop this
+ * once @libsql/client depends on a stable libsql with that fix.
  */
 export async function removeDir(dir: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
