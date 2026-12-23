@@ -380,7 +380,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (pub[2]) {
         f.acceptedAt ??= new Date().toISOString();
         f.acceptedName ??= (JSON.parse(body) as { name: string }).name;
-      } else {
+      } else if (url.searchParams.get("preview") !== "1" && !/better-auth/.test(req.headers.cookie ?? "")) {
         f.opens += 1;
         f.lastOpenedAt = new Date().toISOString();
       }

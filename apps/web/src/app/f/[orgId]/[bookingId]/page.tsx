@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { userAgent } from "next/server";
 import { cache } from "react";
 import { AcceptForm } from "@/components/accept-form";
 import { FollowUpView } from "@/components/follow-up-view";
@@ -13,10 +15,15 @@ type Props = {
   searchParams: Promise<{ token?: string }>;
 };
 
-/** The page for a valid link, else null. Cached per visit: the server counts each request as an open. */
+/**
+ * The page for a valid link, else null. Cached per visit: the server counts each request as an open,
+ * except a chat app's link preview and, by the cookie, someone signed in at the agency.
+ */
 const loadFollowUp = cache(async (orgId: string, bookingId: string, token: string | undefined): Promise<PublicFollowUp | null> => {
   if (!safeId(orgId) || !safeId(bookingId) || !token) return null;
-  const res = await forward(`/follow-up/${orgId}/${bookingId}?token=${encodeURIComponent(token)}`, {});
+  const visitor = await headers();
+  const preview = userAgent({ headers: visitor }).isBot ? "&preview=1" : "";
+  const res = await forward(`/follow-up/${orgId}/${bookingId}?token=${encodeURIComponent(token)}${preview}`, { cookie: visitor.get("cookie") });
   return res.ok ? ((await res.json()) as PublicFollowUp) : null;
 });
 
@@ -36,7 +43,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
 }
 
-/** The page a prospect gets after the call. The link's token is the only key; each visit counts as an open. */
+/** The page a prospect gets after the call. The link's token is the only key; each visit by the prospect counts as an open. */
 export default async function FollowUpPublicPage({ params, searchParams }: Props) {
   const { orgId, bookingId } = await params;
   const { token } = await searchParams;

@@ -28,6 +28,15 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
   expect(link).toMatch(/\/f\/org\/bk1\?token=/);
 
+  // Neither the rep checking the page nor a chat app's link preview is the prospect opening it.
+  const own = await context.newPage();
+  await own.goto(link!);
+  await expect(own.getByRole("heading", { level: 1 })).toHaveText("Every call answered");
+  await own.close();
+  expect((await page.request.get(link!, { headers: { "user-agent": "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)", cookie: "" } })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+
   // The follow-up email: the page link and the prospect by name, opened in the rep's own mail app.
   await page.getByRole("button", { name: "Write The Email" }).click();
   await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, Dana");

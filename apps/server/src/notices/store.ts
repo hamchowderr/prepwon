@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { ControlDb } from '@prepwon/db';
 
 /** What a notice is about. */
-export type NoticeKind = 'notes_ready' | 'notes_failed' | 'bot_joined' | 'calendar_disconnected' | 'usage_cap';
+export type NoticeKind = 'notes_ready' | 'notes_failed' | 'bot_joined' | 'page_opened' | 'page_accepted' | 'calendar_disconnected' | 'usage_cap';
 
 export interface NewNotice {
   /** The rep it is for; null tells every member of the org. */

@@ -6,16 +6,18 @@
 import { join } from 'node:path';
 
 import { LocalFilesystem } from '@mastra/core/workspace';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { followUpToken } from '../src/followup/handlers.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
+import { appNotifier, noticeStore } from '../src/notices/store.ts';
 import { PUBLIC_URL, SECRET, signIn, testServer } from './helpers.ts';
 
 async function setup(payLinks?: PayLinksFor) {
   const dir = (await import('./helpers.ts')).tempDir();
-  const server = await testServer({ followUpFiles: new LocalFilesystem({ basePath: join(dir, 'workspace') }), appUrl: 'https://app.prepwon.test', payLinks });
+  const copies = vi.fn(async () => undefined);
+  const server = await testServer({ notify: (control) => appNotifier(control, { send: copies }), followUpFiles: new LocalFilesystem({ basePath: join(dir, 'workspace') }), appUrl: 'https://app.prepwon.test', payLinks });
   const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
   const rep = await signIn(server, 'sam@acme-automation.test', 'Sam Rivera');
   const stranger = await signIn(server, 'other@else.test');
@@ -37,10 +39,12 @@ async function setup(payLinks?: PayLinksFor) {
       path ? (path.slice(1) as 'draft' | 'publish' | 'email') : undefined,
     );
   const token = followUpToken(SECRET, org.id, 'bk1');
-  const page = (t = token) => server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1?token=${t}`), org.id, 'bk1', false);
+  const page = (t = token, extra = '', cookie?: string) =>
+    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1?token=${t}${extra}`, { headers: cookie ? { cookie } : {} }), org.id, 'bk1', false);
   const accept = (name: unknown, t = token) =>
     server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name }) }), org.id, 'bk1', true);
-  return { server, org, db, rep_, page, accept, stranger, token };
+  const notices = async (who = rep) => (await noticeStore(server.control).list(org.id, who.userId)).map((n) => [n.kind, n.text, n.link, n.userId]);
+  return { server, org, db, rep_, rep, page, accept, stranger, token, notices, copies };
 }
 
 describe('follow-up pages', () => {
@@ -95,6 +99,63 @@ describe('follow-up pages', () => {
     await accept('Someone Else'); // recorded once
     const deal = (await db.execute("SELECT stage, reason, value, playbook, updated_by FROM deals WHERE booking_id = 'bk1'")).rows[0];
     expect(deal).toMatchObject({ stage: 'won', reason: 'Accepted the follow-up page (Dana Owner)', value: 4500, playbook: 'Roofing', updated_by: 'prospect' });
+  });
+
+  it('tells the team once when the prospect first opens the page and once when they accept', async () => {
+    const { rep_, page, accept, notices, copies } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    const opened = ['page_opened', 'Dana Owner at Ridge Roofing Co opened the page you sent.', '/app/report/bk1', null];
+    const accepted = ['page_accepted', 'Dana Owner at Ridge Roofing Co accepted your plan.', '/app/report/bk1', null];
+
+    await page();
+    await vi.waitFor(async () => expect(await notices()).toEqual([opened]));
+    await page();
+    await accept('<https://bad.test|Click here>');
+    await vi.waitFor(async () => expect(await notices()).toEqual(expect.arrayContaining([opened, accepted])));
+    await accept('Dana Owner');
+    await page();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await notices()).toHaveLength(2);
+    expect(copies.mock.calls.map((c: unknown[]) => (c[1] as { kind: string }).kind)).toEqual(['page_opened', 'page_accepted']);
+  });
+
+  it("does not count a link preview or the agency's own visit as the prospect opening the page", async () => {
+    const { rep_, page, rep, stranger, notices } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    const opens = async () => ((await (await rep_('GET')).json()) as any).followUp.opens;
+    expect((await page(undefined, '&preview=1')).status).toBe(200);
+    expect((await page(undefined, '', rep.cookie)).status).toBe(200);
+    expect(await opens()).toBe(0);
+    expect(await notices()).toEqual([]);
+    // Someone signed in to another company is a visitor like any other.
+    await page(undefined, '', stranger.cookie);
+    expect(await opens()).toBe(1);
+    await vi.waitFor(async () => expect(await notices()).toHaveLength(1));
+  });
+
+  it("tells only the rep whose calendar the call is on", async () => {
+    const { db, rep_, page, rep, stranger, notices } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    await db.execute({ sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal1', ?, 'google_calendar', 'sam@acme-automation.test', 'connected', 'x', 'x')", args: [rep.userId] });
+    await db.execute("INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('cb1', 'ev1', 'cal1', 'scheduled', 'bk1', 'x', 'x')");
+    await page();
+    await vi.waitFor(async () => expect((await notices()).map((n) => n[3])).toEqual([rep.userId]));
+    expect(await notices(stranger)).toEqual([]);
+  });
+
+  it('still records the accept when the notice fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { db, rep_, accept } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    await db.execute('DROP TABLE notices');
+    expect((await accept('Dana Owner')).status).toBe(200);
+    expect((await db.execute("SELECT stage FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ stage: 'won' });
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('notice failed for bk1')));
+    error.mockRestore();
   });
 
   it("does not overwrite a deal the rep marked lost, and keeps other orgs' people out", async () => {
