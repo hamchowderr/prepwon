@@ -29,6 +29,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
       nextStep: deal?.nextStep ?? "",
       nextAt: deal?.nextAt ?? "",
       value: deal?.value === null || deal?.value === undefined ? "" : String(deal.value),
+      monthly: deal?.monthly === null || deal?.monthly === undefined ? "" : String(deal.monthly),
     },
   });
   const [stage, setStage] = useState<string>(state.fields.stage);
@@ -87,8 +88,8 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
       )}
 
       {stage && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="col-span-2 flex min-w-0 sm:col-span-1 flex-col gap-1.5">
             <Label htmlFor={`${id}-at`} className="text-sm font-bold text-pw-ink">
               By
             </Label>
@@ -101,6 +102,13 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
             </Label>
             <Input id={`${id}-value`} name="value" inputMode="decimal" placeholder="4500" defaultValue={state.fields.value} aria-invalid={state.errors.value ? true : undefined} className={field} />
             {err("value")}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={`${id}-monthly`} className="text-sm font-bold text-pw-ink">
+              Monthly Value
+            </Label>
+            <Input id={`${id}-monthly`} name="monthly" inputMode="decimal" placeholder="497" defaultValue={state.fields.monthly} aria-invalid={state.errors.monthly ? true : undefined} className={field} />
+            {err("monthly")}
           </div>
         </div>
       )}

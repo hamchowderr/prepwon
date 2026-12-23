@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { cents, lineItems, payLinksFromComposio, stripePayLinks } from '../src/followup/pay.ts';
 
 const lines = [
-  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5 },
-  { serviceId: 'sv2', name: 'Review Requests', price: null },
+  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5, monthly: 497 },
+  { serviceId: 'sv2', name: 'Review Requests', price: null, monthly: 99 },
   { serviceId: 'sv3', name: 'Free Audit', price: 0 },
 ];
 
 describe('pay links', () => {
-  it('charges each priced service in cents and leaves unpriced ones off', () => {
+  it('charges each priced service in cents and leaves monthly and unpriced ones off', () => {
     expect(cents(19.99)).toBe(1999);
     expect(lineItems(lines)).toEqual([{ quantity: 1, price_data: { currency: 'usd', unit_amount: 150050, product_data: { name: 'Missed-Call Text Back' } } }]);
   });

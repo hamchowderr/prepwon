@@ -22,6 +22,7 @@ export async function recordOutcome(prev: OutcomeState, form: FormData): Promise
     nextStep: String(form.get("nextStep") ?? ""),
     nextAt: String(form.get("nextAt") ?? ""),
     value: String(form.get("value") ?? ""),
+    monthly: String(form.get("monthly") ?? ""),
   };
   const parsed = parseOutcome(fields);
   if (!parsed.ok) return { errors: parsed.errors, fields, saved: false };

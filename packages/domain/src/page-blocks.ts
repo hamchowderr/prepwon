@@ -300,7 +300,9 @@ export function filledMonthly(c: Pick<NonNullable<PageBlocks['capacity']>, 'wort
   return c.worth === null || c.unit.per === 'once' ? null : (filled * c.worth * 52) / 12
 }
 
-/** The week by which filling that many a week has added up to a price. Null when it cannot be worked out. */
-export function weekItAddsUp(c: Pick<NonNullable<PageBlocks['capacity']>, 'worth' | 'unit'>, filled: number, price: number): number | null {
-  return !c.worth || c.unit.per === 'once' || filled <= 0 || price <= 0 ? null : Math.ceil(price / (filled * c.worth))
+/** The week by which filling that many a week has added up to a one-time price, after any monthly price. Null when it never does. */
+export function weekItAddsUp(c: Pick<NonNullable<PageBlocks['capacity']>, 'worth' | 'unit'>, filled: number, price: number, monthly = 0): number | null {
+  if (!c.worth || c.unit.per === 'once' || filled <= 0 || price <= 0) return null
+  const left = filled * c.worth - (monthly * 12) / 52
+  return left > 0 ? Math.ceil(price / left) : null
 }

@@ -20,8 +20,8 @@ function call(id: string, startsAt: string | null, over: Partial<BookedCall> = {
   };
 }
 
-function deal(bookingId: string, stage: Deal["stage"], updatedAt: string, value: number | null = null): Deal {
-  return { bookingId, stage, reason: null, nextStep: null, nextAt: null, value, company: "", prospect: "", playbook: null, updatedAt, startsAt: null };
+function deal(bookingId: string, stage: Deal["stage"], updatedAt: string, value: number | null = null, monthly: number | null = null): Deal {
+  return { bookingId, stage, reason: null, nextStep: null, nextAt: null, value, monthly, company: "", prospect: "", playbook: null, updatedAt, startsAt: null };
 }
 
 describe("Home's week", () => {
@@ -43,13 +43,13 @@ describe("Home's week", () => {
     const past = [call("p1", h(-5)), call("p2", h(-48)), call("old", h(-24 * 40)), call("gone", h(-3), { cancelledAt: h(-4) })];
     const deals = [
       deal("p2", "won", "2026-12-10T10:00:00Z", 4000),
-      deal("z", "won", "2026-12-02T10:00:00Z", 1500),
+      deal("z", "won", "2026-12-02T10:00:00Z", 1500, 497),
       deal("y", "won", "2026-11-28T10:00:00Z", 9000),
       deal("w", "open", "2026-12-12T10:00:00Z"),
     ];
     const o = homeOverview([], past, deals, NOW);
     expect(o.toLog.map((c) => c.bookingId)).toEqual(["p1"]);
-    expect(o.won).toEqual({ count: 2, value: 5500 });
+    expect(o.won).toEqual({ count: 2, value: 5500, monthly: 497 });
     expect(o.open).toBe(1);
   });
 

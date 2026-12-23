@@ -60,6 +60,12 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   await page.getByLabel("Review Requests price").blur();
   await expect.poll(async () => (await page.reload(), page.getByLabel("Review Requests price").inputValue())).toBe("1200");
 
+  // A monthly price sits beside the one-time price, and saves on its own.
+  await page.getByLabel("Review Requests monthly price").fill("297");
+  await page.getByLabel("Review Requests monthly price").blur();
+  await expect.poll(async () => (await page.reload(), page.getByLabel("Review Requests monthly price").inputValue())).toBe("297");
+  await expect(page.getByLabel("Review Requests price")).toHaveValue("1200");
+
   // Adding from the library moves the item into the company's own lists.
   await page.getByRole("button", { name: "Add Speed to Lead" }).click();
   await expect(mine.getByRole("listitem")).toHaveCount(4);
@@ -80,7 +86,7 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
     expect(await page.evaluate(noSideScroll), `playbooks at ${width}px`).toBe(true);
     expect(await page.evaluate(innerScrollers), `inner scroll areas at ${width}px`).toEqual([]);
     const shots = process.env.SHOTS_DIR;
-    if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/playbooks-${width}.png`, fullPage: true });
+    if (shots && (width === 360 || width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/playbooks-${width}.png`, fullPage: true });
   }
   expect(errors).toEqual([]);
 });

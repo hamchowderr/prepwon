@@ -1,4 +1,4 @@
-import { fmt, type Report } from "@prepwon/domain";
+import { amountsText, fmt, type Report } from "@prepwon/domain";
 import { Building2, ChevronDown, CircleHelp, ExternalLink, Hash, type LucideIcon, MessageCircle, MousePointerClick, Search, Star, ThumbsDown, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
@@ -485,7 +485,7 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
             {report.fixes.map((f) => (
               <li key={f.id} className="flex items-baseline justify-between gap-3 py-0.5 text-sm">
                 <span className="font-semibold">{f.name}</span>
-                <span className="text-[#e9e2f2] tabular-nums">{f.price === null ? "No Price Set" : money(f.price)}</span>
+                <span className="text-[#e9e2f2] tabular-nums">{amountsText(f, "No Price Set")}</span>
               </li>
             ))}
           </ul>

@@ -9,7 +9,10 @@ export type Offer = {
   lever: Lever
   /** 'stay' when the fix keeps existing customers. */
   stage?: FixStage | null
-  price: number
+  /** Paid once. Null when it is only charged monthly. */
+  price: number | null
+  /** Paid every month. */
+  monthly?: number | null
   /** A question that firms up the value, when it depends on a number not yet heard. */
   needs?: (signals: Signals) => string | undefined
   /** Extra profit a year. */
@@ -25,7 +28,7 @@ export type RankedOffer = {
   fit: Fit
   /** True when the value rests on an estimate, not only numbers they said. */
   estimated: boolean
-  /** Days until extra profit covers the price; null when the value is zero or less. */
+  /** Days until extra profit, after the monthly price, covers the one-time price; null when it never does or nothing is paid once. */
   paybackDays: number | null
 }
 
@@ -56,13 +59,14 @@ export function rankOffers({ offers, said, estimates, leak = null, signals = {} 
       // A confirmed leak is a strong fit even before its number is said; anything else waits for its number.
       const fit: Fit = ask ? 'ask' : leak === offer.lever ? 'strong' : !heard(offer) ? 'ask' : 'possible'
       const value = offer.value(v, signals)
+      const left = value - 12 * (offer.monthly ?? 0)
       return {
         offer,
         ask,
         value,
         fit,
         estimated: !allSaid || !!ask,
-        paybackDays: value > 0 ? Math.max(1, Math.round((offer.price / value) * 365)) : null,
+        paybackDays: offer.price !== null && left > 0 ? Math.max(1, Math.round((offer.price / left) * 365)) : null,
       }
     })
     .sort((a, b) => order[a.fit] - order[b.fit] || b.value - a.value)

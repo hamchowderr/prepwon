@@ -31,7 +31,7 @@ function Remove({ action, field, id, name }: { action: Action; field: string; id
 
 function ServiceText({ service }: { service: Pick<OrgService, "name" | "lever" | "does"> }) {
   return (
-    <div className="min-w-0 flex-1 leading-snug">
+    <div className="min-w-0 flex-1 basis-40 leading-snug">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-sm font-semibold text-pw-ink">{service.name}</span>
         <CategoryTag of={service.lever} />
@@ -56,15 +56,16 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
         ) : (
           <ul className={pairs} aria-label="Your services">
             {byCategory(services).map((s) => (
-              <li key={s.id} className={row}>
+              <li key={s.id} className={cn(row, "flex-wrap")}>
                 <ServiceText service={s} />
                 {owner ? (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <PriceField id={s.id} name={s.name} price={s.price} />
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <PriceField id={s.id} name={s.name} kind="price" amount={s.price} />
+                    <PriceField id={s.id} name={s.name} kind="monthly" amount={s.monthly} />
                     <Remove action={removeService} field="service" id={s.id} name={s.name} />
                   </div>
                 ) : (
-                  <Chip tone={s.price === null ? "warn" : "plain"}>{priceLabel(s.price)}</Chip>
+                  <Chip tone={s.price === null && s.monthly === null ? "warn" : "plain"}>{priceLabel(s)}</Chip>
                 )}
               </li>
             ))}

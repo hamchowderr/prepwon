@@ -405,4 +405,7 @@ export const ORG_MIGRATIONS: readonly string[] = [
     look TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // Charged every month, apart from the one-time price and value.
+  'ALTER TABLE services ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
+  'ALTER TABLE deals ADD COLUMN monthly REAL CHECK (monthly IS NULL OR monthly >= 0)',
 ];

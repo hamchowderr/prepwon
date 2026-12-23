@@ -45,6 +45,9 @@ export interface ReportInput {
 
 const text = (v: EnrichmentResult['value'] | undefined) => (v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v));
 
+/** What a service costs to begin: nothing when it is only monthly, last when it has no price. */
+const startsAt = (s: ServiceOption) => s.price ?? (s.monthly == null ? Infinity : 0);
+
 /** Builds the report in code: the research's facts, the checked problems, and the formula's focus. */
 export function buildReport({ prospect, research, problems, playbook, services = [], industry = null, notes }: ReportInput): Report {
   const enrichments = research?.enrichments ?? {};
@@ -99,7 +102,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     askFirst: playbook?.askFirst ?? null,
     ...(industry && { questions: pickQuestions(industry, sorted), talk: { words: industry.talk.words, putsOff: industry.talk.putsOff } }),
     fixes: focusLever
-      ? services.filter((x) => x.lever === focusLever).sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name))
+      ? services.filter((x) => x.lever === focusLever).sort((a, b) => startsAt(a) - startsAt(b) || a.name.localeCompare(b.name))
       : [],
     numbersToAsk: NUMBER_KEYS.map((lever) => {
       const value = usual?.[lever] ?? null;

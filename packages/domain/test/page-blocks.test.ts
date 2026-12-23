@@ -172,6 +172,9 @@ describe('the page', () => {
     expect(filledMonthly(c, 4)).toBe(3640)
     expect(weekItAddsUp(c, 4, 5400)).toBe(7)
     expect(weekItAddsUp(c, 4, 3000)).toBe(4)
+    // $840 a week, less $497 a month.
+    expect(weekItAddsUp(c, 4, 3000, 497)).toBe(5)
+    expect(weekItAddsUp(c, 4, 3000, 4000)).toBeNull()
     expect(weekItAddsUp(c, 0, 3000)).toBeNull()
     expect(weekItAddsUp({ ...c, worth: null }, 4, 3000)).toBeNull()
     expect(filledMonthly({ worth: 210, unit: { ...unit, per: 'once' } }, 4)).toBeNull()

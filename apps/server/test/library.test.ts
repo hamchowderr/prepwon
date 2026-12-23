@@ -108,6 +108,21 @@ describe('library routes', () => {
     ]);
   });
 
+  it('takes a one-time price, a monthly price or both', async () => {
+    const t = await setup();
+    const add = async (body: object) => (await t.call(t.owner, 'POST', 'services', { lever: 'leads', does: 'It does.', ...body })).body as OrgService;
+    expect(await add({ name: 'Once', price: 900 })).toMatchObject({ price: 900, monthly: null });
+    expect(await add({ name: 'Monthly', monthly: 297 })).toMatchObject({ price: null, monthly: 297 });
+    const both = await add({ name: 'Both', price: 1500, monthly: 497 });
+    expect(both).toMatchObject({ price: 1500, monthly: 497 });
+    // Changing one leaves the other alone.
+    expect((await t.call(t.owner, 'PATCH', 'services', { monthly: null }, both.id)).body).toMatchObject({ price: 1500, monthly: null });
+    expect((await t.call(t.owner, 'PATCH', 'services', { monthly: -5 }, both.id)).status).toBe(400);
+
+    const find = libraryFinder((id) => t.server.control.openOrgDb(id));
+    expect((await find(t.org.id, null)).services.map((s) => [s.name, s.price, s.monthly])).toEqual([['Both', 1500, null], ['Monthly', null, 297], ['Once', 900, null]]);
+  });
+
   it('keeps each org to its own library', async () => {
     const t = await setup();
     const other = await t.server.control.createOrg({ name: 'Other' });

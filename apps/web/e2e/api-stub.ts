@@ -93,7 +93,7 @@ const REPLAY: Step[] = [
 ];
 
 const STUB_SERVICES = [
-  { id: "sv1", name: "Missed-Call Text Back", price: 1500, does: "Every caller you miss gets a text with your booking link within a minute." },
+  { id: "sv1", name: "Missed-Call Text Back", price: 1500, monthly: 197, does: "Every caller you miss gets a text with your booking link within a minute." },
   { id: "sv2", name: "Review Requests", price: 900, does: "A review request goes out the evening a job is done." },
   { id: "sv3", name: "Online Booking", price: null, does: "Visitors pick an open time without waiting for a call back." },
 ];

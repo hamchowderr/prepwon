@@ -25,11 +25,12 @@ export async function addService(form: FormData): Promise<void> {
   done();
 }
 
-/** Sets a service's price; an empty box clears it. */
+/** Sets a service's one-time or monthly price; an empty box clears it. */
 export async function setServicePrice(form: FormData): Promise<void> {
   const lib = await ownerLibrary();
-  const raw = String(form.get("price") ?? "").replace(/[$,\s]/g, "");
-  const patch = servicePatch.safeParse({ price: raw === "" ? null : Number(raw) });
+  const kind = form.has("monthly") ? "monthly" : "price";
+  const raw = String(form.get(kind) ?? "").replace(/[$,\s]/g, "");
+  const patch = servicePatch.safeParse({ [kind]: raw === "" ? null : Number(raw) });
   if (!lib || !patch.success) return;
   await lib.updateService(String(form.get("service") ?? ""), patch.data);
   done();

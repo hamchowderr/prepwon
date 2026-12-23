@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseOutcome, tallyDeals, winRate, winRatesByPlaybook } from '../src/index.ts'
 
-const blank = { stage: '', reason: '', nextStep: '', nextAt: '', value: '' }
+const blank = { stage: '', reason: '', nextStep: '', nextAt: '', value: '', monthly: '' }
 
 describe('parseOutcome', () => {
   it('needs a stage', () => {
@@ -18,20 +18,26 @@ describe('parseOutcome', () => {
     expect(parseOutcome({ ...blank, stage: 'open' })).toEqual({ ok: false, errors: { nextStep: 'Say what happens next.' } })
     expect(parseOutcome({ ...blank, stage: 'open', reason: 'ignored', nextStep: ' Send the follow-up page ', nextAt: '2026-12-20' })).toEqual({
       ok: true,
-      outcome: { stage: 'open', reason: null, nextStep: 'Send the follow-up page', nextAt: '2026-12-20', value: null },
+      outcome: { stage: 'open', reason: null, nextStep: 'Send the follow-up page', nextAt: '2026-12-20', value: null, monthly: null },
     })
   })
 
   it('reads an amount with a dollar sign and commas', () => {
     const r = parseOutcome({ ...blank, stage: 'won', reason: 'Saw the missed calls', value: '$4,500.50' })
-    expect(r).toEqual({ ok: true, outcome: { stage: 'won', reason: 'Saw the missed calls', nextStep: null, nextAt: null, value: 4500.5 } })
+    expect(r).toEqual({ ok: true, outcome: { stage: 'won', reason: 'Saw the missed calls', nextStep: null, nextAt: null, value: 4500.5, monthly: null } })
+  })
+
+  it('keeps a monthly value beside the one-time value', () => {
+    const r = parseOutcome({ ...blank, stage: 'won', reason: 'ok', value: '1,500', monthly: '$497' })
+    expect(r).toMatchObject({ ok: true, outcome: { value: 1500, monthly: 497 } })
+    expect(parseOutcome({ ...blank, stage: 'won', reason: 'ok', monthly: '497' })).toMatchObject({ outcome: { value: null, monthly: 497 } })
   })
 
   it('refuses a bad amount, a bad date and long text', () => {
-    const r = parseOutcome({ stage: 'lost', reason: 'x'.repeat(501), nextStep: '', nextAt: '2026-02-30', value: '-3' })
+    const r = parseOutcome({ stage: 'lost', reason: 'x'.repeat(501), nextStep: '', nextAt: '2026-02-30', value: '-3', monthly: 'some' })
     expect(r).toEqual({
       ok: false,
-      errors: { reason: 'Keep it under 500 characters.', nextAt: 'Pick a date.', value: 'Enter an amount, like 4500.' },
+      errors: { reason: 'Keep it under 500 characters.', nextAt: 'Pick a date.', value: 'Enter an amount, like 4500.', monthly: 'Enter an amount, like 497.' },
     })
     expect(parseOutcome({ ...blank, stage: 'won', reason: 'ok', value: 'lots' })).toMatchObject({ ok: false, errors: { value: expect.any(String) } })
   })
@@ -46,20 +52,20 @@ describe('win rates', () => {
   it('tallies stages and the value of won deals', () => {
     expect(
       tallyDeals([
-        { stage: 'won', value: 4000 },
-        { stage: 'won', value: null },
-        { stage: 'lost', value: 9000 },
-        { stage: 'open', value: 1000 },
+        { stage: 'won', value: 4000, monthly: null },
+        { stage: 'won', value: null, monthly: 497 },
+        { stage: 'lost', value: 9000, monthly: null },
+        { stage: 'open', value: 1000, monthly: null },
       ]),
-    ).toEqual({ open: 1, won: 2, lost: 1, rate: 2 / 3, wonValue: 4000 })
+    ).toEqual({ open: 1, won: 2, lost: 1, rate: 2 / 3, wonValue: 4000, wonMonthly: 497 })
   })
 
   it('groups by playbook, most decided deals first', () => {
     const rows = winRatesByPlaybook([
-      { stage: 'won', value: 1, playbook: 'Dental' },
-      { stage: 'lost', value: 1, playbook: 'Roofing' },
-      { stage: 'won', value: 1, playbook: 'Roofing' },
-      { stage: 'open', value: 1, playbook: null },
+      { stage: 'won', value: 1, monthly: null, playbook: 'Dental' },
+      { stage: 'lost', value: 1, monthly: null, playbook: 'Roofing' },
+      { stage: 'won', value: 1, monthly: null, playbook: 'Roofing' },
+      { stage: 'open', value: 1, monthly: null, playbook: null },
     ])
     expect(rows.map((r) => [r.playbook, r.won, r.lost, r.open, r.rate])).toEqual([
       ['Roofing', 1, 1, 0, 0.5],

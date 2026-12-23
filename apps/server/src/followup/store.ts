@@ -129,11 +129,12 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       const live = b.call_id ? (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [String(b.call_id)] })).rows[0] : undefined;
       const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
       const approved = parse<{ summary?: string }>(profile?.approved);
-      const services = (await db.execute('SELECT id, name, does, price, template_id FROM services ORDER BY name')).rows.map((s) => ({
+      const services = (await db.execute('SELECT id, name, does, price, monthly, template_id FROM services ORDER BY name')).rows.map((s) => ({
         id: String(s.id),
         name: String(s.name),
         does: String(s.does),
         price: typeof s.price === 'number' ? s.price : null,
+        monthly: typeof s.monthly === 'number' ? s.monthly : null,
         demo: demoFor(str(s.template_id)),
       }));
       const recorded = (
@@ -234,14 +235,15 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       const kept = page && serviceIds ? keepLines(page, serviceIds) : null;
       if (kept && kept !== page) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
-      const total = (kept ?? page)?.total ?? null;
+      const agreed = kept ?? page;
       await db.execute({
-        sql: `INSERT INTO deals (booking_id, stage, reason, value, playbook, lever, updated_by, created_at, updated_at)
-              VALUES (?, 'won', ?, ?, ?, ?, 'prospect', ?, ?)
+        sql: `INSERT INTO deals (booking_id, stage, reason, value, monthly, playbook, lever, updated_by, created_at, updated_at)
+              VALUES (?, 'won', ?, ?, ?, ?, ?, 'prospect', ?, ?)
               ON CONFLICT (booking_id) DO UPDATE SET stage = 'won', reason = excluded.reason, value = COALESCE(deals.value, excluded.value),
+                monthly = COALESCE(deals.monthly, excluded.monthly),
                 updated_by = excluded.updated_by, updated_at = excluded.updated_at
               WHERE deals.stage = 'open'`,
-        args: [bookingId, `Accepted the follow-up page (${name})`, total, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
+        args: [bookingId, `Accepted the follow-up page (${name})`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
       return true;
     },
