@@ -8,6 +8,15 @@
       "response": {
         "content": "{\"subject\": \"Every call answered, Dana\", \"body\": \"Hi Dana,\\n\\nThanks for your time today. You want every call answered while the crew is on a roof. It costs you $40,000 a year.\\n\\nHere is the plan with prices:\\n[PAGE LINK]\\n\\nIf it looks right, accept it on the page and we book the kickoff on Friday.\\n\\nSam\"}"
       }
+    },
+    {
+      "match": {
+        "userMessage": "Rep: Acme Automation",
+        "systemMessage": "You write the short follow-up email"
+      },
+      "response": {
+        "content": "{\"subject\": \"Every call answered, Dana\", \"body\": \"Hi Dana,\\n\\nThanks for your time today. You want every call answered while the crew is on a roof. It costs you $40,000 a year.\\n\\nHere is the plan with prices:\\n[PAGE LINK]\\n\\nIf it looks right, accept it on the page and we book the kickoff on Friday.\\n\\nAcme Automation\"}"
+      }
     }
   ]
 }

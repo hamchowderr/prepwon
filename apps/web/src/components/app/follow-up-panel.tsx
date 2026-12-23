@@ -3,8 +3,9 @@
 import { type BlockKey, type PricedService, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
-import { FollowUpEmail } from "@/components/app/follow-up-email";
+import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
 import { LocalTime } from "@/components/app/local-time";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Switch } from "@/components/ui/switch";
 import type { FollowUp, RepFollowUp } from "@/lib/follow-up";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,7 @@ const field =
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
-type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string; hidden: BlockKey[] };
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null };
 
 function toDraft(f: FollowUp): Draft {
   const sections = Object.fromEntries(SECTION_KINDS.map((k) => [k, f.page.sections.find((s) => s.kind === k)?.body ?? ""])) as Record<SectionKind, string>;
@@ -25,6 +26,7 @@ function toDraft(f: FollowUp): Draft {
     serviceIds: f.page.lines.map((l) => l.serviceId),
     payUrl: f.pay?.source === "rep" ? f.pay.url : "",
     hidden: f.page.hidden ?? [],
+    email: f.email && { subject: f.email.subject, body: f.email.body },
   };
 }
 
@@ -93,12 +95,20 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
       serviceIds: draft.serviceIds,
       payUrl: draft.payUrl.trim(),
       hidden: draft.hidden,
+      ...(draft.email && { email: draft.email }),
     };
   const save = () => call("save", base, "PUT", edit());
-  const publish = async () => (await save()) && call("publish", `${base}/publish`, "POST");
+  /** One press: the link works for the prospect, and the rep's own mail opens with the email filled in. */
+  const approve = async () => {
+    const done = (await save()) && (await call("publish", `${base}/publish`, "POST"));
+    const email = done?.followUp?.email;
+    // A page whose pay link failed is worth a look before it goes.
+    if (email && !done.payError) window.location.assign(mailtoHref(email.to, email.subject, email.body));
+  };
 
   const f = state?.followUp ?? null;
-  const status = !f ? null : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.status === "published" ? <Chip tone="accent">Sent</Chip> : <Chip>Draft</Chip>;
+  const status = !f ? null : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.opens > 0 ? <Chip tone="good">Opened</Chip> : f.status === "published" ? <Chip tone="accent">Link Live</Chip> : <Chip>Draft</Chip>;
+  const live = f?.status === "published";
 
   return (
     <Panel>
@@ -108,7 +118,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
           <>
             <p className="m-0 text-sm text-pw-ink2">
               One page for the prospect after the call: their goal, the gap, what you will build and your prices. Prepwon writes it from the report, the call and
-              your services. You edit it before it goes out.
+              your services, with an email to send it. You approve both before anything goes out.
             </p>
             <button type="button" onClick={() => call("draft", `${base}/draft`, "POST")} disabled={busy !== null} className={cn(primaryAction, "min-h-11 self-start")}>
               {busy === "draft" ? "Writing…" : "Write The Follow-Up Page"}
@@ -127,78 +137,89 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                     <>
                       Opened {f.opens} {f.opens === 1 ? "time" : "times"}, last <LocalTime iso={f.lastOpenedAt} />.
                     </>
-                  ) : (
+                  ) : live ? (
                     "Not opened yet."
+                  ) : (
+                    "Only you can see the page until you approve it."
                   )}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    className={secondaryAction}
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(state.url!);
-                      setCopied(true);
-                    }}
-                  >
-                    {copied ? "Link Copied" : "Copy Link"}
-                  </button>
+                <div className={cn("grid gap-2", live && "grid-cols-2")}>
+                  {live && (
+                    <button
+                      type="button"
+                      className={secondaryAction}
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(state.url!);
+                        setCopied(true);
+                      }}
+                    >
+                      {copied ? "Link Copied" : "Copy Link"}
+                    </button>
+                  )}
                   <a href={state.url} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
-                    Open The Page
+                    {live ? "Open The Page" : "See The Page"}
                   </a>
                 </div>
               </div>
             )}
-            {state?.url && <FollowUpEmail followUp={f} busy={busy === "email"} onWrite={() => call("email", `${base}/email`, "POST")} />}
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-headline`} className="text-sm font-bold text-pw-ink">
-                Headline
-              </label>
-              <input id={`${id}-headline`} value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} className={cn(field, "min-h-11")} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${id}-intro`} className="text-sm font-bold text-pw-ink">
-                Opening
-              </label>
-              <textarea id={`${id}-intro`} rows={2} value={draft.intro} onChange={(e) => setDraft({ ...draft, intro: e.target.value })} className={field} />
-            </div>
-            {SECTION_KINDS.map((kind) => (
-              <div key={kind} className="flex flex-col gap-1.5">
-                <label htmlFor={`${id}-${kind}`} className="text-sm font-bold text-pw-ink">
-                  {SECTION_HEADINGS[kind]}
-                </label>
-                <textarea
-                  id={`${id}-${kind}`}
-                  rows={3}
-                  value={draft.sections[kind]}
-                  onChange={(e) => setDraft({ ...draft, sections: { ...draft.sections, [kind]: e.target.value } })}
-                  className={field}
-                />
-              </div>
-            ))}
-            {state && state.sources.length > 0 && (
-              <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-                <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Parts Of The Page</legend>
-                <p className="m-0 mb-1 text-sm text-pw-ink2">Only you see where each part came from. Switch off any you do not want to send.</p>
-                {state.sources.map((b) => (
-                  <label key={b.key} className="flex min-h-11 cursor-pointer items-start gap-3 border-t border-pw-line py-2.5 first-of-type:border-t-0">
-                    <Switch
-                      checked={!draft.hidden.includes(b.key)}
-                      onCheckedChange={(on) => setDraft({ ...draft, hidden: on ? draft.hidden.filter((k) => k !== b.key) : [...draft.hidden, b.key] })}
-                      aria-label={b.name}
-                      className="mt-0.5 flex-none"
-                    />
-                    <span className="min-w-0 text-sm">
-                      <span className="block font-semibold text-pw-ink">{b.name}</span>
-                      {b.sources.map((s) => (
-                        <span key={s} className="mt-0.5 block break-words text-pw-ink2">
-                          {s}
-                        </span>
+            {/* Closed at first: the rep reads the page itself, and opens this only to change something. */}
+            <Accordion type="single" collapsible className="rounded-pw-10 border border-pw-line">
+              <AccordionItem value="edit">
+                <AccordionTrigger className="cursor-pointer px-3 py-3 font-bold text-pw-ink">Change The Words And Parts</AccordionTrigger>
+                <AccordionContent className="flex flex-col gap-4 px-3 pb-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={`${id}-headline`} className="text-sm font-bold text-pw-ink">
+                      Headline
+                    </label>
+                    <input id={`${id}-headline`} value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} className={cn(field, "min-h-11")} />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={`${id}-intro`} className="text-sm font-bold text-pw-ink">
+                      Opening
+                    </label>
+                    <textarea id={`${id}-intro`} rows={2} value={draft.intro} onChange={(e) => setDraft({ ...draft, intro: e.target.value })} className={field} />
+                  </div>
+                  {SECTION_KINDS.map((kind) => (
+                    <div key={kind} className="flex flex-col gap-1.5">
+                      <label htmlFor={`${id}-${kind}`} className="text-sm font-bold text-pw-ink">
+                        {SECTION_HEADINGS[kind]}
+                      </label>
+                      <textarea
+                        id={`${id}-${kind}`}
+                        rows={3}
+                        value={draft.sections[kind]}
+                        onChange={(e) => setDraft({ ...draft, sections: { ...draft.sections, [kind]: e.target.value } })}
+                        className={field}
+                      />
+                    </div>
+                  ))}
+                  {state && state.sources.length > 0 && (
+                    <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+                      <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Parts Of The Page</legend>
+                      <p className="m-0 mb-1 text-sm text-pw-ink2">Only you see where each part came from. Switch off any you do not want to send.</p>
+                      {state.sources.map((b) => (
+                        <label key={b.key} className="flex min-h-11 cursor-pointer items-start gap-3 border-t border-pw-line py-2.5 first-of-type:border-t-0">
+                          <Switch
+                            checked={!draft.hidden.includes(b.key)}
+                            onCheckedChange={(on) => setDraft({ ...draft, hidden: on ? draft.hidden.filter((k) => k !== b.key) : [...draft.hidden, b.key] })}
+                            aria-label={b.name}
+                            className="mt-0.5 flex-none"
+                          />
+                          <span className="min-w-0 text-sm">
+                            <span className="block font-semibold text-pw-ink">{b.name}</span>
+                            {b.sources.map((s) => (
+                              <span key={s} className="mt-0.5 block break-words text-pw-ink2">
+                                {s}
+                              </span>
+                            ))}
+                          </span>
+                        </label>
                       ))}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
+                    </fieldset>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
             <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
               <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Services And Prices</legend>
               {services.length === 0 && <p className="m-0 text-sm text-pw-ink2">Add your services and prices on the Playbooks screen to list them here.</p>}
@@ -234,15 +255,30 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                 className={cn(field, "min-h-11")}
               />
             </div>
+            <FollowUpEmail
+              to={f.email?.to ?? null}
+              email={draft.email}
+              live={live}
+              busy={busy === null ? null : busy === "email" ? "email" : "other"}
+              onChange={(email) => setDraft({ ...draft, email })}
+              // What the rep changed is saved first: the email is written from it, and the answer refills the form.
+              onWrite={async () => (await save()) && call("email", `${base}/email`, "POST")}
+            />
             {error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}
-            <div className="grid grid-cols-2 gap-2">
+            {live ? (
               <button type="button" onClick={save} disabled={busy !== null} className={secondaryAction}>
-                {busy === "save" ? "Saving…" : "Save Changes"}
+                {busy === "save" ? "Saving…" : "Update The Page"}
               </button>
-              <button type="button" onClick={publish} disabled={busy !== null} className={primaryAction}>
-                {busy === "publish" ? "Sending…" : f.status === "published" ? "Update The Page" : "Make The Link Live"}
-              </button>
-            </div>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button type="button" onClick={save} disabled={busy !== null} className={secondaryAction}>
+                  {busy === "save" ? "Saving…" : "Save Changes"}
+                </button>
+                <button type="button" onClick={approve} disabled={busy !== null} className={primaryAction}>
+                  {busy === "publish" ? "Approving…" : draft.email ? "Approve And Open My Email" : "Make The Link Live"}
+                </button>
+              </div>
+            )}
           </>
         )}
         {(!f || !draft) && error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}

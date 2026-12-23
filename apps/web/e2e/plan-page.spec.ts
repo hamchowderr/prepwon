@@ -15,8 +15,9 @@ async function livePage(page: Page, off: string[] = []): Promise<string> {
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
   await page.getByLabel("Review Requests").check();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
+  if (off.length > 0) await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   for (const name of off) await page.getByRole("switch", { name }).click();
-  await page.getByRole("button", { name: "Make The Link Live" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   return (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
 }
@@ -97,6 +98,7 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await expect(still.getByText("$3,900")).toBeVisible();
   await still.context().close();
 
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await page.getByRole("switch", { name: "Their Room For More Work" }).click();
   await page.getByRole("button", { name: "Update The Page" }).click();
   await expect(page.getByRole("button", { name: "Update The Page" })).toBeEnabled();

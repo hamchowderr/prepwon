@@ -12,6 +12,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
 
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await expect(page.getByLabel("Headline")).toHaveValue("Every call answered, even on a roof");
   await expect(page.getByLabel("Missed-Call Text Back")).toBeChecked();
 
@@ -23,17 +24,40 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
   await page.reload();
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await expect(page.getByRole("switch", { name: "What You Left Out" })).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "Their Goal" })).toBeChecked();
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-parts.png`, fullPage: true });
   // Stripe is not connected: the rep pastes their own pay link.
   await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?open=stripe");
   await page.getByLabel("Pay Link").fill("http://pay.example.com/acme");
-  await page.getByRole("button", { name: "Make The Link Live" }).click();
+  // The email waits with the page, and one press approves both.
+  await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, even on a roof, Dana");
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(/^Hi Dana,[\s\S]*\/f\/[^/]+\/bk1\?token=/);
+  await expect(page.getByText("To dana@ridgeroofing.example")).toBeVisible();
+  await page.getByLabel("Subject").fill("Your plan, Dana");
+  // Until then only the rep can see the page.
+  const preview = await page.getByRole("link", { name: "See The Page" }).getAttribute("href");
+  expect((await page.request.get(preview!)).status()).toBe(200);
+  expect((await page.request.get(preview!, { headers: { cookie: "" } })).status()).toBe(404);
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-approve.png`, fullPage: true });
+  const opened: string[] = [];
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.enable");
+  cdp.on("Page.frameRequestedNavigation", (e) => opened.push(e.url));
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("The pay link must start with https://")).toBeVisible();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
-  await page.getByRole("button", { name: "Make The Link Live" }).click();
+  expect(opened).toEqual([]);
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const mailto = /^mailto:dana%40ridgeroofing\.example\?subject=Your%20plan%2C%20Dana&body=Hi%20Dana/;
+  await expect.poll(() => opened[0]).toMatch(mailto);
+  // Nothing was sent by prepwon, so nothing says so.
+  await expect(page.getByText("Link Live", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sent", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open In Email" })).toHaveAttribute("href", mailto);
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
   expect(link).toMatch(/\/f\/[^/]+\/bk1\?token=/);
 
@@ -45,15 +69,6 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   expect((await page.request.get(link!, { headers: { "user-agent": "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)", cookie: "" } })).status()).toBe(200);
   await page.reload();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
-
-  // The follow-up email: the page link and the prospect by name, opened in the rep's own mail app.
-  await page.getByRole("button", { name: "Write The Email" }).click();
-  await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, Dana");
-  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(/^Hi Dana,[\s\S]*\/f\/[^/]+\/bk1\?token=/);
-  await expect(page.getByText("To dana@ridgeroofing.example")).toBeVisible();
-  await page.getByLabel("Subject").fill("Your plan, Dana");
-  const mailto = await page.getByRole("link", { name: "Open In Email" }).getAttribute("href");
-  expect(mailto).toMatch(/^mailto:dana%40ridgeroofing\.example\?subject=Your%20plan%2C%20Dana&body=Hi%20Dana/);
 
   // The prospect: no sign-in, the rep's prices, and an accept.
   const prospect = await context.browser()!.newPage();
@@ -70,6 +85,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // One visit is one open, though the preview and the page both read the follow-up.
   await page.reload();
   await expect(page.getByText(/Opened 1 time,/)).toBeVisible();
+  await expect(page.getByText("Opened", { exact: true })).toBeVisible();
   const over = await prospect.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(over).toBeLessThanOrEqual(0);
   if (process.env.SHOTS_DIR) await prospect.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-page-390.png`, fullPage: true });

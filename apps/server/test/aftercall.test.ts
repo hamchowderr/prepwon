@@ -17,6 +17,7 @@ import { callNotesAgent, callNotesPrompt } from '../src/aftercall/notes.ts';
 import { createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
 import { createMastra } from '../src/app.ts';
 import { followUpAgent } from '../src/followup/draft.ts';
+import { followUpEmailAgent } from '../src/followup/email.ts';
 import { appNotifier } from '../src/notices/store.ts';
 import { type UsageMeter, usageMeter } from '../src/usage/caps.ts';
 import recordingDone from './fixtures/recall/recording-done.json';
@@ -62,7 +63,7 @@ function recordingCrm(fail = false) {
   return { crm, log };
 }
 
-async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noCrm?: boolean } = {}) {
+async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noCrm?: boolean; emailFails?: boolean } = {}) {
   const dir = tempDir();
   const files = new LocalFilesystem({ basePath: join(dir, 'workspace') });
   const { recall, requests } = stubRecall(options);
@@ -111,6 +112,7 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
       notify: appNotifier(server.control),
       followUpFiles: files,
       followUpWriter: followUpAgent,
+      followUpEmail: { emailAgent: options.emailFails ? { generate: async () => { throw new Error('no answer'); } } : followUpEmailAgent, secret: 'page-secret', appUrl: 'https://app.prepwon.test' },
       crmFor: async () => (options.noCrm ? null : crm),
     }),
   });
@@ -198,7 +200,11 @@ describe('notes after the call', () => {
     // The follow-up page is a draft with the org's own prices.
     const page = JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' })));
     expect(page.lines).toMatchObject([{ serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 }]);
-    expect((await t.db.execute("SELECT status FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]!.status).toBe('draft');
+    const saved = (await t.db.execute("SELECT status, email_subject, email_body FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]!;
+    expect(saved.status).toBe('draft');
+    // The email waits beside the page, with the link it will have.
+    expect(saved.email_subject).toBe('Every call answered, Dana');
+    expect(saved.email_body).toContain(`https://app.prepwon.test/f/${t.org.id}/bk1?token=`);
 
     // One meeting note on the prospect's contact.
     expect(t.log.map((l) => l.op)).toEqual(['ensureContact', 'addNote']);
@@ -256,6 +262,14 @@ describe('notes after the call', () => {
     expect(row.error).toBe('Recall could not transcribe the recording (provider_connection_failed).');
     expect((await t.notices(t.rep)).map((x) => x.kind)).toEqual(['notes_failed']);
     expect(t.log).toEqual([]);
+  });
+
+  it('keeps the page when its email could not be written', async () => {
+    const t = await setup({ emailFails: true });
+    await t.webhook(recordingDone);
+    await t.webhook(transcriptDone);
+    expect((await t.notesRow())!.follow_up).toBe('drafted');
+    expect((await t.db.execute("SELECT status, email_subject FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ status: 'draft', email_subject: null });
   });
 
   it('keeps a follow-up page the rep already wrote and the notes when the CRM fails', async () => {

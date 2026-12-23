@@ -150,13 +150,22 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
   };
 
+  const stubEmail = (org: string, bookingId: string, page: FollowUpPage) => {
+    const first = page.to.name.split(" ")[0];
+    return {
+      subject: `${page.headline}, ${first}`,
+      body: `Hi ${first},\n\nThanks for your time today. Here is the plan:\n\n${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}\n\nSam`,
+      writtenAt: new Date().toISOString(),
+      to: "dana@ridgeroofing.example",
+    };
+  };
   // By organisation and booking: tests running side by side each have a bk1.
   const followUps = new Map<string, StubFollowUp>();
   const forRep = (org: string, bookingId: string) => {
     const f = followUps.get(`${org}/${bookingId}`);
     return {
       followUp: f ? { bookingId, publishedAt: null, ...f } : null,
-      url: f?.status === "published" ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
+      url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       // Stripe is not connected here: the rep pastes a pay link.
       stripe: "not-connected",
       sources: f?.page.blocks ? blockSources(f.page.blocks) : [],
@@ -388,20 +397,13 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const f = followUps.get(`${org}/${bookingId}`);
       if (req.method === "GET") return send(200, forRep(org, bookingId));
       if (action === "draft") {
-        followUps.set(`${org}/${bookingId}`, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null, email: null });
+        followUps.set(`${org}/${bookingId}`, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null, email: stubEmail(org, bookingId, draftPage()) });
         return send(201, forRep(org, bookingId));
       }
       if (!f) return send(404, { error: "not_found" });
       if (action === "publish") f.status = "published";
       else if (action === "email") {
-        if (f.status !== "published") return send(409, { error: "not_published", message: "Make the page live first: the email links to it." });
-        const link = `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}`;
-        f.email = {
-          subject: `${f.page.headline}, ${f.page.to.name.split(" ")[0]}`,
-          body: `Hi ${f.page.to.name.split(" ")[0]},\n\nThanks for your time today. Here is the plan:\n\n${link}\n\nSam`,
-          writtenAt: new Date().toISOString(),
-          to: "dana@ridgeroofing.example",
-        };
+        f.email = stubEmail(org, bookingId, f.page);
         return send(201, forRep(org, bookingId));
       }
       else {
@@ -412,6 +414,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           serviceIds: string[];
           payUrl?: string;
           hidden?: BlockKey[];
+          email?: { subject: string; body: string };
         };
         if (edit.payUrl !== undefined && edit.payUrl && !edit.payUrl.startsWith("https://"))
           return send(400, { error: "invalid", message: "The pay link must start with https://" });
@@ -424,13 +427,15 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           ...priceLines(edit.serviceIds, STUB_SERVICES),
           hidden: edit.hidden,
         };
+        if (edit.email && f.email) f.email = { ...f.email, ...edit.email };
       }
       return send(200, forRep(org, bookingId));
     }
     const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
     if (pub) {
       const f = followUps.get(pub[1]!);
-      if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f || f.status !== "published") return send(404, { error: "not_found" });
+      if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f) return send(404, { error: "not_found" });
+      if (f.status !== "published" && (pub[2] || !/better-auth/.test(req.headers.cookie ?? ""))) return send(404, { error: "not_found" });
       if (pub[2]) {
         f.acceptedAt ??= new Date().toISOString();
         const { name, serviceIds } = JSON.parse(body) as { name: string; serviceIds?: string[] };

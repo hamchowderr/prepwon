@@ -21,6 +21,7 @@ import { appNotifier } from '../notices/store.ts';
 import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels.ts';
 import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
+import { followUpEmailAgent } from '../followup/email.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
 import { type UsageMeter, usageLimitsFromEnv, usageMeter } from '../usage/caps.ts';
@@ -165,6 +166,7 @@ export const mastra = createMastra(handlers, {
     notify: notifierFor(control),
     followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
     followUpWriter: followUpAgent,
+    followUpEmail: { emailAgent: followUpEmailAgent, secret: config.authSecret, appUrl },
     crmFor: crmFromEnv(process.env) ?? undefined,
   }),
 });
