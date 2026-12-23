@@ -21,6 +21,13 @@ test("a new company sees the whole library on one page, no sample", async ({ pag
   await expect(page.getByText("Sample", { exact: false })).toHaveCount(0);
   await expect(page.getByRole("tab")).toHaveCount(0);
 
+  // Each category has its own tag colour, and its services sit together.
+  const tags = await page.getByRole("list", { name: "Services to add" }).locator("[data-category]").evaluateAll((els) =>
+    els.map((el) => ({ category: el.getAttribute("data-category"), color: getComputedStyle(el).backgroundColor })),
+  );
+  expect(tags.map((t) => t.category).filter((c, i, all) => c !== all[i - 1])).toEqual(["leads", "conv", "tx", "sale", "margin"]);
+  expect(new Set(tags.map((t) => t.color)).size).toBe(5);
+
   await page.getByRole("button", { name: "Add Voice Agent" }).click();
   await expect(page.getByRole("list", { name: "Your services" }).getByRole("listitem")).toHaveCount(1);
 });

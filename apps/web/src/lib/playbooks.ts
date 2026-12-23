@@ -1,6 +1,6 @@
 import type { OrgPlaybook, OrgService } from "@prepwon/db";
 import { type Lever, PLAYBOOK_TEMPLATES, type PlaybookValues, SERVICE_TEMPLATES } from "@prepwon/domain";
-import { LEVER_NAMES } from "@/lib/levers";
+import { CATEGORY_ORDER } from "@/lib/levers";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -11,17 +11,17 @@ export function priceLabel(price: number | null): string {
 }
 
 /** An industry's usual numbers, each with its label. The library keeps leads per year. */
-export function usualNumbers(v: PlaybookValues): { label: string; value: string }[] {
+export function usualNumbers(v: PlaybookValues): { category: Lever; label: string; value: string }[] {
   return [
-    { label: "Leads A Year", value: count.format(v.leads) },
-    { label: "Close Rate", value: `${Math.round(v.conv * 100)}%` },
-    { label: "Average Sale", value: money.format(v.sale) },
+    { category: "leads", label: "Leads A Year", value: count.format(v.leads) },
+    { category: "conv", label: "Close Rate", value: `${Math.round(v.conv * 100)}%` },
+    { category: "sale", label: "Average Sale", value: money.format(v.sale) },
   ];
 }
 
-/** What a service does for the client's numbers: "Improves Conversion". */
-export function improvesLine(lever: Lever): string {
-  return lever === "margin" ? "Keeps More Of Each Sale" : `Improves ${LEVER_NAMES[lever]}`;
+/** Services with the same category side by side, in the categories' order. */
+export function byCategory<T extends { lever: Lever }>(services: T[]): T[] {
+  return [...services].sort((a, b) => CATEGORY_ORDER.indexOf(a.lever) - CATEGORY_ORDER.indexOf(b.lever));
 }
 
 /** The kinds of business an industry covers: "Covers Home Cleaning, Commercial Cleaning". */

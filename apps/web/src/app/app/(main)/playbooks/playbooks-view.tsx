@@ -1,7 +1,9 @@
 import type { OrgPlaybook, OrgService } from "@prepwon/db";
 import { Plus, X } from "lucide-react";
+import { CategoryTag } from "@/components/app/category-tag";
 import { Chip, PageTitle, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
-import { fillLastRow, improvesLine, kindsLine, libraryLeft, priceLabel, usualNumbers } from "@/lib/playbooks";
+import { CATEGORY_COLORS } from "@/lib/levers";
+import { byCategory, fillLastRow, kindsLine, libraryLeft, priceLabel, usualNumbers } from "@/lib/playbooks";
 import { cn } from "@/lib/utils";
 import { addPlaybook, addService, removePlaybook, removeService } from "./actions";
 import { PriceField } from "./price-field";
@@ -30,9 +32,11 @@ function Remove({ action, field, id, name }: { action: Action; field: string; id
 function ServiceText({ service }: { service: Pick<OrgService, "name" | "lever" | "does"> }) {
   return (
     <div className="min-w-0 flex-1 leading-snug">
-      <p className="m-0 text-sm font-semibold text-pw-ink">{service.name}</p>
-      <p className="m-0 text-[0.8125rem] text-pw-ink2">{service.does}</p>
-      <p className="m-0 text-xs text-pw-ink3">{improvesLine(service.lever)}</p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-sm font-semibold text-pw-ink">{service.name}</span>
+        <CategoryTag of={service.lever} />
+      </div>
+      <p className="m-0 mt-0.5 text-[0.8125rem] text-pw-ink2">{service.does}</p>
     </div>
   );
 }
@@ -46,12 +50,12 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
       {!owner && <p className="m-0 text-sm text-pw-ink2">Only owners change services, prices and industries.</p>}
 
       <Panel aria-labelledby="services-title">
-        <PanelHead id="services-title" title="Services You Sell" />
+        <PanelHead id="services-title" title="Services You Sell" aside="Colors show what each service improves" />
         {services.length === 0 ? (
           <p className={empty}>{owner ? "Add the services you sell, then set your price for each." : "No services yet."}</p>
         ) : (
           <ul className={pairs} aria-label="Your services">
-            {services.map((s) => (
+            {byCategory(services).map((s) => (
               <li key={s.id} className={row}>
                 <ServiceText service={s} />
                 {owner ? (
@@ -70,7 +74,7 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
           <>
             <h3 className={addHeading}>Add A Service</h3>
             <ul className={pairs} aria-label="Services to add">
-              {left.services.map((t) => (
+              {byCategory(left.services).map((t) => (
                 <li key={t.id} className={row}>
                   <ServiceText service={t} />
                   <form action={addService} className="shrink-0">
@@ -104,7 +108,7 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                   <dl className="m-0 grid shrink-0 grid-cols-3 gap-x-4">
                     {usualNumbers(p.numbers).map((n) => (
                       <div key={n.label}>
-                        <dt className="text-xs whitespace-nowrap text-pw-ink3">{n.label}</dt>
+                        <dt className={cn("text-xs whitespace-nowrap", CATEGORY_COLORS[n.category].text)}>{n.label}</dt>
                         <dd className="m-0 text-sm font-semibold text-pw-ink tabular-nums">{n.value}</dd>
                       </div>
                     ))}
