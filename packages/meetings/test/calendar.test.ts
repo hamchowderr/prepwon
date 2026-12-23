@@ -44,6 +44,25 @@ describe('the calendar opt-in rule', () => {
     const internal = gEvent({ attendees: [{ email: OWNER, self: true }, { email: 'sam@agency.example' }] })
     expect(decide(internal, OWNER, RULE)).toEqual({ record: false, reason: 'internal_only' })
   })
+  it('says a meeting is off before it says it has no link', () => {
+    const phone = (over: Parameters<typeof gEvent>[0]) => gEvent({ meeting_url: null, ...over })
+    expect(decide(phone({ status: 'cancelled' }), OWNER, RULE)).toEqual({ record: false, reason: 'cancelled' })
+    expect(decide(phone({ attendees: [{ email: OWNER, self: true, responseStatus: 'declined' }, { email: 'a@b.example' }] }), OWNER, RULE)).toEqual({ record: false, reason: 'declined' })
+    expect(decide(phone({ attendees: [{ email: OWNER, self: true }] }), OWNER, RULE)).toEqual({ record: false, reason: 'internal_only' })
+  })
+  it('counts a meeting as off when every outside guest declined, not when one did', () => {
+    const guests = (...answers: string[]) => gEvent({ attendees: [{ email: OWNER, self: true }, ...answers.map((responseStatus, i) => ({ email: `g${i}@client.example`, responseStatus }))] })
+    expect(decide(guests('declined'), OWNER, RULE)).toEqual({ record: false, reason: 'guest_declined' })
+    expect(decide(guests('declined', 'accepted'), OWNER, RULE)).toEqual({ record: true })
+  })
+  it('reads the invite text and all-day events from Google and Outlook', () => {
+    const google = eventFacts({ raw: { summary: 'Call', description: 'Website: acme.example', location: '+1 555 0100' } }, OWNER)
+    expect(google).toMatchObject({ details: 'Website: acme.example\n+1 555 0100', allDay: false })
+    expect(eventFacts({ raw: { summary: 'Trip', start: { date: '2026-12-20' } } }, OWNER).allDay).toBe(true)
+    const outlook = eventFacts({ raw: { subject: 'Call', body: { content: '<p>Website: acme.example</p>' }, bodyPreview: 'x', location: { displayName: 'Office' }, isAllDay: false, attendees: [{ emailAddress: { address: 'a@b.example' }, status: { response: 'declined' } }] } }, OWNER)
+    expect(outlook).toMatchObject({ details: '<p>Website: acme.example</p>\nOffice', guests: [{ email: 'a@b.example', declined: true }] })
+    expect(looksLikeSalesCall({ seriesId: null, allDay: true }, [{ email: 'a@b.example', name: null }])).toBe(false)
+  })
   it('follows the tagged and off rules', () => {
     const tagged: RecordRule = { ...RULE, kind: 'tagged' }
     expect(decide(gEvent(), OWNER, tagged)).toEqual({ record: false, reason: 'not_tagged' })
@@ -55,7 +74,7 @@ describe('the calendar opt-in rule', () => {
       meeting_url: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=x',
       raw: { subject: 'Discovery', isCancelled: false, responseStatus: { response: 'organizer' }, attendees: [{ emailAddress: { address: 'Ana@Client.example', name: 'Ana Ruiz' }, type: 'required' }, { emailAddress: { address: 'room@agency.example' }, type: 'resource' }] },
     })
-    expect(eventFacts(outlook, OWNER)).toEqual({ title: 'Discovery', cancelled: false, ownerResponse: 'organizer', guests: [{ email: 'ana@client.example', name: 'Ana Ruiz' }], seriesId: null })
+    expect(eventFacts(outlook, OWNER)).toEqual({ title: 'Discovery', cancelled: false, ownerResponse: 'organizer', guests: [{ email: 'ana@client.example', name: 'Ana Ruiz' }], seriesId: null, details: '', allDay: false })
     expect(decide(outlook, OWNER, RULE)).toEqual({ record: true })
   })
   it('reads the recurring series of Google and Outlook events', () => {
@@ -123,16 +142,16 @@ describe('which meetings look like sales calls', () => {
   const g = (email: string) => ({ email, name: null })
   const gmail = (email: string) => email.endsWith('@gmail.com')
   it('takes one to three guests from one company, not in a series', () => {
-    expect(looksLikeSalesCall({ seriesId: null }, [g('katrena@4321founder.com')])).toBe(true)
-    expect(looksLikeSalesCall({ seriesId: null }, [g('a@acme.com'), g('b@acme.com'), g('c@acme.com')])).toBe(true)
-    expect(looksLikeSalesCall({ seriesId: null }, [g('pat@gmail.com')], gmail)).toBe(true)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, [g('katrena@4321founder.com')])).toBe(true)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, [g('a@acme.com'), g('b@acme.com'), g('c@acme.com')])).toBe(true)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, [g('pat@gmail.com')], gmail)).toBe(true)
   })
   it('leaves out group events, several companies and recurring meetings', () => {
     const seven = ['jmoore@repupgrade.com', 'a@one.com', 'b@two.com', 'c@three.com', 'd@four.com', 'e@five.com', 'f@six.com'].map(g)
-    expect(looksLikeSalesCall({ seriesId: null }, seven)).toBe(false)
-    expect(looksLikeSalesCall({ seriesId: null }, [g('a@acme.com'), g('b@other.com')])).toBe(false)
-    expect(looksLikeSalesCall({ seriesId: null }, [g('a@gmail.com'), g('b@gmail.com')], gmail)).toBe(false)
-    expect(looksLikeSalesCall({ seriesId: 'weekly' }, [g('coach@acme.com')])).toBe(false)
-    expect(looksLikeSalesCall({ seriesId: null }, [])).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, seven)).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, [g('a@acme.com'), g('b@other.com')])).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, [g('a@gmail.com'), g('b@gmail.com')], gmail)).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: 'weekly', allDay: false }, [g('coach@acme.com')])).toBe(false)
+    expect(looksLikeSalesCall({ seriesId: null, allDay: false }, [])).toBe(false)
   })
 })

@@ -66,13 +66,18 @@ export default async function globalSetup() {
     PREPWON_API_URL: api.url,
     GRAVATAR_URL: api.url,
     SITE_ICON_URL: api.url,
+    // CRM and payment sign-ins go to the stand-in too, never to Composio.
+    COMPOSIO_API_KEY: "test",
+    COMPOSIO_BASE_URL: api.url,
+    COMPOSIO_ALLOW_INSECURE_HTTP: "1",
+    ...Object.fromEntries(["GOHIGHLEVEL", "HUBSPOT", "SALESFORCE", "STRIPE"].map((p) => [`COMPOSIO_AUTH_CONFIG_${p}`, `ac_${p.toLowerCase()}`])),
     // Most tests sign up fresh emails; waitlist.spec.ts checks the closed-beta screens.
     PREPWON_SIGN_UPS: "open",
     // beta-admin.spec.ts signs up as this admin to run the waitlist.
     PREPWON_ADMIN_EMAILS: "beta-admin@agency.example",
   };
-  // The suite checks the screens a server without these shows.
-  for (const name of ["TOSEND_API_KEY", "COMPOSIO_API_KEY"]) delete env[name];
+  // Sign-in codes go to the mailbox file, never out by email.
+  delete env.TOSEND_API_KEY;
   const server = spawn(process.execPath, ["server.js"], { cwd: STANDALONE, env, stdio: ["ignore", log, log] });
   process.env.BASE_URL = base;
   process.env.PREPWON_TEST_MAILBOX = mailbox;

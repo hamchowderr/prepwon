@@ -1,0 +1,42 @@
+import type { PracticeIndustry } from "@prepwon/domain";
+import {
+  AirVent,
+  CarFront,
+  Dumbbell,
+  House,
+  KeyRound,
+  Laptop,
+  type LucideIcon,
+  PackageOpen,
+  Scale,
+  Scissors,
+  Smile,
+  SprayCan,
+  Stethoscope,
+  Syringe,
+  TrafficCone,
+  Truck,
+  UtensilsCrossed,
+  Wrench,
+} from "lucide-react";
+
+/** The same icon each industry has in the website's guides. */
+export const INDUSTRY_ICONS: Record<PracticeIndustry, LucideIcon> = {
+  detailing: CarFront,
+  cleaning: SprayCan,
+  dental: Smile,
+  gym: Dumbbell,
+  hvac: AirVent,
+  law: Scale,
+  medspa: Syringe,
+  clinic: Stethoscope,
+  moving: PackageOpen,
+  online: Laptop,
+  property: KeyRound,
+  restaurant: UtensilsCrossed,
+  roadside: TrafficCone,
+  roofing: House,
+  salon: Scissors,
+  contractor: Wrench,
+  trucking: Truck,
+};

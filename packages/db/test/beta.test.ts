@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   adminEmailsFromEnv,
+  BETA_QUESTIONS,
   BetaError,
   type BetaSignup,
   betaStore,
@@ -38,6 +39,17 @@ describe('beta waitlist', () => {
     await beta.join('rep@acme.test', 'other.test');
     expect(await beta.list()).toHaveLength(1);
     expect((await beta.get('REP@acme.test'))?.website).toBe('acme.test');
+  });
+
+  it('reads both former agency choices, sent or saved, as Automation & AI Agency', async () => {
+    const { beta, control } = await setup();
+    expect(Object.values(BETA_QUESTIONS.builds).filter((label) => /automation/i.test(label))).toEqual(['Automation & AI Agency']);
+    for (const former of ['automation-agency', 'ai-automation-agency']) {
+      const email = `${former}@acme.test`;
+      expect(await beta.join(email, null, null, { builds: former })).toMatchObject({ builds: 'automation-ai-agency' });
+      await control.client.execute({ sql: 'UPDATE beta_signups SET builds = ? WHERE email = ?', args: [former, email] });
+      expect(await beta.get(email)).toMatchObject({ builds: 'automation-ai-agency' });
+    }
   });
 
   it('keeps the beta form answers that are listed choices and drops the rest', async () => {

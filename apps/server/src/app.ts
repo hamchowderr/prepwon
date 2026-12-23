@@ -24,6 +24,7 @@ import { type ModelMeter, withModelMeter } from '@prepwon/models';
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
 import { callNotesAgent } from './aftercall/notes.ts';
 import { NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NAMES, SLACK_CALLBACK_PATH } from './notices/channels.ts';
+import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
 import type { BotResult } from './bookings/bot.ts';
@@ -37,6 +38,7 @@ import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
+import { type CallReader, callReviewAgent, type CallReviewHandlers, createCallReviewHandlers } from './aftercall/review.ts';
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { companyEdit, companyStore } from './company/store.ts';
@@ -93,15 +95,19 @@ export interface ServerDeps {
   afterCall?: AfterCallEvents;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
+  /** Tells reps when a prospect opens or accepts a follow-up page. Without it, no one is told. */
+  notify?: Notify;
   /** Practice calls through LiveKit. Without it, those routes answer 503. */
   practice?: PracticeConfig | null;
   /** Finds the lines practice reviews are built from. Default: the practice review agent. */
   practiceReader?: PracticeReader;
+  /** Reads a real call for its review. Default: the call review agent. */
+  callReader?: CallReader;
   /** Monthly caps on the platform's keys; without it nothing is capped. */
   usage?: UsageMeter;
 }
 
-export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -212,8 +218,10 @@ export function createHandlers({
   payLinks,
   afterCall,
   noticeChannels,
+  notify,
   practice,
   practiceReader,
+  callReader,
   usage,
 }: ServerDeps): Handlers {
   /**
@@ -269,8 +277,10 @@ export function createHandlers({
       secret: screenSecret ?? '',
       appUrl: appUrl ?? publicUrl ?? '',
       payLinks,
+      notify,
     }),
     // Reps start their own practice calls, so members may write there.
+    ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
 
@@ -398,7 +408,7 @@ export function createHandlers({
       const owner = a.role === 'owner';
 
       if (!calendarId && !action && a.method === 'GET') {
-        return json({ platforms: calendars.platforms, calendars: await calendars.list(orgId, owner ? null : a.userId) });
+        return json({ platforms: calendars.platforms, calendars: (await calendars.list(orgId, owner ? null : a.userId)).map((c) => ({ ...c, mine: c.userId === a.userId })) });
       }
       if (action === 'connect' && a.method === 'POST') {
         const b = await readBody(request, calendarConnectInput);
@@ -723,6 +733,12 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.practice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/call-review', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.rerunCallReview(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/practice', { method: 'ALL', ...open, handler: (c) => handlers.practiceIndustry(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/practice/:practiceId/review', {
       method: 'POST',
       ...open,
@@ -792,7 +808,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
       ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),

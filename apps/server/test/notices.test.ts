@@ -65,8 +65,7 @@ const telegramAnswer = (fail: { send?: boolean }) => (path: string, body: string
 
 const slackAnswer = (path: string) => {
   if (path.endsWith('/oauth.v2.access'))
-    return { ok: true, access_token: 'xoxb-test-token', token_type: 'bot', bot_user_id: 'UBOT', app_id: 'A1', team: { id: 'T1', name: 'Acme Workspace' }, enterprise: null, is_enterprise_install: false };
-  if (path.endsWith('/users.lookupByEmail')) return { ok: true, user: { id: 'U1', name: 'sam' } };
+    return { ok: true, access_token: 'xoxb-test-token', token_type: 'bot', bot_user_id: 'UBOT', app_id: 'A1', team: { id: 'T1', name: 'Acme Workspace' }, authed_user: { id: 'U1' }, enterprise: null, is_enterprise_install: false };
   if (path.endsWith('/conversations.open')) return { ok: true, channel: { id: 'D1' } };
   if (path.endsWith('/chat.postMessage')) return { ok: true, channel: 'D1', ts: '1700000000.000100', message: { ts: '1700000000.000100' } };
   if (path.endsWith('/auth.test')) return { ok: true, user_id: 'UBOT', team_id: 'T1' };
@@ -130,7 +129,8 @@ async function setup(options: { telegramFails?: boolean } = {}) {
   const telegramMessage = async (text: string, secret = TELEGRAM_SECRET) => {
     const body = {
       update_id: update++,
-      message: { message_id: update, date: 1_700_000_000, text, chat: { id: 555, type: 'private', first_name: 'Sam' }, from: { id: 555, is_bot: false, first_name: 'Sam', last_name: 'Rivera', username: 'samr' } },
+      // Telegram marks a leading command in every real message.
+      message: { message_id: update, date: 1_700_000_000, text, ...(text.startsWith('/') && { entities: [{ type: 'bot_command', offset: 0, length: text.split(' ')[0]!.length }] }), chat: { id: 555, type: 'private', first_name: 'Sam' }, from: { id: 555, is_bot: false, first_name: 'Sam', last_name: 'Rivera', username: 'samr' } },
     };
     const res = await server.handlers.noticeWebhook(
       new Request(`${PUBLIC_URL}/notices/telegram/webhook`, {
@@ -225,6 +225,10 @@ describe('notices in chat apps', () => {
 
     // An expired code links nothing.
     await t.api(t.rep, 'DELETE', '/telegram');
+    const typed = await t.connect(t.rep, 'telegram');
+    await t.telegramMessage(typed.code!);
+    expect(await t.linked(t.rep)).toHaveLength(1);
+    await t.api(t.rep, 'DELETE', '/telegram');
     const late = await t.connect(t.rep, 'telegram');
     t.later(31 * 60_000);
     await t.telegramMessage(late.code!);
@@ -264,14 +268,14 @@ describe('notices in chat apps', () => {
     expect(card).toContain(`${APP_URL}/app/calendar`);
   });
 
-  it('installs the Slack app, finds the rep by email and posts notices to their DM', async () => {
+  it('installs the Slack app and posts notices to the DM of the person who signed in, whatever their Slack email', async () => {
     const t = await setup();
     const step = await t.connect(t.rep, 'slack');
     expect(step.kind).toBe('redirect');
     const authorize = new URL(step.url);
     expect(authorize.origin + authorize.pathname).toBe('https://slack.com/oauth/v2/authorize');
     expect(authorize.searchParams.get('redirect_uri')).toBe(`${PUBLIC_URL}/notices/slack/callback`);
-    expect(authorize.searchParams.get('scope')).toBe('chat:write,im:write,users:read,users:read.email');
+    expect(authorize.searchParams.get('scope')).toBe('chat:write,im:write,users:read');
     const state = authorize.searchParams.get('state')!;
 
     const res = await t.server.handlers.slackCallback(new Request(`${PUBLIC_URL}/notices/slack/callback?code=slack-code&state=${state}`));
@@ -281,7 +285,8 @@ describe('notices in chat apps', () => {
     const install = (await t.server.control.client.execute("SELECT bot_token, team_name FROM slack_installs WHERE team_id = 'T1'")).rows[0]!;
     expect(install.team_name).toBe('Acme Workspace');
     expect(String(install.bot_token)).not.toContain('xoxb-test-token');
-    expect(sent(t.slack.calls, '/users.lookupByEmail')[0]!.body).toContain('sam%40acme-automation.test');
+    expect(sent(t.slack.calls, '/users.lookupByEmail')).toEqual([]);
+    expect(sent(t.slack.calls, '/conversations.open')[0]!.body).toContain('U1');
     expect(await t.linked(t.rep)).toEqual([expect.objectContaining({ platform: 'slack', label: 'Acme Workspace' })]);
 
     await t.notify({ userId: t.rep.userId, kind: 'bot_joined', text: 'Your notetaker is in the call.', link: '/app/live/call-1' });

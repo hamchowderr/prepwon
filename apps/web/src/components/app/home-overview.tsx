@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, CircleCheck, ClipboardCheck, FileText, SquareLibrary, Trophy } from "lucide-react";
+import { CalendarDays, CalendarPlus, CircleCheck, ClipboardCheck, FileText, Handshake, SquareLibrary, Trophy } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -133,7 +133,7 @@ export interface FirstStepsDone {
 const STEPS: { icon: typeof Trophy; title: string; body: string; href: string; done?: keyof FirstStepsDone }[] = [
   { icon: CalendarPlus, title: "Connect Your Calendar", body: "Sales calls on it get a report and a notetaker.", href: "/app/calendar", done: "calendar" },
   { icon: SquareLibrary, title: "Add Your Services", body: "Reports point to the service that fits, at your price.", href: "/app/playbooks", done: "services" },
-  { icon: FileText, title: "See A Sample Report", body: "What a report looks like before your first call.", href: "/app/report" },
+  { icon: Handshake, title: "See A Sample Report", body: "What a report looks like before your first call.", href: "/app/report" },
 ];
 
 /** Home before the company's first booking: the steps that get the first report written, each ticked once it is done. */
@@ -153,7 +153,7 @@ export function HomeFirstSteps({ done }: { done: FirstStepsDone }) {
           <EmptyDescription className="text-pw-ink2">
             {done.calendar
               ? "Your calendar is connected. The next sales call booked on it gets a report."
-              : "Prepwon writes a report before each booked sales call. Connect where your calls come from."}
+              : "Connect your calendar. Prepwon writes a report before each sales call on it."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-none">

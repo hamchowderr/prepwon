@@ -5,7 +5,8 @@ import { createSlackAdapter, type SlackAdapter, type SlackInstallation } from '@
 import { createTeamsAdapter, type TeamsAdapter } from '@chat-adapter/teams';
 import { createTelegramAdapter, type TelegramAdapter } from '@chat-adapter/telegram';
 import { type ControlDb, teamStore } from '@prepwon/db';
-import { Actions, type Adapter, Card, CardText, Chat, LinkButton, type Message, type StateAdapter, type Thread } from 'chat';
+import { WebClient } from '@slack/web-api';
+import { Actions, type Adapter, type Author, Card, CardText, Chat, LinkButton, type StateAdapter } from 'chat';
 
 import type { NewNotice } from './store.ts';
 
@@ -46,8 +47,8 @@ export function noticeChannelsConfigFromEnv(env: NodeJS.ProcessEnv): NoticeChann
   return config;
 }
 
-/** Slack scopes: post to a rep's DM with the app, and find the rep by their sign-in email. */
-export const SLACK_SCOPES = ['chat:write', 'im:write', 'users:read', 'users:read.email'];
+/** Slack scopes: post to a rep's DM with the app. Who the rep is comes with the sign-in; the adapter reads names with users:read. */
+export const SLACK_SCOPES = ['chat:write', 'im:write', 'users:read'];
 export const SLACK_CALLBACK_PATH = '/notices/slack/callback';
 /** A link code works for 30 minutes. */
 export const LINK_TTL_MS = 30 * 60_000;
@@ -155,21 +156,25 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
     return { orgId: String(r.org_id), userId: String(r.user_id) };
   }
 
-  /** A rep sent the Teams or Telegram bot their code (Telegram's /start link carries it). */
-  async function linkFromMessage(platform: 'teams' | 'telegram', thread: Thread, message: Message) {
-    const code = message.text.replace(/^\/start\s*/i, '').trim().split(/\s+/)[0] ?? '';
+  /** A rep sent the Teams or Telegram bot their code; `reply` posts back to that chat. */
+  async function linkFromCode(platform: 'teams' | 'telegram', text: string, channelId: string, author: Author, reply: (text: string) => Promise<unknown>) {
+    const code = text.trim().split(/\s+/)[0] ?? '';
     const who = code ? await redeem(code, platform) : null;
     if (!who) {
-      await thread.post(`Open Prepwon, go to Connections, choose Connect ${PLATFORM_NAMES[platform]}, and send the code it shows you here.`);
+      await reply(`Open Prepwon, go to Connections, choose Connect ${PLATFORM_NAMES[platform]}, and send the code it shows you here.`);
       return;
     }
-    await save(who.orgId, who.userId, platform, thread.channelId, null, message.author.fullName || message.author.userName || null);
-    await thread.post('Connected. Your Prepwon notices come here now.');
+    await save(who.orgId, who.userId, platform, channelId, null, author.fullName || author.userName || null);
+    await reply('Connected. Your Prepwon notices come here now.');
   }
 
   if (chat) {
     chat.onDirectMessage(async (thread, message) => {
-      if (thread.adapter.name === 'teams' || thread.adapter.name === 'telegram') await linkFromMessage(thread.adapter.name, thread, message);
+      if (thread.adapter.name === 'teams' || thread.adapter.name === 'telegram') await linkFromCode(thread.adapter.name, message.text, thread.channelId, message.author, (t) => thread.post(t));
+    });
+    // Telegram marks the Start button's "/start <code>" as a command, which never arrives as a direct message.
+    chat.onSlashCommand('/start', async (event) => {
+      if (event.adapter.name === 'telegram') await linkFromCode('telegram', event.text, event.channel.id, event.user, (t) => event.channel.post(t));
     });
   }
 
@@ -198,40 +203,40 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
     },
 
     /**
-     * Slack's answer to the app install: keeps the workspace's bot token, finds
-     * the rep in that workspace by their sign-in email and links their DM with
-     * the app. Answers where the web app should land.
+     * Slack's answer to the app install: keeps the workspace's bot token and
+     * links the DM of the person who signed in to Slack. Slack names them, so
+     * their Slack email need not be the one they use in Prepwon. Answers where
+     * the web app should land.
      */
     async slackCallback(request: Request): Promise<{ linked: boolean; reason?: string }> {
       const slack = adapters.slack;
-      const state = new URL(request.url).searchParams.get('state') ?? '';
+      const params = new URL(request.url).searchParams;
+      const state = params.get('state') ?? '';
       if (!slack || !slackKey) return { linked: false, reason: 'unavailable' };
       const who = state ? await redeem(state, 'slack') : null;
       if (!who) return { linked: false, reason: 'expired' };
-      // Webhooks initialize the Chat SDK by themselves; a sign-in or a send outside one must do it first.
-      await chat!.initialize();
-      const { teamId, installation } = await slack.handleOAuthCallback(request, { redirectUri: `${deps.publicUrl}${SLACK_CALLBACK_PATH}` });
+      // The adapter's own callback drops `authed_user`, who installed the app.
+      const granted = await new WebClient(undefined, { slackApiUrl: config.slack!.apiUrl }).oauth.v2.access({
+        client_id: config.slack!.clientId,
+        client_secret: config.slack!.clientSecret,
+        code: params.get('code') ?? '',
+        redirect_uri: `${deps.publicUrl}${SLACK_CALLBACK_PATH}`,
+      });
+      const enterprise = Boolean(granted.is_enterprise_install);
+      const teamId = enterprise ? granted.enterprise?.id : granted.team?.id;
+      const [botToken, botUserId, person] = [granted.access_token, granted.bot_user_id, granted.authed_user?.id];
+      const teamName = granted.team?.name ?? granted.enterprise?.name ?? null;
+      if (!teamId || !botToken || !person) throw new Error('Slack answered without the workspace, its token or the person');
       await control.client.execute({
         sql: `INSERT INTO slack_installs (team_id, bot_token, bot_user_id, team_name, enterprise_install, updated_at) VALUES (?, ?, ?, ?, ?, ?)
               ON CONFLICT (team_id) DO UPDATE SET bot_token = excluded.bot_token, bot_user_id = excluded.bot_user_id, team_name = excluded.team_name,
                 enterprise_install = excluded.enterprise_install, updated_at = excluded.updated_at`,
-        args: [teamId, JSON.stringify(encryptToken(installation.botToken, slackKey)), installation.botUserId ?? null, installation.teamName ?? null, installation.isEnterpriseInstall ? 1 : 0, now().toISOString()],
+        args: [teamId, JSON.stringify(encryptToken(botToken, slackKey)), botUserId ?? null, teamName, enterprise ? 1 : 0, now().toISOString()],
       });
-      const email = (await control.client.execute({ sql: 'SELECT email FROM auth_user WHERE id = ?', args: [who.userId] })).rows[0]?.email;
-      const found = await slack.withBotToken(
-        installation.botToken,
-        async () => {
-          try {
-            return (await slack.webClient.users.lookupByEmail({ email: String(email) })).user ?? null;
-          } catch {
-            return null;
-          }
-        },
-        { installationId: teamId, botUserId: installation.botUserId },
-      );
-      if (!found?.id) return { linked: false, reason: 'no_member' };
-      const dm = await slack.withBotToken(installation.botToken, () => chat!.openDM(found.id!), { installationId: teamId, botUserId: installation.botUserId });
-      await save(who.orgId, who.userId, 'slack', dm.channelId, teamId, installation.teamName ?? null);
+      // Webhooks initialize the Chat SDK by themselves; a sign-in or a send outside one must do it first.
+      await chat!.initialize();
+      const dm = await slack.withBotToken(botToken, () => chat!.openDM(person), { installationId: teamId, botUserId });
+      await save(who.orgId, who.userId, 'slack', dm.channelId, teamId, teamName);
       return { linked: true };
     },
 

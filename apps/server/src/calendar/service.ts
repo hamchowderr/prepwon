@@ -18,7 +18,7 @@ import {
   sameMeeting,
 } from '@prepwon/meetings';
 
-import { isPersonalEmail } from '@prepwon/domain';
+import { isPersonalEmail, readInvite } from '@prepwon/domain';
 import { siteHost } from '../site.ts';
 
 import { insertBooking } from '../bookings/intake.ts';
@@ -49,7 +49,7 @@ export interface CalendarDeps {
 }
 
 /** Skip reasons that mean the meeting is off, so its booking is cancelled. */
-const CALLED_OFF = new Set(['deleted', 'cancelled', 'declined']);
+const CALLED_OFF = new Set(['deleted', 'cancelled', 'declined', 'guest_declined']);
 
 /** A sign-in started more than this long ago is refused. */
 export const CONNECT_TTL_MS = 10 * 60_000;
@@ -131,10 +131,13 @@ export function calendarService(deps: CalendarDeps) {
     return seriesId && skips.has(`series:${seriesId}`) ? 'series' : null;
   }
 
+  /** Whether the meeting is on and has an outside guest, bot or not: these can be sales calls. */
+  const happens = (d: Decision) => d.record || d.reason === 'no_link';
+
   /** The rule's decision, unless the rep skipped the meeting. */
   function decision(ev: RecallCalendarEvent, owner: string | null, rule: RecordRule, skips: Set<string>): Decision {
     const d = decide(ev, owner, rule, now().getTime());
-    return d.record && skipOf(skips, ev, eventFacts(ev, owner).seriesId) ? { record: false, reason: 'skipped' } : d;
+    return happens(d) && skipOf(skips, ev, eventFacts(ev, owner).seriesId) ? { record: false, reason: 'skipped' } : d;
   }
 
   async function marksOf(db: Client, calendarId: string): Promise<Map<string, boolean>> {
@@ -184,8 +187,9 @@ export function calendarService(deps: CalendarDeps) {
   /**
    * The booking this event is: a webhook booking from one of its guests at the
    * same time (or for the same meeting), else a new booking made from the event.
-   * Its website is the guest's email domain, or none for a personal email (the
-   * report then asks for it on the call).
+   * The invite's own answers name the guest and their website; else the website
+   * is the guest's email domain, or none for a personal email (the report then
+   * asks for it on the call).
    */
   async function bookingFor(
     db: Client,
@@ -194,6 +198,7 @@ export function calendarService(deps: CalendarDeps) {
     guests: { email: string; name: string | null }[],
     guest: { email: string; name: string | null },
     meetingUrl: string,
+    ownDomains: string[],
   ): Promise<{ id: string; created: boolean } | null> {
     const at = Date.parse(ev.start_time);
     const { rows } = await db.execute({
@@ -203,16 +208,17 @@ export function calendarService(deps: CalendarDeps) {
     });
     const emails = new Set(guests.map((g) => g.email.toLowerCase()));
     const match = rows.find(
-      (r) => emails.has(String(r.prospect_email).toLowerCase()) || sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at }),
+      (r) => emails.has(String(r.prospect_email).toLowerCase()) || (meetingUrl && sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at })),
     );
     if (match) return { id: String(match.id), created: false };
     const email = guest.email.toLowerCase();
+    const invite = readInvite(eventFacts(ev, null).details, email, ownDomains);
     const id = await insertBooking(
       db,
       {
         prospectEmail: email,
-        prospectName: guest.name?.trim() || email.split('@')[0]!,
-        website: isPersonalEmail(email) ? '' : `https://${email.split('@')[1]}`,
+        prospectName: guest.name?.trim() || invite.name || email.split('@')[0]!,
+        website: invite.website ?? (isPersonalEmail(email) ? '' : `https://${email.split('@')[1]}`),
         meetingUrl,
         startAt: ev.start_time,
       },
@@ -260,7 +266,7 @@ export function calendarService(deps: CalendarDeps) {
         });
       };
 
-      const sales = d.record && salesCallOf(ev, owner, rule, marks);
+      const sales = happens(d) && salesCallOf(ev, owner, rule, marks);
       /** A booking made only from this event, which goes when the meeting is no sales call. */
       const madeHere = async (bookingId: string) =>
         !!(await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ? AND booking_key = ?', args: [bookingId, `calendar:${ev.id}`] })).rows[0];
@@ -279,6 +285,29 @@ export function calendarService(deps: CalendarDeps) {
           const made = await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ? AND booking_key = ?', args: [String(mine.booking_id), `calendar:${ev.id}`] });
           if (made.rows[0]) await cancelBooking(db, orgId, String(mine.booking_id));
         }
+        // A phone or in-person sales call: no bot, but its booking and report all the same.
+        if (d.reason === 'no_link') {
+          const linked = mine?.booking_id == null ? null : String(mine.booking_id);
+          if (linked && (await madeHere(linked))) {
+            if (sales) await moveBooking(db, orgId, linked, '', ev.start_time);
+            else await cancelBooking(db, orgId, linked);
+          }
+          const guests = externalGuests(eventFacts(ev, owner), rule.internalDomains);
+          if (!linked && sales && guests[0]) {
+            const booking = await bookingFor(db, orgId, ev, guests, guests[0], '', rule.internalDomains);
+            if (booking) {
+              const at = now().toISOString();
+              // The row ties the booking to this event and its rep; 'removed' means no bot.
+              await db.execute({
+                sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, starts_at, booking_id, created_at, updated_at)
+                      VALUES (?, ?, ?, 'removed', ?, ?, ?, ?)
+                      ON CONFLICT (event_id) DO UPDATE SET booking_id = excluded.booking_id, starts_at = excluded.starts_at, updated_at = excluded.updated_at`,
+                args: [randomUUID(), ev.id, calendarId, ev.start_time, booking.id, at, at],
+              });
+              if (booking.created) result.created++;
+            }
+          }
+        }
         continue;
       }
       const meetingUrl = ev.meeting_url!;
@@ -291,7 +320,7 @@ export function calendarService(deps: CalendarDeps) {
         else if (!linked && sales) {
           const guests = externalGuests(eventFacts(ev, owner), rule.internalDomains);
           if (guests[0]) {
-            const booking = await bookingFor(db, orgId, ev, guests, guests[0], meetingUrl);
+            const booking = await bookingFor(db, orgId, ev, guests, guests[0], meetingUrl, rule.internalDomains);
             if (booking) await set(String(mine.id), { booking_id: booking.id });
             if (booking?.created) result.created++;
           }
@@ -343,7 +372,7 @@ export function calendarService(deps: CalendarDeps) {
       if (linked && !sales && (await madeHere(linked))) await cancelBooking(db, orgId, linked);
       else if (linked) await moveBooking(db, orgId, linked, meetingUrl, ev.start_time);
       else if (guest && sales) {
-        const booking = await bookingFor(db, orgId, ev, guests, guest, meetingUrl);
+        const booking = await bookingFor(db, orgId, ev, guests, guest, meetingUrl, rule.internalDomains);
         if (booking) await set(id, { booking_id: booking.id });
         if (booking?.created) result.created++;
       }
@@ -458,7 +487,7 @@ export function calendarService(deps: CalendarDeps) {
             bot: bots.get(ev.id) ?? null,
             seriesId: facts.seriesId,
             skipped: skipOf(skips, ev, facts.seriesId),
-            salesCall: d.record && salesCallOf(ev, owner, rule, marks),
+            salesCall: happens(d) && salesCallOf(ev, owner, rule, marks),
             salesMark: marks.get(ev.id) ?? null,
           };
         });
