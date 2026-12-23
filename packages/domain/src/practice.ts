@@ -51,6 +51,9 @@ export const MADE_UP = {
 /** A practice call ends here, so it cannot run on unattended. */
 export const MAX_PRACTICE_SECONDS = 900
 
+/** A shorter practice call has nothing worth reviewing. */
+export const MIN_REVIEW_SECONDS = 60
+
 /** The name the voice worker registers under with LiveKit, and the server asks for. */
 export const PRACTICE_VOICE_AGENT = 'prepwon-practice'
 

@@ -111,10 +111,10 @@ describe("past practice calls", () => {
     await control.migrate();
     const db = await control.openOrgDb((await control.createOrg({ name: "Acme Automation" })).id);
     await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload) VALUES ('bk1', ?, '{}')", args: [ago(600)] });
-    const add = (id: string, userId: string, startedAgo: number | null, reviewStatus: string | null, reviewedAgo = 0) =>
+    const add = (id: string, userId: string, startedAgo: number | null, reviewStatus: string | null, reviewedAgo = 0, seconds: number | null = null) =>
       db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review, reviewed_at) VALUES (?, 'bk1', ?, ?, '{}', ?, ?, ?, ?, ?)",
-        args: [id, userId, startedAgo === null ? "waiting" : reviewStatus ? "done" : "live", ago(startedAgo ?? 1), startedAgo === null ? null : ago(startedAgo), reviewStatus, reviewStatus === "ready" ? '{"repPercent":50}' : null, reviewStatus && ago(reviewedAgo)],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review, reviewed_at, seconds) VALUES (?, 'bk1', ?, ?, '{}', ?, ?, ?, ?, ?, ?)",
+        args: [id, userId, startedAgo === null ? "waiting" : reviewStatus ? "done" : "live", ago(startedAgo ?? 1), startedAgo === null ? null : ago(startedAgo), reviewStatus, reviewStatus === "ready" ? '{"repPercent":50}' : null, reviewStatus && ago(reviewedAgo), seconds],
       });
     return { db, add };
   }
@@ -213,7 +213,8 @@ describe("past practice calls", () => {
     await add("stuck", "rep", 5, "writing", 3);
     await add("failed", "rep", 5, "failed");
     await add("short", "rep", 5, "short");
+    await add("silent", "rep", 6, "short", 0, 182);
     const states = Object.fromEntries((await practiceCalls(db, "bk1", { userId: "rep", owner: false }, NOW)).map((c) => [c.id, c.state]));
-    expect(states).toEqual({ live: "arriving", lost: "lost", writing: "writing", stuck: "failed", failed: "failed", short: "short" });
+    expect(states).toEqual({ live: "arriving", lost: "lost", writing: "writing", stuck: "failed", failed: "failed", short: "short", silent: "unheard" });
   });
 });

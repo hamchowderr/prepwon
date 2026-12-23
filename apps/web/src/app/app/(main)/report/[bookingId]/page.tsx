@@ -5,11 +5,10 @@ import { CallReviewPanel } from "@/components/app/call-review";
 import { LastCallPanel } from "@/components/app/last-call";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
-import { runReportAgain } from "./actions";
 import { WebsiteForm } from "./website-form";
-import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
-import { PracticeCallsPanel } from "@/components/app/practice-review";
-import { ReportVersions } from "@/components/app/report-versions";
+import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
+import { pastPractice } from "@/components/app/practice-review";
+import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -37,10 +36,10 @@ export default async function BookingReportPage({
   searchParams,
 }: {
   params: Promise<{ bookingId: string }>;
-  searchParams: Promise<{ rerun?: string; calls?: string }>;
+  searchParams: Promise<{ rerun?: string }>;
 }) {
   const { bookingId } = await params;
-  const { rerun, calls } = await searchParams;
+  const { rerun } = await searchParams;
   const { user, org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -75,25 +74,18 @@ export default async function BookingReportPage({
       <OutcomeForm bookingId={bookingId} deal={deal} />
     </Panel>
   );
-  // An owner sees the whole company's practice calls, so each one says whose it is.
+  // An owner sees the whole company's practice calls, so another person's says whose it is.
   const names = practiced.some((c) => c.userId !== user.id)
-    ? Object.fromEntries((await teamView(control, org.id)).members.map((m) => [m.userId, m.name || m.email]))
+    ? Object.fromEntries((await teamView(control, org.id)).members.filter((m) => m.userId !== user.id).map((m) => [m.userId, m.name || m.email]))
     : {};
-  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} query={{ calls }} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
-  const actions =
-    (call.report?.status !== "researching" || call.report.stalled) && !call.cancelledAt ? (
-      <>
-        {versions.length > 1 && <ReportVersions bookingId={bookingId} versions={versions} />}
-        <form action={runReportAgain}>
-          <input type="hidden" name="bookingId" value={bookingId} />
-          <button type="submit" className={secondaryAction}>
-            Run Report Again
-          </button>
-        </form>
-        {rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
-      </>
-    ) : null;
+  const canRerun = (call.report?.status !== "researching" || !!call.report.stalled) && !call.cancelledAt;
+  const actions = (
+    <>
+      <ReportMenu bookingId={bookingId} canRerun={canRerun} versions={canRerun && versions.length > 1 ? versions : []} {...pastPractice(practiced, names)} />
+      {canRerun && rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
+    </>
+  );
   // With no recording to write from, the rep's own words are what the notes and the page come from.
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
@@ -130,7 +122,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} afterCall={afterCall} />
     </div>
   );
 }

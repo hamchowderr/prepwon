@@ -9,9 +9,9 @@ const subscribe = () => () => {};
  * time, and the browser swaps in the local one, so the page never shows a
  * mismatched zone.
  */
-export function LocalTime({ iso, withDate = true }: { iso: string; withDate?: boolean }) {
+export function LocalTime({ iso, withDate = true, weekday = true }: { iso: string; withDate?: boolean; weekday?: boolean }) {
   const options: Intl.DateTimeFormatOptions = withDate
-    ? { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+    ? { ...(weekday && { weekday: "short" }), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
     : { hour: "numeric", minute: "2-digit" };
   const text = useSyncExternalStore(
     subscribe,

@@ -99,10 +99,10 @@ function MissedPanel({ missed: m }: { missed: PracticeMisses }) {
         title="Missed In Practice"
         aside={m.from === "booking" ? "From your last practice of this call" : m.from === 1 ? "From your last practice call in this industry" : `From your last ${m.from} practice calls in this industry`}
       />
-      <ul className="m-0 list-none px-4 pb-2 sm:px-5">
+      <ul className="m-0 list-none gap-x-8 px-4 pb-2 sm:px-5 lg:columns-2">
         {rows.map((r) => (
-          <li key={r.name} className="flex flex-col gap-0.5 border-t border-pw-line py-2 first:border-t-0 lg:flex-row lg:items-baseline lg:gap-4">
-            <span className="flex-none text-sm font-bold text-pw-ink lg:w-56">{r.name}</span>
+          <li key={r.name} className="flex break-inside-avoid flex-col pb-2">
+            <span className="text-sm font-bold text-pw-ink">{r.name}</span>
             <span className="text-[0.9375rem] text-pw-ink2">“{r.question}”</span>
           </li>
         ))}
@@ -125,7 +125,6 @@ export function ReportView({
   actions,
   missed = null,
   website: askWebsite,
-  practiceCalls,
   afterCall,
   lastCall,
 }: {
@@ -136,7 +135,6 @@ export function ReportView({
   missed?: PracticeMisses | null;
   /** Asks for the business's website, when the report needs one. */
   website?: React.ReactNode;
-  practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
   /** What the last call with this prospect settled; the report opens with it. */
   lastCall?: React.ReactNode;
@@ -145,25 +143,21 @@ export function ReportView({
   const platform = platformName(call.meetingUrl);
   const website = websiteHref(call.prospect.website ?? "");
   const title = report?.company.name || call.prospect.name;
+  const joinable = !!call.meetingUrl && !call.over && !call.cancelledAt;
   const ahead = call.cancelledAt || call.over ? null : missed;
-  const body = report ? <ReportBody report={report} missed={ahead} practiceCalls={practiceCalls} /> : <NoReport call={call} practiceCalls={practiceCalls} />;
+  const body = report ? <ReportBody report={report} missed={ahead} /> : <NoReport call={call} />;
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
       {call.bot?.status === "scheduled" && !call.over && (
-        <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
+        <Link href={`/app/live/${call.bot.callId}`} className={cn(primaryAction, "max-sm:px-2")}>
           Open Live Call
         </Link>
       )}
       {practice && !call.cancelledAt && !call.over && (
-        <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
+        <Link href={`/app/practice/${call.bookingId}`} className={cn(secondaryAction, "max-sm:px-2")}>
           Practice This Call
         </Link>
-      )}
-      {call.meetingUrl && !call.over && (
-        <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
-          Open The Meeting Link
-        </a>
       )}
       {actions}
     </div>
@@ -195,12 +189,19 @@ export function ReportView({
               <Chip tone="accent">
                 <span>
                   <LocalTime iso={call.startsAt} />
-                  {platform && <> · {platform}</>}
+                  {platform && !joinable && <> · {platform}</>}
                 </span>
               </Chip>
             )}
-            <BotChip call={call} />
-            <ReportChip call={call} />
+            {joinable && (
+              <a href={call.meetingUrl!} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-bold text-pw-ink underline">
+                Join {platform ?? "The Meeting"}
+                <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+            )}
+            {/* The time beside it is when the bot joins, and a ready report is on the page: neither is said twice. */}
+            {call.bot?.status === "scheduled" && !call.over && !call.cancelledAt ? <Chip tone="live">Bot Will Join</Chip> : <BotChip call={call} />}
+            {call.report?.status !== "ready" && <ReportChip call={call} />}
           </div>
         </div>
         {!afterCall && buttons}
@@ -241,7 +242,7 @@ export function ReportView({
 }
 
 /** The report's parts, most used first: where to start, what to ask how they talk, then what the research read. */
-function ReportBody({ report, missed, practiceCalls }: { report: Report; missed: PracticeMisses | null; practiceCalls?: React.ReactNode }) {
+function ReportBody({ report, missed }: { report: Report; missed: PracticeMisses | null }) {
   const points = talkingPoints(report);
   const groups = factGroups(report);
   const about = report.facts.find((f) => f.field === "company_description");
@@ -332,8 +333,6 @@ function ReportBody({ report, missed, practiceCalls }: { report: Report; missed:
           </Panel>
         </div>
       )}
-
-      {practiceCalls}
 
       <Panel aria-labelledby="business-title">
         <PanelHead id="business-title" title="The Business"
@@ -538,11 +537,10 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
   );
 }
 
-function NoReport({ call, practiceCalls }: { call: BookedCall; practiceCalls?: React.ReactNode }) {
+function NoReport({ call }: { call: BookedCall }) {
   return (
     <div className="flex flex-col gap-4">
       {call.report?.status !== "researching" && <p className="m-0 text-[0.9375rem] text-pw-ink2">This booking has no report yet.</p>}
-      {practiceCalls}
     </div>
   );
 }
