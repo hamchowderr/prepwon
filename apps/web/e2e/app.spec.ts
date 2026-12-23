@@ -159,6 +159,11 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   // Each group has its own row, so a payment tool never reads as a calendar.
   const edges = await Promise.all(["Calendar", "Payments", "CRM", "Channels"].map((g) => page.getByRole("region", { name: new RegExp(`^${g}`) }).boundingBox()));
   for (let i = 1; i < edges.length; i++) expect(edges[i]!.y).toBeGreaterThanOrEqual(edges[i - 1]!.y + edges[i - 1]!.height);
+  // Every card is the same size: one alone in its group never stretches across the page.
+  const widths = await page.locator('main [role="listitem"], #main [role="listitem"]').evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().width)));
+  expect(widths).toHaveLength(9);
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  expect(widths[0]).toBeLessThan(400);
   if (shots) await shot(page, `${shots}/connections-1440.png`);
   // Each sign-in opens the tool's own page, comes back connected, and can be undone there.
   for (const [group, name] of [["CRM", "HubSpot"], ["Payments", "Stripe"]] as const) {

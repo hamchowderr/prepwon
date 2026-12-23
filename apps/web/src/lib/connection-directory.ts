@@ -87,9 +87,3 @@ export function openCard(params: Record<string, string | string[] | undefined>, 
   const id = one("open") || (one("slack") && "slack") || one("error") || one("back");
   return groups.flatMap((g) => g.cards).find((c) => c.id === id) ?? null;
 }
-
-/** Columns that leave no card alone on the last row, on a wide screen. */
-export function gridColumns(count: number): 1 | 2 | 3 {
-  if (count % 3 === 0) return 3;
-  return count === 1 ? 1 : count % 2 === 0 ? 2 : 3;
-}
