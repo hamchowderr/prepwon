@@ -49,7 +49,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   for (const path of ["/app/report/bk1"]) {
     expect((await page.goto(base() + path))?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
-    await expect(page.getByText("Report Ready")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Questions To Ask" })).toBeVisible();
     await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
   }
 
@@ -70,7 +70,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
 
   // The whole report is on one page; the only other view is After The Call.
   await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
-  await expect(page.getByText("Report Ready")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Questions To Ask" })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveText(["Report", "After The Call"]);
   await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toHaveCount(1);
   for (const name of ["Where To Start", "Questions To Ask", "Numbers To Ask For", "The Business"]) await expect(page.getByRole("region", { name })).toBeVisible();
@@ -111,7 +111,8 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   // A report can be run again; the button fits a phone.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(`${base()}/app/report/bk1`);
-  await page.getByRole("button", { name: "Run Report Again" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Run Report Again" }).click();
   await page.waitForURL(`${base()}/app/report/bk1`);
   await expect(page.getByText("could not be started again")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -121,7 +122,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await cancelBooking(company);
   await page.goto(`${base()}/app/report/bk1`);
   await expect(page.getByText("Meeting Cancelled")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run Report Again" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
   expect(errors.filter((e) => !/status of 404/.test(e))).toEqual([]);
 });
 

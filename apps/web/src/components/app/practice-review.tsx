@@ -1,5 +1,5 @@
 import type { Line, PracticeQuote, PracticeReview } from "@prepwon/domain";
-import { CircleCheck, CircleDashed, Mic } from "lucide-react";
+import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
 import { pageOf } from "@/lib/paging";
@@ -10,6 +10,7 @@ import { LocalTime } from "./local-time";
 import { Pager } from "./pager";
 import { Chip, Panel, PanelHead } from "./parts";
 import { Refresh } from "./refresh";
+import type { PastPractice } from "./report-menu";
 
 const PENDING: Record<Exclude<ReviewState, "ready">, { title: string; text: string }> = {
   arriving: { title: "Waiting For The Call", text: "The review starts once the call's words arrive. It shows here by itself." },
@@ -182,46 +183,19 @@ export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCal
   );
 }
 
-/** Practice calls shown before the rest fold away. */
-const FIRST_CALLS = 3;
+/** Practice calls a report's menu lists; the rest are on the Practice page. */
+const IN_MENU = 5;
 
-function CallPills({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
-  return (
-    <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-      {calls.map((c) => (
-        <li key={c.id} className="min-w-0">
-          <Link
-            href={`/app/practice/${c.bookingId}/${c.id}`}
-            className="inline-flex min-h-8 flex-wrap items-center gap-x-1.5 rounded-pw-8 border border-pw-line px-2.5 py-1 text-xs font-semibold break-words text-pw-ink no-underline transition-colors hover:bg-pw-hl"
-          >
-            <LocalTime iso={c.startedAt} weekday={false} />
-            {names[c.userId] && <span>· {names[c.userId]}</span>}
-            <span className="text-pw-ink2">· {c.review ? `${numbersFound(c.review)} Of ${c.review.numbers.length} Numbers` : LIST_STATE[c.state as Exclude<ReviewState, "ready">]}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** A booking's practice calls at the top of its report, as small links to their reviews. `names` holds other people's names, when an owner sees theirs. */
-export function PracticeCallsStrip({ calls, names }: { calls: PracticeCall[]; names: Record<string, string> }) {
-  const more = calls.slice(FIRST_CALLS);
-  return (
-    <section aria-label="Practice Calls" className="-mt-2 flex flex-wrap items-start gap-x-3 gap-y-2">
-      <h2 className="m-0 flex min-h-8 items-center gap-1.5 text-xs font-bold text-pw-ink2">
-        <Mic className="size-3.5" aria-hidden="true" />
-        Practice Calls
-      </h2>
-      <CallPills calls={calls.slice(0, FIRST_CALLS)} names={names} />
-      {more.length > 0 && (
-        <details className="open:basis-full">
-          <summary className="flex min-h-8 cursor-pointer items-center text-xs font-bold text-pw-ink underline">{more.length} More</summary>
-          <div className="pt-2">
-            <CallPills calls={more} names={names} />
-          </div>
-        </details>
-      )}
-    </section>
-  );
+/** A booking's newest practice calls for its report's menu. `names` holds other people's names, when an owner sees theirs. */
+export function pastPractice(calls: PracticeCall[], names: Record<string, string>): { practiced: PastPractice[]; more: boolean } {
+  return {
+    practiced: calls.slice(0, IN_MENU).map((c) => ({
+      id: c.id,
+      href: `/app/practice/${c.bookingId}/${c.id}`,
+      startedAt: c.startedAt,
+      who: names[c.userId] ?? null,
+      result: c.review ? `${numbersFound(c.review)} Of ${c.review.numbers.length} Numbers` : LIST_STATE[c.state as Exclude<ReviewState, "ready">],
+    })),
+    more: calls.length > IN_MENU,
+  };
 }

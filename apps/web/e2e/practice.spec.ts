@@ -142,11 +142,12 @@ test("a report lists its practice calls, and a review shows what was found and m
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `report at ${width}px`).toBe(true);
   }
-  const list = page.getByRole("region", { name: "Practice Calls" });
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-  await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");
-  await expect(list.getByRole("listitem").nth(2)).toContainText("Too Short");
-  await list.getByRole("link").first().click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const list = page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem");
+  await expect(list).toHaveCount(4);
+  await expect(list.first()).toContainText("1 Of 5 Numbers");
+  await expect(list.nth(2)).toContainText("Too Short");
+  await list.first().click();
   await page.waitForURL(/\/app\/practice\/bk1\/pc-ready$/);
 
   await expect(page.getByText("Calls during jobs may go to voicemail.")).toBeVisible();
@@ -221,7 +222,7 @@ test("a rep practices with an owner from any industry", async ({ page }) => {
 
 test("a rep practices with a prospect on the calendar", async ({ page }) => {
   const company = await ready(page);
-  await seedProspects(company, 8);
+  await seedProspects(company, 14);
   await page.goto(`${base()}/app/practice`);
   const next = page.getByRole("group", { name: "Your Next Calls" });
   // The next call is picked, and a prospect with no report yet is not offered.
@@ -236,9 +237,28 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
     expect(await page.evaluate(noSideScroll), `prospects at ${width}px`).toBe(true);
     if (shots) await page.screenshot({ path: `${shots}/prospects-${width}.png`, fullPage: true });
   }
-  await next.getByRole("button", { name: "Show 3 More" }).click();
-  await expect(next.getByRole("radio")).toHaveCount(9);
-  await expect(page.getByText("Prospect 9")).toHaveCount(0);
+  // Fifteen prospects, six at a time. Turning the page moves nothing below it, and the pick stays.
+  const pages = page.getByRole("navigation", { name: "Your Next Calls Pages" });
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const before = await height();
+    await expect(pages.getByText("1 to 6 of 15")).toBeVisible();
+    await expect(pages.getByRole("button", { name: "Previous Calls" })).toBeDisabled();
+    await pages.getByRole("button", { name: "Next Calls" }).click();
+    await expect(next.getByRole("radio")).toHaveCount(6);
+    expect(await height()).toBe(before);
+    await pages.getByRole("button", { name: "Next Calls" }).click();
+    await expect(pages.getByText("13 to 15 of 15")).toBeVisible();
+    await expect(next.getByRole("radio")).toHaveCount(3);
+    await expect(pages.getByRole("button", { name: "Next Calls" })).toBeDisabled();
+    expect(await height()).toBe(before);
+    if (shots) await page.screenshot({ path: `${shots}/prospects-last-${width}.png`, fullPage: true });
+    await expect(card.getByText("Prepwon plays Dana Ortiz")).toBeVisible();
+    await pages.getByRole("button", { name: "Previous Calls" }).click();
+    await pages.getByRole("button", { name: "Previous Calls" }).click();
+  }
+  await expect(page.getByText("Prospect 15")).toHaveCount(0);
   // An industry still has its moods.
   await page.getByRole("group", { name: "Any Industry" }).getByText("Trucking").click();
   await expect(page.getByRole("radiogroup", { name: "Owner's Mood" })).toBeVisible();
@@ -364,19 +384,28 @@ test("the Practice page asks for more calls first, then shows what is missed mos
   }
 });
 
-test("a report shows its newest practice calls small, with the rest one click away", async ({ page }) => {
+test("a report's header stays short, with past practice calls behind More", async ({ page }) => {
   const company = await ready(page, "Many Calls Agency");
   await seedProgress(company, "bk1");
   await page.goto(`${base()}/app/report/bk1`);
-  const calls = page.getByRole("region", { name: "Practice Calls" });
-  await expect(calls.getByRole("link")).toHaveCount(3);
-  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-few.png` });
-  expect((await calls.boundingBox())!.height).toBeLessThan(90);
-  await calls.getByText("3 More").click();
-  await expect(calls.getByRole("link")).toHaveCount(6);
+  const main = page.locator("#main");
+  await expect(page.getByRole("region", { name: "Practice Calls" })).toHaveCount(0);
+  await expect(main.getByText("Report Ready")).toHaveCount(0);
+  const more = page.getByRole("button", { name: "More", exact: true });
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(noSideScroll), `practice calls at ${width}px`).toBe(true);
-    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-many-${width}.png` });
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-header-${width}.png` });
+    // One row of buttons, on a phone too.
+    expect((await more.boundingBox())!.y).toBe((await main.getByRole("link", { name: "Open Live Call" }).boundingBox())!.y);
+    await more.click();
+    // The newest five, then the Practice page for the rest.
+    await expect(page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem")).toHaveCount(6);
+    expect(await page.evaluate(noSideScroll), `menu at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.waitForTimeout(300);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-menu-${width}.png` });
+    await page.keyboard.press("Escape");
   }
+  await more.click();
+  await page.getByRole("menuitem", { name: "All Practice Calls" }).click();
+  await page.waitForURL(`${base()}/app/practice`);
 });
