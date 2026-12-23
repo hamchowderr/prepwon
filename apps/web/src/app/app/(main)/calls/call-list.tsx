@@ -2,13 +2,16 @@
 
 import { Search } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { LocalTime } from "@/components/app/local-time";
 import { initials } from "@/components/app/nav";
+import { Pager } from "@/components/app/pager";
 import { PageTitle, Panel, pageFrame } from "@/components/app/parts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
 import { type CallGroup, type CallOwner, type CallRowData, callMatches, type RowBot } from "@/lib/call-name";
+import { pageOf } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 import { BotButton } from "./bot-button";
 
@@ -30,6 +33,9 @@ function OwnerIcon({ owner }: { owner: CallOwner }) {
     </Avatar>
   );
 }
+
+/** Divides by 2, 3, 4 and 6, the columns the cards sit in, so every full page ends on a full row. */
+const CARDS_PER_PAGE = 12;
 
 function Segments<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void }) {
   return (
@@ -54,7 +60,10 @@ function Segments<T extends string>({ label, items, value, onChange }: { label: 
 export function CallList({ rows }: { rows: CallRow[] }) {
   const [group, setGroup] = useState<CallGroup>("upcoming");
   const [text, setText] = useState("");
-  const shown = rows.filter((r) => callMatches(r, group, text));
+  const query = Object.fromEntries(useSearchParams());
+  const { rows: shown, ...page } = pageOf(rows.filter((r) => callMatches(r, group, text)), query.page, CARDS_PER_PAGE);
+  // A new filter or search starts from its first page. The rows are here already, so the server isn't asked.
+  const firstPage = () => query.page && window.history.replaceState(null, "", window.location.pathname);
   const count = (g: CallGroup) => rows.filter((r) => callMatches(r, g, text)).length;
   return (
     <div className={pageFrame}>
@@ -66,42 +75,51 @@ export function CallList({ rows }: { rows: CallRow[] }) {
           <Input
             type="search"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              firstPage();
+            }}
             placeholder="Search by name or email"
             className="h-10 rounded-full border-pw-line bg-pw-surface pl-9 text-sm text-pw-ink"
           />
         </label>
-        <Segments label="Which Calls" items={GROUPS.map((g) => ({ ...g, count: count(g.id) }))} value={group} onChange={setGroup} />
+        <Segments label="Which Calls" items={GROUPS.map((g) => ({ ...g, count: count(g.id) }))} value={group}
+          onChange={(g) => {
+            setGroup(g);
+            firstPage();
+          }}
+        />
       </div>
-      <Panel>
-        {shown.length === 0 ? (
+      {shown.length === 0 ? (
+        <Panel>
           <p className="m-0 p-5 text-sm text-pw-ink2">{text ? "No call matches. Try another word." : GROUPS.find((g) => g.id === group)!.empty}</p>
-        ) : (
-          <ul className="m-0 list-none px-5 py-1" aria-label={`${GROUPS.find((g) => g.id === group)!.label} calls`}>
-            {shown.map((c) => (
-              <li key={c.bookingId} className="flex items-center gap-3 border-t border-pw-line first:border-t-0">
-                <Link href={`/app/report/${c.bookingId}`} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 no-underline">
-                  <span className="min-w-0 flex-1 basis-56 leading-tight">
-                    <span className="block truncate text-[0.9375rem] font-semibold text-pw-ink">{c.name}</span>
-                    <span className="block truncate text-xs text-pw-ink3">
-                      {c.startsAt ? <LocalTime iso={c.startsAt} /> : "No time set"}
-                      {c.platform && <> · {c.platform}</>}
-                      {c.email && c.email !== c.name && <> · {c.email}</>}
+        </Panel>
+      ) : (
+        <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-3 lg:grid-cols-4 min-[87.5rem]:grid-cols-6" aria-label={`${GROUPS.find((g) => g.id === group)!.label} calls`}>
+          {shown.map((c) => (
+            <li key={c.bookingId} className="flex aspect-square min-w-0 flex-col gap-3 rounded-pw-14 border border-pw-line bg-pw-surface p-3 hover:border-pw-ink3 sm:p-4">
+              <Link href={`/app/report/${c.bookingId}`} className="flex min-h-0 flex-1 flex-col gap-1 no-underline">
+                <span className="flex items-start justify-between gap-2">
+                  <span className="line-clamp-2 min-w-0 text-[0.9375rem] leading-tight font-semibold break-words text-pw-ink">{c.name}</span>
+                  {c.owners.length > 0 && (
+                    <span className="flex shrink-0 -space-x-1.5">
+                      {c.owners.map((o) => (
+                        <OwnerIcon key={o.name} owner={o} />
+                      ))}
                     </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2">
-                    {c.owners.map((o) => (
-                      <OwnerIcon key={o.name} owner={o} />
-                    ))}
-                    {c.chips}
-                  </span>
-                </Link>
-                {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+                  )}
+                </span>
+                <span className="text-xs text-pw-ink2">{c.startsAt ? <LocalTime iso={c.startsAt} /> : "No time set"}</span>
+                {c.platform && <span className="truncate text-xs text-pw-ink3">{c.platform}</span>}
+                {c.email && c.email !== c.name && <span className="hidden truncate text-xs text-pw-ink3 sm:block">{c.email}</span>}
+                <span className="mt-auto flex flex-wrap gap-2">{c.chips}</span>
+              </Link>
+              {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pager of={page} param="page" query={query} label="Calls" />
     </div>
   );
 }

@@ -5,10 +5,10 @@ import { headers } from "next/headers";
 import { type AddedBot, addBot } from "@/lib/server/calls";
 import { requireOrg } from "@/lib/server/session";
 
-/** Adds a meeting bot to a call that has none; `meetingUrl` is the link to join when the call has no usable one. */
-export async function addCallBot(bookingId: string, meetingUrl?: string): Promise<AddedBot> {
+/** Adds a meeting bot to a call that has none. */
+export async function addCallBot(bookingId: string): Promise<AddedBot> {
   const { org } = await requireOrg();
-  const added = await addBot(org.id, String(bookingId), meetingUrl === undefined ? undefined : String(meetingUrl), (await headers()).get("cookie"));
+  const added = await addBot(org.id, String(bookingId), (await headers()).get("cookie"));
   revalidatePath("/app/calls");
   return added;
 }

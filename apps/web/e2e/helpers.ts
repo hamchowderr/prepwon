@@ -151,6 +151,23 @@ export async function seedCallsList(company: string) {
   }
 }
 
+/** `count` more upcoming calls, after `seedCallsList`'s, named Prospect 1, 2 and so on. */
+export async function seedManyCalls(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    for (let i = 1; i <= count; i++)
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES (?, ?, ?, ?, '', 'https://meet.google.com/abc-defg-hij', ?)",
+        args: [`many${i}`, new Date().toISOString(), JSON.stringify({ prospectName: `Prospect ${i}` }), `owner@prospect${i}.example`, new Date(Date.now() + (72 + i) * 3_600_000).toISOString()],
+      });
+  } finally {
+    control.close();
+  }
+}
+
 /** Bots for `seedCallsList`'s calls: `cl1` has a link and no bot, `cl2` has neither, `cl3` is over and had one. */
 export async function seedCallBots(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
@@ -167,18 +184,14 @@ export async function seedCallBots(company: string) {
 }
 
 /** What the API server answers when a rep adds a bot, with the call's row written as it would. */
-export async function stubAddBot(orgId: string, bookingId: string, link?: string): Promise<[number, object]> {
+export async function stubAddBot(orgId: string, bookingId: string): Promise<[number, object]> {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
     const db = await control.openOrgDb(orgId);
     const booking = (await db.execute({ sql: "SELECT meeting_url, starts_at FROM bookings WHERE id = ?", args: [bookingId] })).rows[0];
     if (!booking) return [404, { error: "not_found" }];
-    if (!booking.meeting_url) {
-      if (!link) return [409, { error: "no_link", message: "This call has no Zoom, Google Meet or Teams link." }];
-      if (!link.startsWith("https://zoom.us/")) return [422, { error: "bad_link", message: "Use a Zoom, Google Meet or Teams link." }];
-      await db.execute({ sql: "UPDATE bookings SET meeting_url = ? WHERE id = ?", args: [link, bookingId] });
-    }
+    if (!booking.meeting_url) return [409, { error: "no_link", message: "This meeting has no Zoom, Google Meet or Teams link. Add one to it on your calendar." }];
     await db.execute({ sql: "UPDATE calls SET status = 'scheduled', join_at = ? WHERE booking_id = ?", args: [booking.starts_at!, bookingId] });
     return [200, { status: "scheduled", note: null }];
   } finally {

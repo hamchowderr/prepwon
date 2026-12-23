@@ -41,9 +41,9 @@ async function setup(options: { meetingUrl?: string; startsIn?: number; cap?: st
   if (options.status !== null) {
     await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, note, created_at) VALUES ('call-1', ?, ?, 'old', 'x')", args: [bookingId, options.status ?? 'no_bot'] });
   }
-  const add = async (body: unknown = {}, cookie = rep.cookie, id = bookingId) => {
+  const add = async (cookie = rep.cookie, id = bookingId) => {
     const res = await server.handlers.addBot(
-      new Request(`${PUBLIC_URL}/x`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      new Request(`${PUBLIC_URL}/x`, { method: 'POST', headers: { cookie } }),
       org.id,
       id,
     );
@@ -88,19 +88,12 @@ describe('adding a bot to a call', () => {
     expect((await t.add()).body.status).toBe('scheduled');
   });
 
-  it('asks for a link when there is none, refuses other links, and keeps the one given', async () => {
-    const t = await setup({ meetingUrl: '' });
-    expect(await t.add()).toMatchObject({ status: 409, body: { error: 'no_link' } });
-    expect(await t.add({ meetingUrl: 'https://example.com/room' })).toMatchObject({ status: 422, body: { error: 'bad_link' } });
-    expect(t.sent).toEqual([]);
-    expect((await t.add({ meetingUrl: ` ${MEET} ` })).body.status).toBe('scheduled');
-    expect((await t.db.execute('SELECT meeting_url FROM bookings')).rows[0]!.meeting_url).toBe(MEET);
-  });
-
-  it('never replaces a link that works', async () => {
-    const t = await setup();
-    await t.add({ meetingUrl: 'https://zoom.us/j/999' });
-    expect(t.sent).toEqual([MEET]);
+  it('says to add a link on the calendar when the meeting has none', async () => {
+    for (const meetingUrl of ['', 'https://example.com/room']) {
+      const t = await setup({ meetingUrl });
+      expect(await t.add()).toMatchObject({ status: 409, body: { error: 'no_link', message: expect.stringContaining('on your calendar') } });
+      expect(t.sent).toEqual([]);
+    }
   });
 
   it('stops at the monthly cap and says so', async () => {
@@ -113,9 +106,9 @@ describe('adding a bot to a call', () => {
     const over = await setup({ startsIn: -2 * HOUR });
     expect(await over.add()).toMatchObject({ status: 409, body: { error: 'over' } });
     const t = await setup();
-    expect((await t.add({}, t.stranger.cookie)).status).toBe(404);
-    expect((await t.add({}, '')).status).toBe(401);
-    expect((await t.add({}, undefined, 'nope')).status).toBe(404);
+    expect((await t.add(t.stranger.cookie)).status).toBe(404);
+    expect((await t.add('')).status).toBe(401);
+    expect((await t.add(undefined, 'nope')).status).toBe(404);
     await t.db.execute("UPDATE bookings SET cancelled_at = 'x'");
     expect(await t.add()).toMatchObject({ status: 409, body: { error: 'cancelled' } });
     expect([...over.sent, ...t.sent]).toEqual([]);

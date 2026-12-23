@@ -128,7 +128,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
   rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
-  /** Adds a meeting bot to a call that has none, with a meeting link when the booking has no usable one. */
+  /** Adds a meeting bot to a call that has none. */
   addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
 
@@ -533,10 +533,6 @@ export function createHandlers({
       if ('error' in a) return a.error;
       if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       if (!addBot) return json({ error: 'unavailable', message: 'Meeting bots are not set up on this server' }, 503);
-      const body = (await request.json().catch(() => null)) as { meetingUrl?: unknown } | null;
-      const link = typeof body?.meetingUrl === 'string' ? body.meetingUrl.trim() : '';
-      if (link && !isMeetingLink(link)) return json({ error: 'bad_link', message: 'Use a Zoom, Google Meet or Teams link.' }, 422);
-
       const db = await control.openOrgDb(orgId);
       const row = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
       if (!row) return json({ error: 'not_found' }, 404);
@@ -544,8 +540,7 @@ export function createHandlers({
       const startsAt = Date.parse(String(row.starts_at));
       if (!(startsAt > Date.now() - BOT_LATE_MS)) return json({ error: 'over', message: 'This meeting is over.' }, 409);
       if (!isMeetingLink(String(row.meeting_url ?? ''))) {
-        if (!link) return json({ error: 'no_link', message: 'This call has no Zoom, Google Meet or Teams link.' }, 409);
-        await db.execute({ sql: 'UPDATE bookings SET meeting_url = ? WHERE id = ?', args: [link, bookingId] });
+        return json({ error: 'no_link', message: 'This meeting has no Zoom, Google Meet or Teams link. Add one to it on your calendar.' }, 409);
       }
       const { status, note } = await addBot(orgId, bookingId);
       return json({ status, note });

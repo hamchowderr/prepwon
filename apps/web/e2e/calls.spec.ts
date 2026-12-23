@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedCallBots, seedCallsList, seedTeammateCall, signUp } from "./helpers";
+import { base, seedCallBots, seedCallsList, seedManyCalls, seedTeammateCall, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
@@ -47,6 +47,14 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `calls at ${width}px`).toBe(true);
+    // Each call is a square, and nothing in it spills out.
+    const cards = await list.getByRole("listitem").evaluateAll((els) =>
+      els.map((el) => ({ off: Math.abs(el.clientWidth - el.clientHeight), spills: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth })),
+    );
+    for (const card of cards) {
+      expect(card.off, `square at ${width}px`).toBeLessThanOrEqual(1);
+      expect(card.spills, `fits at ${width}px`).toBe(false);
+    }
     const shots = process.env.SHOTS_DIR;
     if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/calls-${width}.png`, fullPage: true });
   }
@@ -55,7 +63,7 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   expect(errors).toEqual([]);
 });
 
-test("A call's bot is an icon, and clicking one with no bot adds it", async ({ page }) => {
+test("Calls are square cards; one with no bot says Add Bot, and one click adds it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const company = `Bots Agency ${Date.now()}`;
@@ -69,10 +77,10 @@ test("A call's bot is an icon, and clicking one with no bot adds it", async ({ p
   const second = list.getByRole("listitem").nth(1);
   const popup = page.getByRole("dialog", { name: /^Meeting bot/ });
 
-  // It has a link: one click adds the bot, without opening the report.
-  await expect(first.getByRole("button", { name: "Add A Bot: Dana Ortiz" })).toBeVisible();
+  // One click adds the bot, without opening the report.
+  await expect(first.getByRole("button", { name: "Add Bot: Dana Ortiz" })).toHaveText("Add Bot");
   if (shots) await page.screenshot({ path: `${shots}/bots-before.png`, animations: "disabled" });
-  await first.getByRole("button", { name: /Add A Bot/ }).click();
+  await first.getByRole("button", { name: /^Add Bot/ }).click();
   const on = first.getByRole("button", { name: "Bot Scheduled: Dana Ortiz" });
   await expect(on).toBeVisible();
   await expect(page).toHaveURL(`${base()}/app/calls`);
@@ -84,22 +92,14 @@ test("A call's bot is an icon, and clicking one with no bot adds it", async ({ p
   await page.getByRole("heading", { name: "Calls", level: 1 }).click();
   await expect(popup).toHaveCount(0);
 
-  // No link: it asks for one, says what is wrong with a bad one, and adds the bot with a good one.
-  await second.getByRole("button", { name: /^Bot Failed, Try Again/ }).click();
-  await popup.getByLabel("Meeting Link").fill("https://example.com/room");
-  await popup.getByRole("button", { name: "Add Bot" }).click();
-  await expect(popup.getByRole("alert")).toHaveText("Use a Zoom, Google Meet or Teams link.");
-  if (shots) await page.screenshot({ path: `${shots}/bots-link.png`, animations: "disabled" });
-  await popup.getByLabel("Meeting Link").fill("https://zoom.us/j/123");
-  await popup.getByRole("button", { name: "Add Bot" }).click();
-  await expect(second.getByRole("button", { name: /^Bot Scheduled/ })).toBeVisible();
-  await expect(popup).toHaveCount(0);
-  await expect(second).toContainText("Zoom");
+  // A bot that can't be added says why.
+  await second.getByRole("button", { name: /^Retry Bot/ }).click();
+  await expect(popup.getByRole("alert")).toContainText("Add one to it on your calendar.");
 
   // A past call only shows what happened.
   await page.getByRole("button", { name: /^Past/ }).click();
   const past = page.getByRole("list", { name: "Past calls" });
-  await expect(past.getByRole("img", { name: "Bot Was Scheduled" })).toBeVisible();
+  await expect(past).toContainText("Bot Was Scheduled");
   await expect(past.getByRole("button")).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Upcoming/ }).click();
@@ -109,4 +109,34 @@ test("A call's bot is an icon, and clicking one with no bot adds it", async ({ p
   expect(await page.evaluate(noSideScroll)).toBe(true);
   if (shots) await page.screenshot({ path: `${shots}/bots-390.png`, animations: "disabled" });
   expect(errors).toEqual([]);
+});
+
+test("A long list of calls is split into pages", async ({ page }) => {
+  const company = `Pages Agency ${Date.now()}`;
+  await signUp(page, `pages-${Date.now()}@agency.example`, company);
+  await seedCallsList(company);
+  await page.goto(`${base()}/app/calls`);
+  const pager = page.getByRole("navigation", { name: "Calls Pages" });
+  await expect(page.getByRole("list", { name: "Upcoming calls" })).toBeVisible();
+  await expect(pager).toHaveCount(0);
+
+  await seedManyCalls(company, 24);
+  await page.reload();
+  const cards = page.getByRole("list", { name: "Upcoming calls" }).getByRole("listitem");
+  await expect(cards).toHaveCount(12);
+  await expect(pager).toContainText("1 to 12 of 26");
+  await expect(pager.getByRole("link", { name: "Previous Page" })).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await cards.evaluateAll((els) => new Set(els.map((el) => el.getBoundingClientRect().top)).size), "two full rows of six").toBe(2);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/pages-1440.png`, animations: "disabled" });
+  await pager.getByRole("link", { name: "Next Page" }).click();
+  await expect(cards.first()).toContainText("Prospect 11");
+  await pager.getByRole("link", { name: "Next Page" }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(pager.getByRole("link", { name: "Next Page" })).toHaveCount(0);
+
+  // A search starts again from its first page, and fits on one.
+  await page.getByRole("searchbox", { name: "Search Calls" }).fill("Prospect 24");
+  await expect(cards).toHaveCount(1);
+  await expect(pager).toHaveCount(0);
 });
