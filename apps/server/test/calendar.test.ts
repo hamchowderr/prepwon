@@ -4,6 +4,7 @@ import { type RecallCalendar, type RecallCalendarEvent, signRecallWebhook } from
 import { describe, expect, it } from 'vitest';
 
 import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
+import { bookingChanges } from '../src/bookings/changes.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
 import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
@@ -493,5 +494,155 @@ describe('calendar sync', () => {
     expect((await t.call(t.rep, 'DELETE', 'cal1')).status).toBe(204);
     expect(t.fake.log.at(-1)).toBe('delete cal1');
     expect((await t.call(t.rep, 'GET')).body.calendars).toEqual([]);
+  });
+});
+
+/** The calendar alone, with no booking tool connected: what a rep's booked calls become. */
+describe('bookings from the calendar alone', () => {
+  /** An invite as FluentBooking and Cal.com write it, with the form's answers in the description. */
+  const invite = (answers = '', email = 'dana.roofs@gmail.com') =>
+    `What: \nFree call between Rae Agent and Dana Ortiz\n\nWho: \nRae Agent - Organizer\n${REP}\n\nDana Ortiz\n${email}\n\nWhere: \nGoogle Meet\n\n${answers}`;
+  const booked = (over: Partial<RecallCalendarEvent>, email: string, raw: Record<string, unknown> = {}): RecallCalendarEvent =>
+    gEvent({
+      ...over,
+      raw: { summary: 'Free call', status: 'confirmed', description: invite('', email), attendees: [{ email: REP, self: true, responseStatus: 'accepted' }, { email, responseStatus: 'accepted' }], ...raw },
+    });
+  const PHONE = { meeting_url: null, meeting_platform: null };
+
+  async function calendarOnly() {
+    const t = await setup();
+    await t.connect();
+    const created: string[] = [];
+    const changes: [string, string][] = [];
+    const pending: Promise<void>[] = [];
+    const onChange = bookingChanges({ control: t.server.control, recall: null, publicUrl: PUBLIC_URL, now: () => NOW });
+    const svc = calendarService({
+      control: t.server.control,
+      recall: t.fake.recall,
+      auth: { platforms: [], authUrl: () => new URL('https://x'), refreshToken: async () => '', client: () => ({ id: '', secret: '' }) },
+      publicUrl: PUBLIC_URL,
+      bookings: {
+        created: (_o, id) => void created.push(id),
+        changed: (o, id, c) => {
+          changes.push([id, c]);
+          pending.push(onChange(o, id, c));
+        },
+      },
+      now: () => NOW,
+    });
+    const sync = async (...events: RecallCalendarEvent[]) => {
+      t.fake.setEvents(events);
+      const result = await svc.sync(t.org.id, 'cal1');
+      await Promise.all(pending.splice(0));
+      return result;
+    };
+    const bookings = async () =>
+      (await t.db.execute('SELECT id, payload, prospect_email, prospect_website, meeting_url, starts_at, cancelled_at FROM bookings ORDER BY starts_at')).rows.map((r) => ({
+        id: String(r.id),
+        name: (JSON.parse(String(r.payload)) as { prospectName: string }).prospectName,
+        email: r.prospect_email,
+        website: r.prospect_website,
+        link: r.meeting_url,
+        at: r.starts_at,
+        on: r.cancelled_at === null,
+      }));
+    return { ...t, svc, sync, created, changes, bookings };
+  }
+
+  it('books a work-email guest under their company website', async () => {
+    const t = await calendarOnly();
+    expect(await t.sync(booked({}, 'dana@roofing.test'))).toMatchObject({ scheduled: 1, created: 1 });
+    expect(await t.bookings()).toEqual([expect.objectContaining({ name: 'Dana Ortiz', email: 'dana@roofing.test', website: 'https://roofing.test', on: true })]);
+    expect(t.created).toHaveLength(1);
+  });
+
+  it('finds a Gmail guest\'s website in the invite', async () => {
+    const t = await calendarOnly();
+    await t.sync(booked({}, 'dana.roofs@gmail.com', { description: invite('Company: \nRidge Roofing\n\nCompany website: \nwww.ridgeroofing.test') }));
+    expect(await t.bookings()).toEqual([expect.objectContaining({ name: 'Dana Ortiz', website: 'https://www.ridgeroofing.test' })]);
+  });
+
+  it('books a Gmail guest with no website in the invite, and never takes our own or a tool\'s link for one', async () => {
+    const t = await calendarOnly();
+    await t.sync(booked({}, 'dana.roofs@gmail.com', { description: invite('Change it: https://book.acme-automation.test/?meeting=1\nhttps://calendly.com/reschedulings/1') }));
+    expect(await t.bookings()).toEqual([expect.objectContaining({ name: 'Dana Ortiz', website: null, on: true })]);
+    expect(t.created).toHaveLength(1);
+  });
+
+  it('books a phone call: a booking and report with no bot, tied to the rep, once', async () => {
+    const t = await calendarOnly();
+    expect(await t.sync(booked(PHONE, 'dana@roofing.test'))).toMatchObject({ scheduled: 0, created: 1 });
+    const [b] = await t.bookings();
+    expect(b).toMatchObject({ website: 'https://roofing.test', link: '', at: '2026-12-18T15:00:00.000Z' });
+    expect(t.created).toEqual([b!.id]);
+    expect(t.fake.log.filter((l) => l.startsWith('bot '))).toEqual([]);
+    expect((await t.db.execute('SELECT calendar_id, status, booking_id FROM calendar_bots')).rows).toEqual([expect.objectContaining({ calendar_id: 'cal1', status: 'removed', booking_id: b!.id })]);
+    expect((await t.sync(booked(PHONE, 'dana@roofing.test'))).created).toBe(0);
+    expect(t.changes).toEqual([]);
+
+    // The calendar page shows it as a sales call, and the rep can say it is not one.
+    const [ev] = (await t.call(t.rep, 'GET', 'cal1', 'events')).body.events;
+    expect(ev).toMatchObject({ decision: { record: false, reason: 'no_link' }, salesCall: true, bot: null });
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false }, 'ev1')).status).toBe(200);
+    expect((await t.bookings())[0]!.on).toBe(false);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: null }, 'ev1')).status).toBe(200);
+    expect((await t.bookings())[0]!.on).toBe(true);
+    expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
+    expect((await t.bookings())[0]!.on).toBe(false);
+  });
+
+  it('books two phone calls at the same time as two bookings', async () => {
+    const t = await calendarOnly();
+    expect((await t.sync(booked(PHONE, 'dana@roofing.test'), booked({ ...PHONE, id: 'ev2' }, 'pat@hvac.test'))).created).toBe(2);
+    expect((await t.bookings()).map((b) => b.email).sort()).toEqual(['dana@roofing.test', 'pat@hvac.test']);
+  });
+
+  it('makes no booking from a team meeting, a repeating one, an all-day event or a personal appointment', async () => {
+    const t = await calendarOnly();
+    await t.sync(
+      booked({ ...PHONE, id: 'team' }, 'sam@acme-automation.test'),
+      booked({ ...PHONE, id: 'weekly' }, 'coach@coaching.test', { recurringEventId: 'coach' }),
+      booked({ ...PHONE, id: 'trip' }, 'host@venue.test', { start: { date: '2026-12-18' } }),
+      gEvent({ ...PHONE, id: 'dentist', raw: { summary: 'Dentist', status: 'confirmed' } }),
+    );
+    expect(await t.bookings()).toEqual([]);
+  });
+
+  it.each([['video', {}], ['phone', PHONE]])('moves and cancels a %s call with its event', async (_kind, over) => {
+    const t = await calendarOnly();
+    await t.sync(booked(over, 'dana@roofing.test'));
+    const id = t.created[0]!;
+    const later = { ...over, start_time: '2026-12-19T17:00:00Z', end_time: '2026-12-19T17:30:00Z' };
+    await t.sync(booked(later, 'dana@roofing.test'));
+    expect(await t.bookings()).toEqual([expect.objectContaining({ id, at: '2026-12-19T17:00:00.000Z', on: true })]);
+    await t.sync(booked({ ...later, is_deleted: true }, 'dana@roofing.test'));
+    expect(await t.bookings()).toEqual([expect.objectContaining({ id, on: false })]);
+    expect(t.changes).toEqual([[id, 'moved'], [id, 'cancelled']]);
+    expect(t.created).toEqual([id]);
+  });
+
+  it.each([['video', {}], ['phone', PHONE]])('cancels a %s call when the guest declines, and brings it back when they accept', async (_kind, over) => {
+    const t = await calendarOnly();
+    const answer = (responseStatus: string) => ({ attendees: [{ email: REP, self: true, responseStatus: 'accepted' }, { email: 'dana@roofing.test', responseStatus }] });
+    await t.sync(booked(over, 'dana@roofing.test'));
+    await t.sync(booked(over, 'dana@roofing.test', answer('declined')));
+    expect((await t.bookings()).map((b) => b.on)).toEqual([false]);
+    await t.sync(booked(over, 'dana@roofing.test', answer('accepted')));
+    expect((await t.bookings()).map((b) => b.on)).toEqual([true]);
+    expect(t.created).toHaveLength(1);
+  });
+
+  it('gives a phone call that gains a meeting link the event\'s bot, and takes it off again when the link goes', async () => {
+    const t = await calendarOnly();
+    await t.sync(booked(PHONE, 'dana@roofing.test'));
+    const id = t.created[0]!;
+    await t.db.execute({ sql: "INSERT INTO calls (id, booking_id, status, note, created_at) VALUES ('c1', ?, 'no_bot', 'No link', 'x')", args: [id] });
+    const call = async () => (await t.db.execute("SELECT status, bot_id, note FROM calls WHERE id = 'c1'")).rows[0];
+    await t.sync(booked({}, 'dana@roofing.test'));
+    expect(await call()).toMatchObject({ status: 'scheduled', bot_id: 'bot-ev1' });
+    expect((await t.bookings())[0]).toMatchObject({ id, link: 'https://meet.google.com/abc-defg-hij' });
+    await t.sync(booked(PHONE, 'dana@roofing.test'));
+    expect(await call()).toMatchObject({ status: 'no_bot', bot_id: null, note: expect.stringContaining('no meeting link') });
+    expect(t.created).toEqual([id]);
   });
 });
