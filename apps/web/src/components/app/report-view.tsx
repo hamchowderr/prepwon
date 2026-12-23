@@ -122,7 +122,6 @@ export function ReportView({
   actions,
   missed = null,
   website: askWebsite,
-  practiceCalls,
   afterCall,
   lastCall,
 }: {
@@ -133,7 +132,6 @@ export function ReportView({
   missed?: PracticeMisses | null;
   /** Asks for the business's website, when the report needs one. */
   website?: React.ReactNode;
-  practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
   /** What the last call with this prospect settled; the report opens with it. */
   lastCall?: React.ReactNode;
@@ -142,25 +140,21 @@ export function ReportView({
   const platform = platformName(call.meetingUrl);
   const website = websiteHref(call.prospect.website ?? "");
   const title = report?.company.name || call.prospect.name;
+  const joinable = !!call.meetingUrl && !call.over && !call.cancelledAt;
   const ahead = call.cancelledAt || call.over ? null : missed;
   const body = report ? <ReportBody report={report} missed={ahead} /> : <NoReport call={call} />;
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
       {call.bot?.status === "scheduled" && !call.over && (
-        <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
+        <Link href={`/app/live/${call.bot.callId}`} className={cn(primaryAction, "max-sm:px-3")}>
           Open Live Call
         </Link>
       )}
       {practice && !call.cancelledAt && !call.over && (
-        <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
+        <Link href={`/app/practice/${call.bookingId}`} className={cn(secondaryAction, "max-sm:px-3")}>
           Practice This Call
         </Link>
-      )}
-      {call.meetingUrl && !call.over && (
-        <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
-          Open The Meeting Link
-        </a>
       )}
       {actions}
     </div>
@@ -192,17 +186,23 @@ export function ReportView({
               <Chip tone="accent">
                 <span>
                   <LocalTime iso={call.startsAt} />
-                  {platform && <> · {platform}</>}
+                  {platform && !joinable && <> · {platform}</>}
                 </span>
               </Chip>
             )}
-            <BotChip call={call} />
-            <ReportChip call={call} />
+            {joinable && (
+              <a href={call.meetingUrl!} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-bold text-pw-ink underline">
+                Join {platform ?? "The Meeting"}
+                <ExternalLink className="size-3" aria-hidden="true" />
+              </a>
+            )}
+            {/* The time beside it is when the bot joins, and a ready report is on the page: neither is said twice. */}
+            {call.bot?.status === "scheduled" && !call.over && !call.cancelledAt ? <Chip tone="live">Bot Will Join</Chip> : <BotChip call={call} />}
+            {call.report?.status !== "ready" && <ReportChip call={call} />}
           </div>
         </div>
         {!afterCall && buttons}
       </div>
-      {practiceCalls}
 
       {askWebsite}
 

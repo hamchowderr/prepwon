@@ -5,10 +5,10 @@ import { CallReviewPanel } from "@/components/app/call-review";
 import { LastCallPanel } from "@/components/app/last-call";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
-import { runReportAgain } from "./actions";
 import { WebsiteForm } from "./website-form";
-import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
-import { PracticeCallsStrip } from "@/components/app/practice-review";
+import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
+import { pastPractice } from "@/components/app/practice-review";
+import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
@@ -76,20 +76,14 @@ export default async function BookingReportPage({
   const names = practiced.some((c) => c.userId !== user.id)
     ? Object.fromEntries((await teamView(control, org.id)).members.filter((m) => m.userId !== user.id).map((m) => [m.userId, m.name || m.email]))
     : {};
-  const practicePanel = practiced.length > 0 ? <PracticeCallsStrip calls={practiced} names={names} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
-  const actions =
-    call.report?.status !== "researching" && !call.cancelledAt ? (
-      <>
-        <form action={runReportAgain}>
-          <input type="hidden" name="bookingId" value={bookingId} />
-          <button type="submit" className={secondaryAction}>
-            Run Report Again
-          </button>
-        </form>
-        {rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
-      </>
-    ) : null;
+  const canRerun = call.report?.status !== "researching" && !call.cancelledAt;
+  const actions = (
+    <>
+      <ReportMenu bookingId={bookingId} canRerun={canRerun} {...pastPractice(practiced, names)} />
+      {canRerun && rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
+    </>
+  );
   // With no recording to write from, the rep's own words are what the notes and the page come from.
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
@@ -125,7 +119,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} afterCall={afterCall} />
     </div>
   );
 }
