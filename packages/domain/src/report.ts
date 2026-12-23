@@ -81,6 +81,8 @@ export interface Report {
     question: string
     /** The published number for this variant, or null when there is none. Left out when no variant was picked. */
     usual?: number | null
+    /** The page that publishes `usual`. Left out when there is none, and on older reports. */
+    usualSource?: string
   }[]
   /** What went wrong while making the report, in plain words. */
   notes: string[]

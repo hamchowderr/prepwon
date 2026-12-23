@@ -162,6 +162,10 @@ describe('the report uses the org library', () => {
     // An unpublished number is a null to ask for, never a made-up one.
     expect(commercial.numbersToAsk.slice(0, 5).map((n) => n.usual)).toEqual([values.leads, values.conv, values.tx, values.sale, values.margin]);
     expect(commercial.numbersToAsk.some((n) => n.usual === null)).toBe(true);
+    // Each published number names its page; one with no page names none.
+    const { sources } = cleaning.variants!.find((v) => v.name === 'Commercial Cleaning')!;
+    expect(commercial.numbersToAsk.slice(0, 5).map((n) => n.usualSource ?? null)).toEqual([sources.leads, sources.conv, sources.tx, sources.sale, sources.margin]);
+    expect(commercial.numbersToAsk.some((n) => n.usualSource)).toBe(true);
     expect(commercial.focus!.lever).toBe('conv');
 
     const unclear = await report('cleaning service', 'We clean. Call us.');

@@ -1,22 +1,34 @@
 import { fmt, type Report } from "@prepwon/domain";
-import { ChevronDown } from "lucide-react";
+import { Building2, ChevronDown, CircleHelp, ExternalLink, Hash, type LucideIcon, MessageCircle, MousePointerClick, Search, Star, ThumbsDown, Wrench } from "lucide-react";
 import Link from "next/link";
+import { CategoryTag } from "@/components/app/category-tag";
+import { IconTitle } from "@/components/app/icon-title";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
-import { LEVER_NAMES } from "@/lib/levers";
+import { type FactGroup, type FactGroupId, factGroups } from "@/lib/fact-groups";
+import { CATEGORY_COLORS, categoryOf, NUMBER_NAMES } from "@/lib/levers";
+import { hostOf, sourceHref, websiteHref } from "@/lib/source-link";
 import { type TalkingPoint, talkingPoints } from "@/lib/talking-points";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
+/** Text that opens the page it was read on, at the quoted words. Plain text when there is no page. */
+function Sourced({ source, quote, showHost = true, children }: { source: string | null | undefined; quote?: string | null; showHost?: boolean; children: React.ReactNode }) {
+  const href = sourceHref(source, quote);
+  if (!href) return <>{children}</>;
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" title={quote ? `“${quote}”` : undefined} className="group/source no-underline">
+      <span className="group-hover/source:underline">{children}</span>{" "}
+      <span className="text-xs whitespace-nowrap text-pw-ink3 underline">
+        {showHost && hostOf(href)}
+        <ExternalLink className="ml-0.5 inline size-3 align-[-1px]" aria-hidden="true" />
+        {!showHost && <span className="sr-only">{hostOf(href)}</span>}
+      </span>
+    </a>
+  );
 }
 
 /** The report's state in a chip. */
@@ -86,6 +98,7 @@ export function ReportView({
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
+  const website = websiteHref(call.prospect.website ?? "");
   const title = report?.company.name || call.prospect.name;
   const body = report ? <ReportBody report={report} practiceCalls={practiceCalls} /> : <NoReport call={call} practiceCalls={practiceCalls} />;
 
@@ -97,7 +110,18 @@ export function ReportView({
           <p className="m-0 text-sm break-words text-pw-ink2">
             {call.prospect.name}
             {call.prospect.email && <> · {call.prospect.email}</>}
-            {call.prospect.website && <> · {hostOf(call.prospect.website)}</>}
+            {call.prospect.website && (
+              <>
+                {" · "}
+                {website ? (
+                  <a href={website} target="_blank" rel="noreferrer noopener" className="underline">
+                    {hostOf(website)}
+                  </a>
+                ) : (
+                  call.prospect.website
+                )}
+              </>
+            )}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {call.startsAt && (
@@ -155,21 +179,21 @@ export function ReportView({
 /** The report's parts, most used first: where to start, what to ask how they talk, then what the research read. */
 function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?: React.ReactNode }) {
   const points = talkingPoints(report);
-  // The description opens the panel, so it is not listed again as a fact.
-  const facts = report.facts.filter((f) => f.field !== "company_description");
+  const groups = factGroups(report);
+  const about = report.facts.find((f) => f.field === "company_description");
+  const industry = report.facts.find((f) => f.field === "industry");
   const [firstPoints, morePoints] = fold(points, 5);
-  const [firstFacts, moreFacts] = fold(facts, 9);
   return (
     <div className="flex flex-col gap-4">
       {report.focus && <WhereToStart report={report} focus={report.focus} />}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <Panel aria-labelledby="ask-title" className="min-w-0">
-          <PanelHead id="ask-title" title="Questions To Ask" aside={points.length > 0 ? "In this order" : undefined} />
+        <Panel aria-labelledby="ask-title" className="flex min-w-0 flex-col">
+          <PanelHead id="ask-title" title={<IconTitle icon={CircleHelp} badge="bg-pw-panel text-pw-ink2">Questions To Ask</IconTitle>} aside={points.length > 0 ? "In this order" : undefined} />
           {points.length === 0 ? (
             <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">The research did not point to a problem. Ask the numbers and listen for one.</p>
           ) : (
-            <ol aria-label="Questions To Ask" className="m-0 list-none px-4 pb-1 sm:px-5">
+            <ol aria-label="Questions To Ask" className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
               {firstPoints.map((t) => (
                 <Point key={t.ask} point={t} />
               ))}
@@ -186,15 +210,26 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
           )}
         </Panel>
 
-        <Panel aria-labelledby="numbers-title" className="min-w-0">
-          <PanelHead id="numbers-title" title="Numbers To Ask For" />
-          <ul className="m-0 list-none px-4 pb-1 sm:px-5">
+        <Panel aria-labelledby="numbers-title" className="flex min-w-0 flex-col">
+          <PanelHead id="numbers-title" title={<IconTitle icon={Hash} badge="bg-pw-panel text-pw-ink2">Numbers To Ask For</IconTitle>} />
+          <ul className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
             {report.numbersToAsk.map((n) => (
-              <li key={n.lever} className="border-t border-pw-line py-2.5 first:border-t-0">
+              <li key={n.lever} className="grow border-t border-pw-line py-2.5 first:border-t-0">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-bold text-pw-ink">{n.name}</span>
+                  <span className="text-sm font-bold text-pw-ink">
+                    <span className={cn("mr-2 inline-block size-2.5 rounded-full", CATEGORY_COLORS[categoryOf(n.lever)].fill)} aria-hidden="true" />
+                    {NUMBER_NAMES[n.lever]}
+                  </span>
                   {n.usual !== undefined && (
-                    <span className="text-sm whitespace-nowrap text-pw-ink3">{n.usual === null ? "Ask" : `Usual ${fmt(n.lever, n.usual)}`}</span>
+                    <span className="text-sm whitespace-nowrap text-pw-ink3">
+                      {n.usual === null ? (
+                        "Ask"
+                      ) : (
+                        <Sourced source={n.usualSource} showHost={false}>
+                          Usual {fmt(n.lever, n.usual)}
+                        </Sourced>
+                      )}
+                    </span>
                   )}
                 </div>
                 <p className="m-0 text-sm text-pw-ink2">{n.question}</p>
@@ -207,7 +242,7 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
       {report.talk && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
           <Panel aria-labelledby="words-title">
-            <PanelHead id="words-title" title="Words They Use" />
+            <PanelHead id="words-title" title={<IconTitle icon={MessageCircle} badge="bg-pw-panel text-pw-ink2">Words They Use</IconTitle>} />
             <dl className="m-0 grid gap-x-6 gap-y-1 px-4 pb-4 text-sm sm:grid-cols-2 sm:px-5">
               {report.talk.words.map((w) => (
                 <div key={w.word}>
@@ -217,7 +252,7 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
             </dl>
           </Panel>
           <Panel aria-labelledby="off-title">
-            <PanelHead id="off-title" title="What Puts Them Off" />
+            <PanelHead id="off-title" title={<IconTitle icon={ThumbsDown} badge="bg-red-500/15 text-red-800 dark:text-red-300">What Puts Them Off</IconTitle>} />
             <ul className="m-0 flex list-disc flex-col gap-1 pr-4 pb-4 pl-9 text-sm text-pw-ink2 sm:pr-5">
               {report.talk.putsOff.map((t) => (
                 <li key={t}>{t}</li>
@@ -230,19 +265,29 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
       {practiceCalls}
 
       <Panel aria-labelledby="business-title">
-        <PanelHead id="business-title" title="The Business" aside={report.industry ?? undefined} />
+        <PanelHead id="business-title" title="The Business"
+          aside={
+            report.industry && (
+              <Sourced source={industry?.source} quote={industry?.quote}>
+                {report.industry}
+              </Sourced>
+            )
+          }
+        />
         <div className="flex flex-col gap-3 px-4 pb-4 sm:px-5">
-          {report.company.description && <p className="m-0 text-sm text-pw-ink2">{report.company.description}</p>}
-          {firstFacts.length > 0 && <Facts facts={firstFacts} />}
-          {moreFacts.length > 0 && (
-            <More label={`${moreFacts.length} More Facts`} className="px-0 pb-0 sm:px-0">
-              <Facts facts={moreFacts} />
-            </More>
-          )}
-          {report.notFound.length > 0 && (
+          {report.company.description && (
             <p className="m-0 text-sm text-pw-ink2">
-              <b className="text-pw-ink">Not Found:</b> {report.notFound.join(", ")}. Ask on the call.
+              <Sourced source={about?.source} quote={about?.quote}>
+                {report.company.description}
+              </Sourced>
             </p>
+          )}
+          {groups.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+              {groups.map((g, i) => (
+                <FactBox key={g.id} group={g} className={boxSpan(i, groups.length)} />
+              ))}
+            </div>
           )}
           {report.notes.map((n) => (
             <p key={n} className="m-0 text-sm text-pw-ink2">
@@ -275,48 +320,78 @@ function More({ label, className, children }: { label: string; className?: strin
 
 function Point({ point: t }: { point: TalkingPoint }) {
   return (
-    <li className="border-t border-pw-line py-3 first:border-t-0">
+    <li className="grow border-t border-pw-line py-3 first:border-t-0">
       <p className="m-0 font-serif text-lg leading-snug text-pw-ink">“{t.ask}”</p>
       <p className="m-0 mt-1 text-sm text-pw-ink2">
         <Chip tone={POINT_CHIPS[t.from].tone} className="mr-2">
           {POINT_CHIPS[t.from].label}
         </Chip>
+        {t.proof && <CategoryTag of={t.proof.lever} className="mr-2" />}
         {t.why}
       </p>
       {t.proof && (
         <p className="m-0 mt-1 text-xs break-words text-pw-ink3">
-          {LEVER_NAMES[t.proof.lever]} · “{t.proof.quote}”
-          {t.proof.source && (
-            <>
-              {" "}
-              ·{" "}
-              <a href={t.proof.source} target="_blank" rel="noreferrer noopener" className="underline">
-                {hostOf(t.proof.source)}
-              </a>
-            </>
-          )}
+          <Sourced source={t.proof.source} quote={t.proof.quote}>
+            “{t.proof.quote}”
+          </Sourced>
         </p>
       )}
     </li>
   );
 }
 
+/** Each category's icon and colours. The two in a lever's colour are what that lever is about: leads and conversion. */
+const BOXES: Record<FactGroupId, { icon: LucideIcon; badge: string; box: string }> = {
+  company: { icon: Building2, badge: "bg-slate-500/20 text-slate-800 dark:text-slate-200", box: "border-slate-500/50 bg-slate-500/8" },
+  found: { icon: Search, badge: CATEGORY_COLORS.leads.tag, box: "border-sky-500/50 bg-sky-500/8" },
+  website: { icon: MousePointerClick, badge: CATEGORY_COLORS.conv.tag, box: "border-violet-500/50 bg-violet-500/8" },
+  reviews: { icon: Star, badge: "bg-orange-500/15 text-orange-800 dark:text-orange-300", box: "border-orange-500/50 bg-orange-500/8" },
+  tools: { icon: Wrench, badge: "bg-teal-500/15 text-teal-800 dark:text-teal-300", box: "border-teal-500/50 bg-teal-500/8" },
+};
+
+/** Widths that fill every row: two a row on a tablet, three on a desktop, and the last row shared out evenly. */
+function boxSpan(i: number, count: number): string {
+  const tablet = count % 2 === 1 && i === 0 ? "sm:col-span-2" : "";
+  const perRow = count === 4 ? 2 : i < 3 ? Math.min(count, 3) : count - 3;
+  return cn(tablet, { 1: "xl:col-span-6", 2: "xl:col-span-3", 3: "xl:col-span-2" }[perRow]);
+}
+
+/** One category of what the research read, each fact opening the page it came from. */
+function FactBox({ group: g, className }: { group: FactGroup; className?: string }) {
+  const { icon, badge, box } = BOXES[g.id];
+  const [first, more] = fold(g.facts, 2);
+  return (
+    <section aria-labelledby={`facts-${g.id}`} className={cn("min-w-0 rounded-pw-10 border px-4 py-3", box, className)}>
+      <h3 id={`facts-${g.id}`} className="m-0 mb-2 text-sm font-extrabold text-pw-ink">
+        <IconTitle icon={icon} badge={badge}>
+          {g.title}
+        </IconTitle>
+      </h3>
+      <Facts facts={first} />
+      {more.length > 0 && (
+        <More label={`${more.length} More`} className="px-0 pb-0 sm:px-0">
+          <Facts facts={more} />
+        </More>
+      )}
+      {g.missing.length > 0 && (
+        <p className="m-0 mt-1 text-sm text-pw-ink2">
+          <b className="text-pw-ink">Not Found:</b> {g.missing.join(", ")}. Ask on the call.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Facts({ facts }: { facts: Report["facts"] }) {
   return (
-    <dl className="m-0 gap-x-6 sm:columns-2 xl:columns-3">
+    <dl className="m-0 flex flex-col gap-1.5 text-sm break-words">
       {facts.map((f) => (
-        <div key={f.field} className="break-inside-avoid pb-3">
-          <dt className="text-xs font-bold text-pw-ink3">{f.label}</dt>
-          <dd className="m-0 text-sm break-words text-pw-ink">
-            {value(f.value)}
-            {f.source && (
-              <>
-                {" "}
-                <a href={f.source} target="_blank" rel="noreferrer noopener" className="text-xs text-pw-ink3 underline">
-                  {hostOf(f.source)}
-                </a>
-              </>
-            )}
+        <div key={f.field}>
+          <dt className="inline font-bold text-pw-ink">{f.label}:</dt>{" "}
+          <dd className="m-0 inline text-pw-ink2">
+            <Sourced source={f.source} quote={f.quote}>
+              {value(f.value)}
+            </Sourced>
           </dd>
         </div>
       ))}
@@ -333,7 +408,10 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
         <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
           Where To Start
         </h2>
-        <p className="m-0 font-serif text-2xl leading-tight font-medium">{focus.name}</p>
+        <p className="m-0 flex items-center gap-2 font-serif text-2xl leading-tight font-medium">
+          <span className={cn("size-3 flex-none rounded-full ring-2 ring-white/70", CATEGORY_COLORS[focus.lever].fill)} aria-hidden="true" />
+          {focus.name}
+        </p>
         <p className="m-0 mt-1 text-sm text-[#e9e2f2]">
           {focus.gain === null
             ? `From your ${playbook}. Some usual numbers are not published, so ask for theirs to see what a lift here adds.`

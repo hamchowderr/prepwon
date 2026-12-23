@@ -4,6 +4,12 @@ import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pi
 import { expect, test } from "@playwright/test";
 import { base, seedBooking, signUp } from "./helpers";
 
+/** Every field a report lists under The Business. */
+const FIELDS = [
+  "services", "target_customers", "location", "how_customers_buy", "site_links", "site_speed", "search_rankings", "rating", "review_themes", "owner_replies",
+  "tools_used", "google_ads", "prices_payment", "clear_next_step", "services_not_promoted", "reviews_on_site", "lead_tracking", "reply_speed", "profile_upkeep", "hiring",
+];
+
 /** Marks the booking cancelled, as the server does when the booking tool or the rep's calendar calls it off. */
 async function cancelBooking(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
@@ -70,6 +76,10 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   for (const name of ["Where To Start", "Questions To Ask", "Numbers To Ask For", "The Business"]) await expect(page.getByRole("region", { name })).toBeVisible();
   await expect(page.getByRole("region", { name: "Where To Start" })).toContainText("Missed-Call Text Back");
   await expect(page.getByRole("region", { name: "The Business" })).toContainText("Not Found: Team Size");
+  // What was read opens where it was read, at the quoted words; the website opens the website.
+  await expect(page.locator("#main").getByRole("link", { name: "ridgeroofing.example", exact: true })).toHaveAttribute("href", "https://ridgeroofing.example");
+  await expect(page.getByRole("link", { name: /Contact form only/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message");
+  await expect(page.getByRole("link", { name: /Leave a message and we will call you back/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message%20and,will%20call%20you%20back");
   await page.getByRole("tab", { name: "After The Call" }).click();
   await expect(page.getByRole("form", { name: "Call Outcome" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Questions To Ask" })).toHaveCount(0);
@@ -177,21 +187,21 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     focus: { lever: "conv", name: "Conversion", gain: null, playbook: "Roofing", source: "Published figures" },
     numbersToAsk: [
       { lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?", usual: null },
-      { lever: "sale", name: "Average Sale", question: "What is a typical job worth?", usual: 1525 },
+      { lever: "sale", name: "Average Sale", question: "What is a typical job worth?", usual: 1525, usualSource: "https://figures.example/sales" },
       { lever: "margin", name: LEVER_INFO.margin.name, question: NUMBER_QUESTIONS.margin, usual: null },
     ],
   });
   await page.reload();
   await expect(page.getByText("Ask First", { exact: true })).toHaveCount(0);
   await expect(page.getByText("From your Roofing playbook, Commercial Roofing. Some usual numbers are not published")).toBeVisible();
-  await expect(page.getByText("Usual $1,525")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Usual \$1,525/ })).toHaveAttribute("href", "https://figures.example/sales");
   await expect(page.getByText("Ask", { exact: true })).toHaveCount(2);
   const margin = page.getByRole("listitem").filter({ hasText: "Kept From Each Sale Before Overhead" });
   await expect(margin).toContainText("left after the labor and materials for that job?");
   await expect(margin).not.toContainText(/profit/i);
   await shoot("report-kind");
 
-  // A report with everything the research can find: 21 facts and 8 problems fits two screens, the rest one click away.
+  // A report with everything the research can find: every fact and 8 problems fits two screens, the rest one click away.
   const problem = (i: number) => ({
     lever: (["conv", "leads", "tx", "sale"] as const)[i % 4]!,
     problem: `Part ${i + 1} of how enquiries are handled may leave some people waiting for a reply.`,
@@ -206,7 +216,8 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     questions: pickQuestions(roofing, problems as Parameters<typeof pickQuestions>[1]),
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
     numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], usual: null })),
-    facts: Array.from({ length: 21 }, (_, i) => ({ field: `f${i}`, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
+    facts: FIELDS.map((field, i) => ({ field, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
+    notFound: [],
   });
   await page.reload();
   await shoot("report-full");
@@ -215,7 +226,11 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await expect(last).toBeHidden();
   await page.getByText("5 More Questions").click();
   await expect(last).toBeVisible();
-  await expect(page.getByText("Fact 21")).toBeHidden();
-  await page.getByText("12 More Facts").click();
-  await expect(page.getByText("Fact 21")).toBeVisible();
+  // Every fact sits in its category's box, the same five whatever the industry.
+  const business = page.getByRole("region", { name: "The Business" });
+  await expect(business.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
+  const website = page.getByRole("region", { name: "Website And Booking" });
+  await expect(website.getByText("Fact 13:")).toBeHidden();
+  await website.getByText("3 More").click();
+  await expect(website.getByText("Fact 13:")).toBeVisible();
 });
