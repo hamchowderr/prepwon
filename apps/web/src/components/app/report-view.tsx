@@ -1,5 +1,5 @@
 import { amountsText, fmt, type Report } from "@prepwon/domain";
-import { Building2, ChevronDown, CircleHelp, ExternalLink, Hash, type LucideIcon, MessageCircle, MousePointerClick, Search, Star, ThumbsDown, Wrench } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, CircleHelp, ExternalLink, Hash, type LucideIcon, MessageCircle, MousePointerClick, Search, Star, ThumbsDown, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
@@ -12,6 +12,7 @@ import { CATEGORY_COLORS, categoryOf, LEVER_NAMES, NUMBER_NAMES } from "@/lib/le
 import { hostOf, sourceHref, websiteHref } from "@/lib/source-link";
 import { type TalkingPoint, talkingPoints } from "@/lib/talking-points";
 import { cn } from "@/lib/utils";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
@@ -351,7 +352,7 @@ function ReportBody({ report, missed, practiceCalls }: { report: Report; missed:
           {groups.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
               {groups.map((g, i) => (
-                <FactBox key={g.id} group={g} className={boxSpan(i, groups.length)} />
+                <FactBox key={g.id} group={g} questions={report.openQuestions} className={boxSpan(i, groups.length)} />
               ))}
             </div>
           )}
@@ -423,8 +424,8 @@ function boxSpan(i: number, count: number): string {
   return cn(tablet, { 1: "xl:col-span-6", 2: "xl:col-span-3", 3: "xl:col-span-2" }[perRow]);
 }
 
-/** One category of what the research read, each fact opening the page it came from. */
-function FactBox({ group: g, className }: { group: FactGroup; className?: string }) {
+/** One category of what the research read, each fact opening the page it came from. The rest open beside the page, which stays as it is. */
+function FactBox({ group: g, questions = [], className }: { group: FactGroup; questions?: Report["openQuestions"]; className?: string }) {
   const { icon, badge, box } = BOXES[g.id];
   const [first, more] = fold(g.facts, 2);
   return (
@@ -436,9 +437,32 @@ function FactBox({ group: g, className }: { group: FactGroup; className?: string
       </h3>
       <Facts facts={first} />
       {more.length > 0 && (
-        <More label={`${more.length} More`} className="px-0 pb-0 sm:px-0">
-          <Facts facts={more} />
-        </More>
+        <Sheet>
+          <SheetTrigger className="mt-1 flex min-h-10 w-fit cursor-pointer items-center gap-1.5 text-sm font-bold text-pw-ink hover:underline">
+            {more.length} More
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </SheetTrigger>
+          <SheetContent aria-describedby={undefined} className="scrollbar-hide w-full gap-4 overflow-y-auto border-pw-line bg-pw-surface p-5 text-pw-ink sm:max-w-[28rem]">
+            <SheetTitle className="pr-8 text-pw-ink">
+              <IconTitle icon={icon} badge={badge}>
+                {g.title}
+              </IconTitle>
+            </SheetTitle>
+            <Facts facts={g.facts} className="gap-3" />
+            {g.missing.length > 0 && (
+              <div className="border-t border-pw-line pt-4 text-sm">
+                <h3 className="m-0 font-bold text-pw-ink">Not Found, So Ask</h3>
+                <ul className="m-0 mt-1 list-none p-0 text-pw-ink2">
+                  {g.missing.map((label) => (
+                    <li key={label} className="py-1">
+                      <b className="text-pw-ink">{label}:</b> {questions.find((q) => q.label === label)?.question ?? "Ask on the call."}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </SheetContent>
+        </Sheet>
       )}
       {g.missing.length > 0 && (
         <p className="m-0 mt-1 text-sm text-pw-ink2">
@@ -449,9 +473,9 @@ function FactBox({ group: g, className }: { group: FactGroup; className?: string
   );
 }
 
-function Facts({ facts }: { facts: Report["facts"] }) {
+function Facts({ facts, className }: { facts: Report["facts"]; className?: string }) {
   return (
-    <dl className="m-0 flex flex-col gap-1.5 text-sm break-words">
+    <dl className={cn("m-0 flex flex-col gap-1.5 text-sm break-words", className)}>
       {facts.map((f) => (
         <div key={f.field}>
           <dt className="inline font-bold text-pw-ink">{f.label}:</dt>{" "}
