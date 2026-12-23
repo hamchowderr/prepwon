@@ -59,7 +59,7 @@ export async function liveCalls(db: Client, viewer: Viewer, now: Date = new Date
       sql: `SELECT c.id AS call_id, b.id AS booking_id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at,
           (SELECT content FROM reports WHERE booking_id = b.id LIMIT 1) AS report
         FROM calls c JOIN bookings b ON b.id = c.booking_id
-        WHERE c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.starts_at >= ? AND b.starts_at <= ?
+        WHERE c.status = 'scheduled' AND b.cancelled_at IS NULL AND b.hidden IS NULL AND b.starts_at >= ? AND b.starts_at <= ?
           AND NOT ${recordingEnded("n.booking_id = b.id", "b.starts_at")}`,
       args: [from, to],
     }),

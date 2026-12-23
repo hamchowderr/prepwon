@@ -31,6 +31,7 @@ import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
 import type { BotResult } from './bookings/bot.ts';
+import { bookingRemoval } from './bookings/remove.ts';
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
@@ -152,10 +153,13 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   typedNotes(request: Request, orgId: string, bookingId: string): Promise<Response>;
   /** Adds a meeting bot to a call that has none. */
   addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  removeBookings(request: Request, orgId: string): Promise<Response>;
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
 export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable(), bot: z.boolean().optional() });
+/** Calls to take off the lists, or with `undo` to put back. */
+export const removeInput = z.strictObject({ ids: z.array(z.string().min(1)).min(1).max(1000), notSales: z.boolean().optional(), undo: z.boolean().optional() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
@@ -487,7 +491,7 @@ export function createHandlers({
       if (action === 'sales' && eventId && a.method === 'POST') {
         const b = await readBody(request, calendarSalesInput);
         if ('error' in b) return b.error;
-        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales, b.data.bot))
+        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales, { bot: b.data.bot }))
           ? json({ ok: true })
           : json({ error: 'not_found', message: 'No upcoming meeting with that id on this calendar' }, 404);
       }
@@ -648,6 +652,30 @@ export function createHandlers({
       }
       const { status, note } = await addBot(orgId, bookingId);
       return json({ status, note });
+    },
+
+    async removeBookings(request, orgId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      const b = await readBody(request, removeInput);
+      if ('error' in b) return b.error;
+      const { ids, notSales, undo } = b.data;
+      const removal = bookingRemoval({
+        db: await control.openOrgDb(orgId),
+        orgId,
+        calendars,
+        changed: (id, change) =>
+          void onBookingChange?.(orgId, id, change).catch((error: unknown) => console.error(`[BOOKING] ${change} handling failed for ${id}: ${error instanceof Error ? error.message : String(error)}`)),
+      });
+      try {
+        const done = undo ? await removal.restore(ids) : await removal.remove(ids, notSales ? 'not_sales' : 'removed');
+        return done ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+      } catch (error) {
+        // The calendar service did not answer.
+        console.warn(`[BOOKING] calls not ${undo ? 'restored' : 'removed'}: ${error instanceof Error ? error.message : String(error)}`);
+        return json({ error: 'calendar_failed' }, 502);
+      }
     },
 
     async recallWebhook(request) {
@@ -869,6 +897,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     ...(['teams', 'telegram'] as const).map((platform) =>
       registerApiRoute(`/notices/${platform}/webhook`, { method: 'POST', ...open, handler: (c) => handlers.noticeWebhook(c.req.raw, platform) }),
     ),
+    registerApiRoute('/orgs/:orgId/bookings/remove', { method: 'POST', ...open, handler: (c) => handlers.removeBookings(c.req.raw, c.req.param('orgId')) }),
   ]);
 }
 

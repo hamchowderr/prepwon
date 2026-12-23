@@ -43,8 +43,9 @@ export function bookingBot(deps: BotDeps) {
     };
 
     // Read here, not passed in: the booking may have moved or been cancelled while its report was researched.
-    const booking = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
+    const booking = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at, hidden FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
     if (!booking || booking.cancelled_at != null) return record('no_bot', { note: 'The meeting was cancelled.' });
+    if (booking.hidden != null) return record('no_bot', { note: 'The call was removed.' });
     if (!deps.recall) return record('no_bot', { note: 'Meeting bots are not set up on this server.' });
     const meetingUrl = String(booking.meeting_url ?? '');
     if (!meetingUrl) return record('no_bot', { note: 'This call has no meeting link (a phone or in-person call), so no bot joins.' });

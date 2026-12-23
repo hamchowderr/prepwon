@@ -24,6 +24,21 @@ async function cancelBooking(company: string) {
   }
 }
 
+/** The report as two saved runs: an earlier one, and the one in use. */
+async function addVersions(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute("INSERT INTO report_versions SELECT 'v1', 'bk1', 'ready', json_set(content, '$.company.name', 'Ridge Roofing First Run'), '2026-12-20T17:00:00.000Z' FROM reports WHERE booking_id = 'bk1'");
+    await db.execute("INSERT INTO report_versions SELECT 'v2', 'bk1', 'ready', content, '2026-12-21T17:00:00.000Z' FROM reports WHERE booking_id = 'bk1'");
+    await db.execute("UPDATE reports SET version_id = 'v2' WHERE booking_id = 'bk1'");
+  } finally {
+    control.close();
+  }
+}
+
 /** Moves the report's run on, as the server's booking workflow does. */
 async function setRun(company: string, status: string, run: unknown) {
   const data = process.env.PREPWON_E2E_DATA!;
@@ -149,6 +164,25 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 800 });
 
+  // With two runs saved, the rep picks which one the call uses, and it stays picked.
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Run Report Again" })).toBeVisible();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  await addVersions(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await more.click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+  await expect(page.getByRole("menuitemradio", { name: /Newest/ })).toHaveAttribute("aria-checked", "true");
+  if (shots) await page.screenshot({ path: `${shots}/versions-1440.png` });
+  await page.getByRole("menuitemradio").last().click();
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing First Run");
+  await page.reload();
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing First Run");
+  await more.click();
+  await page.getByRole("menuitemradio", { name: /Newest/ }).click();
+  await expect(page.locator("h1").first()).toHaveText("Ridge Roofing Co");
+
   // A cancelled call says so on its report.
   await cancelBooking(company);
   await page.goto(`${base()}/app/report/bk1`);
@@ -249,7 +283,8 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
     numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], usual: null })),
     facts: FIELDS.map((field, i) => ({ field, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
-    notFound: [],
+    notFound: ["Payment Plans"],
+    openQuestions: [{ field: "prices_payment", label: "Payment Plans", question: "Can customers pay over time?", checked: null }],
   });
   await page.reload();
   await shoot("report-full");
@@ -262,9 +297,24 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   const business = page.getByRole("region", { name: "The Business" });
   await expect(business.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
   const website = page.getByRole("region", { name: "Website And Booking" });
-  await expect(website.getByText("Fact 13:")).toBeHidden();
-  await website.getByText("3 More").click();
-  await expect(website.getByText("Fact 13:")).toBeVisible();
+  await expect(page.getByText("Fact 13:")).toHaveCount(0);
+  // The rest of a box opens beside the page, which keeps its height, at 1440px and on a phone.
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const before = await height();
+    await website.getByRole("button", { name: "3 More" }).click();
+    const panel = page.getByRole("dialog", { name: "Website And Booking" });
+    await expect(panel.getByText("Fact 13:")).toBeVisible();
+    await expect(panel.getByRole("link")).toHaveCount(5);
+    await expect(panel.getByText("Payment Plans: Can customers pay over time?")).toBeVisible();
+    await expect.poll(async () => { const b = (await panel.boundingBox())!; return Math.round(b.x + b.width); }).toBe(width);
+    expect(await height()).toBe(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/business-panel-${width}.png` });
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+  }
 });
 
 /** The booking as a calendar guest with a personal email leaves it: no website, and a report with nothing researched. */
