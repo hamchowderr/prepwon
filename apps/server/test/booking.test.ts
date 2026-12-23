@@ -66,6 +66,7 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
       pending.push(p);
       return p;
     },
+    siteExists: async (host) => host !== 'ridgeroofng.test',
   });
   const usage = options.limits ? usageMeter({ control: server.control, defaults: options.limits, notify: appNotifier(server.control), now: () => NOW }) : undefined;
   mastra = createMastra(server.handlers, {
@@ -559,6 +560,45 @@ describe('running a report again', () => {
     expect((await t.report(bookingId)).status).toBe('ready');
     expect(requests).toHaveLength(bots);
     expect(crm.log).toHaveLength(notes);
+    expect(t.failures).toEqual([]);
+  });
+
+  it('researches the website a rep types for a guest who gave none, and changes nothing for a bad one', async () => {
+    const t = await setup();
+    const db = await t.control.openOrgDb(t.org.id);
+    const bookingId = await t.post();
+    const rep = await signIn(t, 'sam@acme.test');
+    await t.control.addMember(t.org.id, rep.userId, 'member');
+    // As a calendar guest with a personal email comes in: no website, and a report with no research.
+    await db.execute({ sql: "UPDATE bookings SET prospect_website = NULL, payload = json_set(payload, '$.website', '') WHERE id = ?", args: [bookingId] });
+    await rerun(t, bookingId, rep.cookie);
+    await Promise.all(t.pending.splice(0));
+    expect((await t.report(bookingId)).status).toBe('incomplete');
+    t.researched.length = 0;
+
+    const give = (body: string) =>
+      t.handlers.rerunReport(new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings/${bookingId}/report`, { method: 'POST', headers: { cookie: rep.cookie }, body }), t.org.id, bookingId);
+    const booked = async () => (await db.execute({ sql: "SELECT prospect_website, json_extract(payload, '$.website') AS website FROM bookings WHERE id = ?", args: [bookingId] })).rows[0]!;
+    for (const [body, message] of [
+      [JSON.stringify({ website: 'ada@gmail.com' }), "Type the business's own website, like ridgeroofing.com."],
+      [JSON.stringify({ website: '' }), "Type the business's own website, like ridgeroofing.com."],
+      [JSON.stringify({ website: 'ridgeroofng.test' }), 'There is no website at that address. Check the spelling.'],
+      ['{"website":', 'Invalid body'],
+      ['{"site":"x"}', 'Invalid body'],
+    ]) {
+      const res = await give(body!);
+      expect(res.status, body).toBe(400);
+      expect((await res.json()).message).toBe(message);
+    }
+    expect((await booked()).prospect_website).toBeNull();
+    expect((await t.report(bookingId)).status).toBe('incomplete');
+    expect(t.researched).toEqual([]);
+
+    expect((await give(JSON.stringify({ website: 'www.ridgeroofing.test/' }))).status).toBe(202);
+    await Promise.all(t.pending.splice(0));
+    expect(await booked()).toMatchObject({ prospect_website: 'https://www.ridgeroofing.test', website: 'https://www.ridgeroofing.test' });
+    expect(t.researched).toEqual(['https://www.ridgeroofing.test']);
+    expect((await t.report(bookingId)).status).toBe('ready');
     expect(t.failures).toEqual([]);
   });
 

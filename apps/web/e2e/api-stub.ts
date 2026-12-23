@@ -1,4 +1,6 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { openControlDb } from "@prepwon/db";
 import {
   applyExtraction,
   type CallState,
@@ -299,6 +301,21 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       return send(405, { error: "method_not_allowed" });
     }
     // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
+    const again = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/report$/);
+    if (again && req.method === "POST") {
+      const website = body && (JSON.parse(body) as { website?: string }).website;
+      if (website && !website.endsWith("ridgeroofing.example")) return send(400, { error: "invalid", message: "There is no website at that address. Check the spelling." });
+      const data = process.env.PREPWON_E2E_DATA!;
+      const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+      try {
+        const db = await control.openOrgDb(again[1]!);
+        if (website) await db.execute({ sql: "UPDATE bookings SET prospect_website = ? WHERE id = ?", args: [`https://${website}`, again[2]!] });
+        await db.execute({ sql: "UPDATE reports SET status = 'researching' WHERE booking_id = ?", args: [again[2]!] });
+      } finally {
+        control.close();
+      }
+      return send(202, { status: "researching" });
+    }
     const usage = url.pathname.match(/^\/orgs\/([^/]+)\/usage$/);
     if (usage && req.method === "GET") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

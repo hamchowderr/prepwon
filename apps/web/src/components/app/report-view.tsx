@@ -87,12 +87,15 @@ export function ReportView({
   call,
   practice = false,
   actions,
+  website: askWebsite,
   practiceCalls,
   afterCall,
 }: {
   call: BookedCall;
   practice?: boolean;
   actions?: React.ReactNode;
+  /** Asks for the business's website, when the report needs one. */
+  website?: React.ReactNode;
   practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
 }) {
@@ -159,6 +162,8 @@ export function ReportView({
         </div>
         {!afterCall && buttons}
       </div>
+
+      {askWebsite}
 
       {afterCall ? (
         <Tabs defaultValue={isOver(call) || !report ? "after" : "report"} className="gap-4">

@@ -4,11 +4,12 @@ import { CallNotesPanel } from "@/components/app/call-notes";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
+import { WebsiteForm } from "./website-form";
 import { Chip, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
 import { callNotesFor } from "@/lib/server/call-notes";
-import { bookedCall } from "@/lib/server/calls";
+import { bookedCall, needsWebsite } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
@@ -101,7 +102,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className="p-4 sm:px-5">
-      <ReportView call={call} practice={practice === "ready"} actions={actions} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={call} practice={practice === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
 }

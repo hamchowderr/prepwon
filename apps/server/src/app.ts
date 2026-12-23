@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import { type Auth, signedInUser } from '@prepwon/auth';
 import { type BookingHookStore, bookingHookStore, type ControlDb } from '@prepwon/db';
 
@@ -15,6 +16,7 @@ import {
   PLAYBOOK_TEMPLATES,
   PRACTICE_VOICE_PATHS,
   SERVICE_TEMPLATES,
+  typedSite,
 } from '@prepwon/domain';
 import { z } from 'zod';
 
@@ -64,6 +66,8 @@ export interface ServerDeps {
   onBookingChange?: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => Promise<unknown>;
   /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
   draftCompany?: (website: string) => Promise<CompanyDraft>;
+  /** Whether a typed website's name exists. Looked up on the internet unless given. */
+  siteExists?: (host: string) => Promise<boolean>;
   /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
   calendars?: CalendarService;
   /** Recall's webhook signing secret (`whsec_...`), for calendar.* events. */
@@ -175,6 +179,26 @@ export const bookingHookInput = z.strictObject({
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** Parses a JSON body against a schema, or answers 400. */
+const rerunInput = z.strictObject({ website: z.string().max(500).optional() });
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a name is on the internet. Only a sure "no such name" says no: a slow lookup must not turn a real site away. */
+async function nameExists(host: string): Promise<boolean> {
+  try {
+    await lookup(host);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ENOTFOUND';
+  }
+}
+
 async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<{ data: T } | { error: Response }> {
   let body: unknown;
   try {
@@ -194,6 +218,7 @@ export function createHandlers({
   onBooking,
   onBookingChange,
   draftCompany,
+  siteExists = nameExists,
   calendars,
   recallWebhookSecret,
   appUrl,
@@ -503,6 +528,10 @@ export function createHandlers({
       if ('error' in a) return a.error;
       if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       if (!onBooking) return json({ error: 'unavailable', message: 'Reports are not set up on this server' }, 503);
+      const text = await request.text();
+      const parsed = rerunInput.safeParse(text ? safeJson(text) : {});
+      if (!parsed.success) return json({ error: 'invalid', message: 'Invalid body' }, 400);
+      const given = parsed.data;
       const db = await control.openOrgDb(orgId);
       const { rows } = await db.execute({
         sql: 'SELECT b.cancelled_at, r.status FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?',
@@ -511,12 +540,25 @@ export function createHandlers({
       const row = rows[0];
       if (!row) return json({ error: 'not_found' }, 404);
       if (row.cancelled_at != null) return json({ error: 'cancelled', message: 'This meeting was cancelled' }, 409);
+      // With a website, the report is made from it: a guest with a personal email came without one.
+      let website: string | null = null;
+      if (given.website !== undefined) {
+        website = typedSite(given.website);
+        if (!website) return json({ error: 'invalid', message: "Type the business's own website, like ridgeroofing.com." }, 400);
+        if (!(await siteExists(new URL(website).hostname))) return json({ error: 'invalid', message: 'There is no website at that address. Check the spelling.' }, 400);
+      }
       // Claim the report: a second press while it runs finds it researching and starts nothing.
       const claimed = await db.execute({
         sql: "UPDATE reports SET status = 'researching', updated_at = ? WHERE booking_id = ? AND status != 'researching' RETURNING id",
         args: [new Date().toISOString(), bookingId],
       });
       if (row.status != null && !claimed.rows[0]) return json({ error: 'running', message: 'This report is being made' }, 409);
+      if (website) {
+        await db.execute({
+          sql: "UPDATE bookings SET prospect_website = ?, payload = json_set(payload, '$.website', ?) WHERE id = ?",
+          args: [website, website, bookingId],
+        });
+      }
       // The booking workflow is safe to run again: the bot and CRM steps find their rows and do nothing twice.
       onBooking(orgId, bookingId).catch((error: unknown) => {
         console.error(`[BOOKING] report rerun failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
