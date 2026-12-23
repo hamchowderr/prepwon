@@ -37,6 +37,7 @@ function fakeRecall() {
   let events: RecallCalendarEvent[] = [];
   const log: string[] = [];
   const configs: Record<string, unknown>[] = [];
+  const since: (string | undefined)[] = [];
   let n = 0;
   const recall: CalendarRecall = {
     async createCalendar(input) {
@@ -59,7 +60,8 @@ function fakeRecall() {
       calendars.delete(id);
       return {};
     },
-    async listCalendarEvents() {
+    async listCalendarEvents(_id, { updatedSince } = {}) {
+      since.push(updatedSince);
       return events;
     },
     async scheduleCalendarEventBot(eventId, key, config) {
@@ -73,7 +75,7 @@ function fakeRecall() {
       return { ...events.find((e) => e.id === eventId)!, bots: [] };
     },
   };
-  return { recall, calendars, log, configs, setEvents: (e: RecallCalendarEvent[]) => (events = e) };
+  return { recall, calendars, log, configs, since, setEvents: (e: RecallCalendarEvent[]) => (events = e) };
 }
 
 async function signIn(server: Awaited<ReturnType<typeof testServer>>, email: string) {
@@ -315,11 +317,13 @@ describe('calendar sync', () => {
         meeting_url: `https://zoom.us/j/12345${day}`,
         raw: { summary: 'Coaching', status: 'confirmed', recurringEventId: 'coach', attendees: [{ email: REP, self: true, responseStatus: 'accepted' }, { email: 'coach@coaching.test' }] },
       });
-    t.fake.setEvents([gEvent(), weekly('w1', 23)]);
+    t.fake.setEvents([gEvent(), weekly('w1', 23), weekly('w2', 30)]);
     await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
-    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'scheduled']]);
-    // A recurring meeting gets a bot but no booking: it is not a sales call.
-    const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at FROM bookings ORDER BY starts_at')).rows;
+    // A recurring meeting is not a sales call: no bot, until the rep asks for one.
+    expect((await t.bots()).map((b) => b.event_id)).toEqual(['ev1']);
+    for (const id of ['w1', 'w2']) expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false, bot: true }, id)).status).toBe(200);
+    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'scheduled'], ['w2', 'scheduled']]);
+    const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at, hidden FROM bookings ORDER BY starts_at')).rows;
     expect((await bookings()).map((b) => b.prospect_email)).toEqual(['owner@roofing.test']);
 
     // A stranger can't, an unknown event is 404, and a one-off meeting has no series to skip.
@@ -329,14 +333,13 @@ describe('calendar sync', () => {
     expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'all' }, 'w1')).status).toBe(400);
 
     expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'series' }, 'w1')).status).toBe(200);
-    expect(t.fake.log.at(-1)).toBe('unbot w1');
-    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'removed']]);
+    expect(t.fake.log.slice(-2)).toEqual(['unbot w1', 'unbot w2']);
+    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['w1', 'removed'], ['w2', 'removed']]);
     expect((await bookings()).map((b) => [b.prospect_email, b.cancelled_at === null])).toEqual([['owner@roofing.test', true]]);
 
-    // The next meeting of the series syncs in skipped, and shows so.
-    t.fake.setEvents([gEvent(), weekly('w1', 23), weekly('w2', 30)]);
+    // They show as skipped, and a sync brings no bot back.
     await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
-    expect(t.fake.log.filter((l) => l.startsWith('bot w'))).toEqual(['bot w1 2026-12-23T21:00:00Z-https://zoom.us/j/1234523']);
+    expect(t.fake.log.filter((l) => l.startsWith('bot w'))).toHaveLength(2);
     const listed = (await t.call(t.rep, 'GET', 'cal1', 'events')).body.events.map((e: { id: string; decision: unknown; skipped: unknown; seriesId: unknown }) => [e.id, e.decision, e.skipped, e.seriesId]);
     expect(listed).toEqual([
       ['ev1', { record: true }, null, null],
@@ -347,14 +350,14 @@ describe('calendar sync', () => {
     // One meeting on its own, then undo both.
     expect((await t.call(t.rep, 'POST', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
     expect(t.fake.log.at(-1)).toBe('unbot ev1');
-    expect((await bookings()).map((b) => b.cancelled_at === null)).toEqual([false]);
+    expect((await bookings()).map((b) => [b.cancelled_at === null, b.hidden])).toEqual([[false, 'skipped']]);
     expect((await t.call(t.rep, 'DELETE', 'cal1', 'skip', { scope: 'series' }, 'w2')).status).toBe(200);
     expect(t.fake.log.filter((l) => l.startsWith('bot w')).slice(-2)).toEqual(['bot w1 2026-12-23T21:00:00Z-https://zoom.us/j/1234523', 'bot w2 2026-12-30T21:00:00Z-https://zoom.us/j/1234530']);
     expect((await t.call(t.rep, 'DELETE', 'cal1', 'skip', { scope: 'event' }, 'ev1')).status).toBe(200);
     expect((await t.bots()).every((b) => b.status === 'scheduled')).toBe(true);
   });
 
-  it('gives a group meeting a bot but no report, and lets the rep mark it either way', async () => {
+  it('gives a group meeting no bot and no report, and lets the rep mark it either way', async () => {
     const t = await setup();
     await t.connect();
     const panel = ['jmoore@repupgrade.test', 'a@one.test', 'b@two.test', 'c@three.test', 'd@four.test', 'e@five.test', 'f@six.test'];
@@ -362,9 +365,10 @@ describe('calendar sync', () => {
     const twoCompanies = gEvent({ id: 'g2', start_time: '2026-12-22T17:00:00Z', end_time: '2026-12-22T17:30:00Z', meeting_url: 'https://zoom.us/j/778' }, ['a@acme.test', 'b@other.test']);
     t.fake.setEvents([gEvent(), group, twoCompanies]);
     await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
-    const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at FROM bookings ORDER BY starts_at')).rows.map((b) => [b.prospect_email, b.cancelled_at === null]);
-    expect((await t.bots()).map((b) => [b.event_id, b.status])).toEqual([['ev1', 'scheduled'], ['g1', 'scheduled'], ['g2', 'scheduled']]);
-    expect(await bookings()).toEqual([['owner@roofing.test', true]]);
+    const bookings = async () => (await t.db.execute('SELECT prospect_email, cancelled_at, hidden FROM bookings ORDER BY starts_at')).rows.map((b) => [b.prospect_email, b.cancelled_at === null, b.hidden]);
+    const bots = async () => (await t.bots()).map((b) => [b.event_id, b.status]);
+    expect(await bots()).toEqual([['ev1', 'scheduled']]);
+    expect(await bookings()).toEqual([['owner@roofing.test', true, null]]);
     const listed = async () => (await t.call(t.rep, 'GET', 'cal1', 'events')).body.events.map((e: { id: string; salesCall: boolean; salesMark: boolean | null }) => [e.id, e.salesCall, e.salesMark]);
     expect(await listed()).toEqual([['ev1', true, null], ['g1', false, null], ['g2', false, null]]);
 
@@ -373,17 +377,85 @@ describe('calendar sync', () => {
     expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: true }, 'nope')).status).toBe(404);
     expect((await t.call(t.stranger, 'POST', 'cal1', 'sales', { sales: true }, 'g1')).status).toBe(404);
 
-    // Marked a sales call: a booking for its first outside guest. Marked not: the guessed one goes, its bot stays.
+    // Marked a sales call: a booking for its first outside guest. Marked not: the guessed one goes, with its bot,
+    // and leaves the lists, since its meeting was not cancelled.
     expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: true }, 'g2')).status).toBe(200);
     expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false }, 'ev1')).status).toBe(200);
-    expect(await bookings()).toEqual([['owner@roofing.test', false], ['a@acme.test', true]]);
-    expect((await t.bots()).every((b) => b.status === 'scheduled')).toBe(true);
+    expect(await bookings()).toEqual([['owner@roofing.test', false, 'not_sales'], ['a@acme.test', true, null]]);
+    expect(await bots()).toEqual([['ev1', 'removed'], ['g2', 'scheduled']]);
     expect(await listed()).toEqual([['ev1', false, false], ['g1', false, null], ['g2', true, true]]);
 
     // Back to the guess: ev1's booking returns, g2's goes.
     expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: null }, 'ev1')).status).toBe(200);
     expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: null }, 'g2')).status).toBe(200);
-    expect(await bookings()).toEqual([['owner@roofing.test', true], ['a@acme.test', false]]);
+    expect(await bookings()).toEqual([['owner@roofing.test', true, null], ['a@acme.test', false, 'not_sales']]);
+    expect(await bots()).toEqual([['ev1', 'scheduled'], ['g2', 'removed']]);
+
+    // A bot alone, when the rep asks for one.
+    expect((await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false, bot: true }, 'g1')).status).toBe(200);
+    expect((await bots()).at(-1)).toEqual(['g1', 'scheduled']);
+    expect(await bookings()).toHaveLength(2);
+  });
+
+  it('remembers a guest the rep ruled out, until a meeting with them is marked a sales call', async () => {
+    const t = await setup();
+    await t.connect();
+    const later = gEvent({ id: 'ev2', start_time: '2026-12-22T15:00:00Z', end_time: '2026-12-22T15:30:00Z', meeting_url: 'https://zoom.us/j/222' });
+    const other = gEvent({ id: 'ev3', start_time: '2026-12-23T15:00:00Z', end_time: '2026-12-23T15:30:00Z', meeting_url: 'https://zoom.us/j/333' }, ['ana@plumbing.test']);
+    const group = gEvent({ id: 'g1', start_time: '2026-12-21T15:00:00Z', end_time: '2026-12-21T15:30:00Z', meeting_url: 'https://zoom.us/j/444' }, ['ana@plumbing.test', 'b@two.test']);
+    const sync = () => t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    const sales = async () => (await t.call(t.rep, 'GET', 'cal1', 'events')).body.events.filter((e: { salesCall: boolean }) => e.salesCall).map((e: { id: string }) => e.id);
+    t.fake.setEvents([gEvent(), group, other]);
+    await sync();
+    // Ruling out a group call says nothing about a guest in it.
+    await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false }, 'g1');
+    await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false }, 'ev1');
+    expect(await sales()).toEqual(['ev3']);
+
+    t.fake.setEvents([gEvent(), group, other, later]);
+    await sync();
+    expect(await sales()).toEqual(['ev3']);
+    expect((await t.bots()).map((b) => b.event_id)).toEqual(['ev1', 'ev3']);
+
+    await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: true }, 'ev2');
+    expect((await t.bots()).at(-1)).toMatchObject({ event_id: 'ev2', status: 'scheduled' });
+    expect((await t.db.execute('SELECT email FROM not_sales_guests')).rows).toEqual([]);
+  });
+
+  it('keeps a booking-tool call with guests from two companies a sales call, and hides it when the rep says no', async () => {
+    const t = await setup();
+    await t.connect();
+    t.fake.setEvents([gEvent()]);
+    const sync = () => t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    await sync();
+    // The booking tool's delivery takes over the calendar's booking; then a guest from another company joins.
+    await t.db.execute("UPDATE bookings SET booking_key = 'id:tool-1'");
+    t.fake.setEvents([gEvent({}, ['owner@roofing.test', 'partner@other.test'])]);
+    await sync();
+    const booking = async () => (await t.db.execute('SELECT cancelled_at, hidden FROM bookings')).rows.map((b) => [b.cancelled_at === null, b.hidden]);
+    expect(await booking()).toEqual([[true, null]]);
+    expect((await t.bots())[0]!.status).toBe('scheduled');
+    await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: false }, 'ev1');
+    expect(await booking()).toEqual([[false, 'not_sales']]);
+    await t.call(t.rep, 'POST', 'cal1', 'sales', { sales: null }, 'ev1');
+    expect(await booking()).toEqual([[true, null]]);
+  });
+
+  it('settles bookings and bots from before the rule: off the lists, not shown as cancelled', async () => {
+    const t = await setup();
+    await t.connect();
+    t.fake.setEvents([gEvent()]);
+    const changed = { event: 'calendar.sync_events', data: { calendar_id: 'cal1', last_updated_ts: '2026-12-16T11:00:00Z' } };
+    await t.webhook(changed);
+    await t.webhook(changed);
+    // The first change after a start reads every meeting, the next only what changed.
+    expect(t.fake.since).toEqual([undefined, '2026-12-16T11:00:00Z']);
+    // Before: ruled out by being cancelled, with its bot still going.
+    await t.db.execute("UPDATE bookings SET cancelled_at = '2026-12-16T00:00:00.000Z'");
+    t.fake.setEvents([gEvent({}, ['a@one.test', 'b@two.test', 'c@three.test', 'd@four.test'])]);
+    await t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
+    expect((await t.db.execute('SELECT hidden FROM bookings')).rows[0]!.hidden).toBe('not_sales');
+    expect((await t.bots())[0]!.status).toBe('removed');
   });
 
   it('makes a booking with a report from a hand-sent invite, and follows its moves and cancel', async () => {

@@ -15,6 +15,7 @@ import {
   guessMapping,
   PLAYBOOK_TEMPLATES,
   PRACTICE_VOICE_PATHS,
+  RUN_STALLED_MS,
   SERVICE_TEMPLATES,
   typedSite,
 } from '@prepwon/domain';
@@ -154,7 +155,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
-export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable() });
+export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable(), bot: z.boolean().optional() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
@@ -486,7 +487,7 @@ export function createHandlers({
       if (action === 'sales' && eventId && a.method === 'POST') {
         const b = await readBody(request, calendarSalesInput);
         if ('error' in b) return b.error;
-        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales))
+        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales, b.data.bot))
           ? json({ ok: true })
           : json({ error: 'not_found', message: 'No upcoming meeting with that id on this calendar' }, 404);
       }
@@ -593,10 +594,12 @@ export function createHandlers({
         if (!website) return json({ error: 'invalid', message: "Type the business's own website, like ridgeroofing.com." }, 400);
         if (!(await siteExists(new URL(website).hostname))) return json({ error: 'invalid', message: 'There is no website at that address. Check the spelling.' }, 400);
       }
-      // Claim the report: a second press while it runs finds it researching and starts nothing.
+      // Claim the report, noting the status it had: a second press while it runs finds it researching and starts nothing.
+      // One a server restart cut off can be claimed again once it has stood still for a while.
+      const now = Date.now();
       const claimed = await db.execute({
-        sql: "UPDATE reports SET status = 'researching', updated_at = ? WHERE booking_id = ? AND status != 'researching' RETURNING id",
-        args: [new Date().toISOString(), bookingId],
+        sql: "UPDATE reports SET status = 'researching', run = json_object('was', CASE status WHEN 'researching' THEN coalesce(json_extract(run, '$.was'), 'incomplete') ELSE status END), updated_at = ? WHERE booking_id = ? AND (status != 'researching' OR updated_at < ?) RETURNING id",
+        args: [new Date(now).toISOString(), bookingId, new Date(now - RUN_STALLED_MS).toISOString()],
       });
       if (row.status != null && !claimed.rows[0]) return json({ error: 'running', message: 'This report is being made' }, 409);
       if (website) {

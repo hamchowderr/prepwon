@@ -241,24 +241,44 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
   const pages = page.getByRole("navigation", { name: "Your Next Calls Pages" });
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
-    const before = await height();
     await expect(pages.getByText("1 to 6 of 15")).toBeVisible();
+    // Where the industries start, from the top of the page.
+    const below = () => page.getByRole("group", { name: "Any Industry" }).evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
+    const before = await below();
     await expect(pages.getByRole("button", { name: "Previous Calls" })).toBeDisabled();
     await pages.getByRole("button", { name: "Next Calls" }).click();
     await expect(next.getByRole("radio")).toHaveCount(6);
-    expect(await height()).toBe(before);
+    expect(await below()).toBe(before);
     await pages.getByRole("button", { name: "Next Calls" }).click();
     await expect(pages.getByText("13 to 15 of 15")).toBeVisible();
     await expect(next.getByRole("radio")).toHaveCount(3);
     await expect(pages.getByRole("button", { name: "Next Calls" })).toBeDisabled();
-    expect(await height()).toBe(before);
+    expect(await below()).toBe(before);
     if (shots) await page.screenshot({ path: `${shots}/prospects-last-${width}.png`, fullPage: true });
     await expect(card.getByText("Prepwon plays Dana Ortiz")).toBeVisible();
     await pages.getByRole("button", { name: "Previous Calls" }).click();
     await pages.getByRole("button", { name: "Previous Calls" }).click();
   }
   await expect(page.getByText("Prospect 15")).toHaveCount(0);
+  // Typing finds a prospect on a later page, by business or by person, and industries too.
+  const search = page.getByRole("searchbox", { name: "Search Prospects And Industries" });
+  const anyIndustry = page.getByRole("group", { name: "Any Industry" });
+  await search.fill("prospect 14");
+  await expect(next.getByRole("radio")).toHaveCount(1);
+  await expect(pages).toHaveCount(0);
+  await expect(anyIndustry).toHaveCount(0);
+  if (shots) await page.screenshot({ path: `${shots}/prospects-search.png`, fullPage: true });
+  await next.getByText("Prospect 14").click();
+  await expect(page.getByRole("region", { name: "Prospect 14 Dental Care" })).toBeVisible();
+  await search.fill("dana");
+  await expect(next.getByRole("radio", { name: /^Ridge Roofing Co/ })).toHaveCount(1);
+  await search.fill("dental");
+  await expect(pages.getByText("1 to 6 of 14")).toBeVisible();
+  await expect(anyIndustry.getByRole("radio")).toHaveCount(1);
+  if (shots) await page.screenshot({ path: `${shots}/prospects-search-both.png`, fullPage: true });
+  await search.fill("zzz");
+  await expect(page.getByText("Nothing matches “zzz”.")).toBeVisible();
+  await search.fill("");
   // An industry still has its moods.
   await page.getByRole("group", { name: "Any Industry" }).getByText("Trucking").click();
   await expect(page.getByRole("radiogroup", { name: "Owner's Mood" })).toBeVisible();

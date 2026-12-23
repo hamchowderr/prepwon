@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { ReportRunStatus } from "@/components/app/report-run";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
 import { NEXT_STEP_QUESTION, type PracticeMisses } from "@/lib/practice";
@@ -37,6 +38,7 @@ export function ReportChip({ call }: { call: BookedCall }) {
   const status = call.report?.status;
   if (status === "ready") return <Chip tone="good">Report Ready</Chip>;
   if (status === "incomplete") return <Chip tone="warn">Report Incomplete</Chip>;
+  if (call.report?.stalled) return <Chip tone="warn">Report Stopped</Chip>;
   if (status === "researching") return <Chip tone="accent">Researching</Chip>;
   return <Chip>No Report Yet</Chip>;
 }
@@ -147,12 +149,12 @@ export function ReportView({
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
       {call.bot?.status === "scheduled" && !call.over && (
-        <Link href={`/app/live/${call.bot.callId}`} className={cn(primaryAction, "max-sm:px-3")}>
+        <Link href={`/app/live/${call.bot.callId}`} className={cn(primaryAction, "max-sm:px-2")}>
           Open Live Call
         </Link>
       )}
       {practice && !call.cancelledAt && !call.over && (
-        <Link href={`/app/practice/${call.bookingId}`} className={cn(secondaryAction, "max-sm:px-3")}>
+        <Link href={`/app/practice/${call.bookingId}`} className={cn(secondaryAction, "max-sm:px-2")}>
           Practice This Call
         </Link>
       )}
@@ -205,6 +207,8 @@ export function ReportView({
       </div>
 
       {askWebsite}
+
+      <ReportRunStatus call={call} />
 
       {afterCall ? (
         <Tabs defaultValue={call.over || !report ? "after" : "report"} className="gap-4">
@@ -512,13 +516,7 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
 function NoReport({ call }: { call: BookedCall }) {
   return (
     <div className="flex flex-col gap-4">
-      <Panel className="p-5">
-        <p className="m-0 text-[0.9375rem] text-pw-ink2">
-          {call.report?.status === "researching"
-            ? "Prepwon is researching this business. The report fills in here when it is done."
-            : "This booking has no report yet."}
-        </p>
-      </Panel>
+      {call.report?.status !== "researching" && <p className="m-0 text-[0.9375rem] text-pw-ink2">This booking has no report yet.</p>}
     </div>
   );
 }
