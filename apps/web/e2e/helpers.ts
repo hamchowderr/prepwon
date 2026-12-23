@@ -67,6 +67,22 @@ export async function seedPastCall(company: string) {
   }
 }
 
+/** What the server does once the notes from typed words are written. */
+export async function finishTypedNotes(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const notes = { summary: "Dana wants both crews full by spring.", goal: null, problems: [], agreed: [], nextSteps: [], openQuestions: [] };
+    await (await control.openOrgDb(org.id)).execute({
+      sql: "UPDATE call_notes SET status = 'ready', notes = ?, updated_at = ? WHERE booking_id = 'bk1'",
+      args: [JSON.stringify(notes), new Date().toISOString()],
+    });
+  } finally {
+    control.close();
+  }
+}
+
 /** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. */
 export async function seedCallNotes(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;

@@ -12,6 +12,8 @@ export type CallNotesStatus = "transcribing" | "writing" | "ready" | "failed";
 export interface CallNotes {
   status: CallNotesStatus;
   error: string | null;
+  /** What the rep typed, when there was no recording. */
+  typed: string | null;
   notes: {
     summary: string;
     goal: string | null;
@@ -50,6 +52,7 @@ export async function callNotesFor(db: Client, bookingId: string): Promise<CallN
   return {
     status: r.status as CallNotesStatus,
     error: str(r.error),
+    typed: str(r.typed),
     notes: parse<CallNotes["notes"]>(r.notes),
     followUp: str(r.follow_up) as CallNotes["followUp"],
     crm: str(r.crm) as CallNotes["crm"],

@@ -86,7 +86,7 @@ const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ..
 /** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it. */
 const payUrlFor = (f: FollowUp | null) => (f?.pay && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
 
-async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request): Promise<unknown> {
   try {
     return await request.json();
   } catch {

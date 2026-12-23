@@ -136,7 +136,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         price: typeof s.price === 'number' ? s.price : null,
       }));
       const recorded = (
-        await db.execute({ sql: 'SELECT transcript, notes FROM call_notes WHERE booking_id = ? AND transcript IS NOT NULL ORDER BY created_at DESC LIMIT 1', args: [bookingId] })
+        await db.execute({ sql: 'SELECT transcript, typed, notes FROM call_notes WHERE booking_id = ? AND (transcript IS NOT NULL OR typed IS NOT NULL) ORDER BY created_at DESC LIMIT 1', args: [bookingId] })
       ).rows[0];
       const prospectName = payload.prospectName ?? str(b.prospect_email) ?? 'there';
       return {
@@ -147,6 +147,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         services,
         notes: parse<CallNotes>(recorded?.notes),
         transcript: str(recorded?.transcript),
+        typed: str(recorded?.typed),
       };
     },
 

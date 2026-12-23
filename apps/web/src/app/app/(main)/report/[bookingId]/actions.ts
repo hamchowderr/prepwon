@@ -4,7 +4,7 @@ import { type OutcomeErrors, type OutcomeFields, parseOutcome } from "@prepwon/d
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { rerunReport } from "@/lib/server/calls";
+import { rerunReport, sendTypedNotes } from "@/lib/server/calls";
 import { saveOutcome } from "@/lib/server/deals";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
@@ -30,6 +30,18 @@ export async function recordOutcome(prev: OutcomeState, form: FormData): Promise
   revalidatePath(`/app/report/${bookingId}`);
   revalidatePath("/app/deals");
   return { errors: {}, fields, saved: true };
+}
+
+/** Writes the call's notes and its page from what the rep typed. */
+export async function writeFromNotes(_: { error: string | null; text: string }, form: FormData): Promise<{ error: string | null; text: string }> {
+  const { org } = await requireOrg();
+  const bookingId = String(form.get("bookingId") ?? "");
+  const text = String(form.get("text") ?? "").trim();
+  if (!text) return { error: "Write what was said on the call first.", text };
+  const done = await sendTypedNotes(org.id, bookingId, text, (await headers()).get("cookie"));
+  if ("error" in done) return { error: done.error, text };
+  revalidatePath(`/app/report/${bookingId}`);
+  return { error: null, text };
 }
 
 /** Runs a booking's report again, for a report with gaps; the page shows Researching until it is done. */

@@ -103,6 +103,14 @@ export async function nextCall(db: Client, now: Date = new Date()): Promise<Book
 /** How long before its start a call counts as live, and how long after. */
 export const LIVE_WINDOW = { beforeMs: 15 * 60 * 1000, afterMs: 2 * 60 * 60 * 1000 };
 
+/** The call has started and no recording of it will come: no bot was going, or the time it had to finish is over. */
+export function noRecordingComing(call: Pick<BookedCall, "startsAt" | "cancelledAt" | "bot">, now: Date = new Date()): boolean {
+  if (call.cancelledAt) return false;
+  if (!call.startsAt) return call.bot?.status !== "scheduled";
+  const since = now.getTime() - Date.parse(call.startsAt);
+  return since > (call.bot?.status === "scheduled" ? LIVE_WINDOW.afterMs : 0);
+}
+
 /** The meeting platform's name from its link, for display. */
 export function platformName(url: string | null): string | null {
   if (!url) return null;
@@ -132,4 +140,20 @@ export async function rerunReport(
     return { error: body.error === "cancelled" ? "This meeting was cancelled." : "This report is being made right now." };
   }
   return { error: "The report could not be started again. Try again in a moment." };
+}
+
+/** Sends what the rep typed about a call with no recording; the API server writes the notes and the page in the background. */
+export async function sendTypedNotes(
+  orgId: string,
+  bookingId: string,
+  text: string,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<{ ok: true } | { error: string }> {
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/notes`, { method: "POST", cookie, body: JSON.stringify({ text }) }, env, fetcher);
+  if (res.ok) return { ok: true };
+  const body = (await res.json().catch(() => ({}))) as { message?: string };
+  // A too long note and a second press say what is wrong; anything else is worth another try.
+  return { error: [400, 409].includes(res.status) && body.message ? `${body.message}.` : "Your notes could not be saved. Try again in a moment." };
 }

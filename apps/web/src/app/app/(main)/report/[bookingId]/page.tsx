@@ -7,8 +7,9 @@ import { runReportAgain } from "./actions";
 import { Chip, Panel, PanelHead } from "@/components/app/parts";
 import { PracticeCallsPanel } from "@/components/app/practice-review";
 import { ReportView } from "@/components/app/report-view";
+import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
-import { bookedCall } from "@/lib/server/calls";
+import { bookedCall, noRecordingComing } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
@@ -81,11 +82,15 @@ export default async function BookingReportPage({
         {rerun === "failed" && <p className="m-0 text-xs text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
       </div>
     ) : null;
+  // With no recording to write from, the rep's own words are what the notes and the page come from.
+  const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
+  const writing = notes?.status === "writing" && !followUp?.followUp;
   const afterCall = (
     <>
+      {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
       {outcome}
       {notes && <CallNotesPanel notes={notes} />}
-      {res.status !== 503 && <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />}
+      {res.status !== 503 && !writing && <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} />}
     </>
   );
   return (

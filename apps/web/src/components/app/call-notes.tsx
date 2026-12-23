@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CallNotes, Notice } from "@/lib/server/call-notes";
 import { LocalTime } from "./local-time";
 import { Chip, Panel, PanelHead } from "./parts";
+import { Refresh } from "./refresh";
 
 const STATUS: Record<CallNotes["status"], { tone: "good" | "warn" | "plain" | "accent"; label: string }> = {
   transcribing: { tone: "plain", label: "Transcribing" },
@@ -34,7 +35,12 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
       <PanelHead id="call-notes-title" title="Call Notes" aside={<Chip tone={s.tone}>{s.label}</Chip>} />
       <div className="flex flex-col gap-4 px-4 pb-5 sm:px-5">
         {notes.status === "transcribing" || notes.status === "writing" ? (
-          <p className="m-0 text-sm text-pw-ink2">The recording is being turned into notes. They show here when they are ready.</p>
+          <>
+            <Refresh seconds={5} />
+            <p className="m-0 text-sm text-pw-ink2">
+              {notes.typed ? "Prepwon is writing the notes and the page for your prospect from what you typed." : "The recording is being turned into notes."} They show here when they are ready.
+            </p>
+          </>
         ) : null}
         {notes.status === "failed" && <p className="m-0 text-sm text-pw-ink2">{notes.error ?? "The notes could not be written from this call."}</p>}
         {n && (

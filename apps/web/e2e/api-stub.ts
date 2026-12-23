@@ -1,4 +1,6 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { openControlDb } from "@prepwon/db";
 import {
   applyExtraction,
   type BlockKey,
@@ -360,6 +362,24 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (req.method === "POST" && /^\/orgs\/[^/]+\/bookings\/[^/]+\/report$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(202, { status: "researching" });
+    }
+    // Typed notes: the real server marks the call's notes as being written, then drafts the page from them.
+    const typed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/notes$/);
+    if (req.method === "POST" && typed) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, org, bookingId] = typed as unknown as [string, string, string];
+      const data = process.env.PREPWON_E2E_DATA!;
+      const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+      try {
+        const at = new Date().toISOString();
+        await (await control.openOrgDb(org)).execute({
+          sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, typed, created_at, updated_at) VALUES (?, 'booking', ?, '', 'writing', ?, ?, ?)",
+          args: [`typed-${bookingId}`, bookingId, (JSON.parse(body) as { text: string }).text, at, at],
+        });
+      } finally {
+        control.close();
+      }
+      return send(202, { status: "writing" });
     }
     const fu = url.pathname.match(/^\/orgs\/([^/]+)\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
     if (fu) {
