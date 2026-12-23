@@ -182,3 +182,16 @@ describe('speechFrom', () => {
     expect(speechFrom(null)).toBeNull()
   })
 })
+
+describe('recordings', () => {
+  it('reads one with its media, and deletes it', async () => {
+    const { fn, seen } = fakeFetch([json({ id: 'r1', media_shortcuts: { video_mixed: { data: { download_url: 'https://media.test/r1.mp4' } } } }), new Response(null, { status: 204 })])
+    const client = new RecallClient({ apiKey: 'k', fetch: fn })
+    expect((await client.getRecording('r1')).media_shortcuts?.video_mixed?.data?.download_url).toBe('https://media.test/r1.mp4')
+    await client.deleteRecording('r1')
+    expect(seen.map((s) => [s.init.method, s.url])).toEqual([
+      ['GET', 'https://us-west-2.recall.ai/api/v1/recording/r1/'],
+      ['DELETE', 'https://us-west-2.recall.ai/api/v1/recording/r1/'],
+    ])
+  })
+})

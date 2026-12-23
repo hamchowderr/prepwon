@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CallNotes, Notice } from "@/lib/server/call-notes";
 import { LocalTime } from "./local-time";
 import { Chip, Panel, PanelHead } from "./parts";
+import { RealCallPlayer } from "./real-call-sound";
 import { Refresh } from "./refresh";
 
 const STATUS: Record<CallNotes["status"], { tone: "good" | "warn" | "plain" | "accent"; label: string }> = {
@@ -25,7 +26,7 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-/** The notes written from the call's recording, on its report. */
+/** The notes written from the call's recording, on its report. The recording plays from here until there is a review to play it from. */
 export function CallNotesPanel({ notes }: { notes: CallNotes }) {
   const s = STATUS[notes.status];
   const n = notes.notes;
@@ -43,6 +44,7 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
           </>
         ) : null}
         {notes.status === "failed" && <p className="m-0 text-sm text-pw-ink2">{notes.error ?? "The notes could not be written from this call."}</p>}
+        {!notes.review?.content && <RealCallPlayer />}
         {n && (
           <>
             <p className="m-0 text-sm text-pw-ink">{n.summary}</p>

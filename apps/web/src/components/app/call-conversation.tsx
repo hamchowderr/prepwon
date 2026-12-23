@@ -1,17 +1,11 @@
 "use client";
 
 import type { Line } from "@prepwon/domain";
-import { LoaderCircle, Play, Trash2 } from "lucide-react";
+import { LoaderCircle, Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clock } from "@/lib/practice";
-import { cn } from "@/lib/utils";
-import { Panel, PanelHead, secondaryAction } from "./parts";
-
-/** Where a call's sound stands. `recording` lasts until its file is written, a few seconds after the call. */
-export type SoundState = "recording" | "ready" | "failed" | "deleted";
-
-/** What the server answers for a call's sound. `offset`: how many seconds into the call it begins. */
-type Sound = { state: "ready"; url: string; offset: number } | { state: Exclude<SoundState, "ready"> | "unreached" };
+import { CallPlayer, getSound, type Sound, type SoundState } from "./call-player";
+import { Panel, PanelHead } from "./parts";
 
 const NO_SOUND: Record<"failed" | "deleted" | "unreached", string> = {
   failed: "The sound of this call was not saved. Its words are below.",
@@ -28,9 +22,7 @@ export function CallConversation({ lines, sound: kept }: { lines: Line[]; sound:
   const address = kept?.address;
 
   const load = useCallback(async () => {
-    if (!address) return;
-    const res = await fetch(address).catch(() => null);
-    setSound(res?.ok ? ((await res.json()) as Sound) : { state: "unreached" });
+    if (address) setSound(await getSound(address));
   }, [address]);
   useEffect(() => void load(), [load]);
   useEffect(() => {
@@ -52,7 +44,7 @@ export function CallConversation({ lines, sound: kept }: { lines: Line[]; sound:
       {address && (
         <div className="px-4 pb-3 sm:px-5">
           {ready ? (
-            <Player ref={player} url={ready.url} address={address} onDeleted={() => setSound({ state: "deleted" })} />
+            <CallPlayer ref={player} url={ready.url} address={address} onDeleted={() => setSound({ state: "deleted" })} stays="The words and the review stay." />
           ) : (
             <p className="m-0 flex items-center gap-2 text-sm text-pw-ink2" role="status">
               {sound === null || sound.state === "recording" ? (
@@ -88,46 +80,5 @@ export function CallConversation({ lines, sound: kept }: { lines: Line[]; sound:
         })}
       </ol>
     </Panel>
-  );
-}
-
-function Player({ ref, url, address, onDeleted }: { ref: React.Ref<HTMLAudioElement>; url: string; address: string; onDeleted: () => void }) {
-  const [asking, ask] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function remove() {
-    setFailed(false);
-    const res = await fetch(address, { method: "DELETE" }).catch(() => null);
-    if (res?.ok) onDeleted();
-    else setFailed(true);
-  }
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <div className="flex w-full flex-wrap items-center gap-2">
-        {/* The words are the lines below. */}
-        <audio ref={ref} src={url} controls preload="metadata" aria-label="The Call's Sound" className="h-10 w-full max-w-sm min-w-0 dark:scheme-dark" />
-        {!asking && (
-          <button type="button" onClick={() => ask(true)} className="flex min-h-10 cursor-pointer items-center gap-1.5 px-1 text-sm font-semibold text-pw-ink2 hover:text-pw-ink">
-            <Trash2 className="size-4" aria-hidden="true" />
-            Delete Sound
-          </button>
-        )}
-      </div>
-      {asking && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-pw-ink2">
-          Delete the sound for good? The words and the review stay.
-          <button type="button" onClick={remove} className={cn(secondaryAction, "text-pw-warn")}>
-            Delete
-          </button>
-          <button type="button" onClick={() => ask(false)} className={secondaryAction}>
-            Keep It
-          </button>
-        </div>
-      )}
-      {failed && (
-        <p className="m-0 text-sm text-pw-warn" role="alert">
-          The sound was not deleted. Try again in a moment.
-        </p>
-      )}
-    </div>
   );
 }

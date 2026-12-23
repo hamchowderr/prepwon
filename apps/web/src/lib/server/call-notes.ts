@@ -1,5 +1,5 @@
 import type { ControlDb } from "@prepwon/db";
-import type { CallReview } from "@prepwon/domain";
+import type { CallReview, Line } from "@prepwon/domain";
 import { forward } from "./api";
 import { STUCK_MS } from "./practice";
 
@@ -27,6 +27,10 @@ export interface CallNotes {
   } | null;
   followUp: "drafted" | "kept" | "skipped" | "failed" | null;
   crm: "written" | "skipped" | "failed" | null;
+  /** The bot recorded it, and nobody deleted that. */
+  recorded: boolean;
+  /** Everything said, with each side marked. Empty before the recording is done, and on calls from before lines were kept. */
+  lines: Line[];
   /** The call checked for what practice checks. Null before it starts, and on calls from before there were reviews. */
   review: { status: "writing" | "ready" | "failed" | "skipped"; content: CallReview | null } | null;
 }
@@ -69,6 +73,8 @@ export async function callNotesFor(db: Client, bookingId: string, now = Date.now
     notes: parse<CallNotes["notes"]>(r.notes),
     followUp: str(r.follow_up) as CallNotes["followUp"],
     crm: str(r.crm) as CallNotes["crm"],
+    recorded: r.recording_id !== null && r.recording_deleted_at === null,
+    lines: parse<Line[]>(r.lines) ?? [],
     review: reviewOf(r, now),
   };
 }

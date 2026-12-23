@@ -551,6 +551,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       res.writeHead(range ? 206 : 200, { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range && { "content-range": `bytes ${from}-${to}/${file.length}` }) });
       return void res.end(file.subarray(from, to + 1));
     }
+    // A real call's recording, from its start.
+    if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/recording$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "DELETE") return send(204, null);
+      return send(200, { state: "ready", url: `http://${req.headers.host}/silence.wav`, offset: 0 });
+    }
     const heard = url.pathname.match(/^\/orgs\/[^/]+\/practice\/([^/]+)\/audio$/);
     if (heard) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });

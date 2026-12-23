@@ -91,3 +91,42 @@ test("a real call's failed review can be written again, and says so when it cann
   // The test's API server has no such call to write.
   await expect(review.getByText("The review could not be started again.", { exact: false })).toBeVisible();
 });
+
+test("a recorded call plays from its report, and from a quote's moment", async ({ page }) => {
+  const company = `Recorded Agency ${Date.now()}`;
+  await signUp(page, `recorded-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company, "ready", true);
+  await page.goto(`${base()}/app/report/bk1`);
+  const review = page.getByRole("region", { name: "Real Call Review" });
+  const sound = page.getByLabel("The Call's Sound");
+  await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
+  await expect(sound).toHaveCount(0);
+  // Only the quote whose line is known has a moment.
+  await expect(review.getByRole("button", { name: /^Hear It/ })).toHaveCount(1);
+  await review.getByRole("button", { name: "Hear It · 0:04" }).click();
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(4);
+  await sound.evaluate((a: HTMLAudioElement) => a.pause());
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `recording at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/recording-${width}.png`, fullPage: true });
+    // Sized to what it says, not to the page.
+    expect((await review.boundingBox())!.width).toBeLessThanOrEqual(768);
+  }
+  await review.getByRole("button", { name: "Delete Sound" }).click();
+  await review.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(review.getByText("The recording was deleted.")).toBeVisible();
+  await expect(review.getByRole("button", { name: /^Hear It/ })).toHaveCount(0);
+});
+
+test("a call with no recording shows no player", async ({ page }) => {
+  const company = `Unrecorded Agency ${Date.now()}`;
+  await signUp(page, `unrecorded-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await expect(page.getByRole("region", { name: "Real Call Review" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Play The Call|Hear It)/ })).toHaveCount(0);
+});
