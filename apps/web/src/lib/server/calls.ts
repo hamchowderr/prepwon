@@ -256,6 +256,22 @@ export async function addBot(
   return { error: res.status === 409 && body.message ? body.message : BOT_FAILED };
 }
 
+export type RemovedCalls = { ok: true } | { error: string };
+
+/** Asks the API server to take calls off the lists, or with `undo` to put them back. Their data stays. */
+export async function removeCalls(
+  orgId: string,
+  ids: string[],
+  options: { notSales?: boolean; undo?: boolean },
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<RemovedCalls> {
+  const res = await forward(`/orgs/${orgId}/bookings/remove`, { method: "POST", cookie, body: JSON.stringify({ ids, ...options }) }, env, fetcher);
+  if (res.ok) return { ok: true };
+  return { error: options.undo ? "This could not be undone. Try again in a moment." : "This could not be removed. Try again in a moment." };
+}
+
 /** The bot as a Calls row draws it. */
 export function rowBot(call: BookedCall): RowBot {
   const bot = call.bot;

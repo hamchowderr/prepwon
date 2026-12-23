@@ -139,7 +139,8 @@ export async function applyIntake(
     const found = id ? await find(`id:${id}`) : intake.event === 'cancelled' ? await find(bookingKey(intake.booking)) : null;
     if (!found) return { status: 'ignored', bookingId: null, missing: [] };
     const { rowsAffected } = await db.execute({
-      sql: 'UPDATE bookings SET cancelled_at = ?, hidden = NULL WHERE id = ? AND cancelled_at IS NULL',
+      // A call the rep removed stays off their lists.
+      sql: "UPDATE bookings SET cancelled_at = ?, hidden = CASE hidden WHEN 'removed' THEN hidden END WHERE id = ? AND cancelled_at IS NULL",
       args: [now().toISOString(), found.id],
     });
     if (rowsAffected) hooks.changed(found.id, 'cancelled');
@@ -158,7 +159,8 @@ export async function applyIntake(
     const meetingUrl = booking.meetingUrl || earlier.meetingUrl;
     if (earlier.startsAt === startsAt && earlier.meetingUrl === meetingUrl) return { status: 'repeated', bookingId: earlier.id, missing: [] };
     await db.execute({
-      sql: `UPDATE bookings SET starts_at = ?, meeting_url = ?, payload = ?, booking_key = ?, cancelled_at = NULL, hidden = NULL WHERE id = ?`,
+      sql: `UPDATE bookings SET starts_at = ?, meeting_url = ?, payload = ?, booking_key = ?,
+            cancelled_at = CASE hidden WHEN 'removed' THEN cancelled_at END, hidden = CASE hidden WHEN 'removed' THEN hidden END WHERE id = ?`,
       args: [startsAt, meetingUrl, JSON.stringify(booking), key, earlier.id],
     });
     hooks.changed(earlier.id, 'moved');
