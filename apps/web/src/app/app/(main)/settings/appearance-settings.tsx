@@ -104,12 +104,12 @@ function Colors({ id, label, value, preset, onChange }: { id: string; label: str
 /** Each font written in itself. `spans` keeps every row full. */
 function Fonts({ id, label, value, list, spans, onChange }: { id: string; label: string; value: string; list: readonly { id: string; label: string }[]; spans: (index: number) => string; onChange: (value: string) => void }) {
   return (
-    <Choices id={id} label={label} value={value} onChange={onChange} className="flex-1" grid="grid-cols-6 sm:grid-cols-12">
+    <Choices id={id} label={label} value={value} onChange={onChange} className="flex-1" grid="grid-cols-6 sm:grid-cols-12 lg:max-xl:grid-cols-6">
       {[{ id: "default", label: "Default" }, ...list].map((f, i) => (
         <ToggleGroupItem
           key={f.id}
           value={f.id}
-          className={cn(tile, "min-h-11 text-center text-[0.8125rem] leading-tight whitespace-normal", spans(i))}
+          className={cn(tile, "min-h-11 px-1 text-center text-[0.8125rem] leading-tight whitespace-normal", spans(i))}
           style={f.id === "default" ? undefined : { fontFamily: `var(--font-${f.id})` }}
         >
           {f.label}
@@ -150,7 +150,7 @@ export function AppearanceSettings() {
             label="Font"
             value={appearance.font}
             list={FONTS}
-            spans={(i) => cn(i < 4 ? "col-span-3" : "col-span-2 sm:col-span-4")}
+            spans={(i) => cn(i < 4 ? "col-span-3" : "col-span-2 sm:col-span-4 lg:max-xl:col-span-2")}
             onChange={(font) => update({ font: font as Appearance["font"] })}
           />
           <Fonts
