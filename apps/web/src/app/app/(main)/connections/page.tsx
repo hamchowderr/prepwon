@@ -2,19 +2,21 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { subAccountStore } from "@prepwon/db";
 import { CalendarAccounts, TeamCalendars } from "@/components/app/calendar-accounts";
 import { ChatAccount } from "@/components/app/chat-accounts";
 import { Chip, Logo, PageTitle, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
+import { SubAccountPicker } from "@/components/app/sub-account-picker";
 import { isPlatform } from "@/lib/calendars";
 import { directory, openCard, PROVIDER_TOOLS } from "@/lib/connection-directory";
 import { loadCalendars } from "@/lib/server/calendars";
-import { type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
+import { checkHighLevel, type ConnectionState, composioFromEnv, connectionStates, crmStates, type Provider } from "@/lib/server/connections";
 import { isChatPlatform, loadChatChannels } from "@/lib/server/notice-channels";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
 import { cn } from "@/lib/utils";
-import { connectTool, disconnectTool } from "./actions";
+import { connectTool, disconnectTool, pickSubAccount } from "./actions";
 import { Directory } from "./directory";
 
 export const metadata: Metadata = { title: "Connections" };
@@ -24,7 +26,7 @@ export const dynamic = "force-dynamic";
 const INFO: Record<Provider, { does: string; asks?: string; lost: string }> = {
   gohighlevel: {
     does: "Reads contacts and opportunities. Writes notes and stages you allow.",
-    asks: "GoHighLevel asks for a Location ID only if your agency has several sub-accounts.",
+    asks: "Leave the Agency Location ID box empty. If you connect several sub-accounts, you choose one here by name.",
     lost: "Reconnect to keep notes flowing.",
   },
   hubspot: { does: "Adds each report and your call notes to the matching contact, and a new contact when there is none.", lost: "Reconnect to keep notes flowing." },
@@ -65,6 +67,8 @@ function noticeFor(params: Record<string, string | string[] | undefined>, states
   const back = states.find((s) => s.provider === one("back"));
   if (!back) return null;
   const { name } = PROVIDER_TOOLS[back.provider];
+  // The card itself says what is wrong and what to do.
+  if ("problem" in back && back.problem) return null;
   return back.state === "connected" ? { tone: "good", text: `${name} is connected.` } : { tone: "warn", text: `The ${name} sign-in did not finish. Try again.` };
 }
 
@@ -77,12 +81,21 @@ function Banner({ tone, children }: { tone: Notice["tone"] | "plain"; children: 
   );
 }
 
+/** What a finished sign-in that can't be used needs, in words. */
+const PROBLEM = {
+  choose: "You're signed in. Choose the sub-account Prepwon should use.",
+  inactive: "GoHighLevel says this agency is not active. Reconnect and sign in to the agency you use now.",
+  failed: "GoHighLevel did not answer. Reload the page to check again, or reconnect.",
+};
+
 /** A tool the company signs in to once: what it does, and its button. */
 function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
   const { does, asks, lost } = INFO[state.provider];
   const { name } = PROVIDER_TOOLS[state.provider];
   const connected = state.state === "connected";
   const linked = connected || state.state === "needs-attention";
+  const problem = linked ? state.problem : undefined;
+  const choices = (linked && state.choices) || [];
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-pw-line px-4 py-4 sm:px-5">
       <div className="min-w-[14rem] flex-1 leading-snug">
@@ -92,12 +105,24 @@ function SignIn({ state, owner }: { state: ConnectionState; owner: boolean }) {
           <p className={cn("m-0 mt-1 text-sm", connected ? "text-pw-ink3" : "font-semibold text-pw-warn")}>
             {connected
               ? `Connected ${new Date(state.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
-              : `The sign-in stopped working. ${lost}`}
+              : problem
+                ? PROBLEM[problem]
+                : `The sign-in stopped working. ${lost}`}
           </p>
+        )}
+        {linked && state.subAccount && (
+          <p className="m-0 mt-1 text-sm text-pw-ink2">
+            Sub-Account: <strong className="text-pw-ink">{state.subAccount.name}</strong>
+          </p>
+        )}
+        {owner && choices.length > 1 && linked && (
+          <div className="mt-3">
+            <SubAccountPicker key={state.subAccount?.id ?? ""} action={pickSubAccount} choices={choices} current={state.subAccount?.id} />
+          </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {!connected && (
+        {!connected && problem !== "choose" && (
           <form action={connectTool}>
             <input type="hidden" name="provider" value={state.provider} />
             <button type="submit" className={primaryAction} disabled={!owner}>
@@ -126,8 +151,9 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const setup = composioFromEnv();
   const cookie = (await headers()).get("cookie");
+  const chosen = async (accountId: string) => subAccountStore(await (await services()).control.openOrgDb(org.id)).get(accountId);
   const [crm, payments, loadedCalendars, loadedChat] = await Promise.all([
-    crmStates(setup, org.id),
+    crmStates(setup, org.id).then(async (loaded) => ({ ...loaded, states: await checkHighLevel(setup, org.id, loaded.states, chosen) })),
     connectionStates(setup, org.id, "payments"),
     loadCalendars(org.id, cookie),
     loadChatChannels(org.id, cookie),

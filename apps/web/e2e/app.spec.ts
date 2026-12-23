@@ -172,6 +172,30 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     await page.getByRole("link", { name: "All Connections" }).click();
   }
 
+  // GoHighLevel: an agency with several sub-accounts is connected only once an owner picks one, by name.
+  await cards("CRM").filter({ hasText: "GoHighLevel" }).click();
+  const ghl = page.getByRole("region", { name: "GoHighLevel" });
+  await ghl.getByRole("button", { name: "Connect GoHighLevel" }).click();
+  await expect(ghl.getByText("Needs Attention")).toBeVisible();
+  await expect(ghl.getByText("Choose the sub-account Prepwon should use.")).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/connection-GoHighLevel-choose.png` });
+  const pick = async (name: string) => {
+    await ghl.getByRole("combobox", { name: "Sub-Account" }).click();
+    await page.getByRole("option", { name }).click();
+    await ghl.getByRole("button", { name: "Use This Sub-Account" }).click();
+    await expect(ghl.getByText(`Sub-Account: ${name}`)).toBeVisible();
+  };
+  await pick("North Office (Roofing, HVAC)");
+  await expect(ghl.getByText("Connected", { exact: true })).toBeVisible();
+  await pick("South Office");
+  if (shots) await page.screenshot({ path: `${shots}/connection-GoHighLevel.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "GoHighLevel at 390").toBeLessThanOrEqual(0);
+  if (shots) await page.screenshot({ path: `${shots}/connection-GoHighLevel-390.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ghl.getByRole("button", { name: "Disconnect" }).click();
+  await expect(ghl.getByText("Not Connected")).toBeVisible();
+
   // Settings: every Customize option applies at once, across the app, and sticks across a reload.
   await page.goto(`${base()}/app/settings?tab=appearance`);
   const html = page.locator("html");

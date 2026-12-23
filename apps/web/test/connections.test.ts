@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkHighLevel,
   type ComposioAccounts,
   composioFromEnv,
   connectionStates,
@@ -178,5 +179,48 @@ describe("payments", () => {
       ["link", "org1:payments", "ac_stripe", { callbackUrl: "https://app.example.com/app/connections" }],
       ["delete", "org1:payments|ac_stripe|ACTIVE"],
     ]);
+  });
+});
+
+describe("checkHighLevel", () => {
+  const NORTH = { id: "SubAccountNorth00001", name: "North Office" };
+  const SOUTH = { id: "SubAccountSouth00002", name: "South Office" };
+  type Tools = NonNullable<Parameters<typeof checkHighLevel>[0]["tools"]>;
+  const check = async (execute: Tools["execute"], chosen: string | null = null, waitMs?: number) => {
+    const fake = fakeAccounts([account("org1", "ac_ghl", "ACTIVE"), account("org1", "ac_hub", "ACTIVE")]);
+    const tools: Tools = {
+      execute,
+      proxyExecute: async ({ endpoint }) => ({ status: 200, data: endpoint.endsWith("/locationToken") ? { access_token: "t" } : { location: { companyId: "a" } } }),
+    };
+    const setup = { ...composioFromEnv(ENV, () => fake.accounts), tools };
+    const { states } = await crmStates(setup, "org1");
+    const checked = await checkHighLevel(setup, "org1", states, async () => chosen, waitMs);
+    expect(checked[1]).toEqual(states[1]);
+    return checked[0];
+  };
+  const no = (error: string) => ({ data: {}, error, successful: false });
+  const agency: Tools["execute"] = async (_slug, body) => {
+    const on = (body.customConnectionData as { val: { extra_token_data: { locationId: string } } } | undefined)?.val.extra_token_data.locationId;
+    return on
+      ? { data: { location: on === NORTH.id ? NORTH : SOUTH }, error: null, successful: true }
+      : no(`This agency has several installed sub-accounts: ${NORTH.id} (${NORTH.name}), ${SOUTH.id} (${SOUTH.name}). Set the Agency Location ID field.`);
+  };
+
+  it("is connected with one sub-account, by name", async () => {
+    expect(await check(async () => ({ data: { location: NORTH }, error: null, successful: true }))).toMatchObject({ state: "connected", subAccount: NORTH, choices: [] });
+  });
+  it("needs a choice with several, and is connected once one is picked", async () => {
+    expect(await check(agency)).toMatchObject({ state: "needs-attention", problem: "choose", choices: [NORTH, SOUTH] });
+    expect(await check(agency, SOUTH.id)).toMatchObject({ state: "connected", subAccount: SOUTH, choices: [NORTH, SOUTH] });
+  });
+  it("needs attention for an inactive agency, a failed read, or no answer", async () => {
+    expect(await check(async () => no("Company is not active"))).toMatchObject({ state: "needs-attention", problem: "inactive" });
+    expect(await check(async () => no("Nope"))).toMatchObject({ state: "needs-attention", problem: "failed" });
+    expect(await check(() => new Promise(() => {}), null, 10)).toMatchObject({ state: "needs-attention", problem: "failed" });
+  });
+  it("can sign in again beside a finished sign-in that can't be used", async () => {
+    const fake = fakeAccounts([account("org1", "ac_ghl", "ACTIVE")]);
+    await connectLink(composioFromEnv(ENV, () => fake.accounts), "org1", "gohighlevel", "https://app.example.com");
+    expect(fake.calls.at(-1)).toEqual(["link", "org1:crm", "ac_ghl", { callbackUrl: "https://app.example.com", allowMultiple: true }]);
   });
 });

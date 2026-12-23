@@ -1,7 +1,8 @@
 /**
  * The rep's own CRM through Composio: HubSpot, HighLevel and Salesforce, each through
  * Composio's tools for that toolkit, on the org's connected account. Composio
- * keeps the CRM sign-in; Prepwon never sees a token.
+ * keeps the CRM sign-in; Prepwon never sees a token, except one HighLevel
+ * sub-account's one-day access (see highlevel-access.ts).
  *
  * Tool versions are pinned by the operator with Composio's own setting
  * (`COMPOSIO_TOOLKIT_VERSION_HUBSPOT`, `COMPOSIO_TOOLKIT_VERSION_HIGHLEVEL_LOCATION`,
@@ -24,7 +25,7 @@ export interface ToolRunner {
 export interface ComposioTools {
   execute(
     slug: string,
-    body: { userId: string; connectedAccountId: string; arguments: Record<string, unknown> },
+    body: { userId: string; connectedAccountId?: string; arguments: Record<string, unknown>; customConnectionData?: unknown },
   ): Promise<{ data: Record<string, unknown>; error: string | null; successful: boolean }>;
 }
 
