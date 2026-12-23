@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, ClipboardCheck, FileText, Handshake, Plug, SquareLibrary, Trophy } from "lucide-react";
+import { CalendarDays, CalendarPlus, ClipboardCheck, FileText, Handshake, SquareLibrary, Trophy } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -126,7 +126,6 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
 
 const STEPS = [
   { icon: CalendarPlus, title: "Connect Your Calendar", body: "Sales calls on it get a report and a notetaker.", href: "/app/calendar" },
-  { icon: Plug, title: "Connect Your Booking Tool", body: "Calendly, Cal.com, GoHighLevel and more send each booking.", href: "/app/connections" },
   { icon: SquareLibrary, title: "Add Your Services", body: "Reports point to the service that fits, at your price.", href: "/app/playbooks" },
   { icon: Handshake, title: "See A Sample Report", body: "What a report looks like before your first call.", href: "/app/report" },
 ];
@@ -144,11 +143,11 @@ export function HomeFirstSteps() {
             <h1 className="m-0 font-[inherit] text-[inherit]">Get Your First Report</h1>
           </EmptyTitle>
           <EmptyDescription className="text-pw-ink2">
-            Prepwon writes a report before each booked sales call. Connect where your calls come from.
+            Connect your calendar. Prepwon writes a report before each sales call on it.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-none">
-          <ul className="m-0 grid w-full list-none gap-3 p-0 sm:grid-cols-2 xl:grid-cols-4">
+          <ul className="m-0 grid w-full list-none gap-3 p-0 sm:grid-cols-3">
             {STEPS.map((s) => (
               <li key={s.title}>
                 <Link href={s.href} className="flex h-full gap-3 rounded-pw-12 border border-pw-line p-4 text-left hover:border-pw-ink3">

@@ -1,12 +1,25 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
+import type { Line, PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clock } from "@/lib/practice";
-import { practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
+import { startNow, startOnArrival } from "@/lib/practice-start";
+import { bestByIndustry, clock, practiceAgain, practiceChoice, practiceMisses, quotedAt } from "@/lib/practice";
+import { missedInPractice, practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
 const env = { PREPWON_API_URL: "https://api.test" };
 const answers = (status: number, body: unknown) => vi.fn<typeof fetch>(async () => Response.json(body, { status }));
+
+/** A review that found these numbers, and the problem and next step if asked. */
+function reviewed(found: string[], { problem = false, nextStep = false } = {}): PracticeReview {
+  const quote = { rep: "Q", owner: "A" };
+  return {
+    repPercent: 50,
+    numbers: (["leads", "conv", "tx", "sale", "margin"] as const).map((lever) => ({ lever, question: `Ask ${lever}?`, found: found.includes(lever) ? quote : null })),
+    problem: { lever: "conv", text: "Calls are missed.", question: "Ask the problem?", found: problem ? quote : null },
+    nextStep: nextStep ? quote : null,
+  };
+}
 
 describe("practice calls in the web app", () => {
   it("asks the server whether a call can start", async () => {
@@ -16,6 +29,8 @@ describe("practice calls in the web app", () => {
     expect(await practiceState("org_1", "bk1", null, env, answers(200, { ready: false }))).toBe("waiting");
     expect(await practiceState("org_1", "bk1", null, env, answers(503, {}))).toBe("off");
     expect(await practiceState("org_1", "bk1", null, {})).toBe("off");
+    expect(await practiceState("org_1", null, "c=1", env, ready)).toBe("ready");
+    expect(String(ready.mock.calls[1]![0])).toBe("https://api.test/orgs/org_1/practice");
   });
 
   it("asks the server to write a review again", async () => {
@@ -23,6 +38,49 @@ describe("practice calls in the web app", () => {
     expect(await rerunReview("org_1", "pc1", "c=1", env, ok)).toBe(true);
     expect(String(ok.mock.calls[0]![0])).toBe("https://api.test/orgs/org_1/practice/pc1/review");
     expect(await rerunReview("org_1", "pc1", "c=1", env, answers(409, {}))).toBe(false);
+  });
+
+  it("reads the industry and mood in an address, and refuses ones it does not have", () => {
+    expect(practiceChoice("roofing", "busy")).toMatchObject({ industry: { id: "roofing", name: "Roofing" }, manner: { id: "busy", mood: "Busy" } });
+    for (const [industry, mood] of [["mortgage", "busy"], ["roofing", "angry"], [undefined, undefined]]) expect(practiceChoice(industry, mood)).toBeNull();
+  });
+
+  it("goes back to the same industry and mood, or to the picker when they are not known", () => {
+    expect(practiceAgain({ industry: "Med Spas", manner: "burned" })).toMatch(/^\/app\/practice\/industry\?industry=[\w-]+&mood=burned$/);
+    expect(practiceAgain({ industry: null, manner: null })).toBe("/app/practice");
+  });
+
+  it("starts a call once, and only at the address it was asked for", () => {
+    startOnArrival("/a");
+    expect([startNow("/a"), startNow("/a")]).toEqual([true, false]);
+    startOnArrival("/a");
+    expect([startNow("/b"), startNow("/a")]).toEqual([false, false]);
+  });
+
+  it("keeps the best call in each industry", () => {
+    const review = (found: number) => ({ numbers: [0, 1, 2, 3, 4].map((i) => ({ found: i < found ? {} : null })) }) as unknown as PracticeReview;
+    const call = (industry: string | null, r: PracticeReview | null) => ({ owner: { industry }, review: r });
+    expect(bestByIndustry([call("Dental", review(2)), call("Dental", review(4)), call("Dental", null), call("Gyms", review(0)), call(null, review(5))])).toEqual({ Dental: 4, Gyms: 0 });
+  });
+
+  it("finds where a quote was said, by its closest question and answer when lines repeat", () => {
+    const line = (rep: boolean, text: string, at: number): Line => ({ speaker: rep ? "You" : "Robin", text, at, rep });
+    const lines = [line(false, "Hello?", 0), line(true, "How many?", 2), line(false, "Sorry?", 3), line(false, "What?", 4), line(true, "How many?", 5), line(false, "Sixty.", 6), line(false, "Friday at ten?", 7), line(true, "Yes.", 8)];
+    expect(quotedAt(lines, { rep: "How many?", owner: "Sixty." })).toBe(4);
+    expect(quotedAt(lines, { rep: "Yes.", owner: "Friday at ten?" })).toBe(6);
+    expect(quotedAt(lines, { rep: "Sixty.", owner: "How many?" })).toBeNull();
+    expect(quotedAt([], { rep: "How many?", owner: "Sixty." })).toBeNull();
+  });
+
+  it("counts a part as missed when most of the calls missed it, and a problem only from the booking's own practice", () => {
+    const all = reviewed(["leads", "conv", "tx", "sale", "margin"], { problem: true, nextStep: true });
+    expect(practiceMisses("booking", [])).toBeNull();
+    expect(practiceMisses("booking", [all])).toBeNull();
+    const poor = reviewed(["leads"]);
+    expect(practiceMisses("booking", [poor])).toMatchObject({ from: "booking", numbers: [{ lever: "conv" }, { lever: "tx" }, { lever: "sale" }, { lever: "margin", question: "Ask margin?" }], problem: "Ask the problem?", nextStep: true });
+    expect(practiceMisses("industry", [all, poor])).toBeNull();
+    expect(practiceMisses("industry", [all, poor, poor])).toMatchObject({ from: 3, problem: null, nextStep: true });
+    expect(practiceMisses("industry", [all, poor, poor])?.numbers.map((n) => n.lever)).toEqual(["conv", "tx", "sale", "margin"]);
   });
 
   it("shows seconds as a call timer", () => {
@@ -63,6 +121,54 @@ describe("past practice calls", () => {
     expect(await ids({ userId: "boss", owner: true })).toEqual(["b", "a"]);
     expect(await practiceCall(db, "b", { userId: "rep", owner: false }, NOW)).toBeNull();
     expect((await practiceCall(db, "b", { userId: "boss", owner: true }, NOW))?.review).toEqual({ repPercent: 50 });
+  });
+
+  it("gives everything said on one call, and nothing while its words are not in", async () => {
+    const { db, add } = await orgDb();
+    await add("a", "rep", 50, "short");
+    const viewer = { userId: "rep", owner: false };
+    expect((await practiceCall(db, "a", viewer, NOW))?.lines).toEqual([]);
+    const lines = [{ speaker: "Robin", text: "Hello?", at: 1, rep: false }];
+    await db.execute({ sql: "UPDATE practice_calls SET transcript = ? WHERE id = 'a'", args: [JSON.stringify(lines)] });
+    expect((await practiceCall(db, "a", viewer, NOW))?.lines).toEqual(lines);
+    expect(await practiceCall(db, "a", { userId: "other", owner: false }, NOW)).toBeNull();
+  });
+
+  it("takes what was missed from the user's latest practice of the booking, else from their calls in its industry", async () => {
+    const { db } = await orgDb();
+    let n = 0;
+    const add = (userId: string, bookingId: string | null, industry: string, startedAgo: number, review: PracticeReview) =>
+      db.execute({
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, 'ready', ?, ?)",
+        args: [`m${n++}`, bookingId, userId, JSON.stringify({ industry }), ago(startedAgo), ago(startedAgo), JSON.stringify(review), ago(startedAgo)],
+      });
+    const missed = async (userId = "rep", industry: string | null = "Residential roofing contractor") => (await missedInPractice(db, { bookingId: "bk1", industry, userId }))?.numbers.map((m) => m.lever) ?? null;
+    expect(await missed()).toBeNull();
+    await add("rep", null, "Dental", 10, reviewed([]));
+    expect(await missed()).toBeNull();
+    // Only the latest three in the industry count.
+    await add("rep", null, "Roofing", 90, reviewed([]));
+    for (const at of [80, 70, 60]) await add("rep", null, "Roofing", at, reviewed(["leads", "conv", "tx", "sale"]));
+    expect(await missed()).toEqual(["margin"]);
+    expect(await missed("rep", null)).toBeNull();
+    expect(await missed("teammate")).toBeNull();
+    // Practicing this booking replaces them, and a better call takes the marks away.
+    await add("rep", "bk1", "Roofing", 50, reviewed(["margin"]));
+    expect(await missed()).toEqual(["leads", "conv", "tx", "sale"]);
+    await add("rep", "bk1", "Roofing", 40, reviewed(["leads", "conv", "tx", "sale", "margin"], { problem: true, nextStep: true }));
+    expect(await missed()).toBeNull();
+  });
+
+  it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {
+    const { db, add } = await orgDb();
+    await add("booked", "rep", 50, "ready");
+    await db.execute({
+      sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at) VALUES ('open', NULL, 'rep', 'live', ?, ?, ?)",
+      args: [JSON.stringify({ name: "Avery Example", industry: "Roofing", manner: "busy" }), ago(5), ago(5)],
+    });
+    const viewer = { userId: "rep", owner: false };
+    expect((await practiceCalls(db, null, viewer, NOW)).map((c) => [c.id, c.bookingId, c.owner])).toEqual([["open", null, { name: "Avery Example", industry: "Roofing", manner: "busy" }]]);
+    expect((await practiceCalls(db, "bk1", viewer, NOW)).map((c) => [c.id, c.owner])).toEqual([["booked", { name: null, industry: null, manner: null }]]);
   });
 
   it("says where each review stands", async () => {

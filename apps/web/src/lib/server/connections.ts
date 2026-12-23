@@ -1,19 +1,16 @@
 import { Composio } from "@composio/core";
 
 /**
- * The Connections page. CRMs (GoHighLevel, HubSpot, Salesforce), payments
- * (Stripe) and booking tools read by a timed check (Zoho Bookings, Acuity) connect
- * through Composio: "Connect" makes a Composio Connect Link for the
- * organisation's user id for that group (`<orgId>:crm`, `<orgId>:payments`,
- * `<orgId>:scheduling`) and the person signs in on the tool's own page. The
+ * The Connections page. CRMs (GoHighLevel, HubSpot, Salesforce) and payments
+ * (Stripe) connect through Composio: "Connect" makes a Composio Connect Link for the
+ * organisation's user id for that group (`<orgId>:crm`, `<orgId>:payments`) and the person signs in on the tool's own page. The
  * operator's Composio key and the auth config ids come from the server's
  * environment and never reach the page.
  */
 export type CrmProvider = "gohighlevel" | "hubspot" | "salesforce";
 export type PaymentProvider = "stripe";
-export type SchedulingProvider = "zoho_bookings" | "acuity_scheduling";
-export type Provider = CrmProvider | PaymentProvider | SchedulingProvider;
-export type ConnectionGroup = "crm" | "payments" | "scheduling";
+export type Provider = CrmProvider | PaymentProvider;
+export type ConnectionGroup = "crm" | "payments";
 
 export const CRM_PROVIDERS: { id: CrmProvider; env: string }[] = [
   { id: "gohighlevel", env: "COMPOSIO_AUTH_CONFIG_GOHIGHLEVEL" },
@@ -23,18 +20,11 @@ export const CRM_PROVIDERS: { id: CrmProvider; env: string }[] = [
 
 export const PAYMENT_PROVIDERS: { id: PaymentProvider; env: string }[] = [{ id: "stripe", env: "COMPOSIO_AUTH_CONFIG_STRIPE" }];
 
-/** Booking tools with no per-company webhook: the server reads their appointments on a timer. */
-export const SCHEDULING_PROVIDERS: { id: SchedulingProvider; env: string }[] = [
-  { id: "acuity_scheduling", env: "COMPOSIO_AUTH_CONFIG_ACUITY_SCHEDULING" },
-  { id: "zoho_bookings", env: "COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS" },
-];
-
 const GROUPS: Record<ConnectionGroup, { id: Provider; env: string }[]> = {
   crm: CRM_PROVIDERS,
   payments: PAYMENT_PROVIDERS,
-  scheduling: SCHEDULING_PROVIDERS,
 };
-const ALL_PROVIDERS = [...CRM_PROVIDERS, ...PAYMENT_PROVIDERS, ...SCHEDULING_PROVIDERS];
+const ALL_PROVIDERS = [...CRM_PROVIDERS, ...PAYMENT_PROVIDERS];
 
 export function isCrmProvider(value: string): value is CrmProvider {
   return CRM_PROVIDERS.some((p) => p.id === value);
@@ -57,15 +47,9 @@ export function paymentsUserId(orgId: string): string {
   return `${orgId}:payments`;
 }
 
-/** Composio's user id for an organisation's booking tools; the server's timed check reads appointments on it. */
-export function schedulingUserId(orgId: string): string {
-  return `${orgId}:scheduling`;
-}
-
 const USER_IDS: Record<ConnectionGroup, (orgId: string) => string> = {
   crm: crmUserId,
   payments: paymentsUserId,
-  scheduling: schedulingUserId,
 };
 const userIdFor = (group: ConnectionGroup, orgId: string) => USER_IDS[group](orgId);
 

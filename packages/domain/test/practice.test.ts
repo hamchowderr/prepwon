@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { PLAYBOOK_TEMPLATES, practiceOpening, practiceOwner, practicePrompt, practiceReview, type Report } from '../src/index.ts'
+import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, practiceOpening, practiceOwner, practicePrompt, practiceReview, type Report } from '../src/index.ts'
 
 const report = (over: Partial<Report> = {}): Report => ({
   version: 1,
@@ -25,7 +25,7 @@ describe('the owner of a practice call', () => {
       name: 'Ada Lee',
       business: 'Example Roofing',
       industry: 'Roofing',
-      manner: 'burned',
+      manner: 'busy',
       problem: { lever: 'conv', text: 'Quotes are never followed up', ask: 'What happens after a quote?' },
       numbers: { leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: 0.3 },
     })
@@ -122,5 +122,56 @@ describe('the review of a practice call', () => {
       expect([r.numbers[0]!.found, r.problem.found], `${rep} and ${ownerLine}`).toEqual([null, null])
     }
     expect(practiceReview(owner, [], none)).toMatchObject({ repPercent: 0, nextStep: null })
+  })
+})
+
+describe('an owner made up from an industry', () => {
+  it('covers the 17 industries', () => expect(PRACTICE_INDUSTRIES).toHaveLength(17))
+
+  describe.each(PRACTICE_INDUSTRIES)('$name', ({ id, name, trade }) => {
+    const talk = INDUSTRY_TALK[id]!
+
+    it('has a usual problem of the industry, a made-up name and business, and its numbers', () => {
+      for (const r of [0, 0.3, 0.5, 0.999]) {
+        const owner = industryOwner(id, 'busy', { random: () => r })
+        expect(owner).toMatchObject({ industry: name, manner: 'busy' })
+        const [first, ...last] = owner.name.split(' ')
+        expect(MADE_UP.first).toContain(first)
+        expect(MADE_UP.last).toContain(last.join(' '))
+        expect(MADE_UP.business).toContain(owner.business.slice(0, -trade.length - 1))
+        const usual = talk.problems.find((p) => p.problem === owner.problem.text)!
+        expect(usual.kinds).toBeUndefined()
+        expect(owner.problem).toEqual({ lever: usual.stage === 'stay' ? 'tx' : usual.stage, text: usual.problem, ask: usual.ask })
+        expect(owner.numbers!.sale).toBeGreaterThan(0)
+      }
+    })
+
+    it('never has the same problem twice in a row', () => {
+      let last: string | null = null
+      for (let i = 0; i < 40; i++) {
+        const text: string = industryOwner(id, 'vague', { last }).problem.text
+        expect(text).not.toBe(last)
+        last = text
+      }
+    })
+
+    it("is told the trade's words and what puts it off", () => {
+      const prompt = practicePrompt(industryOwner(id, 'burned'))
+      for (const w of talk.words) expect(prompt).toContain(`${w.word} (${w.means})`)
+      for (const off of talk.putsOff) expect(prompt).toContain(off)
+      expect(prompt).not.toContain('undefined')
+    })
+
+    it('gives the rep questions about the industry', () => {
+      const asks = industryQuestions(id)
+      expect(asks[0]).toBe(talk.limit.ask)
+      expect(asks.length).toBeGreaterThanOrEqual(4)
+    })
+  })
+
+  it("uses the company's own numbers when given", () => {
+    const usual = { leads: 1200, conv: 0.2, tx: 1, sale: 15000, margin: 0.3 }
+    const { numbers, problem } = industryOwner('roofing', 'busy', { usual, random: () => 0.5 })
+    expect({ ...numbers, [problem.lever]: usual[problem.lever] }).toEqual(usual)
   })
 })

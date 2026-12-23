@@ -1,9 +1,10 @@
 "use client";
 
+import { usePersistentUserChoices } from "@livekit/components-react";
 import { Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AgentAudioVisualizerRadial } from "@/components/agents-ui/agent-audio-visualizer-radial";
+import { AgentAudioVisualizerAura } from "@/components/agents-ui/agent-audio-visualizer-aura";
 import { AgentChatTranscript } from "@/components/agents-ui/agent-chat-transcript";
 import { AgentDisconnectButton } from "@/components/agents-ui/agent-disconnect-button";
 import { AgentSessionProvider } from "@/components/agents-ui/agent-session-provider";
@@ -11,46 +12,67 @@ import { AgentTrackControl } from "@/components/agents-ui/agent-track-control";
 import { StartAudioButton } from "@/components/agents-ui/start-audio-button";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { clock } from "@/lib/practice";
+import { startNow } from "@/lib/practice-start";
 import { useVoiceCall, type VoiceRoom } from "@/lib/voice-call";
 
-type Session = VoiceRoom & { id: string };
+/** `owner` comes with a call that has no booking: they are made up when it starts. */
+type Session = VoiceRoom & { id: string; owner?: { name: string; business: string } };
 type Phase = { at: "before"; problem?: string } | { at: "starting" } | { at: "call"; session: Session } | { at: "ended"; id: string; seconds: number };
 
 const NOT_STARTED = "The practice call could not start. Try again in a moment.";
 const NOT_CONNECTED = "The call did not connect. Check your internet connection, then try again.";
 
-/** The rep's screen for a practice call: the AI owner on one side, the report's questions on the other. */
+/** The rep's screen for a practice call: the AI owner on one side, questions to ask on the other. */
 export function PracticeRoom({
-  bookingId,
-  owner,
-  business,
-  problems,
-  numbers,
+  start: { url, body: choice },
+  back,
+  reviews,
+  owner: expected,
+  business: expectedBusiness,
+  questions,
 }: {
-  bookingId: string;
+  /** Where a call is started, and what is sent there. */
+  start: { url: string; body?: unknown };
+  back: { href: string; label: string };
+  /** The address reviews sit under. */
+  reviews: string;
+  /** Who the rep calls, or what is known of them before the call. */
   owner: string;
   business: string | null;
-  problems: string[];
-  numbers: string[];
+  questions: { title: string; problemsTitle: string; problems: string[]; numbers: string[] };
 }) {
   const [phase, setPhase] = useState<Phase>({ at: "before" });
-  const back = `/app/report/${bookingId}`;
+  const [met, setMet] = useState<Session["owner"]>();
+  const owner = met?.name ?? expected;
+  const business = met?.business ?? expectedBusiness;
 
   async function start() {
     setPhase({ at: "starting" });
-    const res = await fetch(`/api/practice/${bookingId}`, { method: "POST" }).catch(() => null);
+    const sent = choice === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(choice) };
+    const res = await fetch(url, { method: "POST", ...sent }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as (Session & { message?: string }) | null;
-    if (res?.ok && body) return setPhase({ at: "call", session: body });
+    if (res?.ok && body) {
+      setMet(body.owner);
+      return setPhase({ at: "call", session: body });
+    }
     // The server's own words for a reached cap or a missing report; anything else gets the general line.
     const known = res?.status === 429 || res?.status === 409;
     setPhase({ at: "before", problem: (known && body?.message) || NOT_STARTED });
   }
 
+  // Start The Call was already pressed on the Practice page.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    if (startNow(window.location.pathname + window.location.search)) void start();
+  });
+
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-pw-line bg-pw-surface px-5 py-3 text-pw-ink">
-        <Link href={back} className="text-sm text-pw-ink2 underline">
-          ← Back To The Report
+        <Link href={back.href} className="text-sm text-pw-ink2 underline">
+          ← {back.label}
         </Link>
         <span className="font-bold">Practice Call</span>
       </header>
@@ -77,7 +99,7 @@ export function PracticeRoom({
                 </p>
               ) : (
                 <p className="m-0 max-w-md text-[0.9375rem] text-pw-ink2">
-                  You talk to an AI playing the owner. The call is recorded and written down, and it ends at 15 minutes.
+                  You talk to an AI playing the owner. What you both say is saved as text, with no audio, and the call ends at 15 minutes.
                 </p>
               )}
               {phase.at === "before" && phase.problem && (
@@ -87,7 +109,7 @@ export function PracticeRoom({
               )}
               <div className="flex flex-wrap justify-center gap-3">
                 {phase.at === "ended" && (
-                  <Link href={`/app/practice/${bookingId}/${phase.id}`} className={primaryAction}>
+                  <Link href={`${reviews}/${phase.id}`} className={primaryAction}>
                     See The Review
                   </Link>
                 )}
@@ -106,10 +128,10 @@ export function PracticeRoom({
         </Panel>
 
         <Panel className="min-w-0 self-start">
-          <PanelHead title="Questions From The Report" />
-          <Questions title="Problems To Confirm" items={problems} />
-          <Questions title="Numbers To Ask" items={numbers} />
-          {problems.length + numbers.length === 0 && (
+          <PanelHead title={questions.title} />
+          <Questions title={questions.problemsTitle} items={questions.problems} />
+          <Questions title="Numbers To Ask" items={questions.numbers} />
+          {questions.problems.length + questions.numbers.length === 0 && (
             <p className="m-0 px-4 pb-4 text-sm sm:px-5 text-pw-ink2">The report has no questions. Ask about their enquiries, and what happens to each one.</p>
           )}
         </Panel>
@@ -157,6 +179,8 @@ function ActiveCall({
 }) {
   const call = useVoiceCall(session);
   const { state, start, mic } = call;
+  const { room } = call.session;
+  const { userChoices, saveAudioInputDeviceId } = usePersistentUserChoices();
   const asked = useRef(false);
   const hungUp = useRef(false);
   const since = useRef<number | null>(null);
@@ -165,8 +189,10 @@ function ActiveCall({
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
+    // The microphone picked last time. Not exact, so an unplugged one gives way to the computer's own choice.
+    void room.switchActiveDevice("audioinput", userChoices.audioDeviceId, false);
     start();
-  }, [start]);
+  }, [start, room, userChoices.audioDeviceId]);
 
   useEffect(() => {
     if (state === "connected") {
@@ -186,7 +212,15 @@ function ActiveCall({
   return (
     <AgentSessionProvider session={call.session}>
       <div className="relative flex items-center justify-center" aria-hidden="true">
-        <AgentAudioVisualizerRadial size="lg" className="h-40" state={call.owner.state} audioTrack={call.owner.track} />
+        {/* The app marks light mode with an attribute, not the `dark` class Aura looks for. */}
+        <AgentAudioVisualizerAura
+          size="lg"
+          // Aura's noise tints its whole square a little; the mask keeps that edge from showing on a light panel.
+          className="[mask-image:radial-gradient(closest-side,black_85%,transparent)]"
+          state={call.owner.state}
+          audioTrack={call.owner.track}
+          themeMode={document.documentElement.dataset.pwMode === "light" ? "light" : "dark"}
+        />
         <span className="absolute font-serif text-4xl">{initial}</span>
       </div>
       <p role="status" className="m-0 font-bold">
@@ -213,6 +247,7 @@ function ActiveCall({
             pending={mic.pending}
             audioTrack={mic.track}
             onPressedChange={mic.set}
+            onActiveDeviceChange={saveAudioInputDeviceId}
             onMediaDeviceError={mic.failed}
           />
         </div>
