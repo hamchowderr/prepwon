@@ -1,5 +1,5 @@
 import type { ControlDb } from "@prepwon/db";
-import type { Report } from "@prepwon/domain";
+import { type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
 import type { RowBot } from "@/lib/call-name";
 import { forward } from "./api";
 
@@ -24,8 +24,18 @@ export interface BookedCall {
   cancelledAt: string | null;
   /** The call is behind the rep: its recording ended, or it started more than an hour ago. */
   over: boolean;
-  /** `failed`: why the last run could not replace this report. */
-  report: { status: ReportStatus; content: Report | null; failed?: string | null } | null;
+  report: {
+    status: ReportStatus;
+    content: Report | null;
+    /** The step a running report is on. */
+    step?: ReportStep | null;
+    /** The run was cut off, and can be started again. */
+    stalled?: boolean;
+    /** Why the last run could not replace this report. */
+    failed?: string | null;
+    /** What the last run found that the one before did not. */
+    changes?: ReportChanges | null;
+  } | null;
   bot: { callId: string; status: BotStatus; joinAt: string | null; note: string | null } | null;
 }
 
@@ -48,6 +58,19 @@ function toReport(v: unknown): Report | null {
   return report?.company ? report : null;
 }
 
+function toReportRow(r: Row, now: Date): NonNullable<BookedCall["report"]> {
+  const status = r.report_status as ReportStatus;
+  const run = parse<{ step?: ReportStep; failed?: string; changes?: ReportChanges }>(r.report_run);
+  return {
+    status,
+    content: toReport(r.report_content),
+    step: run?.step ?? null,
+    stalled: status === "researching" && String(r.report_updated_at) < new Date(now.getTime() - RUN_STALLED_MS).toISOString(),
+    failed: run?.failed ?? null,
+    changes: run?.changes ?? null,
+  };
+}
+
 function toCall(r: Row, now: Date): BookedCall {
   const payload = parse<{ prospectName?: string; prospectEmail?: string; website?: string }>(r.payload) ?? {};
   return {
@@ -61,7 +84,7 @@ function toCall(r: Row, now: Date): BookedCall {
     startsAt: str(r.starts_at),
     cancelledAt: str(r.cancelled_at),
     over: r.recorded === 1 || (typeof r.starts_at === "string" && r.starts_at < upcomingCutoff(now)),
-    report: r.report_status ? { status: r.report_status as ReportStatus, content: toReport(r.report_content), failed: parse<{ failed?: string }>(r.report_run)?.failed ?? null } : null,
+    report: r.report_status ? toReportRow(r, now) : null,
     bot: r.call_status ? { callId: String(r.call_id), status: r.call_status as BotStatus, joinAt: str(r.join_at), note: str(r.call_note) } : null,
   };
 }
@@ -75,7 +98,7 @@ export const recordingEnded = (match: string, startsAt: string) =>
 const RECORDED = recordingEnded("n.booking_id = b.id", "b.starts_at");
 
 const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
-  r.status AS report_status, r.run AS report_run, ${content},
+  r.status AS report_status, r.run AS report_run, r.updated_at AS report_updated_at, ${content},
   ${RECORDED} AS recorded,
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
   FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id`;

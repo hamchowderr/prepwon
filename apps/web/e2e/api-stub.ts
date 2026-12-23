@@ -451,7 +451,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       try {
         const db = await control.openOrgDb(again[1]!);
         if (website) await db.execute({ sql: "UPDATE bookings SET prospect_website = ? WHERE id = ?", args: [`https://${website}`, again[2]!] });
-        await db.execute({ sql: "UPDATE reports SET status = 'researching' WHERE booking_id = ?", args: [again[2]!] });
+        await db.execute({ sql: "UPDATE reports SET status = 'researching', run = json_object('was', status), updated_at = ? WHERE booking_id = ?", args: [new Date().toISOString(), again[2]!] });
       } finally {
         control.close();
       }

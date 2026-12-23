@@ -79,7 +79,7 @@ export default async function BookingReportPage({
   const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} query={{ calls }} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
   const actions =
-    call.report?.status !== "researching" && !call.cancelledAt ? (
+    (call.report?.status !== "researching" || call.report.stalled) && !call.cancelledAt ? (
       <>
         <form action={runReportAgain}>
           <input type="hidden" name="bookingId" value={bookingId} />
