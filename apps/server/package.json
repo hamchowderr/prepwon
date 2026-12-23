@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@chat-adapter/discord": "^4.49.0",
     "@chat-adapter/shared": "^4.49.0",
     "@chat-adapter/slack": "^4.49.0",
     "@chat-adapter/teams": "^4.49.0",

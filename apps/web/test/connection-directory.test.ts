@@ -8,7 +8,7 @@ const full: DirectoryInput = {
   crm: [off("fluentcrm"), off("gohighlevel"), on("hubspot"), off("salesforce")],
   payments: [off("stripe")],
   calendars: { platforms: ["google_calendar", "microsoft_outlook"], calendars: [] },
-  chat: { platforms: ["slack", "teams", "telegram"], channels: [] },
+  chat: { platforms: ["slack", "teams", "telegram", "discord"], channels: [] },
 };
 const none: DirectoryInput = { crm: [], payments: [], calendars: null, chat: null };
 const status = (input: DirectoryInput, id: string) => directory(input).flatMap((g) => g.cards).find((c) => c.id === id)?.status.label;
@@ -20,9 +20,12 @@ describe("directory", () => {
     expect(status(full, "salesforce")).toBe("Not Connected");
   });
 
-  it("lists Discord as coming soon, with nothing to open", () => {
-    expect(status(full, "discord")).toBe("Coming Soon");
-    expect(openCard({ open: "discord" }, directory(full))).toBeNull();
+  it("opens Discord where the server runs it, and lists it as coming soon where it does not", () => {
+    expect(status(full, "discord")).toBe("Not Connected");
+    expect(openCard({ open: "discord" }, directory(full))?.id).toBe("discord");
+    const without = { ...full, chat: { platforms: ["slack" as const], channels: [] } };
+    expect(status(without, "discord")).toBe("Coming Soon");
+    expect(openCard({ open: "discord" }, directory(without))).toBeNull();
   });
 
   it("leaves out what this server cannot connect", () => {
@@ -47,6 +50,7 @@ describe("openCard", () => {
   it("opens the named card, or the one a sign-in came back from", () => {
     expect(open({ open: "stripe" })).toBe("stripe");
     expect(open({ slack: "connected" })).toBe("slack");
+    expect(open({ discord: "connected" })).toBe("discord");
     expect(open({ back: "hubspot" })).toBe("hubspot");
     expect(open({ error: "salesforce" })).toBe("salesforce");
   });

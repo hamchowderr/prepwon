@@ -87,7 +87,7 @@ export async function pickSubAccount(form: FormData): Promise<void> {
 
 export type ChatConnectState = { step: ChatStep | null; error: string | null };
 
-/** Starts linking a chat app: Slack goes to its sign-in, Teams and Telegram show a code to send the bot. */
+/** Starts linking a chat app: Slack and Discord go to their sign-in, Teams and Telegram show a code to send the bot. */
 export async function connectChat(_prev: ChatConnectState, form: FormData): Promise<ChatConnectState> {
   const { org } = await requireOrg();
   const platform = String(form.get("platform") ?? "");

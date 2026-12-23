@@ -28,11 +28,11 @@ export const CONNECTED: CardStatus = { tone: "good", label: "Connected" };
 export const ATTENTION: CardStatus = { tone: "warn", label: "Needs Attention" };
 export const NOT_CONNECTED: CardStatus = { tone: "plain", label: "Not Connected" };
 
-/** Replaced by a real connection once Discord notices work. */
-const DISCORD: ConnectionCard = { id: "discord", ...TOOLS.discord, status: { tone: "plain", label: "Coming Soon" }, soon: true };
+/** Discord on a server that does not run it: shown, with nothing to open. */
+const DISCORD_SOON: ConnectionCard = { id: "discord", ...TOOLS.discord, status: { tone: "plain", label: "Coming Soon" }, soon: true };
 
 export const CALENDAR_TOOLS: Record<CalendarPlatform, Tool> = { google_calendar: TOOLS.googleCalendar, microsoft_outlook: TOOLS.outlookCalendar };
-export const CHAT_TOOLS: Record<ChatPlatform, Tool> = { slack: TOOLS.slack, teams: TOOLS.teams, telegram: TOOLS.telegram };
+export const CHAT_TOOLS: Record<ChatPlatform, Tool> = { slack: TOOLS.slack, teams: TOOLS.teams, telegram: TOOLS.telegram, discord: TOOLS.discord };
 export const PROVIDER_TOOLS: Record<Provider, Tool> = {
   gohighlevel: TOOLS.gohighlevel,
   hubspot: TOOLS.hubspot,
@@ -82,7 +82,7 @@ export function directory({ crm, payments, calendars, chat }: DirectoryInput): C
     },
   ];
   const channels = groups.at(-1)!;
-  if (channels.cards.length) channels.cards.push(DISCORD);
+  if (channels.cards.length && !channels.cards.some((c) => c.id === "discord")) channels.cards.push(DISCORD_SOON);
   return groups.filter((g) => g.cards.length > 0);
 }
 
@@ -92,6 +92,6 @@ export function directory({ crm, payments, calendars, chat }: DirectoryInput): C
  */
 export function openCard(params: Record<string, string | string[] | undefined>, groups: ConnectionGroup[]): ConnectionCard | null {
   const one = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : "");
-  const id = one("open") || (one("slack") && "slack") || one("error") || one("back");
+  const id = one("open") || (one("slack") && "slack") || (one("discord") && "discord") || one("error") || one("back");
   return groups.flatMap((g) => g.cards).find((c) => c.id === id && !c.soon) ?? null;
 }

@@ -144,13 +144,9 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   // Connections: every tool this server can connect, grouped, each with its state and its own page.
   await page.goto(`${base()}/app/connections`);
   const cards = (group: string) => page.getByRole("region", { name: new RegExp(`^${group}`) }).getByRole("link");
-  for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 4], ["Channels", 3]] as const) await expect(cards(group)).toHaveCount(count);
+  for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 4], ["Channels", 4]] as const) await expect(cards(group)).toHaveCount(count);
   await expect(cards("CRM")).toHaveText([/^FluentCRM/, /^GoHighLevel/, /^HubSpot/, /^Salesforce/]);
   await expect(page.locator("main")).not.toContainText(/Not set up|own calendar|Booking Tool|Calendly/);
-  // Discord is still being built: its card shows, and opens nothing.
-  const channels = page.getByRole("region", { name: "Channels" });
-  await expect(channels.getByRole("listitem").filter({ hasText: "Discord" })).toHaveText("DiscordComing Soon");
-  await expect(channels.getByRole("link", { name: "Discord" })).toHaveCount(0);
   // Every tool shows its logo, an SVG wherever the maker publishes one.
   for (const img of await page.locator("main img, #main img").all()) {
     expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);

@@ -102,6 +102,18 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     call_id TEXT
   )`,
   'CREATE INDEX practice_links_call ON practice_links (call_id)',
+  // Discord joins the chat apps a code can link. SQLite cannot change a CHECK in place, so the table is
+  // made again under the same name with the same columns; the server's NoticePlatform says which are valid.
+  `CREATE TABLE notice_links_next (
+    code_hash TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  'INSERT INTO notice_links_next (code_hash, org_id, user_id, platform, expires_at) SELECT code_hash, org_id, user_id, platform, expires_at FROM notice_links',
+  'DROP TABLE notice_links',
+  'ALTER TABLE notice_links_next RENAME TO notice_links',
 ];
 
 /** Each organisation's own database. */
@@ -443,4 +455,17 @@ export const ORG_MIGRATIONS: readonly string[] = [
     access TEXT NOT NULL,
     connected_at TEXT NOT NULL
   )`,
+  // Discord joins the chat apps a rep's notices are copied to: the same table without its CHECK, as notice_links above.
+  `CREATE TABLE notice_channels_next (
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    install TEXT,
+    label TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, platform)
+  )`,
+  'INSERT INTO notice_channels_next (user_id, platform, destination, install, label, created_at) SELECT user_id, platform, destination, install, label, created_at FROM notice_channels',
+  'DROP TABLE notice_channels',
+  'ALTER TABLE notice_channels_next RENAME TO notice_channels',
 ];
