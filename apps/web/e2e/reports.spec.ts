@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
 import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
-import { base, seedBooking, signUp } from "./helpers";
+import { base, seedBooking, seedCallsList, seedProspects, signUp } from "./helpers";
 
 /** Every field a report lists under The Business. */
 const FIELDS = [
@@ -81,7 +81,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
     await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
   }
 
-  // Report lists every report, with search and a status filter.
+  // Reports lists every report, with search.
   expect((await page.goto(`${base()}/app/report`))?.status()).toBe(200);
   await expect(page.locator("h1").first()).toHaveText("Reports");
   await expect(page.locator("#main").getByText("Sample", { exact: true })).toHaveCount(0);
@@ -91,8 +91,6 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(row).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search Reports" }).fill("ridge");
   await expect(row).toBeVisible();
-  // One report has one status, so there is no status filter to pick from.
-  await expect(page.getByRole("group", { name: "Report status" })).toHaveCount(0);
   await row.click();
   await page.waitForURL(`${base()}/app/report/bk1`);
 
@@ -315,6 +313,48 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
   }
+});
+
+test("reports show as even cards, a screen at a time, coming up apart from past", async ({ page }) => {
+  const company = `Cards Agency ${Date.now()}`;
+  await signUp(page, `cards-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  await seedProspects(company, 7);
+  await seedCallsList(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report`);
+  const which = page.getByRole("group", { name: "Which Reports" });
+  // bk1, seven finished, one being written, and two calls with no report.
+  await expect(which.getByRole("button", { name: /Coming Up/ })).toHaveText("Coming Up11");
+  const cards = page.getByRole("list", { name: "Coming Up Reports" }).getByRole("listitem");
+  await expect(cards).toHaveCount(6);
+  const first = cards.filter({ hasText: "Ridge Roofing Co" });
+  await expect(first).toContainText("Start WithConversionMissed-Call Text Back");
+  await expect(first).toContainText("When you are on a roof and the phone rings");
+  await expect(page.getByText("Report Ready")).toHaveCount(0);
+
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await cards.evaluateAll((all) => all.map((c) => c.getBoundingClientRect()).map((b) => `${Math.round(b.width)}x${Math.round(b.height)}`));
+    expect(new Set(boxes).size, `one card size at ${width}px`).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/reports-${width}.png`, fullPage: true });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "a page of reports fits a desktop screen").toBeLessThanOrEqual(0);
+
+  await page.getByRole("link", { name: "Next Page" }).click();
+  await expect(cards).toHaveCount(5);
+  await expect(cards.filter({ hasText: "Being Written" })).toHaveCount(1);
+  // Changing the group or the search starts from the first page.
+  await which.getByRole("button", { name: /Past/ }).click();
+  await expect(page).not.toHaveURL(/page=/);
+  const past = page.getByRole("list", { name: "Past Reports" }).getByRole("listitem");
+  await expect(past).toHaveCount(2);
+  await expect(past.filter({ hasText: "Sam Reyes" })).toContainText("Meeting Cancelled");
+  await expect(past.filter({ hasText: "Lee Park" })).toContainText("No Outcome Yet");
+  await page.getByRole("searchbox", { name: "Search Reports" }).fill("lee");
+  await expect(past).toHaveCount(1);
+  await expect(which.getByRole("button", { name: /Coming Up/ })).toHaveText("Coming Up0");
 });
 
 /** The booking as a calendar guest with a personal email leaves it: no website, and a report with nothing researched. */
