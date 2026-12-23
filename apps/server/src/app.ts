@@ -152,7 +152,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
-export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable() });
+export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable(), bot: z.boolean().optional() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
@@ -483,7 +483,7 @@ export function createHandlers({
       if (action === 'sales' && eventId && a.method === 'POST') {
         const b = await readBody(request, calendarSalesInput);
         if ('error' in b) return b.error;
-        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales))
+        return (await calendars.markSales(orgId, calendar, eventId, b.data.sales, b.data.bot))
           ? json({ ok: true })
           : json({ error: 'not_found', message: 'No upcoming meeting with that id on this calendar' }, 404);
       }

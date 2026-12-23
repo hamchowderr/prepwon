@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { bookedCalls } from "@/lib/server/calls";
+import { bookedCalls, hasBookings } from "@/lib/server/calls";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { ReportList } from "./report-list";
@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic";
 export default async function ReportPage() {
   const { org } = await requireOrg();
   const { control } = await services();
-  const { upcoming, past } = await bookedCalls(await control.openOrgDb(org.id));
-  if (upcoming.length === 0 && past.length === 0) return <SampleReport />;
+  const db = await control.openOrgDb(org.id);
+  const { upcoming, past } = await bookedCalls(db);
+  if (upcoming.length === 0 && past.length === 0 && !(await hasBookings(db))) return <SampleReport />;
   const row = (c: (typeof upcoming)[number]) => ({
     bookingId: c.bookingId,
     name: c.report?.content?.company.name || c.prospect.name,

@@ -22,7 +22,7 @@ export interface CalendarsView {
   calendars: ConnectedCalendar[];
 }
 
-export type SkipReason = "skipped" | "deleted" | "cancelled" | "past" | "no_link" | "declined" | "guest_declined" | "internal_only" | "not_tagged" | "rule_off";
+export type SkipReason = "skipped" | "not_sales" | "deleted" | "cancelled" | "past" | "no_link" | "declined" | "guest_declined" | "internal_only" | "not_tagged" | "rule_off";
 
 export interface CalendarEvent {
   id: string;
@@ -50,7 +50,7 @@ export type SkipScope = "event" | "series";
 
 /** Whether the meeting is on with an outside guest, bot or not: it can be a sales call. */
 export function happens(ev: CalendarEvent): boolean {
-  return ev.decision.record || ev.decision.reason === "no_link";
+  return ev.decision.record || ev.decision.reason === "no_link" || ev.decision.reason === "not_sales";
 }
 
 export function isSkipScope(value: string): value is SkipScope {
@@ -60,6 +60,7 @@ export function isSkipScope(value: string): value is SkipScope {
 /** Why a meeting gets no bot, in the rep's words. */
 export const SKIP_LABEL: Record<SkipReason, string> = {
   skipped: "Skipped",
+  not_sales: "Not a sales call",
   deleted: "Deleted",
   cancelled: "Cancelled",
   past: "Already over",

@@ -36,6 +36,12 @@ export function useHorizontalScroll({
 
   const scrollEndTimer = useRef<ReturnType<typeof setTimeout>>(null);
   const accumulatedDelta = useRef(0);
+  /** The animation frame that draws the latest wheel events, while one is due */
+  const scrollFrame = useRef<number>(null);
+  /** The snap being animated: its timer, and the offset it ends on */
+  const snap = useRef<{ timer: ReturnType<typeof setTimeout>; offset: number }>(
+    null,
+  );
   const onNavigateRef = useRef(onNavigate);
   useEffect(() => {
     onNavigateRef.current = onNavigate;
@@ -59,10 +65,12 @@ export function useHorizontalScroll({
       if (daysDelta === 0) {
         setIsAnimating(true);
         setScrollOffset(0);
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+          snap.current = null;
           setIsAnimating(false);
           setIsScrolling(false);
         }, SNAP_ANIMATION_MS);
+        snap.current = { timer, offset: 0 };
         return;
       }
 
@@ -71,13 +79,15 @@ export function useHorizontalScroll({
       setIsAnimating(true);
       setScrollOffset(targetOffset);
 
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        snap.current = null;
         onNavigateRef.current(-daysDelta);
         setScrollOffset(0);
         setIsAnimating(false);
         setIsScrolling(false);
         accumulatedDelta.current = 0;
       }, SNAP_ANIMATION_MS);
+      snap.current = { timer, offset: targetOffset };
     },
     [dayColumnWidth, prefersReducedMotion],
   );
@@ -112,6 +122,12 @@ export function useHorizontalScroll({
     const container = containerRef.current;
     if (!container) return;
 
+    const cancelScrollFrame = () => {
+      if (scrollFrame.current === null) return;
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = null;
+    };
+
     const handleWheel = (e: WheelEvent) => {
       if (disabled) return;
 
@@ -120,11 +136,24 @@ export function useHorizontalScroll({
 
       e.preventDefault();
 
-      setIsScrolling(true);
+      // Scrolling on while the last scroll still snaps carries on from where
+      // it lands. Without this the snap's end would drop the new scroll.
+      if (snap.current) {
+        clearTimeout(snap.current.timer);
+        accumulatedDelta.current = snap.current.offset;
+        snap.current = null;
+        setIsAnimating(false);
+      }
 
       // Negate deltaX: scroll right (positive deltaX) = move calendar left = navigate forward
       accumulatedDelta.current += -e.deltaX;
-      setScrollOffset(accumulatedDelta.current);
+      // Trackpads send several wheel events a frame: draw once per frame, or
+      // the calendar falls behind the fingers
+      scrollFrame.current ??= requestAnimationFrame(() => {
+        scrollFrame.current = null;
+        setIsScrolling(true);
+        setScrollOffset(accumulatedDelta.current);
+      });
 
       // Reset debounce timer
       if (scrollEndTimer.current) {
@@ -132,6 +161,7 @@ export function useHorizontalScroll({
       }
 
       scrollEndTimer.current = setTimeout(() => {
+        cancelScrollFrame();
         snapAndNavigate(accumulatedDelta.current);
         accumulatedDelta.current = 0;
       }, SCROLL_END_DEBOUNCE_MS);
@@ -141,6 +171,7 @@ export function useHorizontalScroll({
 
     return () => {
       container.removeEventListener("wheel", handleWheel);
+      cancelScrollFrame();
       if (scrollEndTimer.current) {
         clearTimeout(scrollEndTimer.current);
       }

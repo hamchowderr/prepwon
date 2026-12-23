@@ -412,6 +412,16 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE follow_ups ADD COLUMN pay_monthly REAL',
   // A report being made again, or why its last run could not replace it: ReportRun in the server's report/keep.ts.
   'ALTER TABLE reports ADD COLUMN run TEXT CHECK (run IS NULL OR json_valid(run))',
+  // Why a booking is left out of the lists though its meeting may well be on: ruled out as a sales call, skipped,
+  // or removed by a rep. NULL is listed; a meeting really called off has cancelled_at and no reason here.
+  "ALTER TABLE bookings ADD COLUMN hidden TEXT CHECK (hidden IN ('not_sales', 'skipped', 'removed'))",
+  // The rep asked for a bot on a meeting that is no sales call; without this, such a meeting gets none.
+  'ALTER TABLE calendar_marks ADD COLUMN bot INTEGER NOT NULL DEFAULT 0 CHECK (bot IN (0, 1))',
+  // Guests a rep said are no sales call: later meetings with only them are ruled out too.
+  `CREATE TABLE not_sales_guests (
+    email TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  )`,
   // Every finished run of a report that found something. `reports` holds a copy of the one in use, named by `version_id`.
   `CREATE TABLE report_versions (
     id TEXT PRIMARY KEY,
