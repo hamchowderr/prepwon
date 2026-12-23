@@ -2,8 +2,9 @@ import type { PracticeQuote, PracticeReview } from "@prepwon/domain";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import Link from "next/link";
 import { LEVER_NAMES } from "@/lib/levers";
-import { clock } from "@/lib/practice";
+import { clock, numbersFound } from "@/lib/practice";
 import type { PracticeCall, ReviewState } from "@/lib/server/practice";
+import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
 import { Chip, Panel, PanelHead } from "./parts";
 import { Refresh } from "./refresh";
@@ -56,8 +57,6 @@ function Result({ found, question }: { found: PracticeQuote | null; question: st
     </div>
   );
 }
-
-const numbersFound = (r: PracticeReview) => r.numbers.filter((n) => n.found).length;
 
 /** What the rep found, what they missed with the question to ask next time, and what the owner was hiding. */
 export function PracticeReviewView({ review: r }: { review: PracticeReview }) {
@@ -137,12 +136,17 @@ export function PracticeCallsPanel({ calls, names }: { calls: PracticeCall[]; na
               {names[c.userId] && <> · {names[c.userId]}</>}
               {c.seconds !== null && <> · {clock(c.seconds)}</>}
             </Link>
-            <span className="flex flex-wrap gap-2">
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {c.review ? (
                 <>
-                  <Chip>
+                  <span className="flex items-center gap-2 text-xs font-bold text-pw-ink2">
+                    <span className="flex gap-1" aria-hidden="true">
+                      {c.review.numbers.map((n) => (
+                        <span key={n.lever} title={LEVER_NAMES[n.lever]} className={cn("h-1.5 w-4 rounded-full", n.found ? "bg-pw-accent" : "bg-pw-line")} />
+                      ))}
+                    </span>
                     {numbersFound(c.review)} Of {c.review.numbers.length} Numbers
-                  </Chip>
+                  </span>
                   <Chip tone={c.review.problem.found ? "good" : "warn"}>{c.review.problem.found ? "Problem Found" : "Problem Missed"}</Chip>
                 </>
               ) : (

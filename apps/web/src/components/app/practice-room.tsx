@@ -12,6 +12,7 @@ import { AgentTrackControl } from "@/components/agents-ui/agent-track-control";
 import { StartAudioButton } from "@/components/agents-ui/start-audio-button";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { clock } from "@/lib/practice";
+import { startNow } from "@/lib/practice-start";
 import { useVoiceCall, type VoiceRoom } from "@/lib/voice-call";
 
 /** `owner` comes with a call that has no booking: they are made up when it starts. */
@@ -58,6 +59,14 @@ export function PracticeRoom({
     const known = res?.status === 429 || res?.status === 409;
     setPhase({ at: "before", problem: (known && body?.message) || NOT_STARTED });
   }
+
+  // Start The Call was already pressed on the Practice page.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    if (startNow(window.location.pathname + window.location.search)) void start();
+  });
 
   return (
     <div className="flex min-h-svh flex-col">

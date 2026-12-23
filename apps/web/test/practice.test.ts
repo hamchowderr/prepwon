@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
+import type { PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clock, practiceAgain, practiceChoice } from "@/lib/practice";
+import { startNow, startOnArrival } from "@/lib/practice-start";
+import { bestByIndustry, clock, practiceAgain, practiceChoice } from "@/lib/practice";
 import { practiceCall, practiceCalls, practiceState, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
@@ -35,6 +37,19 @@ describe("practice calls in the web app", () => {
   it("goes back to the same industry and mood, or to the picker when they are not known", () => {
     expect(practiceAgain({ industry: "Med Spas", manner: "burned" })).toMatch(/^\/app\/practice\/industry\?industry=[\w-]+&mood=burned$/);
     expect(practiceAgain({ industry: null, manner: null })).toBe("/app/practice");
+  });
+
+  it("starts a call once, and only at the address it was asked for", () => {
+    startOnArrival("/a");
+    expect([startNow("/a"), startNow("/a")]).toEqual([true, false]);
+    startOnArrival("/a");
+    expect([startNow("/b"), startNow("/a")]).toEqual([false, false]);
+  });
+
+  it("keeps the best call in each industry", () => {
+    const review = (found: number) => ({ numbers: [0, 1, 2, 3, 4].map((i) => ({ found: i < found ? {} : null })) }) as unknown as PracticeReview;
+    const call = (industry: string | null, r: PracticeReview | null) => ({ owner: { industry }, review: r });
+    expect(bestByIndustry([call("Dental", review(2)), call("Dental", review(4)), call("Dental", null), call("Gyms", review(0)), call(null, review(5))])).toEqual({ Dental: 4, Gyms: 0 });
   });
 
   it("shows seconds as a call timer", () => {
