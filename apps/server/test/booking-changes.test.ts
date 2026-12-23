@@ -87,4 +87,27 @@ describe('booking changes', () => {
     expect(log).toEqual([]);
     expect(await t.call()).toMatchObject({ status: 'no_bot', note: 'The meeting was cancelled.' });
   });
+
+  it('gives a call that had no bot one when its meeting comes back on', async () => {
+    const { log, recall } = stubRecall();
+    const t = await setup(recall);
+    await t.changed(t.org.id, t.bookingId, 'cancelled');
+    await t.changed(t.org.id, t.bookingId, 'moved');
+    expect(log).toEqual(['delete bot-old', 'create https://meet.google.com/abc-defg-hij 2026-12-18T14:58:00.000Z']);
+    expect(await t.call()).toMatchObject({ status: 'scheduled', bot_id: 'bot-new', note: null });
+  });
+
+  it('shares the calendar’s bot again when a skipped meeting is put back', async () => {
+    const { log, recall } = stubRecall();
+    const t = await setup(recall);
+    await t.db.execute("UPDATE calls SET status = 'no_bot', bot_id = NULL, note = 'The meeting was cancelled.'");
+    await t.db.execute({
+      sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, bot_id, meeting_url, starts_at, created_at, updated_at, booking_id)
+            VALUES ('cb1', 'ev1', 'cal1', 'scheduled', 'cal-bot-3', 'https://meet.google.com/abc-defg-hij', '2026-12-18T15:00:00Z', 'x', 'x', ?)`,
+      args: [t.bookingId],
+    });
+    await t.changed(t.org.id, t.bookingId, 'moved');
+    expect(log).toEqual([]);
+    expect(await t.call()).toMatchObject({ status: 'scheduled', bot_id: 'cal-bot-3' });
+  });
 });

@@ -8,11 +8,12 @@ import { initials } from "@/components/app/nav";
 import { PageTitle, Panel, pageFrame } from "@/components/app/parts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
-import { type CallGroup, type CallOwner, type CallRowData, callMatches } from "@/lib/call-name";
+import { type CallGroup, type CallOwner, type CallRowData, callMatches, type RowBot } from "@/lib/call-name";
 import { cn } from "@/lib/utils";
+import { BotButton } from "./bot-button";
 
-/** A row's data plus its bot and report chips, drawn on the server. */
-export type CallRow = CallRowData & { chips: React.ReactNode };
+/** A row's data, its bot (null for a cancelled call), and its report chip drawn on the server. */
+export type CallRow = CallRowData & { bot: RowBot | null; chips: React.ReactNode };
 
 const GROUPS: { id: CallGroup; label: string; empty: string }[] = [
   { id: "upcoming", label: "Upcoming", empty: "No calls coming up." },
@@ -78,8 +79,8 @@ export function CallList({ rows }: { rows: CallRow[] }) {
         ) : (
           <ul className="m-0 list-none px-5 py-1" aria-label={`${GROUPS.find((g) => g.id === group)!.label} calls`}>
             {shown.map((c) => (
-              <li key={c.bookingId} className="border-t border-pw-line first:border-t-0">
-                <Link href={`/app/report/${c.bookingId}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 no-underline">
+              <li key={c.bookingId} className="flex items-center gap-3 border-t border-pw-line first:border-t-0">
+                <Link href={`/app/report/${c.bookingId}`} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 no-underline">
                   <span className="min-w-0 flex-1 basis-56 leading-tight">
                     <span className="block truncate text-[0.9375rem] font-semibold text-pw-ink">{c.name}</span>
                     <span className="block truncate text-xs text-pw-ink3">
@@ -95,6 +96,7 @@ export function CallList({ rows }: { rows: CallRow[] }) {
                     {c.chips}
                   </span>
                 </Link>
+                {c.bot && <BotButton bookingId={c.bookingId} name={c.name} bot={c.bot} open={c.group === "upcoming"} />}
               </li>
             ))}
           </ul>

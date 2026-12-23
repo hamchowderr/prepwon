@@ -151,6 +151,41 @@ export async function seedCallsList(company: string) {
   }
 }
 
+/** Bots for `seedCallsList`'s calls: `cl1` has a link and no bot, `cl2` has neither, `cl3` is over and had one. */
+export async function seedCallBots(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute("UPDATE bookings SET meeting_url = 'https://meet.google.com/abc-defg-hij' WHERE id IN ('cl1', 'cl3')");
+    for (const [id, status] of [["cl1", "no_bot"], ["cl2", "failed"], ["cl3", "scheduled"]] as const)
+      await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES (?, ?, ?, ?)", args: [`call-${id}`, id, status, new Date().toISOString()] });
+  } finally {
+    control.close();
+  }
+}
+
+/** What the API server answers when a rep adds a bot, with the call's row written as it would. */
+export async function stubAddBot(orgId: string, bookingId: string, link?: string): Promise<[number, object]> {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb(orgId);
+    const booking = (await db.execute({ sql: "SELECT meeting_url, starts_at FROM bookings WHERE id = ?", args: [bookingId] })).rows[0];
+    if (!booking) return [404, { error: "not_found" }];
+    if (!booking.meeting_url) {
+      if (!link) return [409, { error: "no_link", message: "This call has no Zoom, Google Meet or Teams link." }];
+      if (!link.startsWith("https://zoom.us/")) return [422, { error: "bad_link", message: "Use a Zoom, Google Meet or Teams link." }];
+      await db.execute({ sql: "UPDATE bookings SET meeting_url = ? WHERE id = ?", args: [link, bookingId] });
+    }
+    await db.execute({ sql: "UPDATE calls SET status = 'scheduled', join_at = ? WHERE booking_id = ?", args: [booking.starts_at!, bookingId] });
+    return [200, { status: "scheduled", note: null }];
+  } finally {
+    control.close();
+  }
+}
+
 /** A second member of the company, with the upcoming call `cl1` on their calendar. */
 export async function seedTeammateCall(company: string, name: string) {
   const data = process.env.PREPWON_E2E_DATA!;

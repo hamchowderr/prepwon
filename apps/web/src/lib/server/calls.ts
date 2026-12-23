@@ -1,5 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import type { Report } from "@prepwon/domain";
+import type { RowBot } from "@/lib/call-name";
 import { forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -133,4 +134,32 @@ export async function rerunReport(
     return { error: body.error === "cancelled" ? "This meeting was cancelled." : "This report is being made right now." };
   }
   return { error: "The report could not be started again. Try again in a moment." };
+}
+
+export type AddedBot = { ok: true } | { error: string; needsLink?: true };
+
+const BOT_FAILED = "The bot could not be added. Try again in a moment.";
+
+/** Asks the API server to add a bot to a call that has none. `needsLink`: it needs a meeting link to join. */
+export async function addBot(
+  orgId: string,
+  bookingId: string,
+  meetingUrl: string | undefined,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<AddedBot> {
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/bot`, { method: "POST", cookie, body: JSON.stringify({ meetingUrl }) }, env, fetcher);
+  const body = (await res.json().catch(() => ({}))) as { status?: BotStatus; note?: string | null; error?: string; message?: string };
+  if (res.ok) return body.status === "scheduled" || body.status === "pending" ? { ok: true } : { error: body.note ?? BOT_FAILED };
+  if (body.error === "no_link" || body.error === "bad_link") return { error: body.message ?? BOT_FAILED, needsLink: true };
+  return { error: res.status === 409 && body.message ? body.message : BOT_FAILED };
+}
+
+/** The bot as a Calls row draws it. */
+export function rowBot(call: BookedCall): RowBot {
+  const bot = call.bot;
+  if (!bot || bot.status === "no_bot") return { state: "none", joinAt: null };
+  if (bot.status === "scheduled") return { state: "on", joinAt: bot.joinAt };
+  return { state: bot.status === "failed" ? "failed" : "setup", joinAt: null };
 }

@@ -3,6 +3,7 @@ import { mailerFromEnv } from '@prepwon/auth';
 import { createMastra } from '../app.ts';
 import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
+import { bookingBot } from '../bookings/bot.ts';
 import { bookingChanges } from '../bookings/changes.ts';
 import { calendarService } from '../calendar/service.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
@@ -29,6 +30,7 @@ import { withModelMeter } from '@prepwon/models';
 /**
  * Prepwon's server. Routes:
  * - GET  /health                  Mastra's liveness check
+ * - POST /orgs/:orgId/bookings/:bookingId/bot    a rep adds a bot to a call that has none
  * - ALL  /api/auth/*              Better Auth: email code sign-in and sessions
  * - POST /orgs/:orgId/bookings    a scheduling tool's booking webhook (per-organisation secret);
  *                                 starts the booking workflow (research, report, meeting bot)
@@ -65,7 +67,7 @@ const logged = (what: string) => (error: unknown) => console.error(`[BOOKING] ${
 const onBooking = (orgId: string, bookingId: string) => runBooking(mastra, control, orgId, bookingId);
 // Moves or removes a booking's own bot when the booking tool or the calendar moves or cancels it.
 const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'cancelled') =>
-  bookingChanges({ control, recall, publicUrl: config.publicUrl })(orgId, bookingId, change);
+  bookingChanges({ control, recall, publicUrl: config.publicUrl, usage })(orgId, bookingId, change);
 // Monthly caps per company on the platform's keys: PREPWON_LIMIT_BOT_MINUTES, PREPWON_LIMIT_RESEARCH_RUNS,
 // PREPWON_LIMIT_MODEL_TOKENS, PREPWON_LIMIT_PRACTICE_MINUTES (unset: no cap); a company's own caps in the control table org_limits.
 let usage!: UsageMeter;
@@ -74,6 +76,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   usage: (control) => (usage = usageMeter({ control, defaults: usageLimitsFromEnv(process.env), notify: notifierFor(control) })),
   onBooking,
   onBookingChange,
+  addBot: (orgId, bookingId) => bookingBot({ control, recall, publicUrl: config.publicUrl, usage }).retry(orgId, bookingId),
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
   // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
   calendars: recall && calendarLogin.platforms.length ? (control) =>

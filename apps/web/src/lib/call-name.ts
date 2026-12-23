@@ -28,6 +28,12 @@ export interface CallOwner {
   you: boolean;
 }
 
+/** A call's meeting bot: joining, being set up, none, or failed. */
+export interface RowBot {
+  state: "on" | "setup" | "none" | "failed";
+  joinAt: string | null;
+}
+
 export interface CallRowData {
   bookingId: string;
   name: string;

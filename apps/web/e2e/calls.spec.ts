@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedCallsList, seedTeammateCall, signUp } from "./helpers";
+import { base, seedCallBots, seedCallsList, seedTeammateCall, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
@@ -52,5 +52,61 @@ test("Calls names each call properly, hides cancelled ones, and filters", async 
   }
   await list.getByRole("link").first().click();
   await expect(page).toHaveURL(`${base()}/app/report/cl1`);
+  expect(errors).toEqual([]);
+});
+
+test("A call's bot is an icon, and clicking one with no bot adds it", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const company = `Bots Agency ${Date.now()}`;
+  await signUp(page, `bots-${Date.now()}@agency.example`, company);
+  await seedCallsList(company);
+  await seedCallBots(company);
+  await page.goto(`${base()}/app/calls`);
+  const shots = process.env.SHOTS_DIR;
+  const list = page.getByRole("list", { name: "Upcoming calls" });
+  const first = list.getByRole("listitem").nth(0);
+  const second = list.getByRole("listitem").nth(1);
+  const popup = page.getByRole("dialog", { name: /^Meeting bot/ });
+
+  // It has a link: one click adds the bot, without opening the report.
+  await expect(first.getByRole("button", { name: "Add A Bot: Dana Ortiz" })).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/bots-before.png`, animations: "disabled" });
+  await first.getByRole("button", { name: /Add A Bot/ }).click();
+  const on = first.getByRole("button", { name: "Bot Scheduled: Dana Ortiz" });
+  await expect(on).toBeVisible();
+  await expect(page).toHaveURL(`${base()}/app/calls`);
+  await on.click();
+  await expect(popup).toContainText("Bot Joins");
+  await expect(popup.getByRole("link", { name: "Calendar" })).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/bots-scheduled.png`, animations: "disabled" });
+  // A click outside closes it.
+  await page.getByRole("heading", { name: "Calls", level: 1 }).click();
+  await expect(popup).toHaveCount(0);
+
+  // No link: it asks for one, says what is wrong with a bad one, and adds the bot with a good one.
+  await second.getByRole("button", { name: /^Bot Failed, Try Again/ }).click();
+  await popup.getByLabel("Meeting Link").fill("https://example.com/room");
+  await popup.getByRole("button", { name: "Add Bot" }).click();
+  await expect(popup.getByRole("alert")).toHaveText("Use a Zoom, Google Meet or Teams link.");
+  if (shots) await page.screenshot({ path: `${shots}/bots-link.png`, animations: "disabled" });
+  await popup.getByLabel("Meeting Link").fill("https://zoom.us/j/123");
+  await popup.getByRole("button", { name: "Add Bot" }).click();
+  await expect(second.getByRole("button", { name: /^Bot Scheduled/ })).toBeVisible();
+  await expect(popup).toHaveCount(0);
+  await expect(second).toContainText("Zoom");
+
+  // A past call only shows what happened.
+  await page.getByRole("button", { name: /^Past/ }).click();
+  const past = page.getByRole("list", { name: "Past calls" });
+  await expect(past.getByRole("img", { name: "Bot Was Scheduled" })).toBeVisible();
+  await expect(past.getByRole("button")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Upcoming/ }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await on.click();
+  await expect(popup).toBeVisible();
+  expect(await page.evaluate(noSideScroll)).toBe(true);
+  if (shots) await page.screenshot({ path: `${shots}/bots-390.png`, animations: "disabled" });
   expect(errors).toEqual([]);
 });

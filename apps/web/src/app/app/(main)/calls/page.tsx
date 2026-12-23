@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BotChip, ReportChip } from "@/components/app/report-view";
 import { type CallGroup, callName } from "@/lib/call-name";
-import { type BookedCall, bookedCalls, bookingOwners, platformName } from "@/lib/server/calls";
+import { type BookedCall, bookedCalls, bookingOwners, platformName, rowBot } from "@/lib/server/calls";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
@@ -31,12 +31,8 @@ export default async function CallsPage() {
       const name = team.get(id);
       return name ? [{ name, you: id === user.id }] : [];
     }),
-    chips: (
-      <>
-        <BotChip call={c} />
-        {!c.cancelledAt && <ReportChip call={c} />}
-      </>
-    ),
+    bot: c.cancelledAt ? null : rowBot(c),
+    chips: c.cancelledAt ? <BotChip call={c} /> : <ReportChip call={c} />,
   });
   return <CallList rows={[...upcoming.map((c) => row(c, "upcoming")), ...past.map((c) => row(c, c.cancelledAt ? "cancelled" : "past"))]} />;
 }

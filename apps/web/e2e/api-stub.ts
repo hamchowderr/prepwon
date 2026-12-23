@@ -1,4 +1,5 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { stubAddBot } from "./helpers";
 import {
   applyExtraction,
   type CallState,
@@ -229,6 +230,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       else set.delete(key);
       skips.set(calendarId, set);
       return send(200, { ok: true });
+    }
+    // Adding a bot writes the call's row, as the server does. A call with no link asks for one first.
+    const bot = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/bot$/);
+    if (bot && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(...(await stubAddBot(bot[1]!, bot[2]!, (JSON.parse(body || "{}") as { meetingUrl?: string }).meetingUrl)));
     }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {
