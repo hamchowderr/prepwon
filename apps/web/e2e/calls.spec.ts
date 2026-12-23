@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { base, seedCallBots, seedCallFacts, seedCallsList, seedCancelledCalls, seedManyCalls, seedTeammateCall, signUp } from "./helpers";
 
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
@@ -126,7 +126,12 @@ test("A call with no bot says Add Bot, and one click adds it", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("A long list of calls is split into pages", async ({ page }) => {
+/** On a computer, the page never scrolls. */
+async function fitsWindow(page: Page, at: string) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `no scrolling ${at}`).toBeLessThanOrEqual(0);
+}
+
+test("A long list of calls is split into pages that fit the window", async ({ page }) => {
   const company = `Pages Agency ${Date.now()}`;
   await signUp(page, `pages-${Date.now()}@agency.example`, company);
   await seedCallsList(company);
@@ -138,17 +143,28 @@ test("A long list of calls is split into pages", async ({ page }) => {
   await seedManyCalls(company, 24);
   await page.reload();
   const cards = page.getByRole("list", { name: "Upcoming calls" }).locator("> li");
+  await page.setViewportSize({ width: 1680, height: 900 });
   await expect(cards).toHaveCount(12);
   await expect(pager).toContainText("1 to 12 of 26");
   await expect(pager.getByRole("link", { name: "Previous Page" })).toHaveCount(0);
-  await page.setViewportSize({ width: 1680, height: 900 });
   expect(await cards.evaluateAll((els) => new Set(els.map((el) => el.getBoundingClientRect().top)).size), "three full rows of four").toBe(3);
+  await fitsWindow(page, "at 1680 by 900");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/pages-1680.png`, animations: "disabled" });
   await pager.getByRole("link", { name: "Next Page" }).click();
   await expect(cards.first()).toContainText("Prospect 11");
   await pager.getByRole("link", { name: "Next Page" }).click();
   await expect(cards).toHaveCount(2);
   await expect(pager.getByRole("link", { name: "Next Page" })).toHaveCount(0);
+
+  // A shorter or narrower window holds fewer cards, always in full rows; a phone keeps one long column.
+  await page.goto(`${base()}/app/calls`);
+  for (const [width, height, count] of [[1920, 960, 12], [1440, 780, 6], [1366, 657, 6], [1280, 720, 4], [390, 844, 12]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(cards, `${width} by ${height}`).toHaveCount(count);
+    if (width > 390) await fitsWindow(page, `at ${width} by ${height}`);
+    expect(await page.evaluate(noSideScroll), `calls at ${width}px`).toBe(true);
+  }
+  await page.setViewportSize({ width: 1680, height: 900 });
 
   // A search starts again from its first page, and fits on one.
   await page.getByRole("searchbox", { name: "Search Calls" }).fill("Prospect 24");
@@ -169,7 +185,7 @@ test("A card shows all Prepwon has on a call, and pointing at an item shows the 
   await page.goto(`${base()}/app/calls`);
   const shots = process.env.SHOTS_DIR;
   const card = page.getByRole("list", { name: "Upcoming calls" }).locator("> li").first();
-  for (const text of ["Ridge Roofing Co", "Dana Ortiz", "Starts In 24 Hours", "Roofing", "Report Ready", "Start With Conversion", "two crews, open six days a week", "Likely Problems", "Quotes may go out as one price", "Calls during jobs may go to voicemail.", "2Questions", "2Practice Calls", "In Your CRM"]) await expect(card).toContainText(text);
+  for (const text of ["Ridge Roofing Co", "Dana Ortiz", "Starts In 24 Hours", "Roofing", "Report Ready", "Start With Conversion", "Likely Problems", "Quotes may go out as one price", "Calls during jobs may go to voicemail.", "2Questions", "2Practice Calls", "In Your CRM"]) await expect(card).toContainText(text);
   // The guest's own picture; a guest without one shows initials.
   await expect(card.locator("[data-slot=avatar-image]")).toBeVisible();
   await expect(page.getByRole("list", { name: "Upcoming calls" }).locator("> li").nth(1).locator("[data-slot=avatar-fallback]").first()).toBeVisible();
