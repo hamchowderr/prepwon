@@ -67,7 +67,7 @@ export default async function BookingReportPage({
   ]);
   const followUp = res.ok ? ((await res.json()) as RepFollowUp) : null;
   const outcome = (
-    <Panel>
+    <Panel className="flex flex-col">
       <PanelHead
         title="Call Outcome"
         aside={deal && <Chip tone={deal.stage === "won" ? "good" : deal.stage === "lost" ? "warn" : "accent"}>{STAGE_NAMES[deal.stage]}</Chip>}
@@ -98,28 +98,29 @@ export default async function BookingReportPage({
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
   const hasFollowUp = res.status !== 503 && !writing;
-  // A written follow-up page is long, so it gets its own column; until then the notes do. Only the placement changes,
-  // never the order in the page, so saving the outcome keeps what the rep is typing in the follow-up.
-  const longRight = "lg:col-start-2 lg:row-span-2 lg:row-start-1";
-  const written = !notes || !!followUp?.followUp;
+  // Until the follow-up page is written every card is short: they sit in one row at one height, with the notes under them.
+  // A written page is long, so it gets the right column. It is written in the browser, so CSS tells the two apart, and the
+  // order in the page never changes, so saving the outcome keeps what the rep is typing in the follow-up.
+  const cards = 1 + (askForNotes ? 1 : 0) + (hasFollowUp ? 1 : 0);
+  const row = { 1: "max-w-[28rem]", 2: "max-lg:max-w-[28rem] lg:not-has-[[data-written]]:grid-cols-[repeat(2,minmax(0,28rem))]", 3: "max-xl:not-has-[[data-written]]:max-w-[28rem] xl:not-has-[[data-written]]:grid-cols-3" }[cards];
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
     <div className="flex flex-col gap-4">
-      <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
-        <div className="flex min-w-0 flex-col gap-4">
+      <div className={cn("group/after grid gap-4 lg:has-[[data-written]]:grid-cols-2 lg:has-[[data-written]]:grid-rows-[auto_1fr] has-[[data-written]]:items-start", row)}>
+        <div className="contents min-w-0 flex-col gap-4 group-has-[[data-written]]/after:flex">
           {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
           {outcome}
         </div>
         {notes && (
-          <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
+          <div className="order-last col-span-full min-w-0 group-has-[[data-written]]/after:order-none group-has-[[data-written]]/after:col-span-1">
             <CallNotesPanel notes={notes} />
           </div>
         )}
         {hasFollowUp && (
-          <div className={cn("min-w-0", written && longRight)}>
-            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} />
+          <div className="grid min-w-0 lg:group-has-[[data-written]]/after:col-start-2 lg:group-has-[[data-written]]/after:row-span-2 lg:group-has-[[data-written]]/after:row-start-1">
+            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           </div>
         )}
       </div>
