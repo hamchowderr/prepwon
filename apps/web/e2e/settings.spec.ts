@@ -34,7 +34,17 @@ test("Settings opens one tab at a time, each fits the screen, and the open tab s
 
   for (const width of [360, 390, 768]) {
     await page.setViewportSize({ width, height: 900 });
+    // From 768px the menu sits beside the page and narrows it, a moment after the resize.
+    if (width >= 768) await expect(page.getByRole("link", { name: "Calls", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `settings at ${width}px`).toBe(true);
+    const outside = await tabs.evaluate((list) => {
+      const bar = list.getBoundingClientRect();
+      return [...list.children].filter((tab) => {
+        const box = tab.getBoundingClientRect();
+        return box.top < bar.top || box.bottom > bar.bottom || box.left < bar.left || box.right > bar.right;
+      }).length;
+    });
+    expect(outside, `tabs outside their bar at ${width}px`).toBe(0);
   }
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/settings-768.png`, fullPage: true });
   expect(errors).toEqual([]);
