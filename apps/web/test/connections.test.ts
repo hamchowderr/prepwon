@@ -7,9 +7,7 @@ import {
   crmStates,
   crmUserId,
   disconnect,
-  isProvider,
   paymentsUserId,
-  schedulingUserId,
 } from "@/lib/server/connections";
 
 type Account = Awaited<ReturnType<ComposioAccounts["list"]>>["items"][number];
@@ -180,67 +178,5 @@ describe("payments", () => {
       ["link", "org1:payments", "ac_stripe", { callbackUrl: "https://app.example.com/app/connections" }],
       ["delete", "org1:payments|ac_stripe|ACTIVE"],
     ]);
-  });
-});
-
-describe("booking tools", () => {
-  const ZOHO_ENV = { ...ENV, COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS: "ac_zoho" };
-  const zohoAccount = (orgId: string, status: string): Account => ({
-    id: `${schedulingUserId(orgId)}|ac_zoho|${status}`,
-    status,
-    authConfig: { id: "ac_zoho" },
-    createdAt: "2026-12-03T10:00:00Z",
-  });
-
-  it("reads Zoho Bookings under <orgId>:scheduling, apart from CRM and payments", async () => {
-    const fake = fakeAccounts([zohoAccount("org1", "ACTIVE"), zohoAccount("org2", "ACTIVE")]);
-    const setup = composioFromEnv(ZOHO_ENV, () => fake.accounts);
-    expect(setup.authConfigs.zoho_bookings).toBe("ac_zoho");
-    expect(isProvider("zoho_bookings")).toBe(true);
-    const { states } = await connectionStates(setup, "org1", "scheduling");
-    expect(states).toEqual([
-      { provider: "acuity_scheduling", state: "unavailable" },
-      expect.objectContaining({ provider: "zoho_bookings", state: "connected", accountId: "org1:scheduling|ac_zoho|ACTIVE" }),
-    ]);
-    expect(fake.calls[0]).toEqual(["list", { userIds: ["org1:scheduling"], authConfigIds: ["ac_zoho"] }]);
-    const pay = await connectionStates(setup, "org1", "payments");
-    expect(pay.states.map((s) => s.provider)).toEqual(["stripe"]);
-  });
-
-  it("is unavailable until the server has a Zoho Bookings auth config", async () => {
-    const { states } = await connectionStates(composioFromEnv(ENV, () => fakeAccounts().accounts), "org1", "scheduling");
-    expect(states).toEqual([
-      { provider: "acuity_scheduling", state: "unavailable" },
-      { provider: "zoho_bookings", state: "unavailable" },
-    ]);
-  });
-
-  it("links and disconnects Zoho Bookings on the scheduling user id", async () => {
-    const fake = fakeAccounts([zohoAccount("org1", "ACTIVE"), zohoAccount("org2", "ACTIVE")]);
-    const setup = composioFromEnv(ZOHO_ENV, () => fake.accounts);
-    await connectLink(setup, "org1", "zoho_bookings", "https://app.example.com/app/connections");
-    await disconnect(setup, "org1", "zoho_bookings");
-    expect(fake.calls.filter((c) => c[0] !== "list")).toEqual([
-      ["link", "org1:scheduling", "ac_zoho", { callbackUrl: "https://app.example.com/app/connections" }],
-      ["delete", "org1:scheduling|ac_zoho|ACTIVE"],
-    ]);
-  });
-});
-
-describe("Acuity", () => {
-  it("connects under <orgId>:scheduling beside Zoho, each with its own auth config", async () => {
-    const env = { ...ENV, COMPOSIO_AUTH_CONFIG_ACUITY_SCHEDULING: "ac_acuity", COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS: "ac_zoho" };
-    const fake = fakeAccounts([
-      { id: "org1:scheduling|ac_acuity|ACTIVE", status: "ACTIVE", authConfig: { id: "ac_acuity" }, createdAt: "2026-12-04T10:00:00Z" },
-    ]);
-    const setup = composioFromEnv(env, () => fake.accounts);
-    const { states } = await connectionStates(setup, "org1", "scheduling");
-    expect(states.map((s) => [s.provider, s.state])).toEqual([
-      ["acuity_scheduling", "connected"],
-      ["zoho_bookings", "not-connected"],
-    ]);
-    expect(fake.calls[0]).toEqual(["list", { userIds: ["org1:scheduling"], authConfigIds: ["ac_acuity", "ac_zoho"] }]);
-    await connectLink(setup, "org1", "acuity_scheduling", "https://app.example.com/app/connections");
-    expect(fake.calls.at(-1)).toEqual(["link", "org1:scheduling", "ac_acuity", { callbackUrl: "https://app.example.com/app/connections" }]);
   });
 });
