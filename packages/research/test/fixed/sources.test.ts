@@ -11,7 +11,7 @@ vi.mock('firecrawl', () => ({
   },
 }));
 
-import { firecrawlSources } from '../../src/fixed/sources.ts';
+import { firecrawlSources, freshSources } from '../../src/fixed/sources.ts';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,6 +44,24 @@ describe('firecrawlSources', () => {
     expect(await firecrawlSources().scrape('https://a.example')).toEqual({ url: 'https://a.example/', title: 'Hi', markdown: '# Hi' });
     scrapeMock.mockRejectedValueOnce(Object.assign(new Error('blocked'), { status: 403 }));
     expect(await firecrawlSources().scrape('https://b.example')).toBeNull();
+  });
+
+  it('asks for a fresh copy of each page only when told to, and falls back to the stored one', async () => {
+    const page = { markdown: '# Hi', metadata: { sourceURL: 'https://a.example/', title: 'Hi' } };
+    scrapeMock.mockResolvedValue(page);
+    searchMock.mockResolvedValue({ web: [] });
+    await firecrawlSources().scrape('https://a.example');
+    expect(scrapeMock.mock.lastCall![1]).not.toHaveProperty('maxAge');
+
+    const fresh = freshSources(firecrawlSources());
+    await fresh.scrape('https://a.example');
+    expect(scrapeMock.mock.lastCall![1]).toMatchObject({ maxAge: 0 });
+    await fresh.search('roofers', { limit: 3 });
+    expect(searchMock.mock.lastCall![1].scrapeOptions).toEqual({ formats: ['markdown'], maxAge: 0 });
+
+    scrapeMock.mockRejectedValueOnce(Object.assign(new Error('blocked'), { status: 403 }));
+    expect(await fresh.scrape('https://a.example')).toMatchObject({ title: 'Hi' });
+    expect(scrapeMock.mock.lastCall![1]).not.toHaveProperty('maxAge');
   });
 
   it('lists the site links from a map', async () => {
