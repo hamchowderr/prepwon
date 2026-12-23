@@ -86,19 +86,19 @@ export async function setSkip(
   return { ok: true };
 }
 
-/** Marks a meeting a sales call (it gets a report) or not; null goes back to Prepwon's guess. */
+/** Marks a meeting a sales call (it gets a report and a bot) or not (nothing, or a bot alone with `bot`); null goes back to Prepwon's guess. */
 export async function setSales(
   orgId: string,
   calendarId: string,
   eventId: string,
-  sales: boolean | null,
+  mark: { sales: boolean | null; bot?: boolean },
   cookie: string | null,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: true } | { error: string }> {
   const res = await forward(
     `/orgs/${orgId}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}/sales`,
-    { method: "POST", cookie, body: JSON.stringify({ sales }) },
+    { method: "POST", cookie, body: JSON.stringify(mark) },
     env,
     fetcher,
   );

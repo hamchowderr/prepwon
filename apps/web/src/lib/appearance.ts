@@ -204,6 +204,7 @@ export const SCALES = [
 export const FONTS = [
   { id: "inter", label: "Inter" },
   { id: "roboto", label: "Roboto" },
+  { id: "geist", label: "Geist" },
   { id: "poppins", label: "Poppins" },
   { id: "montserrat", label: "Montserrat" },
   { id: "pt-sans", label: "PT Sans" },

@@ -26,10 +26,11 @@ import {
 } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
+/** The label sits beside its choices, or above them in a narrow `@container`. */
 function Control({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("flex min-w-0 items-center gap-3", className)}>
-      <span id={id} className="w-28 shrink-0 text-[0.8125rem] font-semibold whitespace-nowrap text-pw-ink2">
+    <div className={cn("flex min-w-0 items-center gap-3 @max-xs:flex-col @max-xs:items-stretch @max-xs:gap-1.5", className)}>
+      <span id={id} className="w-28 shrink-0 @max-xs:w-auto text-[0.8125rem] font-semibold whitespace-nowrap text-pw-ink2">
         {label}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
@@ -39,7 +40,7 @@ function Control({ id, label, className, children }: { id: string; label: string
 
 const trigger = "w-full data-[size=default]:h-10 sm:data-[size=default]:h-8 border-pw-line bg-pw-surface text-pw-ink dark:bg-pw-surface dark:hover:bg-pw-panel";
 const item = cn(
-  "h-10 flex-auto cursor-pointer border-pw-line px-1.5 text-xs text-pw-ink2 sm:h-8",
+  "h-10 cursor-pointer border-pw-line px-0.5 text-xs text-pw-ink2 sm:h-8",
   "data-[state=on]:bg-pw-hl data-[state=on]:font-bold data-[state=on]:text-pw-ink",
 );
 
@@ -60,7 +61,7 @@ function Toggles({
 }) {
   return (
     <Control id={id} label={label} className={className}>
-      <ToggleGroup type="single" variant="outline" value={value} onValueChange={onChange} aria-labelledby={id} className="w-full">
+      <ToggleGroup type="single" variant="outline" value={value} onValueChange={onChange} aria-labelledby={id} className="grid w-full auto-cols-fr grid-flow-col">
         {list.map((o) => (
           <ToggleGroupItem key={o.id} value={o.id} aria-label={o.name} className={item}>
             {o.label}
@@ -87,30 +88,148 @@ function ChartSwatch({ colours }: { colours: readonly string[] }) {
 
 const none = { id: "none", label: <Ban className="size-4" aria-hidden="true" />, name: "None" };
 
+export function ScaleAndRadius() {
+  const { appearance, update } = useAppearance();
+  return (
+    <>
+      <Toggles
+        id="look-scale"
+        label="Scale"
+        value={appearance.scale}
+        list={SCALES.map((s) => (s.id === "none" ? none : s))}
+        onChange={(scale) => update({ scale: (scale || "none") as Appearance["scale"] })}
+      />
+
+      <Toggles
+        id="look-radius"
+        label="Radius"
+        value={appearance.radius === "default" ? "" : appearance.radius}
+        list={RADII.map((r) => (r.id === "none" ? none : r))}
+        // Pressing the chosen corner again goes back to the preset's own corners.
+        onChange={(radius) => update({ radius: (radius || "default") as Appearance["radius"] })}
+      />
+    </>
+  );
+}
+
+export function ColorMode() {
+  const { appearance, update } = useAppearance();
+  return (
+    <Toggles
+      id="look-mode"
+      label="Color Mode"
+      value={appearance.mode}
+      list={MODES}
+      onChange={(mode) => mode && update({ mode: mode as Appearance["mode"] })}
+    />
+  );
+}
+
+/** The content layout and the sidebar's collapse and variant. Only on wide screens, where they apply. */
+export function PageLayout() {
+  const { appearance, update } = useAppearance();
+  const { open, setOpen } = useSidebar();
+  return (
+    <>
+      <Toggles
+        id="look-layout"
+        label="Content Layout"
+        value={appearance.layout}
+        list={LAYOUTS}
+        onChange={(layout) => layout && update({ layout: layout as Appearance["layout"] })}
+        className="hidden lg:flex"
+      />
+
+      <Toggles
+        id="look-collapse"
+        label="Sidebar Collapse"
+        value={open ? "expanded" : appearance.sidebarCollapsible}
+        list={[{ id: "expanded", label: "Expanded" }, ...SIDEBAR_COLLAPSIBLES]}
+        onChange={(collapse) => {
+          if (!collapse) return;
+          if (collapse === "expanded") return setOpen(true);
+          update({ sidebarCollapsible: collapse as Appearance["sidebarCollapsible"] });
+          setOpen(false);
+        }}
+        className="hidden lg:flex"
+      />
+
+      <Toggles
+        id="look-variant"
+        label="Sidebar Variant"
+        value={appearance.sidebarVariant}
+        list={SIDEBAR_VARIANTS}
+        onChange={(variant) => variant && update({ sidebarVariant: variant as Appearance["sidebarVariant"] })}
+        className="hidden lg:flex"
+      />
+    </>
+  );
+}
+
+/** Random and Reset. */
+export function LookActions() {
+  const { appearance, replace, reset } = useAppearance();
+  const { setOpen } = useSidebar();
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          const next = randomAppearance(appearance);
+          const collapse = randomCollapse();
+          replace(collapse === "expanded" ? next : { ...next, sidebarCollapsible: collapse });
+          setOpen(collapse === "expanded");
+        }}
+        className={cn(secondaryAction, "px-2 leading-tight sm:min-h-8")}
+      >
+        <Shuffle className="size-4" aria-hidden="true" />
+        Random
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+          reset();
+        }}
+        className={cn(secondaryAction, "px-2 leading-tight sm:min-h-8")}
+      >
+        <RotateCcw className="size-4" aria-hidden="true" />
+        Reset to Default
+      </button>
+    </div>
+  );
+}
+
+/** The preset's own accent and chart colours, which Default stands for. */
+export function defaultColors(appearance: Appearance): { accent: string; chart: string[] } {
+  const palette = look({ ...appearance, color: "default", chart: "default" }).vars;
+  const accent = palette["--pw-accent"] ?? "";
+  return {
+    accent,
+    chart: [1, 0.8, 0.62, 0.45, 0.3].map((share) => (share === 1 ? accent : `color-mix(in oklab, ${accent} ${share * 100}%, ${palette["--pw-bg"]})`)),
+  };
+}
+
+/** A preset starts from the defaults, like the kit's preset picker; light or dark stays. */
+export const fromPreset = (appearance: Appearance, preset: string): Appearance => ({ ...DEFAULT_APPEARANCE, mode: appearance.mode, preset: preset as Appearance["preset"] });
+
 /**
  * Every look setting, in the order of a dashboard theme customizer: preset,
  * theme colour, chart colours, font, display font, scale, radius, light or dark,
  * content layout and the sidebar's collapse and variant, then Random and Reset.
- * Changes apply at once and are saved for this browser. The layout and sidebar
- * settings only show on wide screens, where they apply. `wide` lays the options
- * out in two even columns for the Settings page.
+ * Changes apply at once and are saved for this browser. The Settings page shows
+ * the same options laid open (AppearanceSettings).
  */
-export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
-  const { appearance, update, replace, reset } = useAppearance();
-  const { open, setOpen } = useSidebar();
-  const palette = look({ ...appearance, color: "default", chart: "default" }).vars;
-  const presetAccent = palette["--pw-accent"] ?? "";
-  const defaultChart = [1, 0.8, 0.62, 0.45, 0.3].map((share) =>
-    share === 1 ? presetAccent : `color-mix(in oklab, ${presetAccent} ${share * 100}%, ${palette["--pw-bg"]})`,
-  );
+function CustomizeOptions() {
+  const { appearance, update, replace } = useAppearance();
+  const preset = defaultColors(appearance);
 
   return (
-    <div className={cn("grid gap-2.5", wide && "lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-6 lg:gap-x-8")}>
+    <div className="grid gap-2.5">
       <Control id="look-preset" label="Theme Preset">
         <Select
           value={appearance.preset}
-          // A preset starts from the defaults, like the kit's preset picker; light or dark stays.
-          onValueChange={(preset) => replace({ ...DEFAULT_APPEARANCE, mode: appearance.mode, preset: preset as Appearance["preset"] })}
+          onValueChange={(id) => replace(fromPreset(appearance, id))}
         >
           <SelectTrigger aria-labelledby="look-preset" className={trigger}>
             <SelectValue />
@@ -136,7 +255,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="default">
-              <Swatch colour={presetAccent} />
+              <Swatch colour={preset.accent} />
               Default
             </SelectItem>
             {COLORS.map((c) => (
@@ -156,7 +275,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="default">
-              <ChartSwatch colours={defaultChart} />
+              <ChartSwatch colours={preset.chart} />
               Default
             </SelectItem>
             {COLORS.map((c) => (
@@ -204,89 +323,10 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
         </Select>
       </Control>
 
-      <Toggles
-        id="look-scale"
-        label="Scale"
-        value={appearance.scale}
-        list={SCALES.map((s) => (s.id === "none" ? none : s))}
-        onChange={(scale) => update({ scale: (scale || "none") as Appearance["scale"] })}
-      />
-
-      <Toggles
-        id="look-radius"
-        label="Radius"
-        value={appearance.radius === "default" ? "" : appearance.radius}
-        list={RADII.map((r) => (r.id === "none" ? none : r))}
-        // Pressing the chosen corner again goes back to the preset's own corners.
-        onChange={(radius) => update({ radius: (radius || "default") as Appearance["radius"] })}
-      />
-
-      <Toggles
-        id="look-mode"
-        label="Color Mode"
-        value={appearance.mode}
-        list={MODES}
-        onChange={(mode) => mode && update({ mode: mode as Appearance["mode"] })}
-      />
-
-      <Toggles
-        id="look-layout"
-        label="Content Layout"
-        value={appearance.layout}
-        list={LAYOUTS}
-        onChange={(layout) => layout && update({ layout: layout as Appearance["layout"] })}
-        className="hidden lg:flex"
-      />
-
-      <Toggles
-        id="look-collapse"
-        label="Sidebar Collapse"
-        value={open ? "expanded" : appearance.sidebarCollapsible}
-        list={[{ id: "expanded", label: "Expanded" }, ...SIDEBAR_COLLAPSIBLES]}
-        onChange={(collapse) => {
-          if (!collapse) return;
-          if (collapse === "expanded") return setOpen(true);
-          update({ sidebarCollapsible: collapse as Appearance["sidebarCollapsible"] });
-          setOpen(false);
-        }}
-        className="hidden lg:flex"
-      />
-
-      <Toggles
-        id="look-variant"
-        label="Sidebar Variant"
-        value={appearance.sidebarVariant}
-        list={SIDEBAR_VARIANTS}
-        onChange={(variant) => variant && update({ sidebarVariant: variant as Appearance["sidebarVariant"] })}
-        className="hidden lg:flex"
-      />
-
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            const next = randomAppearance(appearance);
-            const collapse = randomCollapse();
-            replace(collapse === "expanded" ? next : { ...next, sidebarCollapsible: collapse });
-            setOpen(collapse === "expanded");
-          }}
-          className={cn(secondaryAction, "px-2 whitespace-nowrap sm:min-h-8")}
-        >
-          <Shuffle className="size-4" aria-hidden="true" />
-          Random
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(true);
-            reset();
-          }}
-          className={cn(secondaryAction, "px-2 whitespace-nowrap sm:min-h-8")}
-        >
-          <RotateCcw className="size-4" aria-hidden="true" />
-          Reset to Default
-        </button>
-      </div>
+      <ScaleAndRadius />
+      <ColorMode />
+      <PageLayout />
+      <LookActions />
     </div>
   );
 }
