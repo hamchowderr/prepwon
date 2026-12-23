@@ -192,22 +192,33 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       });
     },
 
-    /** Records an open of a published page. */
-    async opened(bookingId: string): Promise<void> {
-      await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'open', ?)", args: [bookingId, now().toISOString()] });
+    /** Records an open of a published page; true when it is the page's first. */
+    async opened(bookingId: string): Promise<boolean> {
+      const r = await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'open', ?)", args: [bookingId, now().toISOString()] });
+      const first = (await db.execute({ sql: "SELECT MIN(id) AS id FROM follow_up_events WHERE booking_id = ? AND kind = 'open'", args: [bookingId] })).rows[0];
+      return Number(first?.id) === Number(r.lastInsertRowid);
+    },
+
+    /** The rep whose calendar the call is on, or null when no one calendar holds it. */
+    async rep(bookingId: string): Promise<string | null> {
+      const { rows } = await db.execute({
+        sql: 'SELECT DISTINCT c.user_id FROM calendar_bots b JOIN calendars c ON c.id = b.calendar_id WHERE b.booking_id = ?',
+        args: [bookingId],
+      });
+      return rows.length === 1 ? str(rows[0]!.user_id) : null;
     },
 
     /**
      * The prospect accepts: recorded once, and the deal becomes Won unless the
-     * rep already recorded an outcome of Won or Lost.
+     * rep already recorded an outcome of Won or Lost. True the first time.
      */
-    async accept(bookingId: string, name: string): Promise<void> {
+    async accept(bookingId: string, name: string): Promise<boolean> {
       const at = now().toISOString();
       const r = await db.execute({
         sql: 'UPDATE follow_ups SET accepted_at = ?, accepted_name = ?, updated_at = ? WHERE booking_id = ? AND accepted_at IS NULL',
         args: [at, name, at, bookingId],
       });
-      if (r.rowsAffected === 0) return;
+      if (r.rowsAffected === 0) return false;
       await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'accept', ?)", args: [bookingId, at] });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
       const total = (await read(bookingId))?.page.total ?? null;
@@ -219,6 +230,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
               WHERE deals.stage = 'open'`,
         args: [bookingId, `Accepted the follow-up page (${name})`, total, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
+      return true;
     },
   };
 }
