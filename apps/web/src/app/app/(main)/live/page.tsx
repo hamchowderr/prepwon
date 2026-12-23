@@ -2,7 +2,7 @@ import { Radio } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LocalTime } from "@/components/app/local-time";
-import { Chip, PageTitle, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
+import { Chip, PageTitle, Panel, PanelHead, pageFrame, secondaryAction } from "@/components/app/parts";
 import { bookedCalls } from "@/lib/server/calls";
 import { liveCalls, liveLabel } from "@/lib/server/live-calls";
 import { services } from "@/lib/server/services";
@@ -21,7 +21,7 @@ export default async function LiveCallsPage() {
   const calls = await liveCalls(db, { userId: user.id, role: org.role }, now);
   const next = calls.length === 0 ? (await bookedCalls(db, now, 1)).upcoming[0] : undefined;
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <Refresh />
       <PageTitle title="Live Calls" lede="Calls your team is on now, or that start in the next 15 minutes." />
       <Panel>

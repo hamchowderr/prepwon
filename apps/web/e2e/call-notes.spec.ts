@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedCallNotes, seedPastCall, signUp } from "./helpers";
+import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
 
 test("notes written after a call show on its report, and the notice links there from Home", async ({ page }) => {
   test.setTimeout(90_000);
@@ -10,6 +10,7 @@ test("notes written after a call show on its report, and the notice links there 
   await signUp(page, `owner-${Date.now()}@agency.example`, company);
   await seedPastCall(company);
   await seedCallNotes(company);
+  await seedPracticeCalls(company);
 
   await page.goto(`${base()}/app`);
   const notices = page.getByRole("region", { name: "Notices" });
@@ -22,9 +23,27 @@ test("notes written after a call show on its report, and the notice links there 
   await expect(notes.getByText("You: Send the follow-up page with prices (today)")).toBeVisible();
   await expect(notes.getByText("Saved To CRM")).toBeVisible();
 
+  // The same things practice looks for, with both results side by side.
+  const review = page.getByRole("region", { name: "Real Call Review" });
+  await expect(review.getByText("3 of 5 numbers · Rep spoke 41% of the words")).toBeVisible();
+  // The review is the longest part, so it spans the page instead of leaving a column empty beside it.
+  const [outcomeBox, notesBox, reviewBox] = await Promise.all(
+    [page.getByRole("heading", { name: "Call Outcome" }), page.getByRole("heading", { name: "Call Notes" }), review].map((l) => l.boundingBox()),
+  );
+  expect(reviewBox!.x).toBeLessThan(outcomeBox!.x);
+  expect(reviewBox!.x + reviewBox!.width).toBeGreaterThan(notesBox!.x);
+  const row = (name: string) => review.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const problem = row("Problem · Conversion");
+  await expect(problem.getByLabel("Missed in practice")).toBeVisible();
+  await expect(problem.getByLabel("Found on the real call")).toBeVisible();
+  await expect(problem.getByText("“Half of them go to voicemail, and most never call back.”")).toBeVisible();
+  await expect(row("Problem · Average Sale").getByLabel("Not covered in practice")).toBeVisible();
+  await expect(row("Repeat Purchases").getByText("“How many times does a customer buy from you in a year?”")).toBeVisible();
+  await expect(row("Next Step").getByLabel("Found in practice")).toBeVisible();
+
   const shots = process.env.SHOTS_DIR;
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  for (const width of [1440, 768, 360]) {
+    await page.setViewportSize({ width, height: width === 360 ? 780 : 900 });
     for (const path of ["/app", "/app/report/bk1"]) {
       await page.goto(base() + path);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -33,4 +52,42 @@ test("notes written after a call show on its report, and the notice links there 
     }
   }
   expect(errors).toEqual([]);
+});
+
+test("a call nobody recorded asks for what was said, then writes the notes and offers the page", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Typed Agency ${Date.now()}`;
+  await signUp(page, `typed-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+
+  const form = page.getByRole("region", { name: "What Was Said On The Call" });
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Write what was said on the call first.");
+  await form.getByRole("textbox").fill("Dana wants both crews full by spring. Half the calls go to voicemail.");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/typed-notes.png`, fullPage: true });
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+
+  const notes = page.getByRole("region", { name: "Call Notes" });
+  await expect(notes.getByText("from what you typed", { exact: false })).toBeVisible();
+  await expect(form).toHaveCount(0);
+  // Pressing Write here would race the page being written.
+  await expect(page.getByRole("button", { name: "Write The Follow-Up Page" })).toHaveCount(0);
+
+  // The page looks again by itself: no reload.
+  await finishTypedNotes(company);
+  await expect(notes.getByText("Ready", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Write The Follow-Up Page" })).toBeVisible();
+});
+
+test("a real call's failed review can be written again, and says so when it cannot start", async ({ page }) => {
+  const company = `Review Agency ${Date.now()}`;
+  await signUp(page, `review-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company, "failed");
+  await page.goto(`${base()}/app/report/bk1`);
+  const review = page.getByRole("region", { name: "Real Call Review" });
+  await review.getByRole("button", { name: "Write The Review Again" }).click();
+  // The test's API server has no such call to write.
+  await expect(review.getByText("The review could not be started again.", { exact: false })).toBeVisible();
 });

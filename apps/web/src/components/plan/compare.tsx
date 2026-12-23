@@ -1,0 +1,60 @@
+import type { ProspectBlocks } from "@prepwon/domain";
+
+type Row = NonNullable<ProspectBlocks["compare"]>[number];
+
+/** What their place on the line means, in one or two sentences. */
+export function standingNote({ standing, top }: Pick<Row, "standing" | "top">): string {
+  if (standing === "ahead") return "You already do better than most here, so this is not where we start.";
+  const best = top === null ? "" : " The top tenth show how much room is left.";
+  return standing === "usual" ? `You are about where most are.${best}` : `Most do better here, so there is ground to gain.${best}`;
+}
+
+const pct = (n: number) => `${Number((n * 100).toFixed(1))}%`;
+
+/** One share on a line, beside what is usual. */
+function Scale({ row }: { row: Row }) {
+  const marks: [string, number][] = [["Usual", row.usual], ...(row.top === null ? [] : [["Top tenth", row.top] as [string, number]])];
+  const values = [row.theirs, ...marks.map(([, n]) => n)];
+  // The line runs a little past the numbers on it, so near ones can still be told apart.
+  const low = Math.max(0, Math.min(...values) - 0.3);
+  const high = Math.min(1, Math.max(...values) + 0.12);
+  const at = (n: number) => ((n - low) / (high - low)) * 100;
+  const toward = (n: number) => (at(n) > 80 ? "right-0" : at(n) < 20 ? "left-0" : "left-1/2 -translate-x-1/2");
+  // Two labels under the line would meet when their marks are close: the first then ends at its mark.
+  const close = marks.length > 1 && Math.abs(at(marks[1]![1]) - at(marks[0]![1])) < 45;
+  // The far one of two close labels sits at the end of the line, so it never runs past it.
+  const label = (name: string, n: number) => `${name}, ${pct(n)}`;
+  const first = row.better === "higher" ? 0 : 1;
+  const far = close && at(marks[1 - first]![1]) > 65 ? marks[1 - first] : null;
+  return (
+    <div>
+      <h3 className="m-0 text-xl font-bold">{row.name}</h3>
+      <div aria-hidden="true" className="relative mt-11 mb-11 h-3 rounded-full bg-border">
+        <span className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${at(row.theirs)}%` }} />
+        <span className="absolute bottom-6 h-0" style={{ left: `${at(row.theirs)}%` }}>
+          <span className={`absolute bottom-0 text-lg font-bold whitespace-nowrap text-brand-text ${toward(row.theirs)}`}>You, {pct(row.theirs)}</span>
+        </span>
+        <span className="absolute top-1/2 size-6 -translate-1/2 rounded-full border-4 border-white bg-brand shadow" style={{ left: `${at(row.theirs)}%` }} />
+        {marks.map(([name, n], i) => (
+          <span key={name} className="absolute top-0 h-7 w-0.5 bg-foreground" style={{ left: `${at(n)}%` }}>
+            {marks[i] !== far && <span className={`absolute top-7 text-sm whitespace-nowrap ${close ? (i === first ? "right-0" : "left-0") : toward(n)}`}>{label(name, n)}</span>}
+          </span>
+        ))}
+        {far && <span className="absolute top-7 right-0 text-sm whitespace-nowrap">{label(...far)}</span>}
+      </div>
+      <p className="m-0 text-muted-foreground">
+        <span className="sr-only">
+          You: {pct(row.theirs)}. {marks.map(([name, n]) => `${name}: ${pct(n)}.`).join(" ")}{" "}
+        </span>
+        {standingNote(row)}
+      </p>
+      <p className="mt-1.5 mb-0 text-sm text-muted-foreground">
+        Usual: {row.who}, {row.year}
+      </p>
+    </div>
+  );
+}
+
+export function Compare({ rows }: { rows: Row[] }) {
+  return <div className={`mt-7 grid gap-9 md:gap-12 ${rows.length > 1 ? "md:grid-cols-2" : "max-w-xl"} ${rows.length === 3 ? "lg:grid-cols-3" : ""}`}>{rows.map((r) => <Scale key={r.id} row={r} />)}</div>;
+}

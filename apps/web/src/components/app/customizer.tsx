@@ -3,8 +3,8 @@
 import { Ban, RotateCcw, Shuffle, X } from "lucide-react";
 import { useAppearance } from "@/components/app/appearance";
 import { secondaryAction } from "@/components/app/parts";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useSidebar } from "@/components/ui/sidebar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -28,18 +28,18 @@ import { cn } from "@/lib/utils";
 
 function Control({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
-      <span id={id} className="text-sm font-bold whitespace-nowrap text-pw-ink">
+    <div className={cn("flex min-w-0 items-center gap-3", className)}>
+      <span id={id} className="w-28 shrink-0 text-[0.8125rem] font-semibold whitespace-nowrap text-pw-ink2">
         {label}
       </span>
-      {children}
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
 
-const trigger = "h-10 w-full border-pw-line bg-pw-surface text-pw-ink dark:bg-pw-surface dark:hover:bg-pw-panel";
+const trigger = "w-full data-[size=default]:h-10 sm:data-[size=default]:h-8 border-pw-line bg-pw-surface text-pw-ink dark:bg-pw-surface dark:hover:bg-pw-panel";
 const item = cn(
-  "h-10 flex-1 cursor-pointer border-pw-line text-pw-ink2",
+  "h-10 flex-auto cursor-pointer border-pw-line px-1.5 text-xs text-pw-ink2 sm:h-8",
   "data-[state=on]:bg-pw-hl data-[state=on]:font-bold data-[state=on]:text-pw-ink",
 );
 
@@ -105,7 +105,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
   );
 
   return (
-    <div className={cn("grid gap-5", wide && "lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-6 lg:gap-x-8")}>
+    <div className={cn("grid gap-2.5", wide && "lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-6 lg:gap-x-8")}>
       <Control id="look-preset" label="Theme Preset">
         <Select
           value={appearance.preset}
@@ -261,7 +261,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
         className="hidden lg:flex"
       />
 
-      <div className="grid grid-cols-2 gap-2 self-end">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => {
@@ -270,7 +270,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
             replace(collapse === "expanded" ? next : { ...next, sidebarCollapsible: collapse });
             setOpen(collapse === "expanded");
           }}
-          className={cn(secondaryAction, "px-3 whitespace-nowrap")}
+          className={cn(secondaryAction, "px-2 whitespace-nowrap sm:min-h-8")}
         >
           <Shuffle className="size-4" aria-hidden="true" />
           Random
@@ -281,7 +281,7 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
             setOpen(true);
             reset();
           }}
-          className={cn(secondaryAction, "px-3 whitespace-nowrap")}
+          className={cn(secondaryAction, "px-2 whitespace-nowrap sm:min-h-8")}
         >
           <RotateCcw className="size-4" aria-hidden="true" />
           Reset to Default
@@ -291,28 +291,35 @@ export function CustomizeOptions({ wide = false }: { wide?: boolean }) {
   );
 }
 
-/** The same options in a panel on the right that leaves the page in view, opened from the header or the user menu. */
+/**
+ * The same options in a panel on the right that leaves the page in view, opened
+ * from the header or the user menu. A press anywhere outside closes it. Every
+ * option fits without scrolling; a very short window can still scroll it, with
+ * no scroll bar.
+ */
 export function CustomizePanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <Drawer direction="right" modal={false} open={open} onOpenChange={onOpenChange}>
-      {/* The panel scrolls inside, so vaul's drag area past its edge never makes it scroll sideways. */}
-      <DrawerContent className="gap-0 border-pw-line bg-pw-surface text-pw-ink data-[vaul-drawer-direction=right]:w-full data-[vaul-drawer-direction=right]:sm:max-w-sm">
-        <div data-slot="customize-scroll" className="min-h-0 flex-1 overflow-y-auto">
-          <DrawerHeader className="relative px-5 pt-5 pr-14 text-left">
-            <DrawerClose
-              aria-label="Close"
-              className="absolute top-4 right-4 flex size-9 cursor-pointer items-center justify-center rounded-pw-8 border-0 bg-transparent text-pw-ink2 hover:bg-pw-hl hover:text-pw-ink"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </DrawerClose>
-            <DrawerTitle className="text-pw-ink">Customize</DrawerTitle>
-            <DrawerDescription className="text-pw-ink3">Changes apply now and are saved on this device.</DrawerDescription>
-          </DrawerHeader>
-          <div className="px-5 pb-6">
-            <CustomizeOptions />
+    <Sheet modal={false} open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        showCloseButton={false}
+        className="scrollbar-hide w-full gap-3 overflow-y-auto border-pw-line bg-pw-surface p-4 text-pw-ink sm:max-w-[25rem]"
+        // The user menu hands focus back to its button as it closes; only a press outside closes the panel.
+        onFocusOutside={(event) => event.preventDefault()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <SheetTitle className="text-pw-ink">Customize</SheetTitle>
+            <SheetDescription className="text-xs text-pw-ink3">Changes are saved on this device.</SheetDescription>
           </div>
+          <SheetClose
+            aria-label="Close"
+            className="-mt-1 -mr-1 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-pw-8 border-0 bg-transparent text-pw-ink2 hover:bg-pw-hl hover:text-pw-ink"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </SheetClose>
         </div>
-      </DrawerContent>
-    </Drawer>
+        <CustomizeOptions />
+      </SheetContent>
+    </Sheet>
   );
 }

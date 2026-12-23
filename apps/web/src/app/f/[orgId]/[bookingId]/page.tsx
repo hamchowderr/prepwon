@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { Hanken_Grotesk } from "next/font/google";
 import { notFound } from "next/navigation";
 import { userAgent } from "next/server";
 import { cache } from "react";
 import { AcceptForm } from "@/components/accept-form";
 import { FollowUpView } from "@/components/follow-up-view";
+import { PlanPage } from "@/components/plan/plan-page";
 import type { PublicFollowUp } from "@/lib/follow-up";
+import { lookStyle } from "@/lib/page-look";
 import { forward, safeId } from "@/lib/server/api";
+
+const font = Hanken_Grotesk({ subsets: ["latin"], display: "swap", variable: "--font-plan" });
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +54,14 @@ export default async function FollowUpPublicPage({ params, searchParams }: Props
   const { token } = await searchParams;
   const followUp = await loadFollowUp(orgId, bookingId, token);
   if (!followUp || !token) notFound();
-  const { page, acceptedName, payUrl } = followUp;
+  const { page, look = null, acceptedName, payUrl } = followUp;
+  const accept = { action: `/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`, acceptedName, payUrl: payUrl ?? null };
+  if (page.blocks)
+    return (
+      <div className={`plan-page ${font.variable}`} style={lookStyle(look)}>
+        <PlanPage page={page} look={look} {...accept} />
+      </div>
+    );
   return (
     <div className="pw-app flex min-h-svh flex-col">
       <header className="border-b border-pw-line px-5 py-4">
@@ -57,7 +69,7 @@ export default async function FollowUpPublicPage({ params, searchParams }: Props
       </header>
       <main id="main" className="mx-auto w-full max-w-2xl min-w-0 flex-1 p-5 sm:py-10">
         <FollowUpView page={page}>
-          <AcceptForm action={`/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`} acceptedName={acceptedName} payUrl={payUrl ?? null} />
+          <AcceptForm {...accept} />
         </FollowUpView>
       </main>
     </div>

@@ -1,4 +1,4 @@
-import { fmt, type Report } from "@prepwon/domain";
+import { amountsText, fmt, type Report } from "@prepwon/domain";
 import { Building2, ChevronDown, CircleHelp, ExternalLink, Hash, type LucideIcon, MessageCircle, MousePointerClick, Search, Star, ThumbsDown, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
@@ -6,8 +6,9 @@ import { IconTitle } from "@/components/app/icon-title";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
 import { type BookedCall, platformName } from "@/lib/server/calls";
+import { NEXT_STEP_QUESTION, type PracticeMisses } from "@/lib/practice";
 import { type FactGroup, type FactGroupId, factGroups } from "@/lib/fact-groups";
-import { CATEGORY_COLORS, categoryOf, NUMBER_NAMES } from "@/lib/levers";
+import { CATEGORY_COLORS, categoryOf, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
 import { hostOf, sourceHref, websiteHref } from "@/lib/source-link";
 import { type TalkingPoint, talkingPoints } from "@/lib/talking-points";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ export function BotChip({ call }: { call: BookedCall }) {
   const bot = call.bot;
   if (call.cancelledAt) return <Chip tone="warn">Meeting Cancelled</Chip>;
   if (!bot || bot.status === "pending") return <Chip>Bot Not Scheduled</Chip>;
+  if (bot.status === "scheduled" && call.over) return <Chip>Call Over</Chip>;
   if (bot.status === "scheduled")
     return (
       <Chip tone="live">
@@ -75,49 +77,87 @@ const POINT_CHIPS: Record<TalkingPoint["from"], { label: string; tone?: "accent"
   industry: { label: "Usual In Their Industry" },
 };
 
+const MISSED_CHIP = <Chip tone="warn">Missed In Practice</Chip>;
+
+/** Puts what was missed first, keeping the order otherwise. */
+const missedFirst = <T,>(list: T[], missed: (item: T) => boolean): T[] => [...list.filter(missed), ...list.filter((i) => !missed(i))];
+
+/** What the signed-in user did not get in practice, with the question to ask for each. Nobody else sees it. */
+function MissedPanel({ missed: m }: { missed: PracticeMisses }) {
+  const rows = [
+    ...(m.problem ? [{ name: "Their Problem", question: m.problem }] : []),
+    ...m.numbers.map((n) => ({ name: LEVER_NAMES[n.lever], question: n.question })),
+    ...(m.nextStep ? [{ name: "Next Step", question: NEXT_STEP_QUESTION }] : []),
+  ];
+  return (
+    <Panel aria-labelledby="missed-title">
+      <PanelHead
+        id="missed-title"
+        title="Missed In Practice"
+        aside={m.from === "booking" ? "From your last practice of this call" : m.from === 1 ? "From your last practice call in this industry" : `From your last ${m.from} practice calls in this industry`}
+      />
+      <ul className="m-0 list-none px-4 pb-2 sm:px-5">
+        {rows.map((r) => (
+          <li key={r.name} className="flex flex-col gap-0.5 border-t border-pw-line py-2 first:border-t-0 lg:flex-row lg:items-baseline lg:gap-4">
+            <span className="flex-none text-sm font-bold text-pw-ink lg:w-56">{r.name}</span>
+            <span className="text-[0.9375rem] text-pw-ink2">“{r.question}”</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
 
 /**
  * One booked call's pre-call report, as the booking workflow stored it, on one page. After The Call (outcome, notes,
  * follow-up) is the only other view, because it is used at another time.
- * `practice` offers a practice call until the meeting is over. `actions` sits with the call's buttons.
+ * `practice` offers a practice call until the meeting is over, when the page opens on `afterCall`. `actions` sits with the call's buttons.
  */
 export function ReportView({
   call,
   practice = false,
   actions,
+  missed = null,
   website: askWebsite,
   practiceCalls,
   afterCall,
+  lastCall,
 }: {
   call: BookedCall;
   practice?: boolean;
   actions?: React.ReactNode;
+  /** What the user missed in practice, marked until the meeting is over. */
+  missed?: PracticeMisses | null;
   /** Asks for the business's website, when the report needs one. */
   website?: React.ReactNode;
   practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
+  /** What the last call with this prospect settled; the report opens with it. */
+  lastCall?: React.ReactNode;
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
   const website = websiteHref(call.prospect.website ?? "");
   const title = report?.company.name || call.prospect.name;
-  const body = report ? <ReportBody report={report} practiceCalls={practiceCalls} /> : <NoReport call={call} practiceCalls={practiceCalls} />;
+  const ahead = call.cancelledAt || call.over ? null : missed;
+  const body = report ? <ReportBody report={report} missed={ahead} practiceCalls={practiceCalls} /> : <NoReport call={call} practiceCalls={practiceCalls} />;
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
-      {call.bot?.status === "scheduled" && (
+      {call.bot?.status === "scheduled" && !call.over && (
         <Link href={`/app/live/${call.bot.callId}`} className={primaryAction}>
           Open Live Call
         </Link>
       )}
-      {practice && !call.cancelledAt && !isOver(call) && (
+      {practice && !call.cancelledAt && !call.over && (
         <Link href={`/app/practice/${call.bookingId}`} className={secondaryAction}>
           Practice This Call
         </Link>
       )}
-      {call.meetingUrl && (
+      {call.meetingUrl && !call.over && (
         <a href={call.meetingUrl} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
           Open The Meeting Link
         </a>
@@ -166,7 +206,7 @@ export function ReportView({
       {askWebsite}
 
       {afterCall ? (
-        <Tabs defaultValue={isOver(call) || !report ? "after" : "report"} className="gap-4">
+        <Tabs defaultValue={call.over || !report ? "after" : "report"} className="gap-4">
           {/* One row where it fits, so the buttons do not take a row of their own. */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <TabsList aria-label="Report" className="gap-1 rounded-full bg-pw-panel p-1 group-data-[orientation=horizontal]/tabs:h-auto">
@@ -179,25 +219,34 @@ export function ReportView({
             </TabsList>
             {buttons}
           </div>
-          <TabsContent value="report">{body}</TabsContent>
+          <TabsContent value="report" className="flex flex-col gap-4">
+            {lastCall}
+            {body}
+          </TabsContent>
           <TabsContent value="after">{afterCall}</TabsContent>
         </Tabs>
       ) : (
-        body
+        <>
+          {lastCall}
+          {body}
+        </>
       )}
     </div>
   );
 }
 
 /** The report's parts, most used first: where to start, what to ask how they talk, then what the research read. */
-function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?: React.ReactNode }) {
+function ReportBody({ report, missed, practiceCalls }: { report: Report; missed: PracticeMisses | null; practiceCalls?: React.ReactNode }) {
   const points = talkingPoints(report);
   const groups = factGroups(report);
   const about = report.facts.find((f) => f.field === "company_description");
   const industry = report.facts.find((f) => f.field === "industry");
+  const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
+  const missedNumber = (n: { lever: string }) => !!missed?.numbers.some((m) => m.lever === n.lever);
   const [firstPoints, morePoints] = fold(points, 5);
   return (
     <div className="flex flex-col gap-4">
+      {missed && <MissedPanel missed={missed} />}
       {report.focus && <WhereToStart report={report} focus={report.focus} />}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -208,7 +257,7 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
           ) : (
             <ol aria-label="Questions To Ask" className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
               {firstPoints.map((t) => (
-                <Point key={t.ask} point={t} />
+                <Point key={t.ask} point={t} missed={missedPoint(t)} />
               ))}
             </ol>
           )}
@@ -216,7 +265,7 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
             <More label={`${morePoints.length} More Questions`}>
               <ol aria-label="More Questions" className="m-0 list-none p-0">
                 {morePoints.map((t) => (
-                  <Point key={t.ask} point={t} />
+                  <Point key={t.ask} point={t} missed={missedPoint(t)} />
                 ))}
               </ol>
             </More>
@@ -226,7 +275,8 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
         <Panel aria-labelledby="numbers-title" className="flex min-w-0 flex-col">
           <PanelHead id="numbers-title" title={<IconTitle icon={Hash} badge="bg-pw-panel text-pw-ink2">Numbers To Ask For</IconTitle>} />
           <ul className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
-            {report.numbersToAsk.map((n) => (
+            {report.numbersToAsk.length === 0 && <li className="py-2.5 text-sm text-pw-ink2">They gave you every number on an earlier call.</li>}
+            {missedFirst(report.numbersToAsk, missedNumber).map((n) => (
               <li key={n.lever} className="grow border-t border-pw-line py-2.5 first:border-t-0">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="text-sm font-bold text-pw-ink">
@@ -245,7 +295,10 @@ function ReportBody({ report, practiceCalls }: { report: Report; practiceCalls?:
                     </span>
                   )}
                 </div>
-                <p className="m-0 text-sm text-pw-ink2">{n.question}</p>
+                <p className="m-0 text-sm text-pw-ink2">
+                  {missedNumber(n) && <span className="mr-2">{MISSED_CHIP}</span>}
+                  {n.question}
+                </p>
               </li>
             ))}
           </ul>
@@ -331,7 +384,7 @@ function More({ label, className, children }: { label: string; className?: strin
   );
 }
 
-function Point({ point: t }: { point: TalkingPoint }) {
+function Point({ point: t, missed }: { point: TalkingPoint; missed: boolean }) {
   return (
     <li className="grow border-t border-pw-line py-3 first:border-t-0">
       <p className="m-0 font-serif text-lg leading-snug text-pw-ink">“{t.ask}”</p>
@@ -339,6 +392,7 @@ function Point({ point: t }: { point: TalkingPoint }) {
         <Chip tone={POINT_CHIPS[t.from].tone} className="mr-2">
           {POINT_CHIPS[t.from].label}
         </Chip>
+        {missed && <span className="mr-2">{MISSED_CHIP}</span>}
         {t.proof && <CategoryTag of={t.proof.lever} className="mr-2" />}
         {t.why}
       </p>
@@ -446,7 +500,7 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
             {report.fixes.map((f) => (
               <li key={f.id} className="flex items-baseline justify-between gap-3 py-0.5 text-sm">
                 <span className="font-semibold">{f.name}</span>
-                <span className="text-[#e9e2f2] tabular-nums">{f.price === null ? "No Price Set" : money(f.price)}</span>
+                <span className="text-[#e9e2f2] tabular-nums">{amountsText(f, "No Price Set")}</span>
               </li>
             ))}
           </ul>
@@ -454,11 +508,6 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
       </div>
     </section>
   );
-}
-
-/** A call that started more than an hour ago opens on After The Call. */
-function isOver(call: BookedCall): boolean {
-  return !!call.startsAt && Date.parse(call.startsAt) < Date.now() - 60 * 60 * 1000;
 }
 
 function NoReport({ call, practiceCalls }: { call: BookedCall; practiceCalls?: React.ReactNode }) {

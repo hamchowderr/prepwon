@@ -32,14 +32,14 @@ const INDUSTRIES: PlaybookTemplate[] = [
   { id: "plumbing", name: "Plumbing", match: ["plumber", "plumbing", "drain cleaning", "clogged drain", "water heater", "tankless", "sewer repair", "leak detection", "repipe", "toilet repair", "faucet", "garbage disposal", "sump pump", "hydro jetting", "rooter"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 2160, conv: 0.3225, tx: 1.15, sale: 325, margin: 0.45}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.thisoldhouse.com/plumbing/plumbing-cost", "margin": "https://lightningpathpartners.com/blog/plumbing-company-profit-margins"} },
   { id: "pest", name: "Pest Control", match: ["pest control", "exterminator", "termite", "bed bug", "mosquito control", "rodent control", "ant control", "roach", "wildlife removal", "quarterly pest", "sentricon", "wasp", "spider control", "pest management"], directories: ["angi.com", "homeadvisor.com", "yelp.com"], values: {leads: 1440, conv: 0.3705, tx: 3, sale: 171, margin: 0.58, stay: 0.805}, sources: {"stay": "https://www.sec.gov/Archives/edgar/data/930157/000110465926034062/rto-20251231xex15d1.htm", "leads": null, "conv": null, "tx": null, "sale": "https://www.thisoldhouse.com/pest-control/pest-control-cost", "margin": "https://www.npmapestworld.org/your-business/latest-news/npma-and-pco-bookkeepers-release-comprehensive-2025-pest-control-industry-cost-study/"} },
   { id: "medspa", name: "Med Spa", match: ["med spa", "medspa", "medical spa", "medical aesthetics", "aesthetics", "injectables", "injector", "botox", "dysport", "filler", "laser hair removal", "microneedling", "hydrafacial", "body contouring"], directories: ["realself.com", "yelp.com"], values: {leads: 1200, conv: 0.325, tx: 2, sale: 527, margin: 0.5}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.americanmedspa.org/news/2024-medical-spa-state-of-the-industry-executive-report-recap/", "margin": "https://www.buzzsprout.com/1056367/19315292/transcript"} },
-  { id: "dental", name: "Dental Practice", match: ["dentist", "dental", "dentistry", "dental implants", "all-on-4", "invisalign", "clear aligners", "veneers", "crowns", "root canal", "teeth whitening", "teeth cleaning", "dentures", "dds", "dmd"], directories: ["healthgrades.com", "zocdoc.com", "yelp.com"], values: {leads: 720, conv: 0.55, tx: 1, sale: 1000, margin: 0.74}, sources: {"leads": null, "conv": "https://www.liine.com/wp-content/uploads/dlm_uploads/2024/02/Dentistry-Marketing-Benchmark-Report-2024.pdf", "tx": null, "sale": "https://www.dentaleconomics.com/practice/article/55385634/the-economics-of-missed-calls-quantifying-revenue-loss-in-dental-practices", "margin": "https://www.pkfod.com/wp-content/uploads/2025/11/PKFOD-2025-Dental-Book-Final.pdf"} },
+  { id: "dental", name: "Dental Practice", match: ["dentist", "dental", "dentistry", "dental implants", "all-on-4", "invisalign", "clear aligners", "veneers", "crowns", "root canal", "teeth whitening", "teeth cleaning", "dentures", "dds", "dmd", "orthodont", "endodont", "periodont", "oral surgeon", "oral surgery"], directories: ["healthgrades.com", "zocdoc.com", "yelp.com"], values: {leads: 720, conv: 0.55, tx: 1, sale: 1000, margin: 0.74}, sources: {"leads": null, "conv": "https://www.liine.com/wp-content/uploads/dlm_uploads/2024/02/Dentistry-Marketing-Benchmark-Report-2024.pdf", "tx": null, "sale": "https://www.dentaleconomics.com/practice/article/55385634/the-economics-of-missed-calls-quantifying-revenue-loss-in-dental-practices", "margin": "https://www.pkfod.com/wp-content/uploads/2025/11/PKFOD-2025-Dental-Book-Final.pdf"} },
   { id: "pt", name: "Physical Therapy", match: ["physical therapy", "physical therapist", "physiotherapy", "sports rehab", "dry needling", "manual therapy", "pelvic floor therapy", "vestibular therapy", "post-surgical rehab", "dpt"], directories: ["healthgrades.com", "zocdoc.com", "yelp.com"], values: {leads: 720, conv: 0.5015, tx: 1.1, sale: 1350, margin: 0.2}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.sec.gov/Archives/edgar/data/0000885978/000088597826000075/f2026q3earningsreleasefinal.htm", "margin": "https://www.sec.gov/Archives/edgar/data/0000885978/000088597826000075/f2026q3earningsreleasefinal.htm"} },
   { id: "injury", name: "Personal Injury Law", match: ["personal injury", "injury lawyer", "injury attorney", "car accident lawyer", "accident attorney", "truck accident", "wrongful death", "no fee unless we win", "free case review", "free case evaluation", "contingency fee", "slip and fall"], directories: ["avvo.com", "justia.com", "martindale.com"], values: {leads: 720, conv: 0.1, tx: 1, sale: 9700, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.moneygeek.com/insurance/auto/auto-claims-down-injury-costs-rising/", "margin": null} },
   { id: "mortgage", name: "Mortgage Broker", match: ["mortgage broker", "home loan", "NMLS", "refinance", "pre-approval", "loan officer", "FHA loan", "VA loan", "jumbo loan", "cash-out refinance", "mortgage calculator"], directories: ["zillow.com", "yelp.com"], values: {leads: 480, conv: 0.0875, tx: 0.1, sale: 5580, margin: 0.5}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://christopholivierconsulting.com/?p=23461", "margin": "https://christopholivierconsulting.com/?p=23461"} },
   { id: "realestate", name: "Real Estate Agent", match: ["realtor", "real estate team", "homes for sale", "home valuation", "what is my home worth", "listing agent", "buyer agent", "sell your home", "featured listings", "real estate brokerage", "real estate agent", "real estate broker"], directories: ["zillow.com", "realtor.com"], values: {leads: 720, conv: 0.042, tx: 0.08, sale: 10000, margin: null}, sources: {"leads": null, "conv": null, "tx": "https://www.nar.realtor/news/economists-outlook/top-10-takeaways-from-nars-2026-profile-of-home-buyers-and-sellers", "sale": "https://listwithclever.com/average-real-estate-commission-rate/", "margin": null} },
   { id: "clinic", name: "Medical Clinic", match: ["functional medicine", "primary care", "concierge medicine", "direct primary care", "hormone therapy", "medical clinic", "integrative medicine", "medical practice"], directories: ["healthgrades.com", "zocdoc.com", "yelp.com"], values: {leads: 480, conv: 0.3, tx: 1.5, sale: 500, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": null} },
-  { id: "gym", name: "Gym", match: ["gym", "fitness studio", "personal training", "crossfit", "strength and conditioning", "semi-private training", "class schedule", "gym membership"], directories: ["yelp.com", "classpass.com"], values: {leads: 240, conv: 0.21, tx: 11, sale: 175, margin: null, stay: 0.507}, sources: {"stay": "https://www.crossfit.com/wp-content/uploads/2026/07/29170359/Ben-The-3-Shift-CFOCC2026.pdf", "leads": "https://www.buzzsprout.com/46217/episodes/18263477-use-this-data-to-grow-your-gym-in-2026-sales-and-marketing-deep-dive", "conv": null, "tx": null, "sale": "https://www.buzzsprout.com/46217/episodes/18263477-use-this-data-to-grow-your-gym-in-2026-sales-and-marketing-deep-dive", "margin": null} },
-  { id: "restaurant", name: "Restaurant", match: ["restaurant", "reservations", "catering", "private dining", "private events", "order online", "happy hour", "chef", "dinner menu", "lunch menu"], directories: ["yelp.com", "tripadvisor.com", "opentable.com"], values: {leads: 240, conv: 0.18, tx: 1.3, sale: 2000, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": null} },
+  { id: "gym", name: "Gym", match: ["gym", "fitness studio", "personal training", "crossfit", "strength and conditioning", "semi-private training", "class schedule", "gym membership", "yoga", "pilates", "martial arts", "boxing club", "health club", "fitness center", "personal trainer"], directories: ["yelp.com", "classpass.com"], values: {leads: 240, conv: 0.21, tx: 11, sale: 175, margin: null, stay: 0.507}, sources: {"stay": "https://www.crossfit.com/wp-content/uploads/2026/07/29170359/Ben-The-3-Shift-CFOCC2026.pdf", "leads": "https://www.buzzsprout.com/46217/episodes/18263477-use-this-data-to-grow-your-gym-in-2026-sales-and-marketing-deep-dive", "conv": null, "tx": null, "sale": "https://www.buzzsprout.com/46217/episodes/18263477-use-this-data-to-grow-your-gym-in-2026-sales-and-marketing-deep-dive", "margin": null} },
+  { id: "restaurant", name: "Restaurant", match: ["restaurant", "reservations", "catering", "private dining", "private events", "order online", "happy hour", "chef", "dinner menu", "lunch menu", "cafe", "coffee shop", "bakery", "bistro", "pizzeria", "caterer", "food truck", "brewery", "sports bar", "cocktail bar"], directories: ["yelp.com", "tripadvisor.com", "opentable.com"], values: {leads: 240, conv: 0.18, tx: 1.3, sale: 2000, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": null} },
   { id: "property", name: "Property Management", match: ["property management", "property manager", "rental management", "tenant screening", "hoa management", "leasing services"], directories: ["yelp.com", "apartments.com"], values: {leads: 240, conv: 0.2, tx: 12, sale: 150, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": null, "margin": null}, net: { value: 0.11, source: "https://www.appfolio.com/blog/drive-profitability-6-key-metrics" } },
   { id: "moving", name: "Moving Company", match: ["moving company", "movers", "local move", "long distance moving", "packing services", "removals", "moving and storage"], directories: ["yelp.com", "angi.com"], values: {leads: 1200, conv: 0.3, tx: 1, sale: 1489, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.thisoldhouse.com/moving/moving-costs", "margin": null} },
   { id: "detailing", name: "Car Detailing", match: ["car detailing", "auto detailing", "mobile detailing", "detailing", "ceramic coating", "paint correction", "paint protection film"], directories: ["yelp.com", "angi.com"], values: {leads: 600, conv: 0.4, tx: 2, sale: 176, margin: null}, sources: {"leads": null, "conv": null, "tx": null, "sale": "https://www.housecallpro.com/resources/how-much-to-charge-for-car-detailing/", "margin": null} },
@@ -54,6 +54,9 @@ const INDUSTRIES: PlaybookTemplate[] = [
 
 export const PLAYBOOK_TEMPLATES: PlaybookTemplate[] = INDUSTRIES.map((p) => (PLAYBOOK_VARIANTS[p.id] ? { ...p, variants: PLAYBOOK_VARIANTS[p.id] } : p))
 
+export const DEMO_KINDS = ['text', 'booking'] as const
+export type DemoKind = (typeof DEMO_KINDS)[number]
+
 /** A kind of fix an automation or AI agency builds, tied to the lever it moves. No price: the org sets it. */
 export type ServiceTemplate = {
   id: string
@@ -61,37 +64,54 @@ export type ServiceTemplate = {
   lever: Lever
   /** 'stay' when it keeps existing customers, so it is valued on them once they are known. */
   stage?: FixStage
+  /** What the prospect can try on their page: a text conversation or a booking screen. Left out when neither shows it. */
+  demo?: DemoKind
   /** What it does for the client, in one sentence. */
   does: string
 }
 
 export const SERVICE_TEMPLATES: ServiceTemplate[] = [
-  { id: 'speed-to-lead', name: 'Speed to Lead', lever: 'conv', does: 'Replies to every new enquiry within minutes and books the next step.' },
-  { id: 'missed-call-text', name: 'Missed-Call Text Back', lever: 'leads', does: 'Texts anyone whose call was missed, with a link to book.' },
+  { id: 'speed-to-lead', name: 'Speed to Lead', lever: 'conv', demo: 'text', does: 'Replies to every new enquiry within minutes and books the next step.' },
+  { id: 'missed-call-text', name: 'Missed-Call Text Back', lever: 'leads', demo: 'text', does: 'Texts anyone whose call was missed, with a link to book.' },
   { id: 'voice-agent', name: 'Voice Agent', lever: 'leads', does: 'Answers calls after hours and when lines are busy, and books the appointment.' },
-  { id: 'online-booking', name: 'Online Booking', lever: 'conv', does: 'Lets a visitor pick a time without waiting for a call back.' },
-  { id: 'quote-follow-up', name: 'Quote Follow-Up', lever: 'conv', does: 'Follows up every open quote until it gets a yes or a no.' },
-  { id: 'reactivation', name: 'Past-Customer Reactivation', lever: 'tx', stage: 'stay', does: 'Brings past customers and old leads back with a reason to buy again.' },
-  { id: 'rebooking', name: 'Rebooking Reminders', lever: 'tx', stage: 'stay', does: 'Reminds customers when their next visit or service is due.' },
-  { id: 'review-requests', name: 'Review Requests', lever: 'leads', does: 'Asks every happy customer for a review at the right moment.' },
+  { id: 'online-booking', name: 'Online Booking', lever: 'conv', demo: 'booking', does: 'Lets a visitor pick a time without waiting for a call back.' },
+  { id: 'quote-follow-up', name: 'Quote Follow-Up', lever: 'conv', demo: 'text', does: 'Follows up every open quote until it gets a yes or a no.' },
+  { id: 'reactivation', name: 'Past-Customer Reactivation', lever: 'tx', stage: 'stay', demo: 'text', does: 'Brings past customers and old leads back with a reason to buy again.' },
+  { id: 'rebooking', name: 'Rebooking Reminders', lever: 'tx', stage: 'stay', demo: 'text', does: 'Reminds customers when their next visit or service is due.' },
+  { id: 'review-requests', name: 'Review Requests', lever: 'leads', demo: 'text', does: 'Asks every happy customer for a review at the right moment.' },
   { id: 'tiered-options', name: 'Tiered Options', lever: 'sale', does: 'Shows good, better and best choices with every price.' },
   { id: 'crm-reporting', name: 'CRM and Reporting', lever: 'margin', does: 'Puts every lead and sale in one place with a weekly report.' },
   { id: 'admin-automation', name: 'Admin Automation', lever: 'margin', does: 'Removes typing the same data into several tools.' },
   { id: 'custom-agent', name: 'Custom AI Agent', lever: 'margin', does: 'Takes over one repeated task the team does by hand today.' },
 ]
 
+/** The demo a service names: its template's, or 'any' for the org's own service, whose words say which fits. Null when there is none. */
+export function demoFor(templateId: string | null): DemoKind | 'any' | null {
+  const t = templateId === null ? null : SERVICE_TEMPLATES.find((x) => x.id === templateId)
+  return t ? (t.demo ?? null) : 'any'
+}
+
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
 
 /**
  * The playbook among `playbooks` whose name or match words appear in the
- * industry text, preferring the longest match; null when none does.
+ * industry text, preferring the longest match; null when none does. The words
+ * of a `namedOnly` variant count only when nothing else matched, so "plumbing
+ * and electrical" stays plumbing.
  */
-export function matchPlaybook<T extends { name: string; match: string[] }>(industry: string | null, playbooks: T[]): T | null {
+export function matchPlaybook<T extends { name: string; match: string[]; variants?: PlaybookVariant[] }>(industry: string | null, playbooks: T[]): T | null {
   if (!industry) return null
   const text = ` ${words(industry)} `
+  return (
+    longestMatch(text, playbooks, (p) => [p.name, ...p.match]) ??
+    longestMatch(text, playbooks, (p) => (p.variants ?? []).filter((v) => v.namedOnly).flatMap((v) => v.match))
+  )
+}
+
+function longestMatch<T>(text: string, playbooks: T[], termsOf: (p: T) => string[]): T | null {
   let best: { p: T; len: number } | null = null
   for (const p of playbooks) {
-    for (const term of [p.name, ...p.match]) {
+    for (const term of termsOf(p)) {
       const t = words(term).trim()
       if (t && text.includes(` ${t}`) && (!best || t.length > best.len)) best = { p, len: t.length }
     }

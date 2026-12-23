@@ -112,6 +112,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await expect(page.getByText("Enter your company's name.")).toBeVisible();
   await page.getByLabel("Company name").fill("Sample Company");
   await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await page.getByRole("link", { name: "Skip For Now" }).click();
   await page.waitForURL(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
@@ -134,7 +135,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1").first()).toHaveText(heading);
     // Home shows first steps before any booking; Live Calls lists real calls only (a new company sees the empty state);
-    // the other pages show their samples.
+    // Playbooks shows the real library; the other pages show their samples.
     if (real) await expect(page.getByText("No Calls Live Right Now")).toBeVisible();
     else if (path !== "/app") await expect(page.getByText("Sample", { exact: false }).first()).toBeVisible();
     if (shots) await shot(page, `${shots}/${path === "/app" ? "home" : path.split("/").pop()}.png`);
@@ -170,6 +171,30 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
     await expect(panel.getByText("Not Connected")).toBeVisible();
     await page.getByRole("link", { name: "All Connections" }).click();
   }
+
+  // GoHighLevel: an agency with several sub-accounts is connected only once an owner picks one, by name.
+  await cards("CRM").filter({ hasText: "GoHighLevel" }).click();
+  const ghl = page.getByRole("region", { name: "GoHighLevel" });
+  await ghl.getByRole("button", { name: "Connect GoHighLevel" }).click();
+  await expect(ghl.getByText("Needs Attention")).toBeVisible();
+  await expect(ghl.getByText("Choose the sub-account Prepwon should use.")).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/connection-GoHighLevel-choose.png` });
+  const pick = async (name: string) => {
+    await ghl.getByRole("combobox", { name: "Sub-Account" }).click();
+    await page.getByRole("option", { name }).click();
+    await ghl.getByRole("button", { name: "Use This Sub-Account" }).click();
+    await expect(ghl.getByText(`Sub-Account: ${name}`)).toBeVisible();
+  };
+  await pick("North Office (Roofing, HVAC)");
+  await expect(ghl.getByText("Connected", { exact: true })).toBeVisible();
+  await pick("South Office");
+  if (shots) await page.screenshot({ path: `${shots}/connection-GoHighLevel.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "GoHighLevel at 390").toBeLessThanOrEqual(0);
+  if (shots) await page.screenshot({ path: `${shots}/connection-GoHighLevel-390.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ghl.getByRole("button", { name: "Disconnect" }).click();
+  await expect(ghl.getByText("Not Connected")).toBeVisible();
 
   // Settings: every Customize option applies at once, across the app, and sticks across a reload.
   await page.goto(`${base()}/app/settings?tab=appearance`);
@@ -220,7 +245,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await applied();
   if (shots) await shot(page, `${shots}/settings-appearance-custom.png`);
   // Chart colours colour the usage meters.
-  await page.getByRole("tab", { name: "Usage" }).click();
+  await page.getByRole("tab", { name: "Account" }).click();
   const meter = page.locator('[data-slot="progress-indicator"]').first();
   expect(
     await meter.evaluate((m) => {
@@ -254,7 +279,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await expect(page.locator('[data-slot="sidebar"][data-variant="floating"]')).toHaveCount(1);
   await group("Content Layout", panel).getByRole("radio", { name: "Centered" }).click();
   await expect(html).toHaveAttribute("data-pw-layout", "centered");
-  await expect(page.locator("[data-vaul-overlay]")).toHaveCount(0);
+  await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCount(0);
   const shell = page.locator('[data-slot="sidebar"][data-state]');
   await group("Sidebar Collapse", panel).getByRole("radio", { name: "Icon" }).click();
   await expect(shell).toHaveAttribute("data-state", "collapsed");
@@ -273,8 +298,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await page.getByRole("menuitem", { name: "Customize" }).click();
   await expect(group("Radius", panel)).toBeVisible();
   await expect(group("Sidebar Variant", panel)).toBeHidden();
-  const scroller = panel.locator('[data-slot="customize-scroll"]');
-  expect(await scroller.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await panel.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   if (shots) {
     await page.waitForTimeout(600);

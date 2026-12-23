@@ -32,7 +32,10 @@ export interface ServiceOption {
   lever: Lever
   /** 'stay' when the service keeps existing customers. */
   stage?: FixStage | null
+  /** Paid once. */
   price: number | null
+  /** Paid every month. Reports from before monthly prices have none. */
+  monthly?: number | null
 }
 
 export interface ReportFact {

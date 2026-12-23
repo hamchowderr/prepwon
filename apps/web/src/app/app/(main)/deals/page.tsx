@@ -1,8 +1,8 @@
-import { NO_PLAYBOOK, STAGE_NAMES, tallyDeals, winRatesByPlaybook } from "@prepwon/domain";
+import { NO_PLAYBOOK, amountsText, STAGE_NAMES, tallyDeals, winRatesByPlaybook } from "@prepwon/domain";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LocalTime } from "@/components/app/local-time";
-import { Chip, PageTitle, Panel, PanelHead, SampleNote, secondaryAction } from "@/components/app/parts";
+import { Chip, PageTitle, Panel, PanelHead, SampleNote, pageFrame, secondaryAction } from "@/components/app/parts";
 import { hasBookings } from "@/lib/server/calls";
 import { type Deal, listDeals } from "@/lib/server/deals";
 import { SAMPLE_DEALS } from "@/lib/sample-deals";
@@ -12,7 +12,6 @@ import { requireOrg } from "@/lib/server/session";
 export const metadata: Metadata = { title: "Deals" };
 export const dynamic = "force-dynamic";
 
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 const percent = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 const tone = (d: Deal) => (d.stage === "won" ? "good" : d.stage === "lost" ? "warn" : "accent");
 
@@ -38,7 +37,7 @@ export default async function DealsPage() {
   const [deals, booked] = await Promise.all([listDeals(db), hasBookings(db)]);
   const sample = deals.length === 0 && !booked;
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle title="Deals" lede="How each call ended, and which playbooks close." />
       {sample && <SampleNote>Sample deals show how this screen works. After a call, save how it went on its report and your own deals replace these.</SampleNote>}
       {deals.length === 0 && booked ? <NoDeals /> : <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} />}
@@ -69,12 +68,12 @@ function DealsBoard({ deals, linked }: { deals: Deal[]; linked: boolean }) {
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Win Rate" value={percent(tally.rate)} note={`${tally.won + tally.lost} decided`} />
-        <Stat label="Won" value={String(tally.won)} note={tally.wonValue > 0 ? money(tally.wonValue) : undefined} />
+        <Stat label="Won" value={String(tally.won)} note={amountsText({ price: tally.wonValue || null, monthly: tally.wonMonthly || null }, "") || undefined} />
         <Stat label="Lost" value={String(tally.lost)} />
         <Stat label="Next Step" value={String(tally.open)} note="Still open" />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel className="min-w-0">
           <PanelHead title="Every Deal" aside={`${deals.length}`} />
           <ul className="m-0 list-none px-5 pb-2">
@@ -127,7 +126,7 @@ function DealRow({ d }: { d: Deal }) {
         </span>
         <span className="flex flex-none flex-col items-end gap-1">
           <Chip tone={tone(d)}>{STAGE_NAMES[d.stage]}</Chip>
-          {d.value !== null && <span className="text-xs text-pw-ink2 tabular-nums">{money(d.value)}</span>}
+          {(d.value !== null || d.monthly !== null) && <span className="text-xs text-pw-ink2 tabular-nums">{amountsText({ price: d.value, monthly: d.monthly }, "")}</span>}
         </span>
       </span>
       {(d.reason || d.nextStep) && (

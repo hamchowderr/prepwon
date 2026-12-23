@@ -1,11 +1,24 @@
+import { fmt, type LastCall, NUMBER_NAMES, pageLine } from '@prepwon/domain';
+
 import type { Report } from './build.ts';
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const list = (items: string[]) => (items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>` : '');
 
-/** The report as a CRM note: what to confirm on the call, and the questions to ask. */
-export function reportNote(report: Report, startAt: string): { title: string; html: string } {
+/** The report as a CRM note: the last call when there was one, what to confirm on the call, and the questions to ask. */
+export function reportNote(report: Report, startAt: string, last: LastCall | null = null): { title: string; html: string } {
   const parts = [`<p>Pre-call report for the call on ${esc(new Date(startAt).toUTCString())}. A starting point to confirm on the call, not a finding.</p>`];
+  if (last) {
+    parts.push(`<p><strong>The last call, ${esc(new Date(last.at).toUTCString())}</strong></p>`);
+    parts.push(
+      list([
+        ...last.agreed.map((a) => `Agreed: ${esc(a)}`),
+        ...last.open.map((o) => `Still open: ${esc(o)}`),
+        ...last.numbers.map((n) => `${esc(NUMBER_NAMES[n.key])}: ${esc(fmt(n.key, n.value))}`),
+        ...(last.page ? [esc(pageLine(last.page))] : []),
+      ]),
+    );
+  }
   if (report.company.description) parts.push(`<p>${esc(report.company.description)}</p>`);
   if (report.facts.length) {
     parts.push('<p><strong>What the research found</strong></p>');
@@ -20,7 +33,7 @@ export function reportNote(report: Report, startAt: string): { title: string; ht
     parts.push('<p><strong>Likely problems to confirm</strong></p>');
     parts.push(list(report.problems.map((p) => `${esc(p.problem)} Ask: ${esc(p.ask)}`)));
   }
-  parts.push('<p><strong>Numbers to ask for</strong></p>');
+  if (report.numbersToAsk.length) parts.push('<p><strong>Numbers to ask for</strong></p>');
   parts.push(list(report.numbersToAsk.map((n) => esc(n.question))));
   if (report.notFound.length) parts.push(`<p>Not found before the call: ${esc(report.notFound.join(', '))}.</p>`);
   return { title: 'Prepwon Report', html: parts.join('') };

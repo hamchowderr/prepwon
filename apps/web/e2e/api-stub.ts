@@ -1,20 +1,29 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
+import { stubAddBot } from "./helpers";
 import {
   applyExtraction,
+  type BlockKey,
+  blockSources,
   type CallState,
   type Extraction,
   type FollowUpPage,
+  forProspect,
+  keepLines,
   liftGain,
   newCall,
   type Offer,
+  type PageLook,
   priceLines,
   prospectView,
   repView,
   SECTION_HEADINGS,
   type SectionKind,
   type Values,
+  withDemosOf,
 } from "@prepwon/domain";
 
 /**
@@ -24,6 +33,7 @@ import {
  * cookie on rep routes, the link's token on the prospect's. Follow-up pages
  * are kept in memory; the real server's writing and pricing are tested there.
  */
+const SITE_LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><circle cx="40" cy="40" r="28" fill="#fff"/><rect x="84" y="26" width="200" height="28" rx="6" fill="#fff"/></svg>').toString("base64")}`;
 export const FOLLOW_UP_TOKEN = "follow-up-token-for-tests";
 export const SCREEN_TOKEN = "screen-token-for-tests";
 export const CALL_ID = "call1";
@@ -64,11 +74,14 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand.", rep: false }],
     extraction: {
       numbers: [
         { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
         { lever: "stay", value: 0.9, quote: "Nine in ten renew" },
+        { lever: "room", value: 5, quote: "five roofs a week" },
+        { lever: "empty", value: 2, quote: "two of those are open" },
+        { lever: "worth", value: 9000, quote: "A roof is about nine grand" },
       ],
       goal: null,
       gap: null,
@@ -80,8 +93,15 @@ const REPLAY: Step[] = [
 ];
 
 const STUB_SERVICES = [
-  { id: "sv1", name: "Missed-Call Text Back", price: 1500 },
-  { id: "sv2", name: "Review Requests", price: 900 },
+  { id: "sv1", name: "Missed-Call Text Back", price: 1500, monthly: 197, does: "Every caller you miss gets a text with your booking link within a minute." },
+  { id: "sv2", name: "Review Requests", price: 900, does: "A review request goes out the evening a job is done." },
+  { id: "sv3", name: "Online Booking", price: null, does: "Visitors pick an open time without waiting for a call back." },
+];
+
+const STUB_FOUND = [
+  { name: "Missed-Call Text Back", does: "Texts anyone whose call was missed.", lever: "leads", source: "https://agency.example/services" },
+  { name: "Website Design", does: "Builds a new website.", lever: "conv", source: "https://agency.example/services" },
+  { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
 
 type StubFollowUp = {
@@ -104,11 +124,47 @@ function draftPage(): FollowUpPage {
     ...priceLines(["sv1"], STUB_SERVICES),
     from: "Deals Agency",
     to: { name: "Dana Ortiz", company: "Ridge Roofing Co" },
+    blocks: {
+      goal: { quote: "I want both crews full by spring", source: "Call 03:12: “I want both crews full by spring”" },
+      capacity: { room: 20, empty: 6, worth: 450, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 09:48: “six of the twenty sit open”" },
+      leak: { quote: "half the people who call get voicemail", share: 0.5, what: "call while the crew is on a roof and never ring back", count: 7, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 11:02: “half the people who call get voicemail”" },
+      compare: [
+        { id: "calls-booked", name: "Calls That Become Jobs", theirs: 0.3, usual: 0.42, top: null, better: "higher", standing: "behind", who: "Trade businesses using one job-management system", year: 2022, source: "Call 12:10" },
+        { id: "rebooked", name: "Leave With The Next Visit Booked", theirs: 0.75, usual: 0.76, top: 0.92, better: "higher", standing: "usual", who: "Businesses using one booking system", year: 2026, source: "Call 13:40" },
+      ],
+      tryIt: [
+        { serviceId: "sv1", service: "Missed-Call Text Back", kind: "text", message: "Sorry we missed your call. We can come and look at the roof this week. Would one of these work?", replies: null, answer: "You are set. Reply here any time to change it.", source: "Written for Missed-Call Text Back" },
+        { serviceId: "sv3", service: "Online Booking", kind: "booking", what: "Free roof inspection", source: "Written for Online Booking" },
+      ],
+      people: [
+        { role: "owner", scene: "phone", who: "You", stops: "Calling strangers back at night", starts: "Reading one list of booked estimates", source: "Call 14:05" },
+        { role: "office", scene: "pile", who: "Your Office Manager", stops: "Chasing voicemail between invoices", starts: "Calling only the few who need a person", source: "Call 14:40" },
+        { role: "crew", scene: "gaps", who: "Both Crews", stops: "Standing by when a job falls through", starts: "Knowing the night before that the day is full", source: "Call 15:20" },
+      ],
+      leftOut: [
+        { name: "More Ads", why: "More calls do not help until the ones you already get are answered.", source: "What puts owners in this industry off: Paying for leads" },
+        { name: "A New Phone System", why: "Yours works. The gap is what happens after the ring.", source: "Call 18:00" },
+      ],
+      questions: [
+        { question: "Will it text people twice?", answer: "No. One text for each missed call, and they can stop them with one word.", source: "Call 21:40" },
+        { question: "Does it work with our calendar?", answer: null, source: "Left open in the call notes" },
+      ],
+      steps: [
+        { when: "Monday", title: "We set it up with you", detail: "You read and approve every text before one goes out.", source: "Agreed on the call" },
+        { when: null, title: "Then it goes live", detail: "The next part starts once this one is working.", source: "Agreed on the call" },
+      ],
+    },
   };
 }
 
+/** The sub-accounts the stand-in's GoHighLevel agency has. */
+const SUB_ACCOUNTS = [
+  { id: "SubAccountNorth00001", name: "North Office (Roofing, HVAC)" },
+  { id: "SubAccountSouth00002", name: "South Office" },
+];
+
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz" });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" } });
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
@@ -117,14 +173,25 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
   };
 
+  const stubEmail = (org: string, bookingId: string, page: FollowUpPage) => {
+    const first = page.to.name.split(" ")[0];
+    return {
+      subject: `${page.headline}, ${first}`,
+      body: `Hi ${first},\n\nThanks for your time today. Here is the plan:\n\n${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}\n\nSam`,
+      writtenAt: new Date().toISOString(),
+      to: "dana@ridgeroofing.example",
+    };
+  };
+  // By organisation and booking: tests running side by side each have a bk1.
   const followUps = new Map<string, StubFollowUp>();
-  const forRep = (bookingId: string) => {
-    const f = followUps.get(bookingId);
+  const forRep = (org: string, bookingId: string) => {
+    const f = followUps.get(`${org}/${bookingId}`);
     return {
       followUp: f ? { bookingId, publishedAt: null, ...f } : null,
-      url: f?.status === "published" ? `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
+      url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       // Stripe is not connected here: the rep pastes a pay link.
       stripe: "not-connected",
+      sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [],
     };
   };
 
@@ -137,6 +204,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
   // The rep's sales-call marks per calendar, by event id.
+  const companies = new Map<string, Record<string, unknown>>();
+  const companyReads = new Map<string, number>();
   const salesMarks = new Map<string, Map<string, boolean>>();
   const calendarEvents = (calendarId: string) => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -158,6 +227,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     ].map(withSkip);
   };
 
+  const looks = new Map<string, PageLook>();
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
     const send = (status: number, body: unknown) => {
@@ -169,6 +239,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       req.on("data", (c) => (b += c));
       req.on("end", () => r(b));
     });
+    // Gravatar knows Dana, and nobody has a site icon.
+    if (url.pathname.startsWith("/avatar/") || url.pathname === "/favicons") {
+      if (!url.pathname.endsWith(createHash("sha256").update("dana@ridgeroofing.example").digest("hex"))) return send(404, {});
+      res.writeHead(200, { "content-type": "image/png" });
+      return res.end(readFileSync(join(import.meta.dirname, "guest.png")));
+    }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
@@ -221,6 +297,29 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         }));
       return send(200, { items, next_cursor: null, total_pages: 1 });
     }
+    // GoHighLevel through Composio: an agency with several sub-accounts answers nothing until one is named.
+    if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/proxy$/.test(url.pathname)) {
+      const b = JSON.parse(body) as { endpoint: string; body?: { locationId?: string } };
+      if (b.endpoint.endsWith("/oauth/locationToken")) return send(200, { status: 201, data: { access_token: `for-${b.body?.locationId}` } });
+      return send(200, { status: 200, data: { location: { companyId: "agency" } } });
+    }
+    if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/HIGHLEVEL_LOCATION_LOCATIONS_GET_LOCATION$/.test(url.pathname)) {
+      const b = JSON.parse(body) as { custom_connection_data?: { val: { extra_token_data: { locationId: string } } } };
+      const on = SUB_ACCOUNTS.find((l) => l.id === b.custom_connection_data?.val.extra_token_data.locationId);
+      const names = SUB_ACCOUNTS.map((l) => `${l.id} (${l.name})`).join(", ");
+      const error = `This is a HighLevel agency connection. This agency has several installed sub-accounts: ${names}. Set the Agency Location ID field on this connected account to choose the sub-account to use.`;
+      return send(200, on ? { data: { location: on }, error: null, successful: true, log_id: "l" } : { data: {}, error, successful: false, log_id: "l" });
+    }
+    if (/^\/api\/v3(?:\.\d+)?\/tools\/HIGHLEVEL_LOCATION_/.test(url.pathname)) {
+      const slug = url.pathname.split("/").pop()!;
+      const version = "20261216_00";
+      return send(200, {
+        slug, name: slug, description: "", human_description: "", version, available_versions: [version], tags: [], scopes: [], no_auth: false, is_deprecated: false,
+        input_parameters: { type: "object", properties: {} }, output_parameters: { type: "object", properties: {} },
+        toolkit: { slug: "highlevel_location", name: "HighLevel Location", logo: "" },
+        deprecated: { available_versions: [version], displayName: slug, is_deprecated: false, toolkit: { logo: "" }, version },
+      });
+    }
     const salesPath = url.pathname.match(/^\/orgs\/([^/]+)\/calendars\/([^/]+)\/events\/([^/]+)\/sales$/);
     if (salesPath && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -248,6 +347,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       else set.delete(key);
       skips.set(calendarId, set);
       return send(200, { ok: true });
+    }
+    // Adding a bot writes the call's row, as the server does. A call with no link gets none.
+    const bot = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/bot$/);
+    if (bot && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      return send(...(await stubAddBot(bot[1]!, bot[2]!)));
     }
     const cal = url.pathname.match(/^\/orgs\/([^/]+)\/calendars(?:\/([^/]+)(?:\/(events))?)?$/);
     if (cal) {
@@ -300,7 +405,36 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
+    // What the company sells, drafted from its website. The first read fails, as a site that is down for a moment does.
+    const company = url.pathname.match(/^\/orgs\/([^/]+)\/company(?:\/(draft|approve))?$/);
+    if (company) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, orgId, action] = company as unknown as [string, string, string | undefined];
+      const profile = companies.get(orgId);
+      if (action === "draft") {
+        const n = (companyReads.get(orgId) ?? 0) + 1;
+        companyReads.set(orgId, n);
+        await new Promise((r) => setTimeout(r, 400));
+        if (n === 1) return send(502, { error: "draft_failed" });
+        const next = { ...profile, draft: { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND }, draftedAt: new Date().toISOString() };
+        companies.set(orgId, next);
+        return send(201, next);
+      }
+      if (!action && req.method === "GET") return send(200, profile ?? { website: null, draft: null, approved: null });
+      if (!profile) return send(404, { error: "not_found" });
+      const next = action === "approve" ? { ...profile, approved: profile.draft, approvedAt: new Date().toISOString() } : { ...profile, draft: { ...(profile.draft as object), ...(JSON.parse(body) as object) } };
+      companies.set(orgId, next);
+      return send(200, next);
+    }
     // This month's use: reports are used up, the notetaker is half used, the AI allowance has no cap.
+    const look = url.pathname.match(/^\/orgs\/([^/]+)\/company\/look(\/read)?$/);
+    if (look) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      // The agency's own website: a white logo with no background, and two colours.
+      if (look[2]) return send(200, { logo: SITE_LOGO, brand: "#1d4ed8", hot: "#facc15" });
+      if (req.method === "PUT") looks.set(look[1]!, JSON.parse(body) as PageLook);
+      return send(200, { look: looks.get(look[1]!) ?? null });
+    }
     const again = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/report$/);
     if (again && req.method === "POST") {
       const website = body && (JSON.parse(body) as { website?: string }).website;
@@ -334,6 +468,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (req.method === "GET") return send(200, { ready: true });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
     }
+    // Practice with no booking: the server makes the owner up and answers who they are.
+    if (/^\/orgs\/[^/]+\/practice$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "GET") return send(200, { ready: true });
+      const { industry, manner } = JSON.parse(body) as { industry?: string; manner?: string };
+      if (industry !== "dental" || manner !== "burned") return send(400, { error: "invalid" });
+      return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token", owner: { name: "Robin Example", business: "Example Dental" } });
+    }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(202, { ok: true });
@@ -343,28 +485,39 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(202, { status: "researching" });
     }
-    const fu = url.pathname.match(/^\/orgs\/[^/]+\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
+    // Typed notes: the real server marks the call's notes as being written, then drafts the page from them.
+    const typed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/notes$/);
+    if (req.method === "POST" && typed) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const [, org, bookingId] = typed as unknown as [string, string, string];
+      const data = process.env.PREPWON_E2E_DATA!;
+      const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+      try {
+        const at = new Date().toISOString();
+        await (await control.openOrgDb(org)).execute({
+          sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, typed, created_at, updated_at) VALUES (?, 'booking', ?, '', 'writing', ?, ?, ?)",
+          args: [`typed-${bookingId}`, bookingId, (JSON.parse(body) as { text: string }).text, at, at],
+        });
+      } finally {
+        control.close();
+      }
+      return send(202, { status: "writing" });
+    }
+    const fu = url.pathname.match(/^\/orgs\/([^/]+)\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
     if (fu) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
-      const [, bookingId, action] = fu as unknown as [string, string, string | undefined];
-      const f = followUps.get(bookingId);
-      if (req.method === "GET") return send(200, forRep(bookingId));
+      const [, org, bookingId, action] = fu as unknown as [string, string, string, string | undefined];
+      const f = followUps.get(`${org}/${bookingId}`);
+      if (req.method === "GET") return send(200, forRep(org, bookingId));
       if (action === "draft") {
-        followUps.set(bookingId, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null, email: null });
-        return send(201, forRep(bookingId));
+        followUps.set(`${org}/${bookingId}`, { status: "draft", page: draftPage(), opens: 0, lastOpenedAt: null, acceptedAt: null, acceptedName: null, pay: null, email: stubEmail(org, bookingId, draftPage()) });
+        return send(201, forRep(org, bookingId));
       }
       if (!f) return send(404, { error: "not_found" });
       if (action === "publish") f.status = "published";
       else if (action === "email") {
-        if (f.status !== "published") return send(409, { error: "not_published", message: "Make the page live first: the email links to it." });
-        const link = `${appUrl}/f/org/${bookingId}?token=${FOLLOW_UP_TOKEN}`;
-        f.email = {
-          subject: `${f.page.headline}, ${f.page.to.name.split(" ")[0]}`,
-          body: `Hi ${f.page.to.name.split(" ")[0]},\n\nThanks for your time today. Here is the plan:\n\n${link}\n\nSam`,
-          writtenAt: new Date().toISOString(),
-          to: "dana@ridgeroofing.example",
-        };
-        return send(201, forRep(bookingId));
+        f.email = stubEmail(org, bookingId, f.page);
+        return send(201, forRep(org, bookingId));
       }
       else {
         const edit = JSON.parse(body) as {
@@ -373,6 +526,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           sections: { kind: SectionKind; body: string }[];
           serviceIds: string[];
           payUrl?: string;
+          hidden?: BlockKey[];
+          email?: { subject: string; body: string };
         };
         if (edit.payUrl !== undefined && edit.payUrl && !edit.payUrl.startsWith("https://"))
           return send(400, { error: "invalid", message: "The pay link must start with https://" });
@@ -383,22 +538,30 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           intro: edit.intro,
           sections: edit.sections.map((x) => ({ ...x, heading: SECTION_HEADINGS[x.kind] })),
           ...priceLines(edit.serviceIds, STUB_SERVICES),
+          hidden: edit.hidden,
         };
+        if (edit.email && f.email) f.email = { ...f.email, ...edit.email };
       }
-      return send(200, forRep(bookingId));
+      return send(200, forRep(org, bookingId));
     }
-    const pub = url.pathname.match(/^\/follow-up\/[^/]+\/([^/]+)(\/accept)?$/);
+    const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
     if (pub) {
       const f = followUps.get(pub[1]!);
-      if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f || f.status !== "published") return send(404, { error: "not_found" });
+      if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f) return send(404, { error: "not_found" });
+      if (f.status !== "published" && (pub[2] || !/better-auth/.test(req.headers.cookie ?? ""))) return send(404, { error: "not_found" });
       if (pub[2]) {
         f.acceptedAt ??= new Date().toISOString();
-        f.acceptedName ??= (JSON.parse(body) as { name: string }).name;
+        const { name, serviceIds } = JSON.parse(body) as { name: string; serviceIds?: string[] };
+        const kept = serviceIds && keepLines(f.page, serviceIds);
+        if (serviceIds && !kept) return send(400, { error: "invalid", message: "Keep at least one part of the plan to accept it" });
+        if (!f.acceptedName && kept) f.page = kept;
+        f.acceptedName ??= name;
       } else if (url.searchParams.get("preview") !== "1" && !/better-auth/.test(req.headers.cookie ?? "")) {
         f.opens += 1;
         f.lastOpenedAt = new Date().toISOString();
       }
-      return send(200, { page: f.page, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.pay?.url ?? null });
+      const { blocks, hidden, ...rest } = f.page;
+      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered ? null : (f.pay?.url ?? null) });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

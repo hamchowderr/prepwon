@@ -64,10 +64,13 @@ export default async function globalSetup() {
     PREPWON_DATA_DIR: join(data, "orgs"),
     PREPWON_TEST_MAILBOX: mailbox,
     PREPWON_API_URL: api.url,
+    GRAVATAR_URL: api.url,
+    SITE_ICON_URL: api.url,
     // CRM and payment sign-ins go to the stand-in too, never to Composio.
     COMPOSIO_API_KEY: "test",
     COMPOSIO_BASE_URL: api.url,
     COMPOSIO_ALLOW_INSECURE_HTTP: "1",
+    COMPOSIO_TOOLKIT_VERSION_HIGHLEVEL_LOCATION: "20261216_00",
     ...Object.fromEntries(["GOHIGHLEVEL", "HUBSPOT", "SALESFORCE", "STRIPE"].map((p) => [`COMPOSIO_AUTH_CONFIG_${p}`, `ac_${p.toLowerCase()}`])),
     // Most tests sign up fresh emails; waitlist.spec.ts checks the closed-beta screens.
     PREPWON_SIGN_UPS: "open",

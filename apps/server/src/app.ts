@@ -20,7 +20,7 @@ import {
 } from '@prepwon/domain';
 import { z } from 'zod';
 
-import { verifyRecallWebhook } from '@prepwon/meetings';
+import { isMeetingLink, verifyRecallWebhook } from '@prepwon/meetings';
 import { type ModelMeter, withModelMeter } from '@prepwon/models';
 
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
@@ -29,18 +29,21 @@ import { NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NA
 import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
+import type { BotResult } from './bookings/bot.ts';
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
-import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers } from './followup/handlers.ts';
+import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers, readJson } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
 import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
+import { type CallReader, callReviewAgent, type CallReviewHandlers, createCallReviewHandlers } from './aftercall/review.ts';
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
+import { lookInput, lookStore, type SiteLook } from './company/look.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
@@ -50,9 +53,13 @@ import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
 import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
+import { saveTypedNotes, typedNotesInput } from './aftercall/typed.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
 import { siteUrl } from './site.ts';
 import type { UsageMeter } from './usage/caps.ts';
+
+/** A bot can still be added this long after a meeting starts: calls run late. */
+const BOT_LATE_MS = 60 * 60_000;
 
 export interface ServerDeps {
   control: ControlDb;
@@ -64,8 +71,12 @@ export interface ServerDeps {
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
   /** Called, without waiting, when the booking tool moves or cancels a stored booking. */
   onBookingChange?: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => Promise<unknown>;
+  /** Adds a bot to a booked call that has none. Without it, that route answers 503. */
+  addBot?: (orgId: string, bookingId: string) => Promise<BotResult>;
   /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
   draftCompany?: (website: string) => Promise<CompanyDraft>;
+  /** Reads a website's logo and colours. Without it, reading them answers 503. */
+  readLook?: (website: string) => Promise<SiteLook>;
   /** Whether a typed website's name exists. Looked up on the internet unless given. */
   siteExists?: (host: string) => Promise<boolean>;
   /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
@@ -90,6 +101,8 @@ export interface ServerDeps {
   payLinks?: PayLinksFor | null;
   /** Recall's recording and transcript events: notes after the call. Without it, those events are ignored. */
   afterCall?: AfterCallEvents;
+  /** Writes the notes and the page draft of one call. Without it, typed notes answer 503. */
+  startAfterCall?: (orgId: string, callId: string) => Promise<unknown>;
   /** Copies of notices in Slack, Teams and Telegram. Without it, those routes answer 503. */
   noticeChannels?: NoticeChannels;
   /** Tells reps when a prospect opens or accepts a follow-up page. Without it, no one is told. */
@@ -98,11 +111,13 @@ export interface ServerDeps {
   practice?: PracticeConfig | null;
   /** Finds the lines practice reviews are built from. Default: the practice review agent. */
   practiceReader?: PracticeReader;
+  /** Reads a real call for its review. Default: the call review agent. */
+  callReader?: CallReader;
   /** Monthly caps on the platform's keys; without it nothing is capped. */
   usage?: UsageMeter;
 }
 
-export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -110,7 +125,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   bookingHook(request: Request, orgId: string): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
-  /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
+  /** The org's company profile (read it, draft it from a website, edit and approve the draft) and how its prospect pages look. */
   company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
   calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', eventId?: string): Promise<Response>;
@@ -129,13 +144,17 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
   rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  /** Takes what the rep typed about a call with no recording. Answers 202 and writes the notes and the page in the background. */
+  typedNotes(request: Request, orgId: string, bookingId: string): Promise<Response>;
+  /** Adds a meeting bot to a call that has none. */
+  addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
 export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
-export type CompanyAction = 'draft' | 'approve';
+export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
 
 /** Which website to draft from: the org's own unless another is given. */
 export const draftInput = z.strictObject({
@@ -217,7 +236,9 @@ export function createHandlers({
   auth,
   onBooking,
   onBookingChange,
+  addBot,
   draftCompany,
+  readLook,
   siteExists = nameExists,
   calendars,
   recallWebhookSecret,
@@ -230,10 +251,12 @@ export function createHandlers({
   followUpEmailWriter,
   payLinks,
   afterCall,
+  startAfterCall,
   noticeChannels,
   notify,
   practice,
   practiceReader,
+  callReader,
   usage,
 }: ServerDeps): Handlers {
   /**
@@ -292,6 +315,7 @@ export function createHandlers({
       notify,
     }),
     // Reps start their own practice calls, so members may write there.
+    ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
 
@@ -385,7 +409,8 @@ export function createHandlers({
     async company(request, orgId, action) {
       const a = await access(request, orgId);
       if ('error' in a) return a.error;
-      const store = companyStore(await control.openOrgDb(orgId));
+      const db = await control.openOrgDb(orgId);
+      const store = companyStore(db);
       const none = () => json({ error: 'not_found', message: 'There is no draft yet' }, 404);
 
       if (!action && a.method === 'GET') return json((await store.get()) ?? { website: null, draft: null, approved: null });
@@ -405,6 +430,23 @@ export function createHandlers({
         } catch (error) {
           console.warn(`[COMPANY] draft failed for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
           return json({ error: 'draft_failed', message: 'The website could not be read. Check the address and try again.' }, 502);
+        }
+      }
+      if (action === 'look' && a.method === 'GET') return json({ look: await lookStore(db).get() });
+      if (action === 'look' && a.method === 'PUT') {
+        const b = await readBody(request, lookInput);
+        if ('error' in b) return b.error;
+        return json({ look: await lookStore(db).save(b.data) });
+      }
+      if (action === 'read-look' && a.method === 'POST') {
+        const website = (await store.get())?.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
+        if (!website) return json({ error: 'invalid', message: 'Your company has no website set.' }, 400);
+        if (!readLook) return json({ error: 'unavailable', message: 'Reading a website is not set up on this server.' }, 503);
+        try {
+          return json(await readLook(website));
+        } catch (error) {
+          console.warn(`[COMPANY] look not read for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
+          return json({ error: 'read_failed', message: 'Your website could not be read. Add your logo and colors below.' }, 502);
         }
       }
       if (action === 'approve' && a.method === 'POST') return (await store.approve(a.userId).then((p) => p && json(p))) ?? none();
@@ -566,6 +608,41 @@ export function createHandlers({
       return json({ status: 'researching' }, 202);
     },
 
+    async typedNotes(request, orgId, bookingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!startAfterCall) return json({ error: 'unavailable', message: 'Call notes are not set up on this server' }, 503);
+      const parsed = typedNotesInput.safeParse(await readJson(request));
+      if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Write what was said on the call first' }, 400);
+      const db = await control.openOrgDb(orgId);
+      if (!(await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ?', args: [bookingId] })).rows[0]) return json({ error: 'not_found' }, 404);
+      const callId = await saveTypedNotes(db, { bookingId, userId: a.userId, text: parsed.data.text });
+      if (!callId) return json({ error: 'exists', message: 'This call already has notes' }, 409);
+      startAfterCall(orgId, callId).catch((error: unknown) => {
+        console.error(`[AFTER-CALL] typed notes failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      return json({ status: 'writing' }, 202);
+    },
+
+    async addBot(request, orgId, bookingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!addBot) return json({ error: 'unavailable', message: 'Meeting bots are not set up on this server' }, 503);
+      const db = await control.openOrgDb(orgId);
+      const row = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
+      if (!row) return json({ error: 'not_found' }, 404);
+      if (row.cancelled_at != null) return json({ error: 'cancelled', message: 'This meeting was cancelled.' }, 409);
+      const startsAt = Date.parse(String(row.starts_at));
+      if (!(startsAt > Date.now() - BOT_LATE_MS)) return json({ error: 'over', message: 'This meeting is over.' }, 409);
+      if (!isMeetingLink(String(row.meeting_url ?? ''))) {
+        return json({ error: 'no_link', message: 'This meeting has no Zoom, Google Meet or Teams link. Add one to it on your calendar.' }, 409);
+      }
+      const { status, note } = await addBot(orgId, bookingId);
+      return json({ status, note });
+    },
+
     async recallWebhook(request) {
       const payload = await request.text();
       const headers = Object.fromEntries(request.headers);
@@ -678,6 +755,8 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
         handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), action),
       }),
     ),
+    registerApiRoute('/orgs/:orgId/company/look', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'look') }),
+    registerApiRoute('/orgs/:orgId/company/look/read', { method: 'POST', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'read-look') }),
     registerApiRoute('/orgs/:orgId/calls/:callId/transcript', {
       method: 'POST',
       ...open,
@@ -733,11 +812,27 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.rerunReport(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/notes', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.typedNotes(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/bot', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.addBot(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
     registerApiRoute('/orgs/:orgId/bookings/:bookingId/practice', {
       method: 'ALL',
       ...open,
       handler: (c) => handlers.practice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/call-review', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.rerunCallReview(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/practice', { method: 'ALL', ...open, handler: (c) => handlers.practiceIndustry(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/practice/:practiceId/review', {
       method: 'POST',
       ...open,
@@ -807,7 +902,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
       ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),

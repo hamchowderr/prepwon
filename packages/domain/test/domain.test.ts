@@ -84,6 +84,14 @@ describe('rankOffers', () => {
     const zero: Offer = { id: 'z', name: 'Z', lever: 'tx', price: 5, value: () => 0 }
     expect(rankOffers({ offers: [zero], said: v, estimates: v })[0]!.paybackDays).toBeNull()
   })
+  it('counts payback after the monthly price, and none when nothing is paid once', () => {
+    const rank = (price: number | null, monthly: number | null) =>
+      rankOffers({ offers: [{ id: 'm', name: 'M', lever: 'tx', price, monthly, value: () => 3650 }], said: v, estimates: v })[0]!.paybackDays
+    expect(rank(100, null)).toBe(10)
+    expect(rank(100, 100)).toBe(15)
+    expect(rank(100, 400)).toBeNull()
+    expect(rank(null, 100)).toBeNull()
+  })
   it('builds a lever board', () => {
     const board = leverBoard({ ...base, said: { leads: 100 }, leak: 'conv' })
     expect(board.find((b) => b.lever === 'leads')).toMatchObject({ said: true, value: 100 })
@@ -237,7 +245,7 @@ describe('library', () => {
     expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)?.name).toBe(name);
   });
 
-  it.each(['electrician', 'landscaping'])('has no playbook for %s', (industry) => {
+  it.each(['bank', 'public school'])('has no playbook for %s', (industry) => {
     expect(matchPlaybook(industry, PLAYBOOK_TEMPLATES)).toBeNull();
   });
 

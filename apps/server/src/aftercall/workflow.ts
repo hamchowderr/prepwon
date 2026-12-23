@@ -3,23 +3,29 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
-import type { Report } from '@prepwon/domain';
-import { readableTranscript, type RecallClient } from '@prepwon/meetings';
+import { markSides, type Report, reportQuestions } from '@prepwon/domain';
+import { readableTranscript, type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
 
 import { draftFollowUp } from '../followup/draft.ts';
 import { followUpStore, type PageFiles } from '../followup/store.ts';
+import { type EmailWriterDeps, writeFollowUpEmail } from '../followup/write-email.ts';
 import type { Notify } from '../notices/store.ts';
 import { type CallNotes, callNotesNote, writeCallNotes } from './notes.ts';
+import { type CallReader, reviewCall } from './review.ts';
 
 export interface AfterCallDeps {
   control: ControlDb;
-  recall: RecallClient;
+  /** Reads recordings' transcripts; without it only calls the rep typed notes for can run. */
+  recall?: RecallClient;
   notesWriter: Pick<Agent, 'generate'>;
+  callReader: CallReader;
   notify: Notify;
   /** Follow-up pages; without them no draft is made. */
   followUpFiles?: PageFiles;
   followUpWriter?: Pick<Agent, 'generate'>;
+  /** Writes the email that goes with the page; without it the rep asks for one. */
+  followUpEmail?: Omit<EmailWriterDeps, 'control'>;
   crmFor?: (orgId: string) => Promise<Crm | null>;
   now?: () => Date;
 }
@@ -30,6 +36,8 @@ const Loaded = AfterCallInput.extend({
   bookingId: z.string().nullable(),
   userId: z.string().nullable(),
   transcript: z.string(),
+  /** The transcript is what the rep typed, not a recording. */
+  typed: z.boolean(),
 });
 const Written = Loaded.extend({ notes: z.custom<CallNotes>() });
 const Drafted = Written.extend({ followUp: z.enum(['drafted', 'kept', 'skipped', 'failed']) });
@@ -52,10 +60,11 @@ const parse = <T>(v: unknown): T | null => {
 export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report/${bookingId}` : '/app/calls');
 
 /**
- * After the call: read the transcript Recall made from the recording, write the
- * rep's notes, draft the follow-up page from them, add the notes to the
- * connected CRM and tell the rep. Each step retries alone; a follow-up or CRM
- * failure keeps the notes.
+ * After the call: read the transcript Recall made from the recording, or what
+ * the rep typed when there is none, write the rep's notes, draft the follow-up
+ * page from them, add the notes to the connected CRM, check a recorded call the
+ * way practice is checked and tell the rep. Each step retries alone; a
+ * follow-up, CRM or review failure keeps the notes.
  */
 export function createAfterCallWorkflow(deps: AfterCallDeps) {
   const now = deps.now ?? (() => new Date());
@@ -68,6 +77,13 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     });
   };
 
+  /** The call's lines, with the company's own people marked as the rep. */
+  const sides = async (orgId: string, bookingId: unknown, parts: Parameters<typeof spokenLines>[0]) => {
+    const team = await deps.control.client.execute({ sql: 'SELECT u.name FROM org_members m JOIN auth_user u ON u.id = m.user_id WHERE m.org_id = ?', args: [orgId] });
+    const booking = typeof bookingId === 'string' ? (await (await deps.control.openOrgDb(orgId)).execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [bookingId] })).rows[0] : undefined;
+    return markSides(spokenLines(parts), team.rows.map((r) => String(r.name ?? '')), parse<{ prospectName?: string }>(booking?.payload)?.prospectName ?? null);
+  };
+
   const load = createStep({
     id: 'read-transcript',
     inputSchema: AfterCallInput,
@@ -77,17 +93,20 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       const { orgId, callId } = inputData;
       const db = await deps.control.openOrgDb(orgId);
       const row = (await db.execute({ sql: 'SELECT * FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
-      if (!row?.transcript_id) throw new Error(`No transcript for call ${callId}`);
+      const who = { orgId, callId, bookingId: (row?.booking_id as string | null) ?? null, userId: (row?.user_id as string | null) ?? null };
+      if (typeof row?.typed === 'string') return { ...who, transcript: row.typed, typed: true };
+      if (!row?.transcript_id || !deps.recall) throw new Error(`No transcript for call ${callId}`);
       let transcript = typeof row.transcript === 'string' ? row.transcript : '';
       if (!transcript) {
         const t = await deps.recall.getTranscript(String(row.transcript_id));
         const url = t.data?.download_url;
         if (!url) throw new Error('The transcript has no download link yet');
-        transcript = readableTranscript(await deps.recall.downloadTranscript(url));
+        const parts = await deps.recall.downloadTranscript(url);
+        transcript = readableTranscript(parts);
         if (!transcript) throw new Error('The transcript is empty: nobody spoke while the bot recorded.');
-        await set(orgId, callId, { transcript });
+        await set(orgId, callId, { transcript, lines: JSON.stringify(await sides(orgId, row.booking_id, parts)) });
       }
-      return { orgId, callId, bookingId: (row.booking_id as string | null) ?? null, userId: (row.user_id as string | null) ?? null, transcript };
+      return { ...who, transcript, typed: false };
     },
   });
 
@@ -109,7 +128,9 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       const written = await writeCallNotes(deps.notesWriter, {
         prospect: { name: payload.prospectName ?? null, company: report?.company?.name || null },
         reportProblems: report?.problems?.map((p) => p.problem) ?? [],
+        questions: report ? [...reportQuestions(report), ...(report.numbersToAsk ?? []).map((n) => n.question)] : [],
         transcript: inputData.transcript,
+        typed: inputData.typed,
       });
       await set(orgId, callId, { notes: JSON.stringify(written) });
       return { ...inputData, notes: written };
@@ -121,7 +142,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     inputSchema: Written,
     outputSchema: Drafted,
     execute: async ({ inputData }) => {
-      const { orgId, callId, bookingId } = inputData;
+      const { orgId, callId, bookingId, userId } = inputData;
       const done = async (result: z.infer<typeof Drafted>['followUp']) => {
         await set(orgId, callId, { follow_up: result });
         return { ...inputData, followUp: result };
@@ -136,6 +157,11 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         input.company.name = (await deps.control.getOrg(orgId))?.name ?? '';
         input.notes = inputData.notes;
         await store.save(bookingId, await draftFollowUp(deps.followUpWriter, input));
+        if (deps.followUpEmail) {
+          await writeFollowUpEmail({ control: deps.control, ...deps.followUpEmail }, store, orgId, bookingId, userId).catch((error: unknown) => {
+            console.warn(`[AFTER-CALL] follow-up email failed for ${callId}: ${errorText(error)}`);
+          });
+        }
         return done('drafted');
       } catch (error) {
         console.warn(`[AFTER-CALL] follow-up draft failed for ${callId}: ${errorText(error)}`);
@@ -180,6 +206,16 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     },
   });
 
+  const review = createStep({
+    id: 'review-call',
+    inputSchema: Done,
+    outputSchema: Done,
+    execute: async ({ inputData }) => {
+      await reviewCall({ control: deps.control, reader: deps.callReader, now }, inputData.orgId, inputData.callId);
+      return inputData;
+    },
+  });
+
   const finish = createStep({
     id: 'notify',
     inputSchema: Done,
@@ -199,7 +235,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     },
   });
 
-  return createWorkflow({ id: 'afterCall', inputSchema: AfterCallInput, outputSchema: Done }).then(load).then(notes).then(followUp).then(crm).then(finish).commit();
+  return createWorkflow({ id: 'afterCall', inputSchema: AfterCallInput, outputSchema: Done }).then(load).then(notes).then(followUp).then(crm).then(review).then(finish).commit();
 }
 
 /**

@@ -1,14 +1,15 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
-import type { ControlDb } from '@prepwon/db';
-import { matchIndustry } from '@prepwon/domain';
-import { meetingPlatform, type RecallClient, sameMeeting } from '@prepwon/meetings';
+import { type ControlDb, lastCallFor } from '@prepwon/db';
+import { matchIndustry, withoutAnswered } from '@prepwon/domain';
+import type { RecallClient } from '@prepwon/meetings';
 import { withModelMeter } from '@prepwon/models';
 import { z } from 'zod';
 
+import { bookingBot } from '../bookings/bot.ts';
 import { buildReport, type FindPlaybook, type Report } from './build.ts';
 import type { ReportResearch } from './checklist.ts';
 import { reportFields, reportNote } from './note.ts';
@@ -32,14 +33,6 @@ export interface BookingDeps {
   usage?: UsageMeter;
   now?: () => Date;
 }
-
-/** The bot joins two minutes early, or now when the call starts sooner. */
-export function botJoinAt(startAt: Date, now: Date): Date {
-  const early = new Date(startAt.getTime() - 2 * 60_000);
-  return early > now ? early : now;
-}
-
-const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 const Booking = z.object({
   orgId: z.string(),
@@ -188,82 +181,8 @@ export function createBookingWorkflow(deps: BookingDeps) {
     inputSchema: Saved,
     outputSchema: Scheduled,
     execute: async ({ inputData }) => {
-      const db = await deps.control.openOrgDb(inputData.orgId);
-      const done = (callId: string, callStatus: z.infer<typeof CallStatus>) => ({ ...inputData, callId, callStatus });
-      // Claim the booking's one call row before calling Recall. A re-run, or a
-      // second run at the same time, finds the row taken and books no second bot.
-      // A row left 'pending' by a crash mid-call is never retried, because the
-      // bot may exist.
-      const claimed = await db.execute({
-        sql: `INSERT INTO calls (id, booking_id, status, created_at) VALUES (?, ?, 'pending', ?)
-              ON CONFLICT (booking_id) DO NOTHING RETURNING id`,
-        args: [randomUUID(), inputData.bookingId, now().toISOString()],
-      });
-      if (!claimed.rows[0]) {
-        const { rows } = await db.execute({ sql: 'SELECT id, status FROM calls WHERE booking_id = ?', args: [inputData.bookingId] });
-        return done(String(rows[0]!.id), rows[0]!.status as z.infer<typeof CallStatus>);
-      }
-
-      const callId = String(claimed.rows[0].id);
-      const record = (status: string, fields: { botId?: string; joinAt?: string; hookSecret?: string; note?: string }) =>
-        db.execute({
-          sql: 'UPDATE calls SET status = ?, bot_id = ?, join_at = ?, hook_secret = ?, note = ? WHERE id = ?',
-          args: [status, fields.botId ?? null, fields.joinAt ?? null, fields.hookSecret ?? null, fields.note ?? null, callId],
-        });
-
-      // The booking may have moved or been cancelled while the report was researched: use it as it is now.
-      const current = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at FROM bookings WHERE id = ?', args: [inputData.bookingId] })).rows[0];
-      if (current?.cancelled_at != null) {
-        await record('no_bot', { note: 'The meeting was cancelled.' });
-        return done(callId, 'no_bot');
-      }
-      if (current) Object.assign(inputData, { meetingUrl: String(current.meeting_url), startAt: String(current.starts_at) });
-
-      if (!deps.recall) {
-        await record('no_bot', { note: 'Meeting bots are not set up on this server.' });
-        return done(callId, 'no_bot');
-      }
-      if (!inputData.meetingUrl) {
-        await record('no_bot', { note: 'This call has no meeting link (a phone or in-person call), so no bot joins.' });
-        return done(callId, 'no_bot');
-      }
-      if (!meetingPlatform(inputData.meetingUrl)) {
-        await record('no_bot', { note: 'The meeting link is not a Zoom, Google Meet or Teams link.' });
-        return done(callId, 'no_bot');
-      }
-      // The rep's calendar may have given this meeting a bot already: share it, never send two.
-      const at = Date.parse(inputData.startAt);
-      const { rows: calendarBots } = await db.execute({
-        sql: "SELECT bot_id, meeting_url, starts_at FROM calendar_bots WHERE status = 'scheduled' AND starts_at BETWEEN ? AND ?",
-        args: [new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
-      });
-      const shared = calendarBots.find((r) => sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: inputData.meetingUrl, at }));
-      if (shared) {
-        await record('scheduled', { botId: String(shared.bot_id), joinAt: new Date(at).toISOString(), note: "The rep's calendar already gave this meeting a bot." });
-        return done(callId, 'scheduled');
-      }
-      const cap = await deps.usage?.check(inputData.orgId, 'bot_minutes');
-      if (cap) {
-        await record('no_bot', { note: cap.message });
-        return done(callId, 'no_bot');
-      }
-      const secret = randomBytes(24).toString('base64url');
-      const joinAt = botJoinAt(new Date(inputData.startAt), now());
-      try {
-        const bot = await deps.recall.createBot({
-          meetingUrl: inputData.meetingUrl,
-          botName: `${inputData.orgName} Notetaker`,
-          joinAt,
-          transcriptWebhookUrl: `${deps.publicUrl}/orgs/${inputData.orgId}/calls/${callId}/transcript?token=${secret}`,
-          metadata: { org: inputData.orgId, call: callId, booking: inputData.bookingId },
-        });
-        await record('scheduled', { botId: bot.id, joinAt: joinAt.toISOString(), hookSecret: sha256(secret) });
-        return done(callId, 'scheduled');
-      } catch (error) {
-        console.warn(`[BOOKING] bot failed for ${inputData.bookingId}: ${errorText(error)}`);
-        await record('failed', { note: 'The meeting bot could not be scheduled.' });
-        return done(callId, 'failed');
-      }
+      const { callId, status } = await bookingBot(deps).first(inputData.orgId, inputData.bookingId);
+      return { ...inputData, callId, callStatus: status };
     },
   });
 
@@ -298,11 +217,13 @@ export function createBookingWorkflow(deps: BookingDeps) {
         db.execute({ sql: 'UPDATE crm_syncs SET status = ?, contact_id = ?, note = ?, updated_at = ? WHERE booking_id = ?', args: [status, contactId, note, now().toISOString(), bookingId] });
       try {
         const { rows } = await db.execute({ sql: 'SELECT content FROM reports WHERE id = ?', args: [reportId] });
-        const report = JSON.parse(String(rows[0]!.content)) as Report;
+        const last = await lastCallFor(db, bookingId);
+        const saved = JSON.parse(String(rows[0]!.content)) as Report;
+        const report = last ? withoutAnswered(saved, last) : saved;
         const contactId = await crm.ensureContact(inputData.prospect.email, inputData.prospect.name, report.company.name ?? report.company.domain ?? undefined);
         const fields = Object.fromEntries(Object.entries(reportFields(report, reportStatus)).filter(([, v]) => v));
         await crm.writeOwnFields(contactId, fields);
-        await crm.addNote(contactId, { ...reportNote(report, inputData.startAt), kind: 'note' });
+        await crm.addNote(contactId, { ...reportNote(report, inputData.startAt, last), kind: 'note' });
         await record('done', contactId, null);
         return done('done');
       } catch (error) {

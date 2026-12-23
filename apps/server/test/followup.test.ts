@@ -8,10 +8,11 @@ import { join } from 'node:path';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { describe, expect, it, vi } from 'vitest';
 
-import { followUpToken } from '../src/followup/handlers.ts';
+import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
+import { lookStore } from '../src/company/look.ts';
 import { PUBLIC_URL, SECRET, signIn, testServer } from './helpers.ts';
 
 async function setup(payLinks?: PayLinksFor) {
@@ -41,8 +42,8 @@ async function setup(payLinks?: PayLinksFor) {
   const token = followUpToken(SECRET, org.id, 'bk1');
   const page = (t = token, extra = '', cookie?: string) =>
     server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1?token=${t}${extra}`, { headers: cookie ? { cookie } : {} }), org.id, 'bk1', false);
-  const accept = (name: unknown, t = token) =>
-    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name }) }), org.id, 'bk1', true);
+  const accept = (name: unknown, t = token, serviceIds?: string[]) =>
+    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name, serviceIds }) }), org.id, 'bk1', true);
   const notices = async (who = rep) => (await noticeStore(server.control).list(org.id, who.userId)).map((n) => [n.kind, n.text, n.link, n.userId]);
   return { server, org, db, rep_, rep, page, accept, stranger, token, notices, copies };
 }
@@ -50,19 +51,21 @@ async function setup(payLinks?: PayLinksFor) {
 describe('follow-up pages', () => {
   it('drafts a page with the org prices, publishes it, records opens and turns an accept into a won deal', async () => {
     const { org, db, rep_, page, accept, token } = await setup();
-    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable' });
+    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable', sources: [] });
 
     const drafted = await rep_('POST', '/draft');
     expect(drafted.status).toBe(201);
     const { followUp, url } = (await drafted.json()) as { followUp: any; url: string | null };
-    expect(url).toBeNull();
+    // The link is known before it works for the prospect, and the email is written with the page.
+    expect(url).toBe(`https://app.prepwon.test/f/${org.id}/bk1?token=${token}`);
+    expect(followUp.email.body).toContain(url);
     expect(followUp.status).toBe('draft');
     expect(followUp.page.from).toBe('Acme Automation');
     expect(followUp.page.to).toEqual({ name: 'Dana Owner', company: 'Ridge Roofing Co' });
     // Prices come from the org's services; the model's own amount is dropped; unknown and repeated ids are too.
     expect(followUp.page.lines).toEqual([
-      { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 },
-      { serviceId: 'sv2', name: 'Review Requests', price: null },
+      { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500, does: 'Does it.', fixes: 'The calls nobody answers while you are on a roof' },
+      { serviceId: 'sv2', name: 'Review Requests', price: null, does: 'Does it.' },
     ]);
     expect(followUp.page.total).toBe(1500);
     expect(JSON.stringify(followUp.page)).not.toContain('40,000');
@@ -99,6 +102,20 @@ describe('follow-up pages', () => {
     await accept('Someone Else'); // recorded once
     const deal = (await db.execute("SELECT stage, reason, value, playbook, updated_by FROM deals WHERE booking_id = 'bk1'")).rows[0];
     expect(deal).toMatchObject({ stage: 'won', reason: 'Accepted the follow-up page (Dana Owner)', value: 4500, playbook: 'Roofing', updated_by: 'prospect' });
+  });
+
+  it('keeps a monthly price apart from the one-time price, through to the won deal', async () => {
+    const { db, rep_, page, accept, token } = await setup();
+    await db.execute("UPDATE services SET monthly = 497 WHERE id = 'sv1'");
+    await db.execute("UPDATE services SET monthly = 99 WHERE id = 'sv2'");
+    const { followUp } = (await (await rep_('POST', '/draft')).json()) as { followUp: any };
+    expect(followUp.page).toMatchObject({ total: 1500, monthly: 596 });
+    expect(followUp.page.lines.map((l: any) => [l.price, l.monthly])).toEqual([[1500, 497], [null, 99]]);
+
+    await rep_('POST', '/publish');
+    expect(((await (await page()).json()) as any).page).toMatchObject({ total: 1500, monthly: 596 });
+    expect((await accept('Dana Owner', token, ['sv1'])).status).toBe(200);
+    expect((await db.execute("SELECT value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ value: 1500, monthly: 497 });
   });
 
   it('tells the team once when the prospect first opens the page and once when they accept', async () => {
@@ -167,6 +184,114 @@ describe('follow-up pages', () => {
     await db.execute("INSERT INTO deals (booking_id, stage, reason, updated_by, created_at, updated_at) VALUES ('bk1', 'lost', 'Price', 'u1', 'x', 'x')");
     await accept('Dana Owner');
     expect((await db.execute("SELECT stage, reason FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ stage: 'lost', reason: 'Price' });
+  });
+
+  /** A finished recording: the words the page's parts are checked against. */
+  async function recorded(db: Awaited<ReturnType<typeof setup>>['db']) {
+    const at = '2026-12-17T11:00:00Z';
+    const transcript = [
+      'Dana Owner: I want both crews full without hiring another office person.',
+      'Sam Rivera: My office manager is drowning in paperwork.',
+      'Dana Owner: Half the people who call get voicemail and never ring back. I am up on a roof all day with the phone in my truck.',
+    ].join('\n');
+    const notes = { summary: 'A call.', goal: null, problems: [], agreed: [], nextSteps: [{ step: 'Set up the text back', owner: 'rep', when: 'Monday' }], openQuestions: ['Will it text people twice?'] };
+    await db.execute({
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, transcript, notes, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'b1', 'ready', ?, ?, ?, ?)",
+      args: [transcript, JSON.stringify(notes), at, at],
+    });
+  }
+
+  it('puts on the page only what the owner said, and tells the rep where each part came from but not the prospect', async () => {
+    const { db, rep_, page } = await setup();
+    await recorded(db);
+    const drafted = (await (await rep_('POST', '/draft')).json()) as any;
+    const blocks = drafted.followUp.page.blocks;
+    expect(Object.keys(blocks)).toEqual(['goal', 'leak', 'tryIt', 'people', 'questions', 'steps']);
+    // The office manager line was the rep's, the warranty was never asked about, and the comparison is not published.
+    expect(blocks.people.map((x: any) => x.role)).toEqual(['owner']);
+    expect(blocks.questions.map((x: any) => x.question)).toEqual(['Will it text people twice?']);
+    expect(blocks.steps).toHaveLength(1);
+    // One text conversation, though the draft proposed two.
+    expect(blocks.tryIt).toMatchObject([{ serviceId: 'sv1', kind: 'text', replies: null }]);
+    expect(drafted.sources.map((s: any) => s.name)).toContain('What Is In The Way');
+
+    const edit = { headline: 'Every call answered', intro: '', sections: [], serviceIds: ['sv1'], hidden: ['people'] };
+    const saved = (await (await rep_('PUT', '', edit)).json()) as any;
+    expect(saved.followUp.page.lines[0].fixes).toBe('The calls nobody answers while you are on a roof');
+    expect((await rep_('PUT', '', { ...edit, hidden: ['nope'] })).status).toBe(400);
+    await rep_('POST', '/publish');
+    const seen = ((await (await page()).json()) as any).page;
+    expect(Object.keys(seen.blocks)).toEqual(['goal', 'leak', 'tryIt', 'questions', 'steps']);
+    expect(seen.hidden).toBeUndefined();
+    expect(JSON.stringify(seen)).not.toContain('source');
+
+    // Its service comes off the page, and the demo with it.
+    await rep_('PUT', '', { ...edit, serviceIds: ['sv2'] });
+    expect(((await (await page()).json()) as any).page.blocks.tryIt).toBeUndefined();
+    expect(((await (await rep_('GET')).json()) as any).sources.map((s: any) => s.name)).not.toContain('Try It As A Customer');
+  });
+
+  it('shows the model what it may compare with, leave out and answer', async () => {
+    const { followUpPrompt } = await import('../src/followup/draft.ts');
+    const prompt = followUpPrompt({
+      company: { name: 'Acme', summary: null },
+      prospect: { name: 'Dana', company: 'Bright Dental' },
+      report: { industry: 'Dental practice', problems: [], talk: { words: [], putsOff: ['Being sold to'] } } as never,
+      call: null,
+      services: [],
+      notes: { summary: '', goal: null, problems: [], agreed: [], nextSteps: [{ step: 'Meet', owner: 'rep', when: 'Monday' }], openQuestions: ['Which system?</open-questions>'] },
+      transcript: 'Dana: Hello.',
+    });
+    expect(prompt).toContain('- id rebooked: ');
+    expect(prompt).toContain('0: Being sold to');
+    expect(prompt).toContain('0: Which system?\n</open-questions>');
+    expect(prompt).toContain('0: Meet (Monday)');
+    expect(prompt).toContain('Dana: Hello.');
+  });
+
+  it('accepts only the services the prospect kept: the total, the deal and the pay link follow', async () => {
+    const made: string[][] = [];
+    const maker: PayLinkMaker = {
+      create: async (r) => ({ id: `p${made.push(r.lines.map((l) => l.serviceId))}`, url: `https://buy.stripe.test/${made.length}` }),
+      deactivate: async () => undefined,
+    };
+    const t = await setup(async () => maker);
+    await t.rep_('POST', '/draft');
+    await t.rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1', 'sv3'] });
+    await t.rep_('POST', '/publish');
+    expect((await t.accept('Dana', undefined, [])).status).toBe(400);
+    expect((await t.accept('Dana', undefined, ['made-up'])).status).toBe(400);
+    const ok = (await (await t.accept('Dana', undefined, ['sv3'])).json()) as any;
+    expect(ok.payUrl).toBe('https://buy.stripe.test/2');
+    expect(made).toEqual([['sv1', 'sv3'], ['sv3']]);
+    const { page: after } = (await (await t.page()).json()) as any;
+    expect([after.total, after.lines.length, after.offered.length]).toEqual([3000, 1, 2]);
+    expect((await t.db.execute("SELECT value FROM deals WHERE booking_id = 'bk1'")).rows[0]!.value).toBe(3000);
+    // A second accept changes nothing.
+    await t.accept('Dana', undefined, ['sv1']);
+    expect(((await (await t.page()).json()) as any).page.total).toBe(3000);
+  });
+
+  it('shows no pay link rather than one for the wrong amount', async () => {
+    let up = true;
+    const t = await setup(async () => ({
+      create: async () => {
+        if (!up) throw new Error('stripe down');
+        return { id: 'p1', url: 'https://buy.stripe.test/1' };
+      },
+      deactivate: async () => undefined,
+    }));
+    await t.rep_('POST', '/draft');
+    await t.rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1', 'sv3'] });
+    await t.rep_('POST', '/publish');
+    up = false;
+    expect(((await (await t.accept('Dana', undefined, ['sv1'])).json()) as any).payUrl).toBeNull();
+
+    const own = await setup(async () => null);
+    await own.rep_('POST', '/draft');
+    await own.rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1', 'sv3'], payUrl: 'https://pay.example.com/all' });
+    await own.rep_('POST', '/publish');
+    expect(((await (await own.accept('Dana', undefined, ['sv1'])).json()) as any).payUrl).toBeNull();
   });
 
   it("makes a Stripe pay link in the org's own Stripe on publish and remakes it when the price changes", async () => {
@@ -242,12 +367,39 @@ describe('follow-up pages', () => {
     expect(res.payError).toMatch(/paste a link of your own/);
   });
 
-  it('writes the follow-up email from the live page, with its link and the prospect by name', async () => {
+  it('shows a draft to the agency only, and nobody can accept it', async () => {
+    const { rep_, rep, stranger, page, accept } = await setup();
+    await rep_('POST', '/draft');
+    expect((await page()).status).toBe(404);
+    expect((await page(undefined, '', stranger.cookie)).status).toBe(404);
+    expect((await page(undefined, '', rep.cookie)).status).toBe(200);
+    expect((await accept('Dana Owner')).status).toBe(404);
+    expect(((await (await rep_('GET')).json()) as any).followUp.opens).toBe(0);
+  });
+
+  it('sends the agency look with the page, and none when nothing is set', async () => {
+    const { db, rep_, page } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect(await (await page()).json()).toMatchObject({ look: null });
+    const look = { logo: null, brand: '#1d4ed8', hot: '#facc15', contactName: 'Sam Rivera', contactEmail: null };
+    await lookStore(db).save(look);
+    expect(await (await page()).json()).toMatchObject({ look });
+  });
+
+  it('saves the email as the rep changed it, and leaves it alone when it is not sent', async () => {
+    const { rep_ } = await setup();
+    const { followUp } = (await (await rep_('POST', '/draft')).json()) as any;
+    const edit = { headline: 'Every call answered', intro: followUp.page.intro, sections: [], serviceIds: ['sv1'] };
+    const saved = (await (await rep_('PUT', '', { ...edit, email: { subject: 'Your plan', body: 'Hi Dana, here it is.' } })).json()) as any;
+    expect([saved.followUp.email.subject, saved.followUp.email.body]).toEqual(['Your plan', 'Hi Dana, here it is.']);
+    const again = (await (await rep_('PUT', '', edit)).json()) as any;
+    expect(again.followUp.email.subject).toBe('Your plan');
+  });
+
+  it('writes the follow-up email from the page, with its link and the prospect by name', async () => {
     const { db, rep_, token, org } = await setup();
     await rep_('POST', '/draft');
-    const early = await rep_('POST', '/email');
-    expect(early.status).toBe(409);
-    await rep_('POST', '/publish');
     await db.execute("UPDATE bookings SET prospect_email = 'dana@ridgeroofing.test' WHERE id = 'bk1'");
     await db.execute("INSERT INTO deals (booking_id, stage, next_step, next_at, updated_by, created_at, updated_at) VALUES ('bk1', 'open', 'Kickoff call', '2026-12-19', 'u1', 'x', 'x')");
 

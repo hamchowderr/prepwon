@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import type { ControlDb } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, fixGain, newCall, type Offer, type SpeechEvent, type UsualValues, type Values } from '@prepwon/domain';
+import { type ControlDb, lastCallFor } from '@prepwon/db';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
 import { isRep } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
@@ -71,10 +71,24 @@ export function liveCalls(deps: LiveDeps) {
     return { source: 'calendar', hookSecret: (bot.hook_secret as string | null) ?? null, userId: (bot.user_id as string | null) ?? null, bookingId: null };
   }
 
-  /** A new call's state: the rep's name from their account, the prospect's from the booking. */
-  async function fresh(orgId: string, ref: LiveCallRef): Promise<CallState> {
+  async function reportOf(orgId: string, bookingId: string): Promise<Report | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0];
+    return r?.content ? (JSON.parse(r.content as string) as Report) : null;
+  }
+
+  /** The booking a calendar event's bot belongs to, if any. */
+  async function bookingOfEvent(orgId: string, callId: string): Promise<string | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT booking_id FROM calendar_bots WHERE id = ?', args: [callId] })).rows[0];
+    return (r?.booking_id as string | null | undefined) ?? null;
+  }
+
+  /** A new call's state: the rep's name from their account, the prospect's from the booking, and their industry's unit from the report. */
+  async function fresh(orgId: string, callId: string, ref: LiveCallRef): Promise<CallState> {
     let repName: string | null = null;
     let prospect: string | null = null;
+    let unit: CapacityUnit | null = null;
     if (ref.userId) {
       const u = (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [ref.userId] })).rows[0];
       repName = (u?.name as string | undefined) || null;
@@ -83,8 +97,14 @@ export function liveCalls(deps: LiveDeps) {
       const db = await deps.control.openOrgDb(orgId);
       const b = (await db.execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [ref.bookingId] })).rows[0];
       prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
+      const match = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null);
+      unit = match && unitOf(match);
     }
-    return newCall({ repName, prospect });
+    // What they said on an earlier call still counts, so the coach does not ask for it again.
+    const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
+    const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
+    const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
+    return { ...newCall({ repName, prospect, unit }), said };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
@@ -97,7 +117,7 @@ export function liveCalls(deps: LiveDeps) {
   function update(orgId: string, callId: string, ref: LiveCallRef, change: (s: CallState) => CallState): Promise<CallState> {
     const e = entry(orgId, callId);
     const run = e.chain.then(async () => {
-      const before = (await read(orgId, callId)) ?? (await fresh(orgId, ref));
+      const before = (await read(orgId, callId)) ?? (await fresh(orgId, callId, ref));
       const after = change(before);
       const at = now().toISOString();
       const db = await deps.control.openOrgDb(orgId);
@@ -160,7 +180,7 @@ export function liveCalls(deps: LiveDeps) {
     /** The call's state; a call whose bot has heard nothing yet starts empty. */
     async state(orgId: string, callId: string, ref: LiveCallRef): Promise<CallState> {
       await entry(orgId, callId).chain;
-      return (await read(orgId, callId)) ?? (await fresh(orgId, ref));
+      return (await read(orgId, callId)) ?? (await fresh(orgId, callId, ref));
     },
 
     /** A finalized line: shown at once, read by the model after a quiet moment. */
@@ -206,15 +226,13 @@ export function liveCalls(deps: LiveDeps) {
       let industry: string | null = null;
       let variant: string | null = null;
       if (ref.bookingId) {
-        const db = await deps.control.openOrgDb(orgId);
-        const r = (await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [ref.bookingId] })).rows[0];
-        const report = r?.content ? (JSON.parse(r.content as string) as Report) : null;
+        const report = await reportOf(orgId, ref.bookingId);
         industry = report?.industry ?? null;
         variant = report?.variant ?? null;
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
       const offers: Offer[] = services.flatMap((sv) =>
-        sv.price === null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
+        sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
       return { offers, estimates: industry ? (playbook?.values ?? null) : null };

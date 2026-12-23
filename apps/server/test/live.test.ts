@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { ControlDb } from '@prepwon/db';
 import { describe, expect, it } from 'vitest';
 
-import { agentExtractor } from '../src/live/extract.ts';
+import { agentExtractor, promptFor } from '../src/live/extract.ts';
 import { screenToken } from '../src/live/handlers.ts';
 import { EXTRACTION_FAILED, type LiveCalls, liveCalls } from '../src/live/service.ts';
 import type { FindPlaybook, ServiceOption } from '../src/report/build.ts';
@@ -163,11 +163,38 @@ describe('live call replay', () => {
       ['Missed-Call Text Back', 'strong'],
       ['Review Requests', 'possible'],
     ]);
-    expect(last.offers[0].offer).toEqual({ id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000 });
+    expect(last.offers[0].offer).toEqual({ id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000, monthly: null });
 
     // The rep's lines are labelled from the meeting host; the transcript keeps every line in order.
     expect(last.transcript.map((l: { rep: boolean }) => l.rep)).toEqual([true, false, true, false, true, false, false]);
     expect(last.prospect).toBe('Dana Owner');
+  });
+
+  it('starts a second call with the numbers from the first, so they are not asked again', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
+    await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
+    await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk2', 'x', '{}', 'dana@roofing.test', '2026-12-18T10:00:00Z')");
+    await db.execute("UPDATE calendar_bots SET booking_id = 'bk2' WHERE id = 'cb1'");
+    await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call0', 'bk0', 'scheduled', 'x')");
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 40 } } })] });
+    for (const id of ['call1', 'cb1']) {
+      const { body } = await t.view(t.rep, id);
+      expect(body.said).toEqual({ leads: { value: 720, quote: '60 a month', at: 0 } });
+      expect(body.board.find((b: { lever: string }) => b.lever === 'leads')).toMatchObject({ value: 720, said: true });
+    }
+  });
+
+  it('offers a service with only a monthly price, and leaves out one with no price', async () => {
+    const t = await setup({
+      services: [
+        { id: 'm1', name: 'Voice Agent', lever: 'conv', price: null, monthly: 497 },
+        { id: 'm2', name: 'Online Booking', lever: 'conv', price: null, monthly: null },
+      ],
+    });
+    const offers = (await t.view(t.rep)).body.offers.filter((o: { offer: { id: string } }) => o.offer.id.startsWith('m'));
+    expect(offers.map((o: { offer: { name: string; monthly: number }; paybackDays: number | null }) => [o.offer.name, o.offer.monthly, o.paybackDays])).toEqual([['Voice Agent', 497, null]]);
   });
 
   it('values a rebooking fix on the customers they already have', async () => {
@@ -189,6 +216,24 @@ describe('live call replay', () => {
     ]);
     expect(await rebooking()).toMatchObject({ fit: 'possible', value: expect.closeTo(((400 * (1 - stay) * 0.1) / 2) * 9000 * 0.3, 4) });
     expect(JSON.stringify(body)).not.toMatch(/losing/i);
+  });
+
+  it('keeps their room for more work in the industry\'s unit, and drops a number whose quote is not in the call', async () => {
+    const t = await setup();
+    const roof = { one: 'roof', many: 'roofs', per: 'week' };
+    expect((await t.view(t.rep)).body.capacity).toEqual({ unit: roof, rows: [{ key: 'room', value: null }, { key: 'empty', value: null }, { key: 'worth', value: null }], sums: null });
+
+    await t.post('call1', REP('How many roofs can your crews do in a week, and how many are booked?', 1));
+    await t.post('call1', PROSPECT('We can do five roofs a week. Right now two of those are open.', 6));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body.capacity.rows).toEqual([{ key: 'room', value: 5 }, { key: 'empty', value: 2 }, { key: 'worth', value: null }]);
+    expect(body.capacity.sums).toMatchObject({ taken: 3, share: 0.4, monthly: null });
+    const saved = await t.live().state(t.org.id, 'call1', await t.ref());
+    expect(saved.capacity).toMatchObject({ room: { quote: 'five roofs a week' }, empty: { quote: 'two of those are open' } });
+    expect(promptFor(saved, saved.transcript.length)).toContain('Count room and empty in: roofs, for a week');
+    // A calendar event has no researched industry.
+    expect((await t.view(t.rep, 'cb1')).body.capacity).toBeNull();
   });
 
   it('streams each change to the rep', async () => {

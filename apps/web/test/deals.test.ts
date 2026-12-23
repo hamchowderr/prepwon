@@ -28,7 +28,7 @@ async function orgDb() {
   return { db, book };
 }
 
-const won = { stage: "won" as const, reason: "Saw the missed calls", nextStep: null, nextAt: null, value: 4500 };
+const won = { stage: "won" as const, reason: "Saw the missed calls", nextStep: null, nextAt: null, value: 4500, monthly: 497 };
 
 describe("deals", () => {
   it("refuses a booking that is not in the org", async () => {
@@ -41,7 +41,7 @@ describe("deals", () => {
     const { db, book } = await orgDb();
     await book("bk1", "Dana Ortiz", { company: { name: "Ridge Roofing Co" }, focus: { lever: "conv", playbook: "Roofing" } });
     const t1 = new Date("2026-12-11T10:00:00Z");
-    const open = { stage: "open" as const, reason: null, nextStep: "Send the follow-up page", nextAt: "2026-12-12", value: null };
+    const open = { stage: "open" as const, reason: null, nextStep: "Send the follow-up page", nextAt: "2026-12-12", value: null, monthly: null };
     expect(await saveOutcome(db, "bk1", open, "u1", t1)).toBe(true);
     expect(await dealFor(db, "bk1")).toMatchObject({ stage: "open", nextStep: "Send the follow-up page", nextAt: "2026-12-12", playbook: "Roofing", company: "Ridge Roofing Co", prospect: "Dana Ortiz" });
 

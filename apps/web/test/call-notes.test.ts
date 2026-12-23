@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { callNotesFor, noticesFor } from "@/lib/server/call-notes";
+import { callNotesFor, noticesFor, rerunCallReview } from "@/lib/server/call-notes";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -35,7 +35,33 @@ describe("call notes", () => {
       sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
       args: [JSON.stringify(NOTES), "2026-12-17T16:00:00Z", "2026-12-17T16:05:00Z"],
     });
-    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, notes: NOTES, followUp: "drafted", crm: "written" });
+    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, typed: null, notes: NOTES, followUp: "drafted", crm: "written", review: null });
+  });
+
+  it("reads the call's review, and counts one cut off while being written as failed", async () => {
+    const db = await orgDb();
+    const at = "2026-12-17T16:05:00Z";
+    const content = { repPercent: 40, numbers: [], problems: [], nextStep: null };
+    await db.execute({
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, review_status, review, reviewed_at, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'ready', 'ready', ?, ?, ?, ?)",
+      args: [JSON.stringify(content), at, at, at],
+    });
+    expect((await callNotesFor(db, "bk1"))!.review).toEqual({ status: "ready", content });
+    await db.execute("UPDATE call_notes SET review_status = 'writing', review = NULL");
+    expect((await callNotesFor(db, "bk1", Date.parse(at) + 60_000))!.review).toEqual({ status: "writing", content: null });
+    expect((await callNotesFor(db, "bk1", Date.parse(at) + 121_000))!.review).toEqual({ status: "failed", content: null });
+  });
+
+  it("asks the server to write a review again, and says when it would not", async () => {
+    const seen: string[] = [];
+    const fetcher = (status: number) => (async (url: string | URL | Request, init?: RequestInit) => {
+      seen.push(`${init?.method} ${url}`);
+      return new Response(null, { status });
+    }) as typeof fetch;
+    const env = { PREPWON_API_URL: "http://api.test" };
+    expect(await rerunCallReview("o1", "bk/1", "c=1", env, fetcher(202))).toBe(true);
+    expect(await rerunCallReview("o1", "bk/1", "c=1", env, fetcher(409))).toBe(false);
+    expect(seen[0]).toMatch(/^POST .*\/orgs\/o1\/bookings\/bk%2F1\/call-review$/);
   });
 });
 

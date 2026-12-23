@@ -24,22 +24,17 @@ describe("call names", () => {
 });
 
 describe("call filters", () => {
-  const row: CallRowData = { bookingId: "b", name: "Ridge Roofing", email: "dana@ridge.example", startsAt: null, platform: null, group: "upcoming", mine: false };
+  const row: CallRowData = { bookingId: "b", name: "Ridge Roofing", email: "dana@ridge.example", startsAt: null, platform: null, group: "upcoming", owners: [] };
 
   it("keeps a row only in its own group", () => {
-    expect(callMatches(row, "upcoming", "team", "")).toBe(true);
-    expect(callMatches(row, "past", "team", "")).toBe(false);
-    expect(callMatches({ ...row, group: "cancelled" }, "upcoming", "team", "")).toBe(false);
-  });
-
-  it("shows only the rep's own calls under Mine", () => {
-    expect(callMatches(row, "upcoming", "mine", "")).toBe(false);
-    expect(callMatches({ ...row, mine: true }, "upcoming", "mine", "")).toBe(true);
+    expect(callMatches(row, "upcoming", "")).toBe(true);
+    expect(callMatches(row, "past", "")).toBe(false);
+    expect(callMatches({ ...row, group: "cancelled" }, "upcoming", "")).toBe(false);
   });
 
   it("searches name and email", () => {
-    expect(callMatches(row, "upcoming", "team", "RIDGE")).toBe(true);
-    expect(callMatches(row, "upcoming", "team", "dana@")).toBe(true);
-    expect(callMatches(row, "upcoming", "team", "acme")).toBe(false);
+    expect(callMatches(row, "upcoming", "RIDGE")).toBe(true);
+    expect(callMatches(row, "upcoming", "dana@")).toBe(true);
+    expect(callMatches(row, "upcoming", "acme")).toBe(false);
   });
 });

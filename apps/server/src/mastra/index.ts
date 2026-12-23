@@ -3,8 +3,10 @@ import { mailerFromEnv } from '@prepwon/auth';
 import { createMastra } from '../app.ts';
 import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
+import { bookingBot } from '../bookings/bot.ts';
 import { bookingChanges } from '../bookings/changes.ts';
 import { calendarService } from '../calendar/service.ts';
+import { firecrawlBrandReader, readSiteLook } from '../company/look.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
 import { practiceFromEnv } from '../practice/handlers.ts';
@@ -21,7 +23,9 @@ import { appNotifier } from '../notices/store.ts';
 import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels.ts';
 import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
+import { followUpEmailAgent } from '../followup/email.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
+import { callReviewAgent } from '../aftercall/review.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
 import { type UsageMeter, usageLimitsFromEnv, usageMeter } from '../usage/caps.ts';
 import { withModelMeter } from '@prepwon/models';
@@ -29,6 +33,7 @@ import { withModelMeter } from '@prepwon/models';
 /**
  * Prepwon's server. Routes:
  * - GET  /health                  Mastra's liveness check
+ * - POST /orgs/:orgId/bookings/:bookingId/bot    a rep adds a bot to a call that has none
  * - ALL  /api/auth/*              Better Auth: email code sign-in and sessions
  * - POST /orgs/:orgId/bookings    a scheduling tool's booking webhook (per-organisation secret);
  *                                 starts the booking workflow (research, report, meeting bot)
@@ -40,6 +45,8 @@ import { withModelMeter } from '@prepwon/models';
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a room token for the rep's browser (POST)
+ * - POST /orgs/:orgId/bookings/:bookingId/call-review   runs a real call's failed review again
+ * - /orgs/:orgId/practice   whether practice is on (GET); starts a call with an owner made up from an industry, no booking needed (POST)
  * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
  * - POST /practice/voice/begin, /practice/voice/finish   the voice worker (apps/voice) asks who to play, and sends the finished call for its review
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
@@ -65,15 +72,20 @@ const logged = (what: string) => (error: unknown) => console.error(`[BOOKING] ${
 const onBooking = (orgId: string, bookingId: string) => runBooking(mastra, control, orgId, bookingId);
 // Moves or removes a booking's own bot when the booking tool or the calendar moves or cancels it.
 const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'cancelled') =>
-  bookingChanges({ control, recall, publicUrl: config.publicUrl })(orgId, bookingId, change);
+  bookingChanges({ control, recall, publicUrl: config.publicUrl, usage })(orgId, bookingId, change);
 // Monthly caps per company on the platform's keys: PREPWON_LIMIT_BOT_MINUTES, PREPWON_LIMIT_RESEARCH_RUNS,
 // PREPWON_LIMIT_MODEL_TOKENS, PREPWON_LIMIT_PRACTICE_MINUTES (unset: no cap); a company's own caps in the control table org_limits.
 let usage!: UsageMeter;
 const meterFor = (orgId: string) => usage.model(orgId);
+// Notes, a follow-up draft and a CRM note, from a recording or from what the rep typed.
+const startAfterCall = (orgId: string, callId: string): Promise<unknown> =>
+  withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId));
 const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await openServer(config, mailerFromEnv(process.env), {
   usage: (control) => (usage = usageMeter({ control, defaults: usageLimitsFromEnv(process.env), notify: notifierFor(control) })),
   onBooking,
   onBookingChange,
+  readLook: (website) => readSiteLook(firecrawlBrandReader(), website),
+  addBot: (orgId, bookingId) => bookingBot({ control, recall, publicUrl: config.publicUrl, usage }).retry(orgId, bookingId),
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
   // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
   calendars: recall && calendarLogin.platforms.length ? (control) =>
@@ -106,9 +118,10 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
           recall,
           notify: notifierFor(control),
           usage,
-          start: (orgId, callId) => withModelMeter(meterFor(orgId), () => runAfterCall(mastra, control, notifierFor(control), orgId, callId)),
+          start: startAfterCall,
         })
     : undefined,
+  startAfterCall,
   // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),
   noticeChannels: (control) =>
@@ -152,17 +165,17 @@ export const mastra = createMastra(handlers, {
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
     usage,
     // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
-    crmFor: crmFromEnv(process.env) ?? undefined,
+    crmFor: crmFromEnv(process.env, control) ?? undefined,
   }),
-  afterCallWorkflow: recall
-    ? createAfterCallWorkflow({
-        control,
-        recall,
-        notesWriter: callNotesAgent,
-        notify: notifierFor(control),
-        followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
-        followUpWriter: followUpAgent,
-        crmFor: crmFromEnv(process.env) ?? undefined,
-      })
-    : undefined,
+  afterCallWorkflow: createAfterCallWorkflow({
+    control,
+    recall: recall ?? undefined,
+    notesWriter: callNotesAgent,
+    callReader: callReviewAgent,
+    notify: notifierFor(control),
+    followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
+    followUpWriter: followUpAgent,
+    followUpEmail: { emailAgent: followUpEmailAgent, secret: config.authSecret, appUrl },
+    crmFor: crmFromEnv(process.env, control) ?? undefined,
+  }),
 });

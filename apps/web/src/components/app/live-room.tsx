@@ -1,12 +1,12 @@
 "use client";
 
-import { CALL_STEPS, fmt, money } from "@prepwon/domain";
+import { CALL_STEPS, fmt, money, amountsText } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
+import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
 import type { RepView } from "@/lib/live";
 import { cn } from "@/lib/utils";
 
@@ -231,6 +231,26 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </section>
           )}
 
+          {v.capacity && (
+            <section>
+              <h2 className={cn(label, "mb-2 text-pw-ink2")}>Room For More Work</h2>
+              <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="capacity">
+                {v.capacity.rows.map((r) => (
+                  <li key={r.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                    <span className="font-bold text-pw-ink">{capacityName(r.key, v.capacity!.unit)}</span>
+                    <span className="font-serif text-xl text-pw-ink tabular-nums">{r.value === null ? "?" : r.key === "worth" ? money(r.value) : r.value.toLocaleString("en-US")}</span>
+                    <span className="flex min-w-[5.5rem] items-center justify-end">
+                      <Chip tone={r.value === null ? "plain" : "accent"}>{r.value === null ? "Ask" : "Said"}</Chip>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {v.capacity.sums?.monthly ? (
+                <p className="mt-2 mb-0 text-sm text-pw-ink2">The empty ones would bring in about {money(v.capacity.sums.monthly)} a month, before costs.</p>
+              ) : null}
+            </section>
+          )}
+
           <section>
             <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
               <h2 className={label}>Fixes To Weigh</h2>
@@ -254,7 +274,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     <span className="min-w-0 leading-tight">
                       <b className="block break-words text-pw-ink">{o.offer.name}</b>
                       <span className="text-sm text-pw-ink2">
-                        {LEVER_NAMES[o.offer.lever]} · {money(o.offer.price)}
+                        {LEVER_NAMES[o.offer.lever]} · {amountsText(o.offer, "No Price Set")}
                         {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
                       </span>
                       {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}

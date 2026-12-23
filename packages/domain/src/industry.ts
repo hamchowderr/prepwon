@@ -3,10 +3,12 @@
  * the question that checks each one, the words owners use and what puts them off.
  * The text lives in `industry-talk.ts`, by playbook id. Browser-safe.
  */
+import type { CapacityUnit } from './capacity.ts'
+import { type Comparison, comparisonsFor } from './comparisons.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
 import type { FixStage, Lever } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
-import type { Problem, ReportQuestion } from './report.ts'
+import type { Problem, Report, ReportQuestion } from './report.ts'
 import { mixQuestion, pickVariant } from './variants.ts'
 
 /** Something that often goes wrong in an industry. It says nothing about one business until research or the owner confirms it. */
@@ -21,19 +23,27 @@ export type UsualProblem = {
   ask: string
   /** The variants it applies to, by id. Left out when it applies to all of them. */
   kinds?: string[]
+  /** The variants it does not fit, by id. */
+  except?: string[]
 }
 
 export type IndustryTalk = {
   /** The question that shows whether staff or capacity is the limit, asked before any about more enquiries. */
   limit: { ask: string; why: string }
+  /** What the owner counts their room for more work in. */
+  unit: CapacityUnit
+  /** The unit of a variant the one above does not fit, by variant id. */
+  units?: Record<string, CapacityUnit>
+  /** The same question in the words of a variant the one above does not fit, by variant id. */
+  limits?: Record<string, { ask: string; why: string }>
   /** The most common first. */
   problems: UsualProblem[]
   words: { word: string; means: string }[]
   putsOff: string[]
 }
 
-/** An industry's talk, with the kind of business this one is (a variant id), or the question that finds it. */
-export type IndustryMatch = { talk: IndustryTalk; kind: string | null; mix: string | null }
+/** An industry's talk, with the kind of business this one is (a variant id), or the question that finds it, and the published numbers it can be held beside. */
+export type IndustryMatch = { talk: IndustryTalk; kind: string | null; mix: string | null; comparisons: Comparison[] }
 
 /**
  * The talk for a researched industry, or null when the library has none. It reads
@@ -45,8 +55,20 @@ export function matchIndustry(industry: string | null, siteText = ''): IndustryM
   if (!talk) return null
   const variants = template.variants ?? []
   const kind = pickVariant(variants, industry, siteText)
-  return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants) }
+  return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants), comparisons: comparisonsFor(template.id, kind?.id ?? null) }
 }
+
+/** What a saved report's business can be compared on. Its kind is the one the report found, so no site text is needed. */
+export function reportComparisons(report: Pick<Report, 'industry' | 'variant'>): Comparison[] {
+  const template = matchPlaybook(report.industry, PLAYBOOK_TEMPLATES)
+  if (!template) return []
+  const variants = template.variants ?? []
+  const kind = variants.find((v) => v.name === report.variant) ?? pickVariant(variants, report.industry, '')
+  return comparisonsFor(template.id, kind?.id ?? null)
+}
+
+/** What this business counts its room for more work in. */
+export const unitOf = ({ talk, kind }: IndustryMatch): CapacityUnit => (kind !== null && talk.units?.[kind]) || talk.unit
 
 export const MAX_QUESTIONS = 5
 
@@ -55,15 +77,15 @@ export const MAX_QUESTIONS = 5
  * then whether staff or capacity is the limit, then the problems the research
  * found evidence for (this business's own first), then the usual ones for its kind and its industry.
  */
-export function pickQuestions({ talk, kind, mix }: IndustryMatch, found: Problem[]): ReportQuestion[] {
+export function pickQuestions({ talk, kind, mix }: Omit<IndustryMatch, 'comparisons'>, found: Problem[]): ReportQuestion[] {
   const evidence = [...found.filter((p) => p.basis === 'business'), ...found.filter((p) => p.basis !== 'business')]
   const asked = new Set(evidence.map((p) => p.usual))
-  const left = talk.problems.filter((p) => !asked.has(p.id))
+  const left = talk.problems.filter((p) => !asked.has(p.id) && !(kind !== null && p.except?.includes(kind)))
   // What only this kind of business has comes before what the whole industry shares.
   const usual = [...left.filter((p) => kind !== null && p.kinds?.includes(kind)), ...left.filter((p) => !p.kinds)]
   const all: ReportQuestion[] = [
     ...(mix ? [{ from: 'mix' as const, ask: mix, why: 'Their site does not show which is most of the work, and the usual numbers differ for each.' }] : []),
-    { from: 'limit', ...talk.limit },
+    { from: 'limit', ...((kind !== null && talk.limits?.[kind]) || talk.limit) },
     ...evidence.map((p) => ({ from: 'research' as const, ask: p.ask, why: p.problem })),
     ...usual.map((p) => ({ from: 'usual' as const, ask: p.ask, why: p.problem })),
   ]

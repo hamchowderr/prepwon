@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bookedCall, bookedCalls, hasBookings, myBookingIds, needsWebsite, nextCall, platformName, rerunReport } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -43,14 +44,13 @@ describe("booked calls", () => {
     expect(await hasBookings(db)).toBe(true);
   });
 
-  it("finds the bookings on a rep's own calendar", async () => {
+  it("says whose calendar each booking is on", async () => {
     const { db } = await orgDb();
     for (const [id, user] of [["cal-a", "u1"], ["cal-b", "u2"]] as const)
       await db.execute({ sql: "INSERT INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES (?, ?, 'google_calendar', 'connected', 'x', 'x')", args: [id, user] });
-    for (const [id, cal, booking] of [["k1", "cal-a", "b1"], ["k2", "cal-b", "b2"], ["k3", "cal-a", null]] as const)
+    for (const [id, cal, booking] of [["k1", "cal-a", "b1"], ["k2", "cal-b", "b2"], ["k3", "cal-a", null], ["k4", "cal-b", "b1"]] as const)
       await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES (?, ?, ?, 'scheduled', ?, 'x', 'x')", args: [id, `ev-${id}`, cal, booking] });
-    expect([...(await myBookingIds(db, "u1"))]).toEqual(["b1"]);
-    expect([...(await myBookingIds(db, "u3"))]).toEqual([]);
+    expect(Object.fromEntries(await bookingOwners(db))).toEqual({ b1: ["u1", "u2"], b2: ["u2"] });
   });
 
   it("lists coming-up calls soonest first and past calls newest first, with their report and bot", async () => {
@@ -91,6 +91,27 @@ describe("booked calls", () => {
     expect(upcoming.map((c) => c.bookingId)).toEqual(["kept"]);
     expect(past.map((c) => [c.bookingId, c.cancelledAt])).toEqual([["called-off", NOW.toISOString()]]);
     expect(upcoming[0]!.cancelledAt).toBeNull();
+  });
+
+  it("moves a call to past when its recording ends, or an hour after it started", async () => {
+    const { db, book } = await orgDb();
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
+    const recorded = (id: string, booking: string, when: string, status = "ready") =>
+      db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at) VALUES (?, 'booking', ?, 'bot', ?, ?, ?)", args: [id, booking, status, when, when] });
+    await book("talking", at(-40), "Still Talking");
+    await book("done", at(-40), "Done Early");
+    await recorded("n1", "done", at(-5), "transcribing");
+    await book("silent", at(-61), "No Recording");
+    // Recorded last week, then moved to tomorrow: it is coming up again.
+    await book("moved", at(24 * 60), "Moved On");
+    await recorded("n2", "moved", at(-7 * 24 * 60));
+
+    for (const list of [await bookedCalls(db, NOW), await allCalls(db, NOW)]) {
+      expect(list.upcoming.map((c) => [c.bookingId, c.over])).toEqual([["talking", false], ["moved", false]]);
+      expect(list.past.map((c) => [c.bookingId, c.over])).toEqual([["done", true], ["silent", true]]);
+    }
+    expect((await bookedCall(db, "done", NOW))!.over).toBe(true);
+    expect((await bookedCall(db, "talking", NOW))!.over).toBe(false);
   });
 
   it("names the meeting platform from its link", () => {
@@ -144,5 +165,82 @@ describe("needsWebsite", () => {
     expect(needsWebsite(call("https://ridge.example", "incomplete", [{}]))).toBe(false);
     expect(needsWebsite(call("https://ridge.example", "ready"))).toBe(false);
     expect(needsWebsite(call("", "incomplete", [], "2026-12-17T12:00:00Z"))).toBe(false);
+  });
+});
+
+describe("a call nobody recorded", () => {
+  const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+  const bot = (status: "scheduled" | "no_bot" | "failed") => ({ callId: "c1", status, joinAt: null, note: null });
+  it("asks for notes once the call started, and waits for a bot that may still be in it", () => {
+    expect(noRecordingComing({ startsAt: at(-1), cancelledAt: null, bot: bot("no_bot") }, NOW)).toBe(false);
+    expect(noRecordingComing({ startsAt: at(0.2), cancelledAt: null, bot: bot("no_bot") }, NOW)).toBe(true);
+    expect(noRecordingComing({ startsAt: at(0.2), cancelledAt: null, bot: null }, NOW)).toBe(true);
+    expect(noRecordingComing({ startsAt: at(1), cancelledAt: null, bot: bot("scheduled") }, NOW)).toBe(false);
+    expect(noRecordingComing({ startsAt: at(3), cancelledAt: null, bot: bot("scheduled") }, NOW)).toBe(true);
+    expect(noRecordingComing({ startsAt: at(3), cancelledAt: at(4), bot: null }, NOW)).toBe(false);
+  });
+  it("sends the notes and passes on what was wrong with them", async () => {
+    const env = { PREPWON_API_URL: "https://api.test" };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ status: "writing" }, { status: 202 }));
+    expect(await sendTypedNotes("org1", "bk1", "What Dana said", "c=1", env, fetcher)).toEqual({ ok: true });
+    expect(fetcher.mock.calls[0]![0]).toBe("https://api.test/orgs/org1/bookings/bk1/notes");
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toEqual({ text: "What Dana said" });
+    const refuse = async () => Response.json({ message: "This call already has notes" }, { status: 409 });
+    expect(await sendTypedNotes("org1", "bk1", "x", null, env, refuse)).toEqual({ error: "This call already has notes." });
+    const down = async () => Response.json({ message: "boom" }, { status: 500 });
+    expect(await sendTypedNotes("org1", "bk1", "x", null, env, down)).toEqual({ error: "Your notes could not be saved. Try again in a moment." });
+  });
+});
+
+describe("every call, for the Calls page", () => {
+  it("lists them in the same order as bookedCalls, past its limit, with the company the report found", async () => {
+    const { db, book } = await orgDb();
+    const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString();
+    for (let i = 1; i <= 105; i++) await book(`old${i}`, at(-24 * i), "Old");
+    await book("later", at(48), "Later");
+    await book("soon", at(24), "Soon");
+    await book("off", at(30), "Off");
+    await db.execute({ sql: "UPDATE bookings SET cancelled_at = ? WHERE id = 'off'", args: [NOW.toISOString()] });
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'soon', 'ready', ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Ridge Roofing" } })] });
+    const { upcoming, past } = await allCalls(db, NOW);
+    expect(upcoming.map((c) => [c.bookingId, c.company, c.report?.status])).toEqual([["soon", "Ridge Roofing", "ready"], ["later", null, undefined]]);
+    expect(past).toHaveLength(106);
+    expect(past.slice(0, 2).map((c) => c.bookingId)).toEqual(["off", "old1"]);
+  });
+});
+
+describe("pages of calls", () => {
+  it("holds as many cards as the list asks for", () => {
+    const cards = Array.from({ length: 26 }, (_, i) => i + 1);
+    expect(pageOf(cards, "2", 12)).toMatchObject({ page: 2, pages: 3, from: 13, to: 24, total: 26 });
+    expect(pageOf(cards, "3", 12).rows).toEqual([25, 26]);
+  });
+});
+
+describe("adding a bot", () => {
+  const env = { PREPWON_API_URL: "https://api.example" };
+  const answer = (body: object, status = 200) => vi.fn(async () => Response.json(body, { status }));
+
+  it("asks the API server with the rep's cookie", async () => {
+    const ok = answer({ status: "scheduled", note: null });
+    expect(await addBot("org_1", "bk 1", "c=1", env, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(
+      "https://api.example/orgs/org_1/bookings/bk%201/bot",
+      expect.objectContaining({ method: "POST", headers: { cookie: "c=1" } }),
+    );
+  });
+
+  it("says why no bot was added", async () => {
+    expect(await addBot("o", "b", null, env, answer({ error: "no_link", message: "No link." }, 409))).toEqual({ error: "No link." });
+    expect(await addBot("o", "b", null, env, answer({ status: "no_bot", note: "Minutes used up." }))).toEqual({ error: "Minutes used up." });
+    expect(await addBot("o", "b", null, env, answer({ error: "over", message: "This meeting is over." }, 409))).toEqual({ error: "This meeting is over." });
+    expect(await addBot("o", "b", null, env, answer({ error: "x", message: "internal detail" }, 500))).toEqual({ error: "The bot could not be added. Try again in a moment." });
+  });
+
+  it("draws each bot state", () => {
+    const call = (status?: "pending" | "scheduled" | "no_bot" | "failed") =>
+      rowBot({ bot: status ? { callId: "c", status, joinAt: "2026-12-17T12:00:00Z", note: null } : null } as never);
+    expect([call(), call("no_bot"), call("pending"), call("failed")].map((b) => b.state)).toEqual(["none", "none", "setup", "failed"]);
+    expect(call("scheduled")).toEqual({ state: "on", joinAt: "2026-12-17T12:00:00Z" });
   });
 });

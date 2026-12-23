@@ -1,9 +1,8 @@
-import type { FollowUpPage } from "@prepwon/domain";
+import { amountsText } from "@prepwon/domain";
+import type { ProspectPage } from "@/lib/follow-up";
 
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
-
-/** The follow-up page's content: the same for the prospect and for the rep's preview. */
-export function FollowUpView({ page, children }: { page: FollowUpPage; children?: React.ReactNode }) {
+/** A follow-up page saved before pages had parts (`page.blocks`): its words and its prices. */
+export function FollowUpView({ page, children }: { page: ProspectPage; children?: React.ReactNode }) {
   return (
     <article className="flex flex-col gap-5">
       <header className="flex flex-col gap-3">
@@ -28,14 +27,14 @@ export function FollowUpView({ page, children }: { page: FollowUpPage; children?
             {page.lines.map((l) => (
               <li key={l.serviceId} className="flex items-baseline justify-between gap-4 border-t border-pw-line py-2.5 first:border-t-0">
                 <span className="min-w-0 text-[0.9375rem] text-pw-ink">{l.name}</span>
-                <span className="flex-none text-[0.9375rem] text-pw-ink2 tabular-nums">{l.price === null ? "Price On Request" : money(l.price)}</span>
+                <span className="flex-none text-[0.9375rem] text-pw-ink2 tabular-nums">{amountsText(l, "Price On Request")}</span>
               </li>
             ))}
           </ul>
-          {page.total !== null && (
+          {(page.total !== null || page.monthly !== undefined) && (
             <p className="m-0 flex items-baseline justify-between gap-4 border-t border-pw-line pt-3 font-bold text-pw-ink">
               <span>Total</span>
-              <span className="tabular-nums">{money(page.total)}</span>
+              <span className="tabular-nums">{amountsText({ price: page.total, monthly: page.monthly }, "")}</span>
             </p>
           )}
         </section>

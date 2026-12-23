@@ -1,8 +1,9 @@
 import type { Client } from '@libsql/client';
-import type { CallState, FollowUpPage, Report } from '@prepwon/domain';
+import { type CallState, demoFor, type FollowUpPage, keepLines, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
+import type { CallNotes } from '../aftercall/notes.ts';
 import type { FollowUpInput } from './draft.ts';
 
 /** Where page files are kept: the org's workspace (R2 in production, a folder otherwise). */
@@ -128,12 +129,17 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       const live = b.call_id ? (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [String(b.call_id)] })).rows[0] : undefined;
       const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
       const approved = parse<{ summary?: string }>(profile?.approved);
-      const services = (await db.execute('SELECT id, name, does, price FROM services ORDER BY name')).rows.map((s) => ({
+      const services = (await db.execute('SELECT id, name, does, price, monthly, template_id FROM services ORDER BY name')).rows.map((s) => ({
         id: String(s.id),
         name: String(s.name),
         does: String(s.does),
         price: typeof s.price === 'number' ? s.price : null,
+        monthly: typeof s.monthly === 'number' ? s.monthly : null,
+        demo: demoFor(str(s.template_id)),
       }));
+      const recorded = (
+        await db.execute({ sql: 'SELECT transcript, typed, notes FROM call_notes WHERE booking_id = ? AND (transcript IS NOT NULL OR typed IS NOT NULL) ORDER BY created_at DESC LIMIT 1', args: [bookingId] })
+      ).rows[0];
       const prospectName = payload.prospectName ?? str(b.prospect_email) ?? 'there';
       return {
         company: { name: '', summary: approved?.summary ?? null },
@@ -141,6 +147,9 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         report,
         call: parse<CallState>(live?.state),
         services,
+        notes: parse<CallNotes>(recorded?.notes),
+        transcript: str(recorded?.transcript),
+        typed: str(recorded?.typed),
       };
     },
 
@@ -210,9 +219,11 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
 
     /**
      * The prospect accepts: recorded once, and the deal becomes Won unless the
-     * rep already recorded an outcome of Won or Lost. True the first time.
+     * rep already recorded an outcome of Won or Lost. True the first time. With
+     * `serviceIds` the page keeps only those lines, so the deal and the pay link
+     * are for what they chose.
      */
-    async accept(bookingId: string, name: string): Promise<boolean> {
+    async accept(bookingId: string, name: string, serviceIds?: string[]): Promise<boolean> {
       const at = now().toISOString();
       const r = await db.execute({
         sql: 'UPDATE follow_ups SET accepted_at = ?, accepted_name = ?, updated_at = ? WHERE booking_id = ? AND accepted_at IS NULL',
@@ -220,15 +231,19 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       });
       if (r.rowsAffected === 0) return false;
       await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'accept', ?)", args: [bookingId, at] });
+      const page = (await read(bookingId))?.page;
+      const kept = page && serviceIds ? keepLines(page, serviceIds) : null;
+      if (kept && kept !== page) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
-      const total = (await read(bookingId))?.page.total ?? null;
+      const agreed = kept ?? page;
       await db.execute({
-        sql: `INSERT INTO deals (booking_id, stage, reason, value, playbook, lever, updated_by, created_at, updated_at)
-              VALUES (?, 'won', ?, ?, ?, ?, 'prospect', ?, ?)
+        sql: `INSERT INTO deals (booking_id, stage, reason, value, monthly, playbook, lever, updated_by, created_at, updated_at)
+              VALUES (?, 'won', ?, ?, ?, ?, ?, 'prospect', ?, ?)
               ON CONFLICT (booking_id) DO UPDATE SET stage = 'won', reason = excluded.reason, value = COALESCE(deals.value, excluded.value),
+                monthly = COALESCE(deals.monthly, excluded.monthly),
                 updated_by = excluded.updated_by, updated_at = excluded.updated_at
               WHERE deals.stage = 'open'`,
-        args: [bookingId, `Accepted the follow-up page (${name})`, total, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
+        args: [bookingId, `Accepted the follow-up page (${name})`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
       return true;
     },
