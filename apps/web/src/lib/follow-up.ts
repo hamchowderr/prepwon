@@ -1,4 +1,4 @@
-import type { BlockKey, FollowUpPage, ProspectBlocks } from "@prepwon/domain";
+import type { BlockKey, FollowUpPage, PageLook, ProspectBlocks } from "@prepwon/domain";
 
 /** A booking's follow-up page as the API server returns it to the rep. */
 export interface FollowUp {
@@ -24,4 +24,4 @@ export type RepFollowUp = { followUp: FollowUp | null; url: string | null; strip
 /** What the prospect's page receives. */
 export type ProspectPage = Omit<FollowUpPage, "blocks" | "hidden"> & { blocks?: ProspectBlocks };
 
-export type PublicFollowUp = { page: ProspectPage; acceptedAt: string | null; acceptedName: string | null; payUrl: string | null };
+export type PublicFollowUp = { page: ProspectPage; look?: PageLook | null; acceptedAt: string | null; acceptedName: string | null; payUrl: string | null };

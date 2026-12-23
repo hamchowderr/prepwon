@@ -21,7 +21,7 @@ export function SettingsTabs({ initial, panels }: { initial: SettingsTab; panels
           <TabsTrigger
             key={t.id}
             value={t.id}
-            className="rounded-pw-10 px-4 py-2 text-sm font-bold text-pw-ink2 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
+            className="rounded-pw-10 px-4 last:odd:col-span-2 py-2 text-sm font-bold text-pw-ink2 data-[state=active]:bg-pw-surface data-[state=active]:text-pw-ink data-[state=active]:shadow-none"
           >
             {t.label}
           </TabsTrigger>

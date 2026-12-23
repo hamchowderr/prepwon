@@ -1,6 +1,7 @@
 export const SETTINGS_TABS = [
   { id: "account", label: "Account" },
   { id: "team", label: "Team" },
+  { id: "page", label: "Prospect Page" },
   { id: "usage", label: "Usage" },
   { id: "appearance", label: "Appearance" },
 ] as const;

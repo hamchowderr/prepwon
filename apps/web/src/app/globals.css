@@ -615,13 +615,21 @@
   --color-brand: var(--brand);
   --color-hot: var(--hot);
   --color-tint: var(--tint);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-hot-ink: var(--hot-ink);
 }
 .plan-page {
   color-scheme: light;
   --brand: #0b5563;
-  --brand-ink: #fff;
-  --hot: #ffb84d;
-  --tint: color-mix(in srgb, var(--brand) 7%, #fff);
+  --brand-ink: #ffffff;
+  --brand-soft: #dae6e8;
+  --brand-text: #0b5563;
+  --hot-base: #ffb84d;
+  --hot-ink: #16211f;
+  --hot-on-brand: #ffb84d;
+  --hot: var(--hot-base);
+  --tint: #eef3f4;
   --background: #fff;
   --foreground: #16211f;
   --card: #fff;
@@ -643,7 +651,7 @@
   --pw-ink2: #51605d;
   --pw-ink3: #8b9996;
   --pw-accent: var(--hot);
-  --pw-on-accent: #16211f;
+  --pw-on-accent: var(--hot-ink);
   --pw-good: #1c7c4a;
   --pw-good-bg: #fff;
   --pw-warn: #a3281f;
@@ -654,11 +662,11 @@
   line-height: 1.55;
   overflow-x: clip;
 }
-html:has(.plan-page) {
+html:has(.plan-page:not([data-preview])) {
   background: #fff;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:has(.plan-page) {
+  html:has(.plan-page:not([data-preview])) {
     scroll-behavior: smooth;
   }
 }
@@ -667,6 +675,14 @@ html:has(.plan-page) {
     animation: none !important;
     transition: none !important;
   }
+}
+/* On the main colour the highlight may not stand out; there it is one that does. */
+.plan-page .bg-brand {
+  --hot: var(--hot-on-brand);
+}
+.plan-page .bg-white,
+.plan-page .bg-pw-surface {
+  --hot: var(--hot-base);
 }
 .plan-page :focus-visible {
   outline: 3px solid var(--hot);

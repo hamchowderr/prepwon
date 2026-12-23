@@ -386,4 +386,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
     WHERE template_id = 'contractor' AND (json_extract(sources, '$.margin') IS NOT NULL OR updated_at = created_at)`,
   // What the rep typed about a call with no usable recording. Kept apart from `transcript`, so nothing in it is quoted as the owner's words.
   'ALTER TABLE call_notes ADD COLUMN typed TEXT',
+  // How the org's prospect pages look: logo, two colours, who to ask. One row.
+  `CREATE TABLE page_look (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    look TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

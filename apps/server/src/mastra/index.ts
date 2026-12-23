@@ -5,6 +5,7 @@ import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { bookingChanges } from '../bookings/changes.ts';
 import { calendarService } from '../calendar/service.ts';
+import { firecrawlBrandReader, readSiteLook } from '../company/look.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
 import { practiceFromEnv } from '../practice/handlers.ts';
@@ -78,6 +79,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   usage: (control) => (usage = usageMeter({ control, defaults: usageLimitsFromEnv(process.env), notify: notifierFor(control) })),
   onBooking,
   onBookingChange,
+  readLook: (website) => readSiteLook(firecrawlBrandReader(), website),
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
   // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
   calendars: recall && calendarLogin.platforms.length ? (control) =>

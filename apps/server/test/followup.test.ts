@@ -12,6 +12,7 @@ import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
+import { lookStore } from '../src/company/look.ts';
 import { PUBLIC_URL, SECRET, signIn, testServer } from './helpers.ts';
 
 async function setup(payLinks?: PayLinksFor) {
@@ -360,6 +361,16 @@ describe('follow-up pages', () => {
     expect((await page(undefined, '', rep.cookie)).status).toBe(200);
     expect((await accept('Dana Owner')).status).toBe(404);
     expect(((await (await rep_('GET')).json()) as any).followUp.opens).toBe(0);
+  });
+
+  it('sends the agency look with the page, and none when nothing is set', async () => {
+    const { db, rep_, page } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect(await (await page()).json()).toMatchObject({ look: null });
+    const look = { logo: null, brand: '#1d4ed8', hot: '#facc15', contactName: 'Sam Rivera', contactEmail: null };
+    await lookStore(db).save(look);
+    expect(await (await page()).json()).toMatchObject({ look });
   });
 
   it('saves the email as the rep changed it, and leaves it alone when it is not sent', async () => {

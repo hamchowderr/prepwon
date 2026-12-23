@@ -1,9 +1,10 @@
 "use client";
 
-import { filledMonthly, type SectionKind } from "@prepwon/domain";
+import { filledMonthly, type PageLook, type SectionKind } from "@prepwon/domain";
 import { UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
+import { AgencyBar } from "@/components/plan/agency";
 import { CapacityPicture } from "@/components/plan/capacity";
 import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
@@ -44,7 +45,7 @@ function useKeyboardRings() {
  * out, the price, their questions and what happens after yes. A part the call
  * gave nothing for is not there.
  */
-export function PlanPage({ page, action, acceptedName, payUrl }: { page: ProspectPage; action: string; acceptedName: string | null; payUrl: string | null }) {
+export function PlanPage({ page, look = null, action, acceptedName, payUrl }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null }) {
   const { goal, capacity = null, leak, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
@@ -69,20 +70,15 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
     <main id="main">
       <header className="bg-brand px-5 pt-5 pb-10 text-primary-foreground sm:px-8 md:pb-12">
         <div className="mx-auto max-w-5xl">
-          <span className="flex items-center gap-3 text-lg font-bold">
-            <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-lg bg-white font-extrabold text-brand">
-              {page.from.trim().charAt(0).toUpperCase()}
-            </span>
-            <span className="min-w-0 break-words">{page.from}</span>
-          </span>
+          <AgencyBar name={page.from} look={look} />
           <div className={`mt-7 grid gap-8 md:mt-9 md:items-center md:gap-12 ${capacity || plain ? "md:grid-cols-2" : "max-w-3xl"}`}>
             <div className="min-w-0">
               <h1 className="m-0 text-[2.7rem] leading-[1.02] font-extrabold tracking-tight text-balance break-words md:text-[3.6rem]">{page.headline}</h1>
-              {page.intro && <p className="mt-6 mb-0 max-w-[32rem] text-lg text-white/90">{page.intro}</p>}
+              {page.intro && <p className="mt-6 mb-0 max-w-[32rem] text-lg text-brand-soft">{page.intro}</p>}
               {goal && (
                 <blockquote className="mt-6 mb-0 border-l-4 border-hot pl-4">
                   <p className="m-0 text-lg font-semibold">“{goal.quote}”</p>
-                  <footer className="text-white/85">You, on our call</footer>
+                  <footer className="text-brand-soft">You, on our call</footer>
                 </blockquote>
               )}
             </div>
@@ -112,7 +108,7 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
                 />
               </div>
               <div className="md:text-right">
-                <strong className="block text-5xl font-extrabold tracking-tight text-brand tabular-nums">
+                <strong className="block text-5xl font-extrabold tracking-tight text-brand-text tabular-nums">
                   <CountUp from={monthly} to={monthly} duration={0.35} separator="," prefix="$" />
                 </strong>
                 <span className="text-muted-foreground">
@@ -141,7 +137,7 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
               <figure className="m-0">
                 <div aria-hidden="true" className="grid grid-cols-8 gap-1.5">
                   {Array.from({ length: leak.count }, (_, i) => (
-                    <UserRound key={i} className="h-auto w-full max-w-11 fill-brand text-brand" strokeWidth={1.75} />
+                    <UserRound key={i} className="h-auto w-full max-w-11 fill-brand text-brand-text" strokeWidth={1.75} />
                   ))}
                 </div>
                 <figcaption className="mt-4 text-lg">
@@ -224,7 +220,17 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
           <div className="grid gap-6 md:grid-cols-[1fr_1.7fr] md:gap-12">
             <div>
               <H>What You May Be Wondering</H>
-              <p className="mt-4 mb-0 text-lg text-muted-foreground">Something else on your mind? Ask {page.from} before you decide.</p>
+              <p className="mt-4 mb-0 text-lg text-muted-foreground">
+                Something else on your mind? Ask{" "}
+                {look?.contactEmail ? (
+                  <a href={`mailto:${look.contactEmail}`} className="font-semibold text-brand-text underline underline-offset-4">
+                    {look.contactName ?? look.contactEmail}
+                  </a>
+                ) : (
+                  (look?.contactName ?? page.from)
+                )}{" "}
+                before you decide.
+              </p>
             </div>
             <Accordion type="single" collapsible defaultValue="0" className="border-t-2">
               {questions.map((q, i) => (
@@ -249,15 +255,15 @@ export function PlanPage({ page, action, acceptedName, payUrl }: { page: Prospec
                 {steps.map((s) => (
                   <li key={s.title}>
                     <strong className="block text-xl">{s.title}</strong>
-                    <span className="text-white/85">
-                      {s.when && <span className="font-semibold text-white">{s.when.charAt(0).toUpperCase() + s.when.slice(1)}. </span>}
+                    <span className="text-brand-soft">
+                      {s.when && <span className="font-semibold text-primary-foreground">{s.when.charAt(0).toUpperCase() + s.when.slice(1)}. </span>}
                       {s.detail}
                     </span>
                   </li>
                 ))}
               </ol>
             ) : (
-              words("next") && <p className="mt-6 mb-0 text-lg whitespace-pre-line text-white/90">{words("next")}</p>
+              words("next") && <p className="mt-6 mb-0 text-lg whitespace-pre-line text-brand-soft">{words("next")}</p>
             )}
           </div>
           <div className="self-start">

@@ -39,6 +39,7 @@ import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
+import { lookInput, lookStore, type SiteLook } from './company/look.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
@@ -65,6 +66,8 @@ export interface ServerDeps {
   onBookingChange?: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => Promise<unknown>;
   /** Reads a website and drafts what the company sells. Without it, drafting answers 503. */
   draftCompany?: (website: string) => Promise<CompanyDraft>;
+  /** Reads a website's logo and colours. Without it, reading them answers 503. */
+  readLook?: (website: string) => Promise<SiteLook>;
   /** Reps' calendars through Recall Calendar V2. Without it, the calendar routes answer 503. */
   calendars?: CalendarService;
   /** Recall's webhook signing secret (`whsec_...`), for calendar.* events. */
@@ -109,7 +112,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   bookingHook(request: Request, orgId: string): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
-  /** The org's company profile: read it, draft it from a website, edit and approve the draft. */
+  /** The org's company profile (read it, draft it from a website, edit and approve the draft) and how its prospect pages look. */
   company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
   calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', eventId?: string): Promise<Response>;
@@ -136,7 +139,7 @@ export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'serie
 export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
-export type CompanyAction = 'draft' | 'approve';
+export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
 
 /** Which website to draft from: the org's own unless another is given. */
 export const draftInput = z.strictObject({
@@ -199,6 +202,7 @@ export function createHandlers({
   onBooking,
   onBookingChange,
   draftCompany,
+  readLook,
   calendars,
   recallWebhookSecret,
   appUrl,
@@ -366,7 +370,8 @@ export function createHandlers({
     async company(request, orgId, action) {
       const a = await access(request, orgId);
       if ('error' in a) return a.error;
-      const store = companyStore(await control.openOrgDb(orgId));
+      const db = await control.openOrgDb(orgId);
+      const store = companyStore(db);
       const none = () => json({ error: 'not_found', message: 'There is no draft yet' }, 404);
 
       if (!action && a.method === 'GET') return json((await store.get()) ?? { website: null, draft: null, approved: null });
@@ -386,6 +391,23 @@ export function createHandlers({
         } catch (error) {
           console.warn(`[COMPANY] draft failed for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
           return json({ error: 'draft_failed', message: 'The website could not be read. Check the address and try again.' }, 502);
+        }
+      }
+      if (action === 'look' && a.method === 'GET') return json({ look: await lookStore(db).get() });
+      if (action === 'look' && a.method === 'PUT') {
+        const b = await readBody(request, lookInput);
+        if ('error' in b) return b.error;
+        return json({ look: await lookStore(db).save(b.data) });
+      }
+      if (action === 'read-look' && a.method === 'POST') {
+        const website = (await store.get())?.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
+        if (!website) return json({ error: 'invalid', message: 'Your company has no website set.' }, 400);
+        if (!readLook) return json({ error: 'unavailable', message: 'Reading a website is not set up on this server.' }, 503);
+        try {
+          return json(await readLook(website));
+        } catch (error) {
+          console.warn(`[COMPANY] look not read for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
+          return json({ error: 'read_failed', message: 'Your website could not be read. Add your logo and colors below.' }, 502);
         }
       }
       if (action === 'approve' && a.method === 'POST') return (await store.approve(a.userId).then((p) => p && json(p))) ?? none();
@@ -659,6 +681,8 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
         handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), action),
       }),
     ),
+    registerApiRoute('/orgs/:orgId/company/look', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'look') }),
+    registerApiRoute('/orgs/:orgId/company/look/read', { method: 'POST', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'read-look') }),
     registerApiRoute('/orgs/:orgId/calls/:callId/transcript', {
       method: 'POST',
       ...open,

@@ -8,6 +8,7 @@ import { AcceptForm } from "@/components/accept-form";
 import { FollowUpView } from "@/components/follow-up-view";
 import { PlanPage } from "@/components/plan/plan-page";
 import type { PublicFollowUp } from "@/lib/follow-up";
+import { lookStyle } from "@/lib/page-look";
 import { forward, safeId } from "@/lib/server/api";
 
 const font = Hanken_Grotesk({ subsets: ["latin"], display: "swap", variable: "--font-plan" });
@@ -53,12 +54,12 @@ export default async function FollowUpPublicPage({ params, searchParams }: Props
   const { token } = await searchParams;
   const followUp = await loadFollowUp(orgId, bookingId, token);
   if (!followUp || !token) notFound();
-  const { page, acceptedName, payUrl } = followUp;
+  const { page, look = null, acceptedName, payUrl } = followUp;
   const accept = { action: `/api/f/${orgId}/${bookingId}/accept?token=${encodeURIComponent(token)}`, acceptedName, payUrl: payUrl ?? null };
   if (page.blocks)
     return (
-      <div className={`plan-page ${font.variable}`}>
-        <PlanPage page={page} {...accept} />
+      <div className={`plan-page ${font.variable}`} style={lookStyle(look)}>
+        <PlanPage page={page} look={look} {...accept} />
       </div>
     );
   return (

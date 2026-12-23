@@ -24,7 +24,7 @@ function Phone({ business, title, children }: { business: string; title: string;
     <div className="mx-auto flex min-h-[29rem] w-full max-w-80 flex-col overflow-hidden rounded-[2.4rem] border-[9px] border-foreground bg-white shadow-[0_30px_60px_-30px_rgb(0_0_0/.45)]">
       <div className="bg-brand px-5 pt-5 pb-4 text-primary-foreground">
         <strong className="block text-lg leading-tight break-words">{business}</strong>
-        <span className="text-sm text-white/85">{title}</span>
+        <span className="text-sm text-brand-soft">{title}</span>
       </div>
       {children}
     </div>
@@ -85,7 +85,7 @@ function BookingPhone({ demo, business, onBook }: { demo: Extract<Demo, { kind: 
       <Phone business={business} title="Online Booking">
         <div className="flex flex-1 flex-col p-5 text-center">
           <div role="status" className="my-auto">
-            <span className="mx-auto grid size-16 place-items-center rounded-full bg-hot">
+            <span className="mx-auto grid size-16 place-items-center rounded-full bg-hot text-hot-ink">
               <Check className="size-8" />
             </span>
             <p className="mt-5 mb-1 text-xl font-bold">You Are Booked</p>
@@ -179,7 +179,7 @@ export function TryIt({ demos, business }: { demos: Demo[]; business: string }) 
         </p>
         {books && (
           <div aria-live="polite" className={`mt-6 flex max-w-md items-center gap-4 rounded-xl border-2 px-5 py-4 transition-colors duration-300 ${slot ? "border-hot bg-hot/20" : "border-dashed"}`}>
-            <CalendarCheck className={`size-7 flex-none ${slot ? "text-brand" : "text-muted-foreground"}`} />
+            <CalendarCheck className={`size-7 flex-none ${slot ? "text-brand-text" : "text-muted-foreground"}`} />
             <span>
               <strong className="block">On Your Schedule</strong>
               <span className={slot ? "" : "text-muted-foreground"}>{slot ?? "Empty until your customer picks a time"}</span>
