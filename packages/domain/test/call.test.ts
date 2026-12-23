@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fixGain, applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
+import { fixGain, applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, markSides, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
 
 const ask = { question: 'Next?', reason: 'Why', alternates: [] }
 const x = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, step: 0, askNext: ask, ...over })
@@ -64,6 +64,18 @@ describe('talk time', () => {
     expect(isRep({ name: 'Sam R.', isHost: false }, 'Sam Rivera')).toBe(true)
     expect(isRep({ name: 'Dana', isHost: true }, 'Sam Rivera')).toBe(false)
     expect(isRep({ name: 'Dana', isHost: true }, null)).toBe(true)
+  })
+
+  it('marks the rep side of a recording by name, and by the host only when no teammate is named', () => {
+    const sides = (speakers: [string, boolean][], team: string[], prospect: string | null) =>
+      markSides(speakers.map(([speaker, isHost], at) => ({ speaker, isHost, text: 'Hi', at })), team, prospect).map((l) => l.rep)
+    expect(sides([['Sam R.', false], ['Dana Owner', true], ['Lee', false]], ['Sam Rivera'], 'Dana Owner')).toEqual([true, false, false])
+    // Same first name on both sides: the full names decide.
+    expect(sides([['Dana Rivera', false], ['Dana Owner', true]], ['Dana Rivera'], 'Dana Owner')).toEqual([true, false])
+    // A name inside another name is not that person.
+    expect(sides([['Samantha', false], ['Sam', false]], ['Sam Rivera'], null)).toEqual([false, true])
+    expect(sides([['Conference Room', true], ['Dana', false]], ['Sam Rivera'], 'Dana Owner')).toEqual([true, false])
+    expect(sides([['Speaker 1', false], ['Speaker 2', false]], ['', 'Sam Rivera'], '')).toEqual([false, false])
   })
 })
 

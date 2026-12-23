@@ -1,4 +1,4 @@
-import { signedInUser } from "@prepwon/auth";
+import { type SignedInUser, signedInUser } from "@prepwon/auth";
 import type { ControlDb, UserOrg } from "@prepwon/db";
 import { services } from "./services";
 import { currentOrg } from "./setup";
@@ -22,11 +22,11 @@ export function orgForUser(control: ControlDb, userId: string, cookieHeader: str
  * For API routes the web app passes on to the API server: the signed-in user's
  * open company, or the response to send instead (401 signed out, 404 no company).
  */
-export async function requestOrg(request: Request): Promise<{ org: UserOrg } | { error: Response }> {
+export async function requestOrg(request: Request): Promise<{ org: UserOrg; user: SignedInUser } | { error: Response }> {
   const { auth, control } = await services();
   const user = await signedInUser(auth, request.headers);
   if (!user) return { error: Response.json({ error: "unauthorized" }, { status: 401 }) };
   const org = await orgForUser(control, user.id, request.headers.get("cookie"));
   if (!org) return { error: Response.json({ error: "not_found" }, { status: 404 }) };
-  return { org };
+  return { org, user };
 }

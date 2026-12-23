@@ -4,6 +4,12 @@
 /* shadcn and calendar dark styles follow the night theme (the default), not the OS setting. */
 @custom-variant dark (&:is(.dark *, :root:not([data-pw-mode="light"]) *));
 
+/* Focus outlines are for people moving with the keyboard. Browsers also match
+   :focus-visible after a click when a key was pressed earlier or a menu hands
+   focus back, so every focus-visible: style also waits for data-pw-keys, which
+   KeyboardFocus sets on Tab and the arrow keys and takes off on a press. */
+@custom-variant focus-visible (&:focus-visible:is(:root[data-pw-keys] *));
+
 /* Prepwon website. Colours from the Otaku Solutions tokens (see DESIGN.md, Website).
    Home is the "Night" design; the other pages are the light "Day" design. */
 
@@ -601,13 +607,25 @@
     color: var(--pw-ink);
     font-family: var(--font-sans);
   }
-  .pw-app :focus-visible {
+  /* Menus and panels open outside .pw-app, so these reach everything while the app's look is on. */
+  :root[data-pw-preset] :is(*, ::before, ::after) {
+    border-color: var(--border);
+  }
+  :root[data-pw-preset] :focus-visible {
+    outline: none;
+  }
+  :root[data-pw-preset][data-pw-keys] :focus-visible {
     outline: 2px solid var(--pw-accent);
     outline-offset: 2px;
   }
   .pw-app a {
     color: inherit;
   }
+}
+
+/* The field being typed in shows by its own border, after a click too. */
+.pw-app :is(input, textarea, select):focus {
+  border-color: var(--pw-accent);
 }
 
 /* Footer wordmark: soft text with a light band that sweeps across it. */

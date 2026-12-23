@@ -21,7 +21,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
   const name = guess ? guess.charAt(0).toUpperCase() + guess.slice(1) : "";
 
   return (
-    <div className="flex min-h-svh items-start justify-center px-5 py-12 sm:py-20">
+    <div className="flex min-h-svh items-center justify-center px-5 py-8">
       <div className="flex w-full max-w-[30rem] flex-col gap-6">
         <p className="m-0 font-mono text-xs text-pw-ink3">Signed in as {user.email}</p>
         <div className="flex flex-col gap-2">
