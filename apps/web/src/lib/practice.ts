@@ -1,4 +1,4 @@
-import { PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeReview } from "@prepwon/domain";
+import { type Line, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeQuote, type PracticeReview } from "@prepwon/domain";
 
 /** The industry and mood in a practice call's address, or null when either is not one we have. */
 export function practiceChoice(industry: string | undefined, mood: string | undefined) {
@@ -23,6 +23,23 @@ export function bestByIndustry(calls: { owner: { industry: string | null }; revi
     if (owner.industry && review) best[owner.industry] = Math.max(best[owner.industry] ?? 0, numbersFound(review));
   }
   return best;
+}
+
+/**
+ * Where a review's quote starts in the call. The review keeps words, not
+ * positions, and short lines repeat, so the pair closest together wins.
+ */
+export function quotedAt(lines: Line[], quote: PracticeQuote): number | null {
+  const where = (rep: boolean, text: string) => lines.flatMap((l, i) => (l.rep === rep && l.text === text ? [i] : []));
+  const replies = where(false, quote.owner);
+  let best: { start: number; gap: number } | null = null;
+  for (const rep of where(true, quote.rep)) {
+    for (const owner of replies) {
+      const gap = Math.abs(owner - rep);
+      if (!best || gap < best.gap) best = { start: Math.min(rep, owner), gap };
+    }
+  }
+  return best?.start ?? null;
 }
 
 /** Seconds as a call timer shows them: 75 is "1:15". */

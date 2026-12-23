@@ -1,5 +1,5 @@
 import type { ControlDb } from "@prepwon/db";
-import type { PracticeReview } from "@prepwon/domain";
+import type { Line, PracticeReview } from "@prepwon/domain";
 import { forward } from "./api";
 
 type Env = Record<string, string | undefined>;
@@ -75,10 +75,10 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
 const COLUMNS =
   "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
 
-/** One practice call the viewer may see, or null. */
-export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<PracticeCall | null> {
-  const r = (await db.execute({ sql: `SELECT ${COLUMNS} FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
-  return r ? toPracticeCall(r, now) : null;
+/** One practice call the viewer may see, with everything said on it, or null. */
+export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[] }) | null> {
+  const r = (await db.execute({ sql: `SELECT ${COLUMNS}, transcript FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
+  return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]) } : null;
 }
 
 /** A booking's practice calls that connected, newest first. A null booking gives the calls made from an industry. */
