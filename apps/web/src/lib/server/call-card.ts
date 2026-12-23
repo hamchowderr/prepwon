@@ -1,6 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import type { DealStage, Lever } from "@prepwon/domain";
-import { type CallFacts, type CallPeek, NO_FACTS } from "@/lib/call-card";
+import { CARD_PROBLEMS, type CallFacts, type CallPeek, NO_FACTS } from "@/lib/call-card";
 import type { Viewer } from "./practice";
 
 type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
@@ -8,10 +8,12 @@ type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : 0);
 
-/** Every booking's facts for its card, by booking id. Reports are counted in the database, not loaded. */
+/** Every booking's facts for its card, by booking id. Only the parts of a report the card shows leave the database. */
 export async function callFacts(db: Client, viewer: Viewer): Promise<Map<string, CallFacts>> {
   const [reports, practice, deals, notes, followUps, crm] = await Promise.all([
     db.execute(`SELECT booking_id, json_extract(content, '$.industry') AS industry, json_extract(content, '$.focus.lever') AS lever,
+      json_extract(content, '$.company.description') AS about,
+      (SELECT json_group_array(json_extract(value, '$.problem')) FROM json_each(content, '$.problems') WHERE key < ${CARD_PROBLEMS}) AS top_problems,
       json_array_length(content, '$.questions') AS questions, json_array_length(content, '$.problems') AS problems FROM reports WHERE content IS NOT NULL`),
     db.execute({
       sql: "SELECT booking_id, COUNT(*) AS n FROM practice_calls WHERE booking_id IS NOT NULL AND status != 'waiting' AND (? OR user_id = ?) GROUP BY booking_id",
@@ -26,7 +28,7 @@ export async function callFacts(db: Client, viewer: Viewer): Promise<Map<string,
   const facts = new Map<string, CallFacts>();
   const add = (id: unknown, more: Partial<CallFacts>) => facts.set(String(id), { ...(facts.get(String(id)) ?? NO_FACTS), ...more });
   for (const r of reports.rows)
-    add(r.booking_id, { industry: str(r.industry), start: str(r.lever) as Lever | null, questions: num(r.questions), problems: num(r.problems) });
+    add(r.booking_id, { industry: str(r.industry), about: str(r.about), topProblems: parse<string[]>(r.top_problems) ?? [], start: str(r.lever) as Lever | null, questions: num(r.questions), problems: num(r.problems) });
   for (const r of practice.rows) add(r.booking_id, { practice: num(r.n) });
   for (const r of deals.rows)
     add(r.booking_id, {

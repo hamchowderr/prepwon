@@ -422,6 +422,20 @@ export const ORG_MIGRATIONS: readonly string[] = [
     email TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
   )`,
+  // Every finished run of a report that found something. `reports` holds a copy of the one in use, named by `version_id`.
+  `CREATE TABLE report_versions (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT NOT NULL REFERENCES bookings(id),
+    status TEXT NOT NULL CHECK (status IN ('ready', 'incomplete')),
+    content TEXT NOT NULL CHECK (json_valid(content)),
+    made_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX report_versions_booking ON report_versions (booking_id, made_at)',
+  'ALTER TABLE reports ADD COLUMN version_id TEXT',
+  // Reports from before runs were kept are their call's first saved run.
+  `INSERT INTO report_versions (id, booking_id, status, content, made_at)
+    SELECT id, booking_id, status, content, updated_at FROM reports WHERE status != 'researching' AND json_array_length(content, '$.facts') > 0`,
+  'UPDATE reports SET version_id = id WHERE id IN (SELECT id FROM report_versions)',
   // A practice call's sound, null when none was recorded. `audio_id` is LiveKit's recording; `audio_offset` is how many
   // seconds into the call it began. The file's place follows from the org and the call.
   "ALTER TABLE practice_calls ADD COLUMN audio_status TEXT CHECK (audio_status IN ('recording', 'ready', 'failed', 'deleted'))",

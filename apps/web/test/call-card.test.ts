@@ -36,7 +36,7 @@ describe("what a call's card shows", () => {
 
   it("counts the report, and gathers the deal, newest notes, follow-up and CRM", async () => {
     const { db, run } = await orgDb();
-    const content = JSON.stringify({ industry: "Roofing", focus: { lever: "conv" }, questions: [{ ask: "Q1" }, { ask: "Q2" }], problems: [{ problem: "P1" }] });
+    const content = JSON.stringify({ industry: "Roofing", focus: { lever: "conv" }, questions: [{ ask: "Q1" }, { ask: "Q2" }], problems: ["P1", "P2", "P3", "P4"].map((problem) => ({ problem })), company: { description: "Two crews." } });
     await run("INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r', 'b1', 'ready', ?, 'x', 'x')", [content]);
     await run("INSERT INTO deals (booking_id, stage, value, next_step, next_at, updated_by, created_at, updated_at) VALUES ('b1', 'won', 4500, 'Kickoff', '2027-01-05', 'rep', 'x', 'x')");
     for (const [id, status, at] of [["n2", "ready", "2026-02"], ["n1", "failed", "2026-01"]] as const)
@@ -48,9 +48,11 @@ describe("what a call's card shows", () => {
     const facts = await callFacts(db, owner);
     expect(facts.get("b1")).toEqual({
       industry: "Roofing",
+      about: "Two crews.",
+      topProblems: ["P1", "P2", "P3"],
       start: "conv",
       questions: 2,
-      problems: 1,
+      problems: 4,
       practice: 0,
       deal: { stage: "won", value: 4500, nextStep: "Kickoff", nextAt: "2027-01-05" },
       notes: "ready",
@@ -60,7 +62,7 @@ describe("what a call's card shows", () => {
     expect(facts.has("b2")).toBe(false);
     expect(await callPeek(db, "b1", owner)).toEqual({
       questions: ["Q1", "Q2"],
-      problems: ["P1"],
+      problems: ["P1", "P2", "P3", "P4"],
       practice: [],
       notes: { summary: "Good call.", nextSteps: ["Send it"] },
       followUp: { sharedAt: "2026-02", opens: ["2026-02", "2026-02"], acceptedAt: "2026-03", acceptedName: "Lee", emailSubject: null },

@@ -68,7 +68,7 @@ export function FollowUpEmail({
             <textarea id={`${id}-body`} rows={6} value={email.body} maxLength={4000} onChange={(e) => onChange({ ...email, body: e.target.value })} className={cn(field, "field-sizing-content resize-none")} />
           </div>
           {live && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 className={secondaryAction}

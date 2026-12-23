@@ -62,6 +62,10 @@ describe('apiRoutes', () => {
         seen.push(`add bot ${orgId} ${bookingId}`);
         return new Response(null, { status: 200 });
       },
+      removeBookings: async (_req, orgId) => {
+        seen.push(`remove calls ${orgId}`);
+        return new Response(null, { status: 200 });
+      },
       practice: async (_req, orgId, bookingId) => {
         seen.push(`practice ${orgId} ${bookingId}`);
         return new Response(null, { status: 201 });
@@ -182,6 +186,7 @@ describe('apiRoutes', () => {
       ['GET', '/notices/slack/callback', false],
       ['POST', '/notices/teams/webhook', false],
       ['POST', '/notices/telegram/webhook', false],
+      ['POST', '/orgs/:orgId/bookings/remove', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -215,6 +220,7 @@ describe('apiRoutes', () => {
     await handlerOf(routes[46]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [47, 48]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[49]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[53]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
     for (const i of [43, 44, 50, 51, 52]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
@@ -261,6 +267,7 @@ describe('apiRoutes', () => {
       'notice channels o1 slack -',
       'notice channels o1 slack connect',
       'usage o1',
+      'remove calls o1',
       'practice begin',
       'practice finish',
       'slack callback',
