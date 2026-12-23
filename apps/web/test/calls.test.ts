@@ -93,6 +93,15 @@ describe("booked calls", () => {
     expect(await bookedCall(db, "missing")).toBeNull();
   });
 
+  it("says why the last run did not replace a report, and reads one that holds only notes as none", async () => {
+    const { db, book } = await orgDb();
+    await book("kept", "2026-12-17T12:05:00Z", "Kim Kept");
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, run, created_at, updated_at) VALUES ('rk', 'kept', 'ready', ?, ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Kept Co" }, facts: [] }), JSON.stringify({ failed: "The research did not finish." })] });
+    expect((await bookedCall(db, "kept"))!.report).toMatchObject({ status: "ready", content: { company: { name: "Kept Co" } }, failed: "The research did not finish." });
+    await db.execute({ sql: "UPDATE reports SET content = ?, run = NULL", args: [JSON.stringify({ version: 1, notes: ["x"] })] });
+    expect((await bookedCall(db, "kept"))!.report).toEqual({ status: "ready", content: null, failed: null });
+  });
+
   it("moves a cancelled call out of the coming-up list and never shows it as live", async () => {
     const { db, book } = await orgDb();
     await book("kept", "2026-12-17T12:05:00Z", "Kim Kept");
