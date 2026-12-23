@@ -279,7 +279,8 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
     numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], usual: null })),
     facts: FIELDS.map((field, i) => ({ field, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
-    notFound: [],
+    notFound: ["Payment Plans"],
+    openQuestions: [{ field: "prices_payment", label: "Payment Plans", question: "Can customers pay over time?", checked: null }],
   });
   await page.reload();
   await shoot("report-full");
@@ -292,9 +293,24 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   const business = page.getByRole("region", { name: "The Business" });
   await expect(business.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
   const website = page.getByRole("region", { name: "Website And Booking" });
-  await expect(website.getByText("Fact 13:")).toBeHidden();
-  await website.getByText("3 More").click();
-  await expect(website.getByText("Fact 13:")).toBeVisible();
+  await expect(page.getByText("Fact 13:")).toHaveCount(0);
+  // The rest of a box opens beside the page, which keeps its height, at 1440px and on a phone.
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const before = await height();
+    await website.getByRole("button", { name: "3 More" }).click();
+    const panel = page.getByRole("dialog", { name: "Website And Booking" });
+    await expect(panel.getByText("Fact 13:")).toBeVisible();
+    await expect(panel.getByRole("link")).toHaveCount(5);
+    await expect(panel.getByText("Payment Plans: Can customers pay over time?")).toBeVisible();
+    await expect.poll(async () => { const b = (await panel.boundingBox())!; return Math.round(b.x + b.width); }).toBe(width);
+    expect(await height()).toBe(before);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/business-panel-${width}.png` });
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+  }
 });
 
 /** The booking as a calendar guest with a personal email leaves it: no website, and a report with nothing researched. */
