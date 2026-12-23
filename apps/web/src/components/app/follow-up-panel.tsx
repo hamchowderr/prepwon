@@ -138,7 +138,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
   );
 
   return (
-    <Panel className="flex min-w-0 flex-col">
+    <Panel className="@container flex min-w-0 flex-col">
       <PanelHead title="Follow-Up Page" aside={status} />
       <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
         {!f || !draft ? (
@@ -183,8 +183,8 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
               </h3>
               <PriceList services={chosen} />
             </section>
-            {/* Two rows of two once there is a link to copy, so no button is left on a line of its own. */}
-            <div className={cn("mt-auto", live ? "grid w-fit grid-cols-2 gap-2" : "flex flex-wrap gap-2")}>
+            {/* Rows of two, or one of three where it fits; an odd last button takes the whole row, so none is left beside a gap. */}
+            <div className={cn("mt-auto grid w-fit grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2", !live && !unsaved && "@md:grid-cols-3 @md:[&>:last-child:nth-child(odd)]:col-span-1")}>
               {state?.url && (
                 <a href={state.url} target="_blank" rel="noreferrer noopener" className={secondaryAction}>
                   {live ? "Open The Page" : "See The Page"}
@@ -340,17 +340,13 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
                   onWrite={async () => (await save()) && call("email", `${base}/email`, "POST")}
                 />
               </SidePanel>
+              {unsaved && saveButton(save)}
             </div>
             {!open && problem}
-            {(unsaved || !live) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {!live && (
-                  <button type="button" onClick={approve} disabled={busy !== null} className={primaryAction}>
-                    {busy === "publish" ? "Approving…" : draft.email ? "Approve And Open My Email" : "Make The Link Live"}
-                  </button>
-                )}
-                {unsaved && saveButton(save)}
-              </div>
+            {!live && (
+              <button type="button" onClick={approve} disabled={busy !== null} className={cn(primaryAction, "self-start")}>
+                {busy === "publish" ? "Approving…" : draft.email ? "Approve And Open My Email" : "Make The Link Live"}
+              </button>
             )}
           </>
         )}

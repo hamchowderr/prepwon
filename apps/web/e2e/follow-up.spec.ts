@@ -66,6 +66,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await page.keyboard.press("Escape");
   // What was typed is kept, and the card says it is not saved yet.
   await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-unsaved.png`, animations: "disabled" });
   // The email waits with the page, and one press approves both.
   await page.getByRole("button", { name: "Read The Email" }).click();
   await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, even on a roof, Dana");
