@@ -27,7 +27,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Search
         <div className="flex flex-col gap-2">
           <h1 className="m-0 font-serif text-[2.25rem] leading-[1.1] font-medium text-pw-ink">Your company</h1>
           <p className="m-0 text-[0.9375rem] text-pw-ink2">
-            Prepwon reads your website to learn what you sell. Every report is written from it. You can change both later.
+            Prepwon reads your website to learn what you sell. You check what it found next.
           </p>
         </div>
         <SetupForm name={name} website={website} />

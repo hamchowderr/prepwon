@@ -112,6 +112,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await expect(page.getByText("Enter your company's name.")).toBeVisible();
   await page.getByLabel("Company name").fill("Sample Company");
   await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await page.getByRole("link", { name: "Skip For Now" }).click();
   await page.waitForURL(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
