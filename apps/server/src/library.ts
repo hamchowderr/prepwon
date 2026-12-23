@@ -19,6 +19,7 @@ export function libraryFinder(openOrgDb: (orgId: string) => Promise<Client>): Fi
       ? {
           name: p.name,
           values: variant?.values ?? p.numbers,
+          sources,
           variant: variant?.name ?? null,
           askFirst: variant ? null : mixQuestion(variants),
           source: LEVERS.every((l) => sources?.[l]) ? 'Published figures' : 'Usual figures, some estimated',

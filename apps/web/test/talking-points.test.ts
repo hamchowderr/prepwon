@@ -1,0 +1,34 @@
+import type { Problem } from "@prepwon/domain";
+import { describe, expect, it } from "vitest";
+import { talkingPoints } from "@/lib/talking-points";
+
+const problem = (ask: string, basis: Problem["basis"] = "business"): Problem => ({ lever: "conv", problem: `${ask} may slip.`, quote: "Leave a message", source: "https://ridge.example/contact", ask, basis });
+
+describe("talkingPoints", () => {
+  it("shows a question from the research once, with the problem's quote", () => {
+    const p = problem("Who answers the phone?");
+    const points = talkingPoints({
+      questions: [
+        { from: "limit", ask: "How soon could a crew start?", why: "Shows the limit." },
+        { from: "research", ask: p.ask, why: p.problem },
+        { from: "usual", ask: "What happens to quiet quotes?", why: "Quotes go quiet." },
+      ],
+      problems: [p],
+    });
+    expect(points.map((t) => [t.ask, t.from, t.proof?.quote ?? null])).toEqual([
+      ["How soon could a crew start?", "limit", null],
+      ["Who answers the phone?", "business", "Leave a message"],
+      ["What happens to quiet quotes?", "industry", null],
+    ]);
+  });
+
+  it("keeps the problems the opening questions left out, after them", () => {
+    const points = talkingPoints({ questions: [{ from: "mix", ask: "How does the work split?", why: "It differs." }], problems: [problem("A?"), problem("B?", "industry")] });
+    expect(points.map((t) => [t.ask, t.from])).toEqual([["How does the work split?", "mix"], ["A?", "business"], ["B?", "industry"]]);
+  });
+
+  it("opens an older report with the mix question, then its problems", () => {
+    expect(talkingPoints({ askFirst: "Which work is most?", problems: [problem("A?")] }).map((t) => t.ask)).toEqual(["Which work is most?", "A?"]);
+    expect(talkingPoints({ askFirst: null, problems: [] })).toEqual([]);
+  });
+});
