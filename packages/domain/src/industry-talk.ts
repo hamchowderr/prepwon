@@ -8,6 +8,7 @@ import type { IndustryTalk } from './industry.ts'
 export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   roofing: {
     limit: { ask: 'If ten good roofs signed this week, how soon could your crews start them?', why: 'Shows whether crews or signed jobs are the limit.' },
+    unit: { one: 'roof', many: 'roofs', per: 'week' },
     problems: [
       { id: 'missed-calls', stage: 'conv', problem: 'Calls can go unanswered while everyone is on a roof.', seen: 'Reviews that mention no call back; no hours or booking link', ask: "When someone calls and you're on a roof, what happens?" },
       { id: 'no-appointment', stage: 'conv', problem: 'An enquiry may never become an appointment, and the two are often counted as one.', seen: 'A broken form, or no way to pick a time', ask: 'Of the last ten people who reached out, how many got an appointment?' },
@@ -32,6 +33,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   hvac: {
     limit: { ask: 'How many technicians and install crews are running right now, and how full are their days?', why: 'Shows whether crews or calls are the limit. It can change with the season.' },
+    unit: { one: 'job', many: 'jobs', per: 'week' },
     problems: [
       { id: 'missed-calls', stage: 'conv', problem: 'Calls can go unanswered at lunch, after hours or on the hottest days.', seen: 'Short phone hours, no booking button, reviews that mention no call back', ask: 'When someone calls, who picks up? What about at lunch, or after five?' },
       { id: 'slow-months', stage: 'leads', problem: 'Crews can sit idle in the mild months between summer and winter.', seen: 'Tune-up specials, or only one trade offered', ask: 'What do your slow months look like, and what do you do to fill them?' },
@@ -56,6 +58,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   plumbing: {
     limit: { ask: 'If ten more jobs came in this week, who would run them?', why: 'Shows whether plumbers or calls are the limit.' },
+    unit: { one: 'job', many: 'jobs', per: 'week' },
     problems: [
       { id: 'missed-calls', stage: 'conv', problem: 'Calls can go unanswered when everyone is on a job.', seen: "The owner's mobile as the main number; reviews that mention no call back", ask: "When someone calls and you're all on jobs, what happens?" },
       { id: 'open-estimates', stage: 'conv', problem: 'Estimates can go out with no follow-up.', seen: null, ask: "After you give a price and they don't say yes, what happens next?" },
@@ -76,6 +79,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   pest: {
     limit: { ask: 'If you added fifty accounts this month, could your technicians fit them into their routes?', why: 'Shows whether technicians and routes or new accounts are the limit.' },
+    unit: { one: 'stop', many: 'stops', per: 'week' },
     problems: [
       { id: 'early-cancels', stage: 'stay', problem: 'Customers can cancel early when they expected the pests gone after one visit.', seen: 'Reviews about pests coming back, contracts or cancellation fees', ask: 'What do you tell a new customer to expect after the first visit?' },
       { id: 'cancel-reasons', stage: 'stay', problem: 'Cancellations can add up mid-season with no record of why.', seen: null, ask: 'How many customers left in the last twelve months, and why?' },
@@ -96,6 +100,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   medspa: {
     limit: { ask: 'How full are your providers right now, and how soon could a new patient be seen?', why: 'Shows whether provider time or new patients are the limit.' },
+    unit: { one: 'appointment', many: 'appointments', per: 'week' },
     problems: [
       { id: 'slow-replies', stage: 'conv', problem: 'New enquiries can wait, or get one call and no second try.', seen: 'No online booking; short opening hours', ask: 'When someone fills in a form, who calls, how soon, and how many times do they try?' },
       { id: 'busy-phone', stage: 'conv', problem: 'The phone can ring while everyone is with a patient, and the desk may not be trained to explain treatments.', seen: 'Reviews that mention the desk; repeated front-desk job ads', ask: 'What happens to the phone when everyone is with a patient?' },
@@ -118,6 +123,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   dental: {
     limit: { ask: 'How far out are you booked, and is that short of hygienists, chairs or patients?', why: 'More calls do not help when there is no hygienist or chair to see the patient.' },
+    unit: { one: 'appointment', many: 'appointments', per: 'week' },
     problems: [
       { id: 'no-next-cleaning', stage: 'stay', problem: 'Patients can leave without the next cleaning booked.', seen: null, ask: 'Out of ten people who come for a cleaning, how many leave with the next one booked?' },
       { id: 'phone-handling', stage: 'conv', problem: 'New patient calls can go to whoever is free, without training.', seen: 'Reviews about the phone or the front desk', ask: 'When someone new calls, who picks up, and how many of those calls get booked?' },
@@ -141,6 +147,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   pt: {
     limit: { ask: 'How many therapists do you have, and how full are their schedules?', why: 'More patients only help when there are open slots to put them in.' },
+    unit: { one: 'visit', many: 'visits', per: 'week' },
     problems: [
       { id: 'missed-visits', stage: 'sale', problem: 'Visits can be booked and not kept, while wages and rent stay the same.', seen: 'No cancellation policy or online rescheduling', ask: 'Last week, how many booked visits actually happened?' },
       { id: 'unfinished-plans', stage: 'sale', problem: 'Patients can stop before the plan is finished when only the next visit is booked.', seen: null, ask: 'Do patients leave the first visit with the whole plan booked?' },
@@ -162,6 +169,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   injury: {
     limit: { ask: 'If ten good injury cases signed this month, who would work them?', why: 'Shows whether case staff or signed cases are the limit.' },
+    unit: { one: 'case', many: 'cases', per: 'once' },
     problems: [
       { id: 'slow-intake', stage: 'conv', problem: 'A new caller can wait for a call back and try the next firm.', seen: 'A phone tree, no booking link, reviews that mention no call back', ask: "If someone calls at two while you're in court, what happens?" },
       { id: 'one-try', stage: 'conv', problem: 'A good caller who needs to think can get one call and no more.', seen: null, ask: 'When a good one says "let me think about it", who calls, and how many times?' },
@@ -184,6 +192,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   law: {
     limit: { ask: 'If ten good clients signed this month, who would do the work?', why: 'Shows whether lawyer time or new clients are the limit.' },
+    unit: { one: 'case', many: 'cases', per: 'once' },
     problems: [
       { id: 'slow-intake', stage: 'conv', problem: 'A new caller can wait for a call back and try the next firm.', seen: 'A phone tree, no booking link, reviews that mention no call back', ask: "If someone calls at two while you're in court, what happens?" },
       { id: 'far-consult', stage: 'conv', problem: 'The first consult can be booked so far out that people do not show.', seen: 'The first open slot on a public calendar', ask: 'How soon can a new person talk to someone who can sign them up?' },
@@ -208,6 +217,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   clinic: {
     limit: { ask: 'How many clinicians do you have, and how full are they?', why: 'More patients only help when there are open slots to put them in.' },
+    unit: { one: 'visit', many: 'visits', per: 'week' },
     limits: { vet: { ask: 'How many vets do you have, and how full are they?', why: 'More pets only help when there are open slots to put them in.' } },
     problems: [
       { id: 'front-desk', stage: 'conv', problem: 'Enquiries may not become visits when each person at the desk handles calls their own way.', seen: 'No booking form; short phone hours', ask: 'When someone new calls, what happens, step by step?' },
@@ -231,6 +241,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   gym: {
     limit: { ask: 'If twenty people joined this month, do you have the coaches and class space for them?', why: 'Shows whether coaches and space or new members are the limit.' },
+    unit: { one: 'member', many: 'members', per: 'once' },
     problems: [
       { id: 'drift', stage: 'stay', problem: 'Members can stop coming for weeks before anyone notices, then cancel.', seen: 'Reviews that mention no contact or trouble cancelling', ask: 'When someone stops coming, who notices, and what happens?' },
       { id: 'slow-replies', stage: 'conv', problem: 'Enquiries can arrive while coaches are on the floor and wait for a reply.', seen: 'No booking link', ask: 'If I filled in your form at six while you were coaching, what would happen?' },
@@ -253,6 +264,8 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   restaurant: {
     limit: { ask: 'On your busiest night, what runs out first: seats, kitchen or staff?', why: 'More orders do not help a kitchen or team that is already full.' },
+    unit: { one: 'table', many: 'tables', per: 'week' },
+    units: { hotel: { one: 'room night', many: 'room nights', per: 'week' } },
     limits: { hotel: { ask: 'On a normal night, how many rooms are empty, and on a full one, what gets stretched first?', why: 'Shows whether rooms, staff or guests are the limit.' } },
     problems: [
       { id: 'late-costs', stage: 'margin', problem: 'Food and labor costs may only be seen after the month closes.', seen: null, ask: 'How soon after a week ends do you see food and labor?', except: ['hotel'] },
@@ -276,6 +289,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   property: {
     limit: { ask: 'If fifty doors came on next month, could your team take them without adding someone?', why: 'Shows whether staff or new landlords are the limit. More doors can cost more than they bring until the team fits.' },
+    unit: { one: 'door', many: 'doors', per: 'once' },
     problems: [
       { id: 'landlord-leads', stage: 'conv', problem: 'A landlord who enquires can sign with whichever firm answers first.', seen: 'A contact form with no booking link or after-hours message', ask: 'Walk me through what happens when a landlord fills in your form at seven at night.' },
       { id: 'doors-leaving', stage: 'stay', problem: 'Doors that leave can cancel out the ones that sign.', seen: 'Reviews by landlords who left; constant sales hiring', ask: 'Last year, how many doors came on, and how many left?' },
@@ -298,6 +312,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   moving: {
     limit: { ask: 'How many trucks and crews are out on a normal day in July, and in January?', why: 'Shows whether trucks and crews or bookings are the limit. It changes with the season.' },
+    unit: { one: 'move', many: 'moves', per: 'week' },
     problems: [
       { id: 'open-estimates', stage: 'conv', problem: 'Estimates can go out with nobody set to follow up.', seen: null, ask: 'You send an estimate and hear nothing. What happens next?' },
       { id: 'missed-calls', stage: 'leads', problem: 'Calls can be missed, or answered and never written down.', seen: 'Short phone hours; reviews about unanswered calls', ask: 'Who picks up when the office is on another call, or after five?' },
@@ -321,6 +336,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   detailing: {
     limit: { ask: 'How far out are you booked right now, and where do you like it to be?', why: 'Shows whether hands and bays or bookings are the limit.' },
+    unit: { one: 'car', many: 'cars', per: 'week' },
     problems: [
       { id: 'busy-replies', stage: 'conv', problem: 'Replies can slip when the shop is full, and a slower month can follow.', seen: 'Reviews that mention no call back', ask: 'When someone fills in the form or messages on Facebook, who answers, and how fast on a busy day?' },
       { id: 'past-customers', stage: 'stay', problem: 'Past customers may not hear from the shop on any schedule.', seen: 'No maintenance plan, email sign-up or referral offer', ask: "After somebody's had a detail or a coating, what do they hear from you, and when?" },
@@ -343,6 +359,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   trucking: {
     limit: { ask: 'How many trucks are moving this week, and how many are parked?', why: 'Shows whether drivers and trucks or loads are the limit.' },
+    unit: { one: 'load', many: 'loads', per: 'week' },
     problems: [
       { id: 'one-customer', stage: 'stay', problem: 'Most of the freight can come from one broker or customer.', seen: 'A site that names one customer', ask: 'If your biggest customer stopped tomorrow, how much of your freight would go?' },
       { id: 'cost-per-mile', stage: 'margin', problem: 'The full cost of a mile may not be known.', seen: null, ask: 'What does a mile cost you, with everything in it?' },
@@ -367,6 +384,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   cleaning: {
     limit: { ask: 'If ten good customers called today, could you clean for them next week?', why: 'Many cleaning companies have more work than cleaners. More calls do not help until there is someone to send.' },
+    unit: { one: 'clean', many: 'cleans', per: 'week' },
     problems: [
       { id: 'cleaner-turnover', stage: 'tx', problem: 'New cleaners can leave within weeks, so visits get moved or turned down.', seen: 'Job ads that never close; reviews about cancelled or moved visits', ask: 'Of the last ten people you hired, how many are still here?' },
       { id: 'open-quotes', stage: 'conv', problem: 'A quote or bid can go out with nobody going back to it.', seen: null, ask: 'Of the last ten quotes, how many said yes, and who went back to the rest?' },
@@ -391,6 +409,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   roadside: {
     limit: { ask: 'How many trucks run on a normal day, and what happens when two calls come at once?', why: 'Shows whether trucks and drivers or calls are the limit.' },
+    unit: { one: 'call', many: 'calls', per: 'week' },
     problems: [
       { id: 'night-calls', stage: 'conv', problem: 'A caller who reaches nobody can ring the next company on the list.', seen: 'Reviews about long waits or no answer', ask: 'Who picks up at two in the morning?' },
       { id: 'club-share', stage: 'sale', problem: 'Motor club calls can fill the trucks early and crowd out better-paid ones.', seen: 'Club logos on the site; reviews that name a club', ask: "What's your average private cash tow, and what does a club pay for the same job?" },
@@ -415,6 +434,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   salon: {
     limit: { ask: 'How many chairs or rooms do you have, and how many are busy on a normal Tuesday?', why: 'Shows whether chairs and staff or clients are the limit. One full column can sit beside an empty one.' },
+    unit: { one: 'appointment', many: 'appointments', per: 'week' },
     problems: [
       { id: 'first-visit', stage: 'stay', problem: 'First-time clients can visit once and not return.', seen: 'A team page with photos but no help choosing', ask: 'Out of ten new clients, how many do you see again?', kinds: ['hair', 'barber', 'nails', 'spa'] },
       { id: 'busy-phone', stage: 'conv', problem: 'The phone can ring while everyone has their hands full.', seen: 'No online booking', ask: 'When everyone has their hands full, who picks up the phone?' },
@@ -438,6 +458,8 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   contractor: {
     limit: { ask: 'If three good projects signed this month, when could you start them?', why: 'Shows whether crews and subs or signed projects are the limit.' },
+    unit: { one: 'project', many: 'projects', per: 'once' },
+    units: { trade: { one: 'job', many: 'jobs', per: 'week' } },
     limits: { trade: { ask: 'If three good jobs came in this week, when could you start them?', why: 'Shows whether crews or new jobs are the limit.' } },
     problems: [
       { id: 'open-estimates', stage: 'conv', problem: 'Estimates can go out with no follow-up.', seen: null, ask: "After you give a price and they don't say yes, what happens next?" },
@@ -460,6 +482,7 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
   },
   online: {
     limit: { ask: 'If three good customers bought this week, what would get in the way of serving them?', why: 'Shows whether people, stock or new customers are the limit.' },
+    unit: { one: 'order', many: 'orders', per: 'week' },
     problems: [
       { id: 'referral-bursts', stage: 'leads', problem: 'New work can arrive in bursts, because selling stops while the founder delivers.', seen: 'Old blog or social posts; a contact form only', ask: 'Where did your last five customers come from?' },
       { id: 'first-hour', stage: 'conv', problem: 'Enquiries can be spread across messages, email and a spreadsheet.', seen: 'A direct message is the only next step', ask: 'What happens in the first hour after someone enquires?' },

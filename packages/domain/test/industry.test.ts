@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INDUSTRY_TALK, LEVERS, matchIndustry, pickQuestions, PLAYBOOK_TEMPLATES, type Problem } from '../src/index.ts'
+import { INDUSTRY_TALK, LEVERS, matchIndustry, pickQuestions, PLAYBOOK_TEMPLATES, type Problem, unitOf } from '../src/index.ts'
 
 const talks = Object.entries(INDUSTRY_TALK)
 const found = (over: Partial<Problem> = {}): Problem => ({
@@ -19,6 +19,8 @@ describe('industry talk', () => {
     expect(new Set(talk.problems.map((p) => p.id)).size).toBe(talk.problems.length)
     expect(talk.words.length).toBeGreaterThanOrEqual(5)
     expect(talk.putsOff.length).toBeGreaterThanOrEqual(2)
+    expect(talk.unit.one).toMatch(/^[a-z]+$/)
+    expect(talk.unit.many).not.toBe(talk.unit.one)
     expect(talk.limit.ask).toMatch(/[?.]$/)
     const kinds = PLAYBOOK_TEMPLATES.find((p) => p.id === id)!.variants?.map((v) => v.id) ?? []
     for (const p of talk.problems) {
@@ -26,7 +28,7 @@ describe('industry talk', () => {
       // What can happen in the industry, never what this business does or what it costs them.
       expect(p.problem).toMatch(/\b(can|may)\b/)
       expect(p.problem).not.toMatch(/[%$]|\b(los(e|es|ing|t|s)|leak|wast|money|revenue|profit|half|percent)/i)
-      for (const k of [...(p.kinds ?? []), ...(p.except ?? []), ...Object.keys(talk.limits ?? {})]) expect(kinds, p.id).toContain(k)
+      for (const k of [...(p.kinds ?? []), ...(p.except ?? []), ...Object.keys(talk.limits ?? {}), ...Object.keys(talk.units ?? {})]) expect(kinds, p.id).toContain(k)
     }
   })
 
@@ -43,6 +45,11 @@ describe('matchIndustry', () => {
     expect(matchIndustry('commercial cleaning')).toMatchObject({ kind: 'commercial', mix: null })
     expect(matchIndustry('cleaning service', 'Office cleaning.')).toMatchObject({ kind: 'commercial', mix: null })
     expect(matchIndustry('dental practice')).toMatchObject({ kind: null, mix: null })
+  })
+
+  it("counts room for more work in this kind of business's own unit", () => {
+    for (const [industry, many] of [['hotel', 'room nights'], ['restaurant', 'tables'], ['electrician', 'jobs'], ['general contractor', 'projects']] as const)
+      expect(unitOf(matchIndustry(industry)!).many, industry).toBe(many)
   })
 
   it('is null for an industry the library has no talk for', () => {

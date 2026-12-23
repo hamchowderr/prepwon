@@ -50,6 +50,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await step();
   await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
   await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
+  await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
+  await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
+  await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
@@ -60,7 +63,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

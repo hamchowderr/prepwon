@@ -3,6 +3,7 @@
  * the question that checks each one, the words owners use and what puts them off.
  * The text lives in `industry-talk.ts`, by playbook id. Browser-safe.
  */
+import type { CapacityUnit } from './capacity.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
 import type { FixStage, Lever } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
@@ -28,6 +29,10 @@ export type UsualProblem = {
 export type IndustryTalk = {
   /** The question that shows whether staff or capacity is the limit, asked before any about more enquiries. */
   limit: { ask: string; why: string }
+  /** What the owner counts their room for more work in. */
+  unit: CapacityUnit
+  /** The unit of a variant the one above does not fit, by variant id. */
+  units?: Record<string, CapacityUnit>
   /** The same question in the words of a variant the one above does not fit, by variant id. */
   limits?: Record<string, { ask: string; why: string }>
   /** The most common first. */
@@ -51,6 +56,9 @@ export function matchIndustry(industry: string | null, siteText = ''): IndustryM
   const kind = pickVariant(variants, industry, siteText)
   return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants) }
 }
+
+/** What this business counts its room for more work in. */
+export const unitOf = ({ talk, kind }: IndustryMatch): CapacityUnit => (kind !== null && talk.units?.[kind]) || talk.unit
 
 export const MAX_QUESTIONS = 5
 
