@@ -74,3 +74,7 @@ export async function joinWaitlist(
     return { ok: false, error: "We couldn't add you just now. Try again in a minute." };
   }
 }
+
+/** The sign-in page's line for someone new: with sign-ups open there is no waitlist to mention. */
+export const newHere = (signUps: "waitlist" | "open") =>
+  signUps === "waitlist" ? "New here? prepwon is in a closed beta, so new emails join the waitlist first. " : "";

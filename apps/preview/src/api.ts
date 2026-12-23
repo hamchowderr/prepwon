@@ -94,7 +94,7 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
   const { control, handlers } = await openServer(
     // Better Auth names its cookie by this address's scheme. The web app inside the preview
     // believes it runs on this machine over http, so the API must read the same cookie name.
-    { controlUrl: `file:${dataDir}/control.db`, dataDir: `${dataDir}/orgs`, authSecret: config.authSecret, publicUrl: 'http://127.0.0.1', signUps: 'waitlist' },
+    { controlUrl: `file:${dataDir}/control.db`, dataDir: `${dataDir}/orgs`, authSecret: config.authSecret, publicUrl: 'http://127.0.0.1', signUps: 'open' },
     async () => {},
     {
       usage: (c) => (usage = usageMeter({ control: c, defaults: { bot_minutes: 1200, research_runs: 60, model_tokens: 4_000_000, practice_minutes: 300 }, notify: notify(c) })),

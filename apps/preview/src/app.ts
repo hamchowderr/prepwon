@@ -1,6 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { betaStore } from '@prepwon/db';
 import { CALENDAR_CALLBACK_PATH } from '@prepwon/server/src/calendar/oauth.ts';
 import { type Context, Hono } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -26,7 +25,7 @@ export interface PreviewApp {
 
 /** An example company older than this is made again, so its dates stay near today. */
 const STALE_MS = 12 * 3_600_000;
-/** How long a code or a waitlist sign-up shows in the Preview box. */
+/** How long a code shows in the Preview box. */
 const NEWS_MS = 15 * 60_000;
 const KEY_COOKIE = 'preview_key';
 /** When this visitor's walk through sign-up began: codes from before it belong to someone else. */
@@ -122,20 +121,12 @@ export function previewApp({ api, accounts, webUrl, apiUrl, publicUrl, mailbox, 
     const began = getCookie(c, SINCE_COOKIE) ?? '';
     const since = began > recent ? began : recent;
     const code = (await mail()).findLast((m) => m.code && m.at > since && m.email !== EXAMPLE_USER.email);
-    const [waiting] = (await betaStore(api.control.client).list('waiting')).filter((s) => s.createdAt > since && !s.email.endsWith('.example'));
-    // Whichever came last is what the person is waiting for.
-    const isWaiting = waiting && (!code || waiting.createdAt > code.at);
-    return c.json({ code: code && !isWaiting ? { email: code.email, code: code.code } : null, waiting: isWaiting ? waiting.email : null });
+    return c.json({ code: code ? { email: code.email, code: code.code } : null });
   });
   app.post('/preview/new', (c) => {
     signOut(c);
     setCookie(c, SINCE_COOKIE, new Date().toISOString(), { path: '/', sameSite: 'Lax' });
     return c.redirect('/sign-in', 303);
-  });
-  app.post('/preview/approve', async (c) => {
-    const email = c.req.query('email') ?? '';
-    await betaStore(api.control.client).approve(email, EXAMPLE_USER.email);
-    return c.redirect(`/sign-in?${new URLSearchParams({ email })}`, 303);
   });
   app.post('/preview/filled', async (c) => {
     await filled(c.req.query('fresh') === '1');

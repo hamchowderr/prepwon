@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { betaStore, openControlDb } from '@prepwon/db';
+import { openControlDb } from '@prepwon/db';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -78,20 +78,13 @@ describe('the preview’s own pages', () => {
     expect(await (await app.request('/', { headers: { cookie } })).text()).toContain('Start As A New User');
   });
 
-  it('shows a new code or waitlisted email only to a walk that began before it', async () => {
+  it('shows a new code only to a walk that began before it', async () => {
     const app = open();
     const state = async (since: string) => (await app.request('/preview/state', { headers: { cookie: `preview_since=${encodeURIComponent(since)}` } })).json();
     const before = new Date(Date.now() - 1_000).toISOString();
     appendFileSync(mailbox, `${JSON.stringify({ email: 'me@mine.test', code: '123456', at: new Date().toISOString() })}\n`);
-    expect(await state(before)).toEqual({ code: { email: 'me@mine.test', code: '123456' }, waiting: null });
-    expect(await state(new Date(Date.now() + 1_000).toISOString())).toEqual({ code: null, waiting: null });
-
-    await new Promise((r) => setTimeout(r, 5));
-    await betaStore(control.client).join('new@mine.test');
-    expect(await state(before)).toEqual({ code: null, waiting: 'new@mine.test' });
-    const res = await app.request('/preview/approve?email=new%40mine.test', { method: 'POST' });
-    expect(res.headers.get('location')).toBe('/sign-in?email=new%40mine.test');
-    expect((await betaStore(control.client).get('new@mine.test'))?.status).toBe('approved');
+    expect(await state(before)).toEqual({ code: { email: 'me@mine.test', code: '123456' } });
+    expect(await state(new Date(Date.now() + 1_000).toISOString())).toEqual({ code: null });
   });
 
   it('starts a new user signed out', async () => {

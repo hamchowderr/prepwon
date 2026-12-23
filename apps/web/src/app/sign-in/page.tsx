@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { SiteShell } from "@/components/site/shell";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { readConfig } from "@/lib/server/config";
 import { normalizeEmail, normalizeWebsite } from "@/lib/sign-in";
+import { newHere } from "@/lib/sign-in-flow";
 
 export const metadata: Metadata = {
   title: "Sign In",
@@ -26,7 +28,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
     <SiteShell tone="night" className="[&_main]:p-[64px_0_96px]">
       <div className="w flex justify-center">
         <div className="pn flex w-full max-w-[480px] flex-col gap-[18px] p-[36px] max-[760px]:p-[24px]">
-          <SignInForm initialEmail={email} website={website} autoJoin={autoJoin} referral={ref} answers={answers} />
+          <SignInForm initialEmail={email} website={website} autoJoin={autoJoin} referral={ref} answers={answers} newHere={newHere(readConfig().signUps)} />
         </div>
       </div>
     </SiteShell>

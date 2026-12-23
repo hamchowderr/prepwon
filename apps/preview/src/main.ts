@@ -53,7 +53,8 @@ const web = spawn(process.execPath, ['server.js'], {
     PREPWON_API_URL: apiUrl,
     GRAVATAR_URL: apiUrl,
     SITE_ICON_URL: apiUrl,
-    PREPWON_SIGN_UPS: 'waitlist',
+    // Whoever has the link is here to walk through sign-up, so no one waits to be let in.
+    PREPWON_SIGN_UPS: 'open',
     PREPWON_ADMIN_EMAILS: EXAMPLE_USER.email,
     ...composioEnv(apiUrl),
   },

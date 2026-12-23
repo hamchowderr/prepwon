@@ -17,7 +17,7 @@ export const startPage = () =>
     'prepwon Preview',
     `<h1>prepwon Preview</h1><p>Everything here is made up. Nothing you do touches your live account, a real calendar or a real prospect.</p>
 <div class="two">
-<form class="card" method="post" action="/preview/new"><h2>Walk Through Onboarding</h2><p>Sign up with any email, name a company, pick services and industries, then connect a calendar. Codes show in the Preview box on the page.</p><button>Start As A New User</button></form>
+<form class="card" method="post" action="/preview/new"><h2>Walk Through Onboarding</h2><p>Sign up with any made-up email. Your sign-in code shows in the corner of the page. Then name a company, pick services and industries, and connect a calendar.</p><button>Start As A New User</button></form>
 <form class="card" method="post" action="/preview/filled" onsubmit="this.querySelector('button').disabled=true"><h2>See Every Page Filled In</h2><p>An agency with calls coming up, deals won and lost, reports, practice calls, follow-up pages and a call going on right now.</p><button>Open The Filled-In App</button></form>
 </div>`,
   );
@@ -29,7 +29,7 @@ export const connectPage = (tool: string, back: string) =>
     `<div class="card" style="max-width:460px;margin:auto"><h2>${escape(tool)} Opens Here</h2><p>On the live app you would now be on ${escape(tool)}'s own page. The preview skips it and carries on as if you finished there.</p><a class="go" href="${escape(back)}">Continue</a></div>`,
   );
 
-/** The Preview box on every page: the newest sign-in code, the waitlist step, and the way to the other half. */
+/** The Preview box on every page: the newest sign-in code, and the way to the other half. */
 export const barScript = () => `(() => {
   if (window.__prepwonPreview || window.top !== window) return;
   window.__prepwonPreview = true;
@@ -60,34 +60,28 @@ export const barScript = () => `(() => {
   tab.addEventListener('click', () => show(box.hidden));
   document.addEventListener('pointerdown', (e) => { if (!e.composedPath().includes(host)) show(false); });
   let seen = '';
-  const tell = (key, words, extra) => {
-    if (seen === key) return;
-    seen = key;
-    const p = document.createElement('p');
-    p.textContent = words;
-    news.replaceChildren(p, ...(extra ? [extra] : []));
-    show(true);
-  };
+  // The website's own sign-up is the real beta waitlist, so its links stay in the preview's sign-up.
+  document.addEventListener('click', (e) => {
+    const link = e.composedPath().find((n) => n instanceof HTMLAnchorElement);
+    if (!link || link.hostname !== 'prepwon.com' || !link.pathname.startsWith('/start')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    location.assign('/sign-in');
+  }, true);
   const look = async () => {
     // The app's own buttons are at the foot of its pages; the sign-in form is in the middle of its page.
     host.className = location.pathname.startsWith('/sign-in') ? 'low' : '';
     if (!location.pathname.startsWith('/sign-in')) { if (seen) { seen = ''; news.replaceChildren(); show(false); } return; }
     const res = await fetch('/preview/state').catch(() => null);
     if (!res || !res.ok) return;
-    const { code, waiting } = await res.json();
-    if (waiting) {
-      const form = document.createElement('form');
-      form.method = 'post';
-      form.action = '/preview/approve?email=' + encodeURIComponent(waiting);
-      const button = document.createElement('button');
-      button.textContent = 'Approve This Email';
-      form.append(button);
-      tell('w' + waiting, waiting + ' is on the waitlist. On the live app you approve people from the Beta page.', form);
-    } else if (code) {
-      const b = document.createElement('b');
-      b.textContent = code.code;
-      tell('c' + code.code, 'Sign-in code emailed to ' + code.email, b);
-    }
+    const { code } = await res.json();
+    if (!code || seen === code.code) return;
+    seen = code.code;
+    const p = document.createElement('p'), b = document.createElement('b');
+    p.textContent = 'Sign-in code emailed to ' + code.email;
+    b.textContent = code.code;
+    news.replaceChildren(p, b);
+    show(true);
   };
   look();
   setInterval(look, 1500);

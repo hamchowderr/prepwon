@@ -41,6 +41,7 @@ export function SignInForm({
   autoJoin = false,
   referral = "",
   answers = {},
+  newHere,
 }: {
   initialEmail: string;
   website: string;
@@ -49,6 +50,8 @@ export function SignInForm({
   referral?: string;
   /** The beta form's answers from prepwon.com's link. */
   answers?: WaitlistAnswers;
+  /** What someone without an account should know first. */
+  newHere: string;
 }) {
   const router = useRouter();
   const id = useId();
@@ -214,7 +217,7 @@ export function SignInForm({
           </Button>
         </form>
         <p className="m-0 text-[13px] text-[#9a96aa]">
-          New here? prepwon is in a closed beta, so new emails join the waitlist first. By continuing you agree to the{" "}
+          {newHere}By continuing you agree to the{" "}
           <a href={TERMS_HREF}>Terms</a> and <a href={PRIVACY_HREF}>Privacy policy</a>.
         </p>
       </>

@@ -18,7 +18,9 @@ test("a refused new email joins the waitlist from the sign-in page", async ({ pa
     }),
   );
   await page.goto(`${base()}/sign-in?website=agency.example`);
-  await expect(page.getByText(/closed beta, so new emails join the waitlist first/)).toBeVisible();
+  // This server lets anyone sign up, so the page does not say new emails wait.
+  await expect(page.getByText(/By continuing you agree/)).toBeVisible();
+  await expect(page.getByText(/closed beta/)).toHaveCount(0);
   await page.getByLabel("Work email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in code" }).click();
 

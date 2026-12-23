@@ -5,7 +5,7 @@ The whole app on made-up data, for walking through sign-up and for looking at fi
 It runs the real web app and the real API handlers and workflows. Every outside service (calendars, CRMs, payments, research, models, the meeting bot and the voice) is a stand-in in `src/`, so it needs no keys and reaches nobody.
 
 - `/` offers two ways in: start as a new user, or open the filled-in app.
-- The Preview box on every page shows sign-in codes, approves a waitlisted email and switches between the two.
+- The Preview box on every page shows sign-in codes and switches between the two.
 - A new user's calendar holds the example meetings from `src/calendar.ts`. The filled-in company is made by `src/seed.ts`, with dates counted from today; it is made again when it is over 12 hours old.
 - Practice calls have no voice here: the call screen shows fixed lines, and the review reads the script in `src/script.ts`.
 

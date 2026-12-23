@@ -12,18 +12,17 @@ test('a new user goes from sign-up to a first report', async ({ page }, info) =>
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Start As A New User' }).click();
+  await expect(page.getByText(/closed beta|waitlist/i)).toHaveCount(0);
+  // The header's Start Free goes to the real waitlist on the live site; here it stays in the preview.
+  await page.getByRole('link', { name: 'Start Free' }).first().click();
+  await expect(page).toHaveURL(/\/sign-in$/);
   // Over a real network the form can be typed into before it is ready, which clears it.
   await page.waitForLoadState('networkidle');
   await page.getByLabel('Work email').fill(email);
   await page.getByRole('button', { name: 'Email me a sign-in code' }).click();
-  await page.getByRole('button', { name: 'Join the Waitlist' }).click();
-  await expect(page.getByRole('heading', { name: "You're on the List" })).toBeVisible();
-  await shot('1-waitlist');
-
-  // The operator's step, done from the Preview box.
-  await expect(box).toContainText(`${email} is on the waitlist`);
-  await box.getByRole('button', { name: 'Approve This Email' }).click();
+  // No waitlist in between: the code comes at once.
   await expect(box).toContainText(`Sign-in code emailed to ${email}`);
+  await shot('1-code');
   await page.getByLabel('Sign-in code').fill((await box.locator('b').innerText()).trim());
 
   await page.waitForURL(/\/app\/setup$/);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterSignInPath, isEmail, isWaitlistRefusal, joinWaitlist, signInErrorMessage } from "@/lib/sign-in-flow";
+import { afterSignInPath, isEmail, isWaitlistRefusal, joinWaitlist, newHere, signInErrorMessage } from "@/lib/sign-in-flow";
 
 describe("afterSignInPath", () => {
   it("opens setup with the website from /start, else the app", () => {
@@ -32,6 +32,11 @@ describe("the closed beta", () => {
     expect(isWaitlistRefusal({ code: "BETA_WAITLIST" })).toBe(true);
     expect(isWaitlistRefusal({ code: "INVALID_OTP" })).toBe(false);
     expect(isWaitlistRefusal(null)).toBe(false);
+  });
+
+  it("tells new people about the waitlist only while there is one", () => {
+    expect(newHere("waitlist")).toMatch(/new emails join the waitlist first/);
+    expect(newHere("open")).toBe("");
   });
 
   it("posts the email and website to /api/waitlist", async () => {
