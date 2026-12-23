@@ -1,4 +1,5 @@
 import { Agent } from '@mastra/core/agent';
+import type { Answered } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -23,9 +24,14 @@ export const callNotesSchema = z.object({
     .max(5)
     .describe('The likely next steps, the most important first'),
   openQuestions: z.array(z.string()).max(5).describe('Questions the call left open, for the next conversation'),
+  answered: z
+    .array(z.object({ question: z.number().int().describe("The question's number in the list"), answer: z.string().describe("The owner's answer, one short line in their words") }))
+    .max(30)
+    .describe('The listed questions the owner answered. Empty if none, or if no questions are listed'),
 });
 
-export type CallNotes = z.infer<typeof callNotesSchema>;
+/** The notes as saved: each answered question by its words. Notes from before answers were kept have none. */
+export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered'> & { answered?: Answered[] };
 
 export const CALL_NOTES_INSTRUCTIONS = `You write a sales rep's notes after a call between an automation agency and a business owner.
 
@@ -36,6 +42,7 @@ Rules:
 - Use the owner's own words for their goal and problems where you can.
 - Next steps are concrete actions with who does them. Put a time only if it was said.
 - Typed notes are the rep's memory of a call nobody recorded. Tidy them; what they do not say stays unsaid.
+- A listed question counts as answered only when the owner's own words answer it, whoever raised it. A question that was only asked, or answered in part, is not.
 - Leave a list empty when the call gave nothing for it.`;
 
 export const callNotesAgent = new Agent({
@@ -50,6 +57,8 @@ export interface CallNotesInput {
   prospect: { name: string | null; company: string | null };
   /** The report's likely problems, to compare with what the owner said. */
   reportProblems: string[];
+  /** The report's questions, to mark the ones the owner answered. */
+  questions?: string[];
   /** "Name: words" lines, or what the rep typed when `typed` is set. */
   transcript: string;
   /** The rep typed this from memory: there was no recording. */
@@ -59,11 +68,12 @@ export interface CallNotesInput {
 /** The transcript most models read well in one call: the last part of a long call is kept. */
 export const MAX_TRANSCRIPT_CHARS = 60_000;
 
-const safe = (t: string) => t.replace(/<\/?(transcript|report|typed-notes)\b[^>]*>?/gi, '');
+const safe = (t: string) => t.replace(/<\/?(transcript|report|questions|typed-notes)\b[^>]*>?/gi, '');
 
 export function callNotesPrompt(input: CallNotesInput): string {
   const parts = [`Owner: ${safe(input.prospect.name ?? 'unknown')}${input.prospect.company ? ` of ${safe(input.prospect.company)}` : ''}`];
   if (input.reportProblems.length) parts.push(`<report>\nLikely problems the pre-call report listed:\n${input.reportProblems.map((p) => `- ${safe(p)}`).join('\n')}\n</report>`);
+  if (input.questions?.length) parts.push(`<questions>\n${input.questions.map((q, i) => `${i + 1}. ${safe(q)}`).join('\n')}\n</questions>`);
   const t = input.transcript.length > MAX_TRANSCRIPT_CHARS ? input.transcript.slice(-MAX_TRANSCRIPT_CHARS) : input.transcript;
   const tag = input.typed ? 'typed-notes' : 'transcript';
   parts.push(`<${tag}>\n${safe(t)}\n</${tag}>`);
@@ -72,7 +82,10 @@ export function callNotesPrompt(input: CallNotesInput): string {
 
 export async function writeCallNotes(agent: Pick<Agent, 'generate'>, input: CallNotesInput): Promise<CallNotes> {
   const result = await agent.generate(callNotesPrompt(input), { structuredOutput: { schema: callNotesSchema } });
-  return callNotesSchema.parse(result.object);
+  const { answered, ...notes } = callNotesSchema.parse(result.object);
+  // The model names a question by number; one that is not on the list is dropped.
+  const byText = new Map(answered.flatMap(({ question, answer }) => (input.questions?.[question - 1] ? [[input.questions[question - 1]!, answer] as const] : [])));
+  return { ...notes, answered: [...byText].map(([question, answer]) => ({ question, answer })) };
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

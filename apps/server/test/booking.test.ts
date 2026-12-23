@@ -158,6 +158,21 @@ describe('report to the CRM', () => {
     expect(log).toHaveLength(3);
   });
 
+  it('opens the note for a second call with the last one, and asks for no number they gave', async () => {
+    const { crm, log } = recordingCrm();
+    const t = await setup({ crm });
+    await t.db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('first', 'x', '{}', 'ada@gmail.com', '2026-12-10T15:00:00Z')");
+    await t.db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('n1', 'booking', 'first', 'b', 'ready', ?, 'x', 'x')", args: [JSON.stringify({ agreed: ['Ada sends her <price> list'], openQuestions: ['Who signs?'] })] });
+    await t.db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('c1', 'first', 'scheduled', 'x')");
+    await t.db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('c1', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 4 } } })] });
+    await t.post();
+    const { html } = log.find((l) => l.op === 'addNote')!.args[1] as { html: string };
+    expect(html).toContain('Agreed: Ada sends her &lt;price&gt; list');
+    expect(html).toContain('Still open: Who signs?');
+    expect(html).toContain('Leads: 720');
+    expect(html).not.toContain('About how many enquiries do you get in a month?');
+  });
+
   it('keeps the report and the bot when the CRM fails, and says so', async () => {
     const t = await setup({ crm: recordingCrm(true).crm });
     const bookingId = await t.post();

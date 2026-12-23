@@ -68,6 +68,46 @@ export async function seedPastCall(company: string) {
   }
 }
 
+/** A second call booked with bk1's prospect, with its report; bk1's page was sent and opened twice, and its live call heard two numbers. */
+export async function seedSecondCall(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    await db.execute({
+      sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, starts_at) SELECT 'bk2', ?, payload, prospect_email, prospect_website, ? FROM bookings WHERE id = 'bk1'",
+      args: [at, startsAt],
+    });
+    const first = JSON.parse(String((await db.execute("SELECT content FROM reports WHERE booking_id = 'bk1'")).rows[0]!.content));
+    const report = {
+      ...first,
+      questions: [
+        { from: "limit", ask: "If fifty more jobs came in, could you do them?", why: "Shows whether crews or calls are the limit." },
+        { from: "usual", ask: "What happens to a call while you are on a roof?", why: "Calls during jobs often go to voicemail." },
+      ],
+      numbersToAsk: [
+        { lever: "leads", name: "Leads", question: "About how many enquiries do you get in a month?" },
+        { lever: "sale", name: "Average sale", question: "What is a usual job worth?" },
+        { lever: "conv", name: "Conversion", question: "Out of ten enquiries, how many become customers?" },
+      ],
+    };
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r2', 'bk2', 'ready', ?, ?, ?)", args: [JSON.stringify(report), at, at] });
+    const notes = JSON.parse(String((await db.execute("SELECT notes FROM call_notes WHERE booking_id = 'bk1'")).rows[0]!.notes));
+    notes.answered = [{ question: "What happens to a call while you are on a roof?", answer: "It goes to voicemail, and nobody calls back until night" }];
+    await db.execute({ sql: "UPDATE call_notes SET notes = ? WHERE booking_id = 'bk1'", args: [JSON.stringify(notes)] });
+    await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call-1', 'bk1', 'scheduled', ?)", args: [at] });
+    const said = { leads: { value: 720, quote: "60 a month", at: 40 }, sale: { value: 6000, quote: "six grand", at: 70 } };
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call-1', 'booking', ?, ?, ?)", args: [JSON.stringify({ said }), at, at] });
+    await db.execute({ sql: "INSERT INTO follow_ups (booking_id, status, created_at, updated_at) VALUES ('bk1', 'published', ?, ?)", args: [at, at] });
+    for (let i = 0; i < 2; i++) await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES ('bk1', 'open', ?)", args: [at] });
+  } finally {
+    control.close();
+  }
+}
+
 /** What the server does once the notes from typed words are written. */
 export async function finishTypedNotes(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;

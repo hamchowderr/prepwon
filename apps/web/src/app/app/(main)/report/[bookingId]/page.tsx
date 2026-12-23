@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CallNotesPanel } from "@/components/app/call-notes";
 import { CallReviewPanel } from "@/components/app/call-review";
+import { LastCallPanel } from "@/components/app/last-call";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { runReportAgain } from "./actions";
@@ -15,7 +16,9 @@ import { dealFor } from "@/lib/server/deals";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { STAGE_NAMES } from "@prepwon/domain";
+import { lastCallFor } from "@prepwon/db";
+import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
+import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
 import { services } from "@/lib/server/services";
 import { teamView } from "@/lib/server/team";
@@ -40,10 +43,13 @@ export default async function BookingReportPage({
   const db = await control.openOrgDb(org.id);
   const call = await bookedCall(db, bookingId);
   if (!call) notFound();
+  const last = await lastCallFor(db, bookingId);
+  const content = call.report?.content;
+  const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
   const deal = await dealFor(db, bookingId);
   const notes = await callNotesFor(db, bookingId);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
-  const missed = await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id });
+  const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
   const orgServices = (await db.execute("SELECT id, name, price, monthly FROM services ORDER BY name")).rows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
@@ -118,7 +124,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={call} practice={practice === "ready"} actions={actions} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
     </div>
   );
 }

@@ -170,6 +170,22 @@ describe('live call replay', () => {
     expect(last.prospect).toBe('Dana Owner');
   });
 
+  it('starts a second call with the numbers from the first, so they are not asked again', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
+    await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
+    await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk2', 'x', '{}', 'dana@roofing.test', '2026-12-18T10:00:00Z')");
+    await db.execute("UPDATE calendar_bots SET booking_id = 'bk2' WHERE id = 'cb1'");
+    await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call0', 'bk0', 'scheduled', 'x')");
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 40 } } })] });
+    for (const id of ['call1', 'cb1']) {
+      const { body } = await t.view(t.rep, id);
+      expect(body.said).toEqual({ leads: { value: 720, quote: '60 a month', at: 0 } });
+      expect(body.board.find((b: { lever: string }) => b.lever === 'leads')).toMatchObject({ value: 720, said: true });
+    }
+  });
+
   it('offers a service with only a monthly price, and leaves out one with no price', async () => {
     const t = await setup({
       services: [

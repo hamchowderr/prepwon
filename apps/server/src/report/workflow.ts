@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
-import type { ControlDb } from '@prepwon/db';
-import { matchIndustry } from '@prepwon/domain';
+import { type ControlDb, lastCallFor } from '@prepwon/db';
+import { matchIndustry, withoutAnswered } from '@prepwon/domain';
 import type { RecallClient } from '@prepwon/meetings';
 import { withModelMeter } from '@prepwon/models';
 import { z } from 'zod';
@@ -217,11 +217,13 @@ export function createBookingWorkflow(deps: BookingDeps) {
         db.execute({ sql: 'UPDATE crm_syncs SET status = ?, contact_id = ?, note = ?, updated_at = ? WHERE booking_id = ?', args: [status, contactId, note, now().toISOString(), bookingId] });
       try {
         const { rows } = await db.execute({ sql: 'SELECT content FROM reports WHERE id = ?', args: [reportId] });
-        const report = JSON.parse(String(rows[0]!.content)) as Report;
+        const last = await lastCallFor(db, bookingId);
+        const saved = JSON.parse(String(rows[0]!.content)) as Report;
+        const report = last ? withoutAnswered(saved, last) : saved;
         const contactId = await crm.ensureContact(inputData.prospect.email, inputData.prospect.name, report.company.name ?? report.company.domain ?? undefined);
         const fields = Object.fromEntries(Object.entries(reportFields(report, reportStatus)).filter(([, v]) => v));
         await crm.writeOwnFields(contactId, fields);
-        await crm.addNote(contactId, { ...reportNote(report, inputData.startAt), kind: 'note' });
+        await crm.addNote(contactId, { ...reportNote(report, inputData.startAt, last), kind: 'note' });
         await record('done', contactId, null);
         return done('done');
       } catch (error) {

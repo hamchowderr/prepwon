@@ -1,4 +1,4 @@
-import { type Lever, type Line, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeQuote, type PracticeReview } from "@prepwon/domain";
+import { type LastCall, type Lever, type Line, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, type PracticeQuote, type PracticeReview } from "@prepwon/domain";
 
 /** The industry and mood in a practice call's address, or null when either is not one we have. */
 export function practiceChoice(industry: string | undefined, mood: string | undefined) {
@@ -64,6 +64,15 @@ export function practiceMisses(from: "booking" | "industry", reviews: PracticeRe
   const problem = from === "booking" && !latest.problem.found ? latest.problem.question : null;
   const nextStep = mostly((r) => !r.nextStep);
   return numbers.length || problem || nextStep ? { from: from === "booking" ? from : reviews.length, numbers, problem, nextStep } : null;
+}
+
+/** What is still worth asking once an earlier call with the same prospect answered some of it, or null when nothing is. */
+export function missesLeft(missed: PracticeMisses | null, last: Pick<LastCall, "numbers" | "answered"> | null): PracticeMisses | null {
+  if (!missed || !last) return missed;
+  const done = new Set(last.answered.map((a) => a.question));
+  const numbers = missed.numbers.filter((n) => !last.numbers.some((k) => k.key === n.lever) && !done.has(n.question));
+  const problem = missed.problem && !done.has(missed.problem) ? missed.problem : null;
+  return numbers.length || problem || missed.nextStep ? { ...missed, numbers, problem } : null;
 }
 
 /** Seconds as a call timer shows them: 75 is "1:15". */

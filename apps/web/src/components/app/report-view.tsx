@@ -123,6 +123,7 @@ export function ReportView({
   missed = null,
   practiceCalls,
   afterCall,
+  lastCall,
 }: {
   call: BookedCall;
   practice?: boolean;
@@ -131,6 +132,8 @@ export function ReportView({
   missed?: PracticeMisses | null;
   practiceCalls?: React.ReactNode;
   afterCall?: React.ReactNode;
+  /** What the last call with this prospect settled; the report opens with it. */
+  lastCall?: React.ReactNode;
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
@@ -211,11 +214,17 @@ export function ReportView({
             </TabsList>
             {buttons}
           </div>
-          <TabsContent value="report">{body}</TabsContent>
+          <TabsContent value="report" className="flex flex-col gap-4">
+            {lastCall}
+            {body}
+          </TabsContent>
           <TabsContent value="after">{afterCall}</TabsContent>
         </Tabs>
       ) : (
-        body
+        <>
+          {lastCall}
+          {body}
+        </>
       )}
     </div>
   );
@@ -261,6 +270,7 @@ function ReportBody({ report, missed, practiceCalls }: { report: Report; missed:
         <Panel aria-labelledby="numbers-title" className="flex min-w-0 flex-col">
           <PanelHead id="numbers-title" title={<IconTitle icon={Hash} badge="bg-pw-panel text-pw-ink2">Numbers To Ask For</IconTitle>} />
           <ul className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
+            {report.numbersToAsk.length === 0 && <li className="py-2.5 text-sm text-pw-ink2">They gave you every number on an earlier call.</li>}
             {missedFirst(report.numbersToAsk, missedNumber).map((n) => (
               <li key={n.lever} className="grow border-t border-pw-line py-2.5 first:border-t-0">
                 <div className="flex items-baseline justify-between gap-3">

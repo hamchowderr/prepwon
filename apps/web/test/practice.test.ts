@@ -3,7 +3,7 @@ import { type ControlDb, openControlDb } from "@prepwon/db";
 import type { Line, PracticeReview } from "@prepwon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startNow, startOnArrival } from "@/lib/practice-start";
-import { bestByIndustry, clock, practiceAgain, practiceChoice, practiceMisses, quotedAt } from "@/lib/practice";
+import { bestByIndustry, clock, missesLeft, practiceAgain, practiceChoice, practiceMisses, quotedAt } from "@/lib/practice";
 import { missedInPractice, practiceCall, practiceCalls, practiceState, progressByUser, rerunReview } from "@/lib/server/practice";
 import { tempDir } from "./helpers";
 
@@ -81,6 +81,14 @@ describe("practice calls in the web app", () => {
     expect(practiceMisses("industry", [all, poor])).toBeNull();
     expect(practiceMisses("industry", [all, poor, poor])).toMatchObject({ from: 3, problem: null, nextStep: true });
     expect(practiceMisses("industry", [all, poor, poor])?.numbers.map((n) => n.lever)).toEqual(["conv", "tx", "sale", "margin"]);
+  });
+
+  it("leaves out what an earlier real call already answered", () => {
+    const missed = practiceMisses("booking", [reviewed(["leads"], { nextStep: true })]);
+    const said = (key: "conv" | "tx" | "sale" | "margin") => ({ key, value: 1, quote: "Q" });
+    expect(missesLeft(missed, null)).toBe(missed);
+    expect(missesLeft(missed, { numbers: [said("conv")], answered: [{ question: "Ask tx?", answer: "A" }, { question: "Ask the problem?", answer: "A" }] })).toMatchObject({ numbers: [{ lever: "sale" }, { lever: "margin" }], problem: null });
+    expect(missesLeft(missed, { numbers: [said("conv"), said("tx"), said("sale"), said("margin")], answered: [{ question: "Ask the problem?", answer: "A" }] })).toBeNull();
   });
 
   it("shows seconds as a call timer", () => {
