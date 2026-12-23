@@ -56,7 +56,7 @@ export async function seedPastCall(company: string) {
       notFound: [],
       problems: [],
       focus: { lever: "conv", name: "Conversion", gain: 41600, playbook: "Roofing", source: "Usual figures" },
-      fixes: [],
+      fixes: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500 }],
       numbersToAsk: [],
       notes: [],
     };

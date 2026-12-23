@@ -101,9 +101,10 @@ export default async function BookingReportPage({
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
+  // Before the call has notes there is little to show, so the cards keep to their content's width instead of stretching.
   const afterCall = (
     <div className="flex flex-col gap-4">
-      <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
+      <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", notes ? "lg:grid-cols-2" : "max-w-[30rem]", !notes && hasFollowUp && "lg:max-w-none lg:grid-cols-[minmax(0,28rem)_minmax(0,36rem)]")}>
         <div className="flex min-w-0 flex-col gap-4">
           {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
           {outcome}
@@ -115,7 +116,7 @@ export default async function BookingReportPage({
         )}
         {hasFollowUp && (
           <div className={cn("min-w-0", written && longRight)}>
-            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} />
+            <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           </div>
         )}
       </div>

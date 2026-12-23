@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { base, seedPastCall, signUp } from "./helpers";
 
 test("the rep writes, edits and sends the follow-up page; the prospect opens and accepts it", async ({ page, context }) => {
@@ -11,6 +11,17 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await seedPastCall(company);
 
   await page.goto(`${base()}/app/report/bk1`);
+  // Before anything is written: the report's services are listed, and nothing is stretched past what is in it.
+  const picked = page.getByRole("region", { name: "Services The Report Picked" });
+  await expect(picked.getByRole("listitem")).toHaveText([/Missed-Call Text Back\s*\$1,500/]);
+  const width = async (l: Locator) => (await l.boundingBox())!.width;
+  for (const w of [360, 768, 1440]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `After The Call at ${w}px`).toBeLessThanOrEqual(w);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/after-call-${w}.png`, fullPage: true });
+  }
+  expect(await width(page.getByRole("form", { name: "Call Outcome" }))).toBeLessThanOrEqual(450);
+  expect(await width(page.getByRole("button", { name: "Save Outcome" }))).toBeLessThan(180);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await expect(page.getByLabel("Headline")).toHaveValue("Every call answered, even on a roof");

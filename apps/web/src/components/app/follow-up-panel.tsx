@@ -57,7 +57,7 @@ function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) 
 }
 
 /** The rep writes, edits and sends the prospect's follow-up page, and sees when it is opened and accepted. */
-export function FollowUpPanel({ bookingId, initial, services }: { bookingId: string; initial: RepFollowUp | null; services: PricedService[] }) {
+export function FollowUpPanel({ bookingId, initial, services, picked }: { bookingId: string; initial: RepFollowUp | null; services: PricedService[]; picked: PricedService[] }) {
   const id = useId();
   const [state, setState] = useState<RepFollowUp | null>(initial);
   const [draft, setDraft] = useState<Draft | null>(initial?.followUp ? toDraft(initial.followUp) : null);
@@ -118,6 +118,22 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
               One page for the prospect after the call: their goal, the gap, what you will build and your prices. Prepwon writes it from the report, the call and
               your services, with an email to send it. You approve both before anything goes out.
             </p>
+            {picked.length > 0 && (
+              <section aria-labelledby={`${id}-picked`}>
+                <h3 id={`${id}-picked`} className="m-0 text-sm font-bold text-pw-ink">
+                  Services The Report Picked
+                </h3>
+                <ul className="m-0 mt-1 grid w-fit max-w-full list-none grid-cols-[minmax(0,auto)_auto] gap-x-6 gap-y-1 p-0 text-sm">
+                  {picked.map((s) => (
+                    <li key={s.id} className="col-span-2 grid grid-cols-subgrid">
+                      <span className="text-pw-ink">{s.name}</span>
+                      <span className="text-right text-pw-ink2 tabular-nums">{amountsText(s, "No Price Set")}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="m-0 mt-1 text-sm text-pw-ink2">You can change them once the page is written.</p>
+              </section>
+            )}
             <button type="button" onClick={() => call("draft", `${base}/draft`, "POST")} disabled={busy !== null} className={cn(primaryAction, "min-h-11 self-start")}>
               {busy === "draft" ? "Writing…" : "Write The Follow-Up Page"}
             </button>
@@ -141,7 +157,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                     "Only you can see the page until you approve it."
                   )}
                 </p>
-                <div className={cn("grid gap-2", live && "grid-cols-2")}>
+                <div className="flex flex-wrap gap-2">
                   {live && (
                     <button
                       type="button"
@@ -264,11 +280,11 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
             />
             {error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}
             {live ? (
-              <button type="button" onClick={save} disabled={busy !== null} className={secondaryAction}>
+              <button type="button" onClick={save} disabled={busy !== null} className={cn(secondaryAction, "self-start")}>
                 {busy === "save" ? "Saving…" : "Update The Page"}
               </button>
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={save} disabled={busy !== null} className={secondaryAction}>
                   {busy === "save" ? "Saving…" : "Save Changes"}
                 </button>
