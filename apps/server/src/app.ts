@@ -389,7 +389,7 @@ export function createHandlers({
       const owner = a.role === 'owner';
 
       if (!calendarId && !action && a.method === 'GET') {
-        return json({ platforms: calendars.platforms, calendars: await calendars.list(orgId, owner ? null : a.userId) });
+        return json({ platforms: calendars.platforms, calendars: (await calendars.list(orgId, owner ? null : a.userId)).map((c) => ({ ...c, mine: c.userId === a.userId })) });
       }
       if (action === 'connect' && a.method === 'POST') {
         const b = await readBody(request, calendarConnectInput);
