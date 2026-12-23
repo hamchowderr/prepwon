@@ -12,7 +12,7 @@ function fakeComposio(overrides: Record<string, string> = {}, fixtureFor?: (slug
   const calls: { slug: string; userId: string; account: string; args: Record<string, unknown> }[] = [];
   const tools: ComposioTools = {
     async execute(slug, body) {
-      calls.push({ slug, userId: body.userId, account: body.connectedAccountId, args: body.arguments });
+      calls.push({ slug, userId: body.userId, account: body.connectedAccountId ?? '', args: body.arguments });
       const result = fixtures[fixtureFor?.(slug, body.arguments) ?? overrides[slug] ?? slug];
       if (!result) throw new Error(`no fixture for ${slug}`);
       return result;

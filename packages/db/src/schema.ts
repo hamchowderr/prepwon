@@ -390,6 +390,13 @@ export const ORG_MIGRATIONS: readonly string[] = [
   "ALTER TABLE call_notes ADD COLUMN review_status TEXT CHECK (review_status IN ('writing', 'ready', 'failed', 'skipped'))",
   'ALTER TABLE call_notes ADD COLUMN review TEXT CHECK (review IS NULL OR json_valid(review))',
   'ALTER TABLE call_notes ADD COLUMN reviewed_at TEXT',
+  // The GoHighLevel sub-account an owner picked, per connection, when the agency has several.
+  `CREATE TABLE crm_sub_accounts (
+    account_id TEXT PRIMARY KEY,
+    sub_account_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   // What the rep typed about a call with no usable recording. Kept apart from `transcript`, so nothing in it is quoted as the owner's words.
   'ALTER TABLE call_notes ADD COLUMN typed TEXT',
 ];
