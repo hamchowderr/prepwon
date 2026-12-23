@@ -11,9 +11,12 @@ ENV NEXT_TELEMETRY_DISABLED=1 PREPWON_FAKE_VOICE=1
 RUN npm run build -w @prepwon/web && npm run build:preview -w @prepwon/preview
 
 FROM node:22-slim
+# The example data lives in memory (/dev/shm): it is thrown away on each start, and
+# filling it makes about 1,500 synced writes, which take over a minute on a server disk.
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
+    TMPDIR=/dev/shm \
     PREVIEW_WEB_DIR=/app/apps/web
 WORKDIR /app
 # The web app's standalone output carries the node_modules both need (libSQL).
