@@ -11,7 +11,7 @@ export function libraryFinder(openOrgDb: (orgId: string) => Promise<Client>): Fi
   return async (orgId, industry, kind) => {
     const lib = orgLibrary(await openOrgDb(orgId));
     const p = matchPlaybook(industry, await lib.playbooks());
-    const services = (await lib.services()).map(({ id, name, lever, stage, price }) => ({ id, name, lever, stage, price }));
+    const services = (await lib.services()).map(({ id, name, lever, stage, price, monthly }) => ({ id, name, lever, stage, price, monthly }));
     const variants = p?.variants ?? [];
     const variant = !p || !kind ? null : 'siteText' in kind ? pickVariant(variants, industry, kind.siteText) : (variants.find((v) => v.name === kind.variant) ?? null);
     const sources = variant?.sources ?? p?.sources;

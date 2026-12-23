@@ -189,7 +189,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Invalid page' }, 400);
         const input = await store.input(bookingId);
         const fixes = Object.fromEntries((current.page.offered ?? current.page.lines).flatMap((l) => (l.fixes ? [[l.serviceId, l.fixes]] : [])));
-        const { lines, total } = priceLines(parsed.data.serviceIds, input?.services ?? [], fixes);
+        const { lines, total, monthly } = priceLines(parsed.data.serviceIds, input?.services ?? [], fixes);
         const page: FollowUpPage = {
           ...current.page,
           headline: withoutAmounts(parsed.data.headline) || current.page.headline,
@@ -199,6 +199,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
             .filter((s) => s.body),
           lines,
           total,
+          monthly,
           ...(parsed.data.hidden && { hidden: parsed.data.hidden }),
         };
         await store.save(bookingId, page);

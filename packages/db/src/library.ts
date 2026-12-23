@@ -20,7 +20,7 @@ export interface OrgPlaybook {
   variants: PlaybookVariant[];
 }
 
-/** One service the org sells, with its own price (null until set). */
+/** One service the org sells, with its own prices (null until set). */
 export interface OrgService {
   id: string;
   templateId: string | null;
@@ -29,7 +29,10 @@ export interface OrgService {
   /** 'stay' when it keeps existing customers; comes from its template. */
   stage: FixStage | null;
   does: string;
+  /** Paid once. */
   price: number | null;
+  /** Paid every month. */
+  monthly: number | null;
 }
 
 const share = z.number().gt(0).max(1);
@@ -46,13 +49,15 @@ export const playbookInput = z.union([
 /** Changes to a playbook: its name, match words or numbers. */
 export const playbookPatch = z.strictObject({ name: text(100).optional(), match: z.array(text(60)).max(20).optional(), numbers: numbers.partial().optional() });
 
-/** A new service: from a template, or the org's own; the price is optional. */
+const amount = z.number().min(0).nullable().optional();
+
+/** A new service: from a template, or the org's own; both prices are optional. */
 export const serviceInput = z.union([
-  z.strictObject({ templateId: z.enum(SERVICE_TEMPLATES.map((t) => t.id) as [string, ...string[]]), price: z.number().min(0).nullable().optional() }),
-  z.strictObject({ name: text(100), lever: z.enum(LEVERS), does: text(300), price: z.number().min(0).nullable().optional() }),
+  z.strictObject({ templateId: z.enum(SERVICE_TEMPLATES.map((t) => t.id) as [string, ...string[]]), price: amount, monthly: amount }),
+  z.strictObject({ name: text(100), lever: z.enum(LEVERS), does: text(300), price: amount, monthly: amount }),
 ]);
 
-export const servicePatch = z.strictObject({ name: text(100).optional(), does: text(300).optional(), price: z.number().min(0).nullable().optional() });
+export const servicePatch = z.strictObject({ name: text(100).optional(), does: text(300).optional(), price: amount, monthly: amount });
 
 const json = <T>(v: unknown) => JSON.parse(String(v)) as T;
 const toPlaybook = (r: Record<string, unknown>): OrgPlaybook => ({
@@ -73,6 +78,7 @@ const toService = (r: Record<string, unknown>): OrgService => ({
   stage: stageOf(r.template_id),
   does: String(r.does),
   price: r.price == null ? null : Number(r.price),
+  monthly: r.monthly == null ? null : Number(r.monthly),
 });
 
 const fromTemplate = (t: (typeof PLAYBOOK_TEMPLATES)[number]): OrgPlaybook => ({
@@ -139,12 +145,12 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const t = 'templateId' in input ? SERVICE_TEMPLATES.find((x) => x.id === input.templateId)! : null;
       const s: OrgService =
         t || 'templateId' in input
-          ? { id: randomUUID(), templateId: t!.id, name: t!.name, lever: t!.lever, stage: stageOf(t!.id), does: t!.does, price: input.price ?? null }
-          : { id: randomUUID(), templateId: null, name: input.name, lever: input.lever, stage: null, does: input.does, price: input.price ?? null };
+          ? { id: randomUUID(), templateId: t!.id, name: t!.name, lever: t!.lever, stage: stageOf(t!.id), does: t!.does, price: input.price ?? null, monthly: input.monthly ?? null }
+          : { id: randomUUID(), templateId: null, name: input.name, lever: input.lever, stage: null, does: input.does, price: input.price ?? null, monthly: input.monthly ?? null };
       const at = now().toISOString();
       await db.execute({
-        sql: 'INSERT INTO services (id, template_id, name, lever, does, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        args: [s.id, s.templateId, s.name, s.lever, s.does, s.price, at, at],
+        sql: 'INSERT INTO services (id, template_id, name, lever, does, price, monthly, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        args: [s.id, s.templateId, s.name, s.lever, s.does, s.price, s.monthly, at, at],
       });
       return s;
     },
@@ -153,10 +159,10 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const { rows } = await db.execute({ sql: 'SELECT * FROM services WHERE id = ?', args: [id] });
       if (!rows[0]) return null;
       const s = toService(rows[0]);
-      const next = { ...s, name: patch.name ?? s.name, does: patch.does ?? s.does, price: patch.price === undefined ? s.price : patch.price };
+      const next = { ...s, name: patch.name ?? s.name, does: patch.does ?? s.does, price: patch.price === undefined ? s.price : patch.price, monthly: patch.monthly === undefined ? s.monthly : patch.monthly };
       await db.execute({
-        sql: 'UPDATE services SET name = ?, does = ?, price = ?, updated_at = ? WHERE id = ?',
-        args: [next.name, next.does, next.price, now().toISOString(), id],
+        sql: 'UPDATE services SET name = ?, does = ?, price = ?, monthly = ?, updated_at = ? WHERE id = ?',
+        args: [next.name, next.does, next.price, next.monthly, now().toISOString(), id],
       });
       return next;
     },

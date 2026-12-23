@@ -193,7 +193,7 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     transcript: s.transcript.slice(-30),
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
     offers: input
-      ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price } }))
+      ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } }))
       : [],
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */

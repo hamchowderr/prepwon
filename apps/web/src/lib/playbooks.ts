@@ -1,12 +1,12 @@
 import type { OrgPlaybook, OrgService } from "@prepwon/db";
-import { PLAYBOOK_TEMPLATES, type PlaybookValues, SERVICE_TEMPLATES } from "@prepwon/domain";
+import { PLAYBOOK_TEMPLATES, amountsText, type PlaybookValues, SERVICE_TEMPLATES } from "@prepwon/domain";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
-/** "$1,500", or "Set A Price" when the org hasn't set one. */
-export function priceLabel(price: number | null): string {
-  return price === null ? "Set A Price" : money.format(price);
+/** "$1,500 + $497/mo", or "Set A Price" when the org hasn't set one. */
+export function priceLabel(service: Pick<OrgService, "price" | "monthly">): string {
+  return amountsText(service, "Set A Price");
 }
 
 /** An industry's usual numbers in one line: "1,080 Leads · 23% Close · $16,500 Sale". */

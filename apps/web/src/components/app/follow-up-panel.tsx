@@ -1,6 +1,6 @@
 "use client";
 
-import { type BlockKey, type PricedService, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { type BlockKey, type PricedService, amountsText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
@@ -40,12 +40,12 @@ function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) 
         <a href={f.pay.url} target="_blank" rel="noreferrer noopener" className="break-all text-pw-accent underline">
           {f.pay.url}
         </a>
-        . It is remade when the price changes. Paste a link below to use your own instead.
+        . {f.page.monthly ? "It covers the one-time price only, not the monthly one. " : ""}It is remade when the price changes. Paste a link below to use your own instead.
       </p>
     );
   if (f.pay?.source === "rep") return <p className={text}>The page&apos;s Pay Now button opens this link. Clear it to stop.</p>;
   if (stripe === "connected")
-    return <p className={text}>When the page goes live, Prepwon makes a pay link in your Stripe for the priced services. Or paste your own below.</p>;
+    return <p className={text}>When the page goes live, Prepwon makes a pay link in your Stripe for the one-time prices. Or paste your own below.</p>;
   if (stripe === "unavailable") return <p className={text}>Paste a link where the prospect can pay, such as a Stripe or PayPal link.</p>;
   return (
     <p className={text}>
@@ -236,7 +236,7 @@ export function FollowUpPanel({ bookingId, initial, services }: { bookingId: str
                     />
                     <span className="truncate text-sm text-pw-ink">{s.name}</span>
                   </span>
-                  <span className="flex-none text-sm text-pw-ink2 tabular-nums">{s.price === null ? "No Price Set" : money(s.price)}</span>
+                  <span className="flex-none text-sm text-pw-ink2 tabular-nums">{amountsText(s, "No Price Set")}</span>
                 </label>
               ))}
             </fieldset>

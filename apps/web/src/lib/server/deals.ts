@@ -36,6 +36,7 @@ function toDeal(r: Row): Deal {
     nextStep: str(r.next_step),
     nextAt: str(r.next_at),
     value: typeof r.value === "number" ? r.value : null,
+    monthly: typeof r.monthly === "number" ? r.monthly : null,
     playbook: str(r.playbook),
     company: report?.company?.name || prospect,
     prospect,
@@ -61,11 +62,11 @@ export async function saveOutcome(db: Client, bookingId: string, outcome: Outcom
   const focus = parse<Pick<Report, "focus">>((booking as Row).content)?.focus ?? null;
   const at = now.toISOString();
   await db.execute({
-    sql: `INSERT INTO deals (booking_id, stage, reason, next_step, next_at, value, playbook, lever, updated_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    sql: `INSERT INTO deals (booking_id, stage, reason, next_step, next_at, value, monthly, playbook, lever, updated_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (booking_id) DO UPDATE SET stage = excluded.stage, reason = excluded.reason, next_step = excluded.next_step,
-        next_at = excluded.next_at, value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-    args: [bookingId, outcome.stage, outcome.reason, outcome.nextStep, outcome.nextAt, outcome.value, focus?.playbook ?? null, focus?.lever ?? null, userId, at, at],
+        next_at = excluded.next_at, value = excluded.value, monthly = excluded.monthly, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    args: [bookingId, outcome.stage, outcome.reason, outcome.nextStep, outcome.nextAt, outcome.value, outcome.monthly, focus?.playbook ?? null, focus?.lever ?? null, userId, at, at],
   });
   return true;
 }

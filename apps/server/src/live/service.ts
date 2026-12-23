@@ -220,7 +220,7 @@ export function liveCalls(deps: LiveDeps) {
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
       const offers: Offer[] = services.flatMap((sv) =>
-        sv.price === null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
+        sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
       return { offers, estimates: industry ? (playbook?.values ?? null) : null };

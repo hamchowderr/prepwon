@@ -1,4 +1,5 @@
 import { CalendarDays, CalendarPlus, ClipboardCheck, FileText, Handshake, SquareLibrary, Trophy } from "lucide-react";
+import { amountsText } from "@prepwon/domain";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -7,8 +8,6 @@ import { callName, type HomeOverview } from "@/lib/home";
 import type { BookedCall } from "@/lib/server/calls";
 import { LocalTime } from "./local-time";
 import { Chip, primaryAction, secondaryAction } from "./parts";
-
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
 function Stat({ icon: Icon, label, value, note, href }: { icon: typeof Trophy; label: string; value: string; note: string; href: string }) {
   return (
@@ -84,7 +83,7 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
           icon={Trophy}
           label="Won This Month"
           value={String(o.won.count)}
-          note={o.won.value ? money(o.won.value) : `${o.open} open with a next step`}
+          note={amountsText({ price: o.won.value || null, monthly: o.won.monthly || null }, `${o.open} open with a next step`)}
           href="/app/deals"
         />
       </div>

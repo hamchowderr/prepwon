@@ -1,6 +1,6 @@
 "use client";
 
-import { filledMonthly, type PageLook, type SectionKind } from "@prepwon/domain";
+import { filledMonthly, monthlyOf, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
 import { UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
@@ -58,6 +58,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl }: { 
   const plain = !capacity && leak ? leak : null;
   const people_ = people?.length ? people : null;
   const chosen = page.lines.filter((l) => on.includes(l.serviceId));
+  const chosenPrice = amountsText({ price: totalOf(chosen), monthly: monthlyOf(chosen) }, "");
 
   // Two tinted bands never touch, whichever of them are there.
   const tint = "bg-tint";
@@ -269,7 +270,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl }: { 
           <div className="self-start">
             {page.lines.length > 0 && (
               <p className="mt-0 mb-4 text-lg">
-                {chosen.some((l) => l.price !== null) && <strong className="block text-3xl font-bold tabular-nums">{usd(chosen.reduce((t, l) => t + (l.price ?? 0), 0))}</strong>}
+                {chosenPrice && <strong className="block text-3xl font-bold tabular-nums">{chosenPrice}</strong>}
                 {chosen.map((l) => l.name).join(", ") || "Nothing chosen yet"}
               </p>
             )}

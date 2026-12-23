@@ -62,11 +62,12 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                   <span className="ml-auto flex shrink-0 items-center gap-1">
                     {owner ? (
                       <>
-                        <PriceField id={s.id} name={s.name} price={s.price} />
+                        <PriceField id={s.id} name={s.name} kind="price" amount={s.price} />
+                        <PriceField id={s.id} name={s.name} kind="monthly" amount={s.monthly} />
                         <Remove action={removeService} field="service" id={s.id} name={s.name} />
                       </>
                     ) : (
-                      <Chip tone={s.price === null ? "warn" : "plain"}>{priceLabel(s.price)}</Chip>
+                      <Chip tone={s.price === null && s.monthly === null ? "warn" : "plain"}>{priceLabel(s)}</Chip>
                     )}
                   </span>
                 </li>

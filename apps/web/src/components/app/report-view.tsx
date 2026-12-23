@@ -1,4 +1,4 @@
-import { fmt, type Report, type ReportQuestion } from "@prepwon/domain";
+import { amountsText, fmt, type Report, type ReportQuestion } from "@prepwon/domain";
 import Link from "next/link";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { LocalTime } from "@/components/app/local-time";
@@ -293,7 +293,7 @@ export function ReportView({
                       {report.fixes.map((f) => (
                         <li key={f.id} className="flex items-center justify-between gap-3 border-t border-pw-line py-2.5 first:border-t-0">
                           <span className="text-sm font-semibold text-pw-ink">{f.name}</span>
-                          <span className="text-sm text-pw-ink2 tabular-nums">{f.price === null ? "No Price Set" : money(f.price)}</span>
+                          <span className="text-sm text-pw-ink2 tabular-nums">{amountsText(f, "No Price Set")}</span>
                         </li>
                       ))}
                     </ul>

@@ -42,7 +42,7 @@ function pick(data: Obj, key: string): unknown {
 /** Stripe wants whole cents; prices are kept in dollars. */
 export const cents = (dollars: number) => Math.round(dollars * 100);
 
-/** One line item per priced service; services without a price are left off the link. */
+/** One line item per one-time price. A payment link charges once, so monthly prices are left off it. */
 export function lineItems(lines: PriceLine[]) {
   return lines
     .filter((l): l is PriceLine & { price: number } => l.price !== null && l.price > 0)

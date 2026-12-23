@@ -4,9 +4,11 @@ import { kindsLine, libraryLeft, numbersLine, priceLabel } from "@/lib/playbooks
 
 describe("playbooks page helpers", () => {
   it("shows a price or asks for one", () => {
-    expect(priceLabel(1500)).toBe("$1,500");
-    expect(priceLabel(0)).toBe("$0");
-    expect(priceLabel(null)).toBe("Set A Price");
+    expect(priceLabel({ price: 1500, monthly: null })).toBe("$1,500");
+    expect(priceLabel({ price: 0, monthly: null })).toBe("$0");
+    expect(priceLabel({ price: 1500, monthly: 497 })).toBe("$1,500 + $497/mo");
+    expect(priceLabel({ price: null, monthly: 497 })).toBe("$497/mo");
+    expect(priceLabel({ price: null, monthly: null })).toBe("Set A Price");
   });
 
   it("puts an industry's usual numbers on one line", () => {

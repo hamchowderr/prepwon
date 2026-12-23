@@ -1,4 +1,4 @@
-import { type PriceLine, type ProspectBlocks, totalOf, weekItAddsUp } from "@prepwon/domain";
+import { filledMonthly, monthlyOf, type PriceLine, type ProspectBlocks, amountsText, totalOf, weekItAddsUp } from "@prepwon/domain";
 import { CircleCheck } from "lucide-react";
 import { H, usd } from "@/components/plan/parts";
 import { Button } from "@/components/ui/button";
@@ -25,9 +25,14 @@ export function Choose({
   /** Accepted already: the choice is made. */
   done: boolean;
 }) {
-  const total = totalOf(lines.filter((l) => on.includes(l.serviceId)));
-  const week = capacity && total ? weekItAddsUp(capacity, filled, total) : null;
-  const onRequest = lines.some((l) => on.includes(l.serviceId) && l.price === null);
+  const chosen = lines.filter((l) => on.includes(l.serviceId));
+  const total = totalOf(chosen);
+  const monthly = monthlyOf(chosen);
+  const week = capacity && total ? weekItAddsUp(capacity, filled, total, monthly ?? 0) : null;
+  // Paid by the month only: their month beside ours, since there is no one price to add up to.
+  const month = capacity && monthly && !total ? filledMonthly(capacity, filled) : null;
+  const onRequest = chosen.some((l) => l.price === null && l.monthly == null);
+  const big = "block text-5xl font-extrabold tracking-tight tabular-nums lg:text-6xl";
   return (
     <div className="grid gap-8 md:grid-cols-[1.5fr_1fr] md:items-start md:gap-12">
       <div className="min-w-0">
@@ -50,7 +55,7 @@ export function Choose({
                   <span className={`min-w-0 flex-1 transition-opacity ${is ? "" : "opacity-60"}`}>
                     <span className="flex flex-wrap items-baseline justify-between gap-x-4">
                       <strong className="text-xl">{l.name}</strong>
-                      <span className="text-xl font-bold tabular-nums">{l.price === null ? "Price On Request" : usd(l.price)}</span>
+                      <span className="text-xl font-bold tabular-nums">{amountsText(l, "Price On Request")}</span>
                     </span>
                     {l.does && <span className="mt-1 block text-muted-foreground">{l.does}</span>}
                     {l.fixes && (
@@ -68,8 +73,20 @@ export function Choose({
       </div>
       <div className="rounded-3xl bg-white p-7 shadow-[0_20px_50px_-30px_rgb(0_0_0/.5)] md:sticky md:top-6">
         <span className="text-lg font-semibold">Total</span>
-        <strong className="block text-5xl font-extrabold tracking-tight tabular-nums lg:text-6xl">{total === null ? (on.length ? "On Request" : usd(0)) : usd(total)}</strong>
-        {total !== null && onRequest && <p className="mt-1 mb-0 text-muted-foreground">Plus the parts priced on request</p>}
+        {total === null && monthly === null && <strong className={big}>{on.length ? "On Request" : usd(0)}</strong>}
+        {total !== null && (total > 0 || monthly === null) && (
+          <p className="m-0">
+            <strong className={big}>{usd(total)}</strong>
+            {monthly !== null && <span className="text-lg text-muted-foreground">Once</span>}
+          </p>
+        )}
+        {monthly !== null && (
+          <p className="mt-3 mb-0 first-of-type:mt-0">
+            <strong className={big}>{usd(monthly)}</strong>
+            <span className="text-lg text-muted-foreground">Every month</span>
+          </p>
+        )}
+        {(total !== null || monthly !== null) && onRequest && <p className="mt-1 mb-0 text-muted-foreground">Plus the parts priced on request</p>}
         <p className="mt-4 mb-0 text-lg empty:hidden" aria-live="polite">
           {!on.length ? (
             "Switch on at least one part to go ahead."
@@ -79,13 +96,18 @@ export function Choose({
               <strong>
                 {filled} more {filled === 1 ? capacity.unit.one : capacity.unit.many} a week
               </strong>
-              , that work adds up to this price in <strong className="text-brand-text">week {week}</strong>.
+              , that work {monthly ? "covers the monthly price and adds up to the one-time price" : "adds up to this price"} in{" "}
+              <strong className="text-brand-text">week {week}</strong>.
+            </>
+          ) : month && capacity ? (
+            <>
+              {filled} more {filled === 1 ? capacity.unit.one : capacity.unit.many} a week would bring in about <strong className="text-brand-text">{usd(month)} a month</strong>.
             </>
           ) : null}
         </p>
-        {week && capacity && (
+        {(week || month) && capacity && (
           <>
-            {week <= WEEKS && (
+            {week && week <= WEEKS && (
               <>
                 <div aria-hidden="true" className="mt-4 grid grid-cols-13 gap-1">
                   {Array.from({ length: WEEKS }, (_, i) => (

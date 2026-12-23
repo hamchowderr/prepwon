@@ -46,6 +46,11 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await expect(p.getByText("$5,850")).toBeVisible();
   await expect(p.getByText("week 2", { exact: true })).toBeVisible();
 
+  // What is paid once and what is paid every month are never one number.
+  await expect(p.getByText("$2,400").first()).toBeVisible();
+  await expect(p.getByText("$197/mo").first()).toBeVisible();
+  await expect(p.getByText("$2,597")).toHaveCount(0);
+
   // The people turn by themselves once, and stay where the prospect puts them.
   await p.getByRole("heading", { name: "What Changes For Each Person" }).scrollIntoViewIfNeeded();
   await p.getByRole("tab", { name: "Today" }).click();

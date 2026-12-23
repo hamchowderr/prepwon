@@ -21,6 +21,7 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
 
   await form.getByLabel("What Closed It").fill("They saw the missed calls during jobs.");
   await form.getByLabel("Deal Value").fill("$4,500");
+  await form.getByLabel("Monthly Value").fill("497");
   await form.getByRole("button", { name: "Save Outcome" }).click();
   await expect(form.getByRole("status")).toHaveText(/Saved/);
 
@@ -28,7 +29,7 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
   await expect(page.getByText("Sample", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Ridge Roofing Co")).toBeVisible();
   await expect(page.getByText("They saw the missed calls during jobs.")).toBeVisible();
-  await expect(page.getByText("$4,500").first()).toBeVisible();
+  await expect(page.getByText("$4,500 + $497/mo").first()).toBeVisible();
   const byPlaybook = page.getByRole("region").filter({ hasText: "Win Rate By Playbook" }).or(page.locator("section", { hasText: "Win Rate By Playbook" }));
   await expect(byPlaybook.first()).toContainText("Roofing");
   await expect(byPlaybook.first()).toContainText("100%");

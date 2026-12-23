@@ -104,6 +104,20 @@ describe('follow-up pages', () => {
     expect(deal).toMatchObject({ stage: 'won', reason: 'Accepted the follow-up page (Dana Owner)', value: 4500, playbook: 'Roofing', updated_by: 'prospect' });
   });
 
+  it('keeps a monthly price apart from the one-time price, through to the won deal', async () => {
+    const { db, rep_, page, accept, token } = await setup();
+    await db.execute("UPDATE services SET monthly = 497 WHERE id = 'sv1'");
+    await db.execute("UPDATE services SET monthly = 99 WHERE id = 'sv2'");
+    const { followUp } = (await (await rep_('POST', '/draft')).json()) as { followUp: any };
+    expect(followUp.page).toMatchObject({ total: 1500, monthly: 596 });
+    expect(followUp.page.lines.map((l: any) => [l.price, l.monthly])).toEqual([[1500, 497], [null, 99]]);
+
+    await rep_('POST', '/publish');
+    expect(((await (await page()).json()) as any).page).toMatchObject({ total: 1500, monthly: 596 });
+    expect((await accept('Dana Owner', token, ['sv1'])).status).toBe(200);
+    expect((await db.execute("SELECT value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ value: 1500, monthly: 497 });
+  });
+
   it('tells the team once when the prospect first opens the page and once when they accept', async () => {
     const { rep_, page, accept, notices, copies } = await setup();
     await rep_('POST', '/draft');

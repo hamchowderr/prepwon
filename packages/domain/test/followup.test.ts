@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { priceLines, withoutAmounts } from '../src/index.ts'
+import { type FollowUpPage, keepLines, priceLines, amountsText, withoutAmounts } from '../src/index.ts'
 
 const services = [
   { id: 's1', name: 'Missed-Call Text Back', price: 1500 },
@@ -22,6 +22,36 @@ describe('priceLines', () => {
   it('has no total when nothing is priced', () => {
     expect(priceLines(['s3'], services).total).toBeNull()
     expect(priceLines([], services)).toEqual({ lines: [], total: null })
+  })
+})
+
+describe('monthly prices', () => {
+  const both = [
+    { id: 'a', name: 'Voice Agent', price: 1500, monthly: 497 },
+    { id: 'b', name: 'Review Requests', price: null, monthly: 99 },
+    { id: 'c', name: 'Online Booking', price: 900 },
+  ]
+
+  it('totals what is paid once and what is paid every month apart', () => {
+    expect(priceLines(['a', 'b', 'c'], both)).toMatchObject({ total: 2400, monthly: 596 })
+    expect(priceLines(['b'], both)).toMatchObject({ total: null, monthly: 99 })
+    expect(priceLines(['c'], both)).not.toHaveProperty('monthly')
+  })
+
+  it('works both totals out again when the prospect drops a part', () => {
+    const page = { ...priceLines(['a', 'b', 'c'], both) } as FollowUpPage
+    expect(keepLines(page, ['a'])).toMatchObject({ total: 1500, monthly: 497 })
+    expect(keepLines(page, ['c'])).toMatchObject({ total: 900 })
+    expect(keepLines(page, ['c'])).not.toHaveProperty('monthly')
+  })
+
+  it('writes the two amounts side by side', () => {
+    expect(amountsText({ price: 1500, monthly: 497 }, '-')).toBe('$1,500 + $497/mo')
+    expect(amountsText({ price: null, monthly: 497 }, '-')).toBe('$497/mo')
+    expect(amountsText({ price: 0, monthly: 497 }, '-')).toBe('$497/mo')
+    expect(amountsText({ price: 1500 }, '-')).toBe('$1,500')
+    expect(amountsText({ price: 0, monthly: null }, '-')).toBe('$0')
+    expect(amountsText({ price: null, monthly: null }, '-')).toBe('-')
   })
 })
 

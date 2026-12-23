@@ -12,7 +12,7 @@ export interface HomeOverview {
   /** Past calls in the last 30 days, not cancelled, with no outcome saved yet; newest first. */
   toLog: BookedCall[];
   /** Deals won this calendar month (by when they were last saved), and what they are worth. */
-  won: { count: number; value: number };
+  won: { count: number; value: number; monthly: number };
   /** Open deals with a next step. */
   open: number;
 }
@@ -37,7 +37,7 @@ export function homeOverview(upcoming: BookedCall[], past: BookedCall[], deals: 
       running: week.filter((c) => !c.report || c.report.status === "researching").length,
     },
     toLog: toLog.slice(0, limit),
-    won: { count: won.length, value: won.reduce((n, d) => n + (d.value ?? 0), 0) },
+    won: { count: won.length, value: won.reduce((n, d) => n + (d.value ?? 0), 0), monthly: won.reduce((n, d) => n + (d.monthly ?? 0), 0) },
     open: deals.filter((d) => d.stage === "open").length,
   };
 }
