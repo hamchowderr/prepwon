@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Calendar } from "@/components/calendar";
 import type { EventColor, EventDetailsRenderProps, ViewType } from "@/components/calendar-types";
-import { Chip, PageTitle, Panel, PanelHead } from "@/components/app/parts";
+import { Chip, PageTitle, Panel, PanelHead, pageFrame } from "@/components/app/parts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { botsScheduled, type MeetingItem, toItems } from "@/lib/calendar-items";
 import { type CalendarEvent, SKIP_LABEL } from "@/lib/calendars";
@@ -45,7 +45,7 @@ export function CalendarView({
   error: string | null;
 }) {
   return (
-    <div className="flex flex-col gap-4 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle title="Calendar" lede="Your meetings, and which ones get a bot and a report." />
       {notice && (
         <p
@@ -70,7 +70,7 @@ export function CalendarView({
 
 function ConnectFirst({ accounts }: { accounts: React.ReactNode }) {
   return (
-    <Panel aria-labelledby="connect-title" className="max-w-2xl">
+    <Panel aria-labelledby="connect-title">
       <PanelHead id="connect-title" title="Connect Your Calendar" />
       <p className="m-0 px-5 pb-3 text-sm text-pw-ink2">
         Your meetings show here once a calendar is connected. Each rep connects their own; bookings from your booking tool land

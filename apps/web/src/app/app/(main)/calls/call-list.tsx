@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { LocalTime } from "@/components/app/local-time";
-import { PageTitle, Panel } from "@/components/app/parts";
+import { PageTitle, Panel, pageFrame } from "@/components/app/parts";
 import { Input } from "@/components/ui/input";
 import { type CallGroup, type CallRowData, type CallScope, callMatches } from "@/lib/call-name";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export function CallList({ rows }: { rows: CallRow[] }) {
   const shown = rows.filter((r) => callMatches(r, group, scope, text));
   const count = (g: CallGroup) => rows.filter((r) => callMatches(r, g, scope, text)).length;
   return (
-    <div className="flex flex-col gap-5 px-5 py-6 sm:px-8">
+    <div className={pageFrame}>
       <PageTitle title="Calls" lede="Every booked call, with its report and its meeting bot." />
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative min-w-0 flex-1 basis-60">
