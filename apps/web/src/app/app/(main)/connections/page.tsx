@@ -51,6 +51,14 @@ const SLACK_RESULT: Record<string, Notice> = {
   unavailable: { tone: "warn", text: "Slack is not set up on this server yet." },
   failed: { tone: "warn", text: "That didn't work: the Slack sign-in did not finish. Try again in a moment." },
 };
+/** Where Discord's sign-in comes back: `?discord=` from the API server. */
+const DISCORD_RESULT: Record<string, Notice> = {
+  connected: { tone: "good", text: "Discord is connected. Your notices come to you there now." },
+  expired: { tone: "warn", text: "That didn't work: the Discord sign-in took too long or was already used. Choose Connect Discord again." },
+  unavailable: { tone: "warn", text: "Discord is not set up on this server yet." },
+  blocked: { tone: "warn", text: "Discord blocked the message. Allow direct messages in your server's privacy settings, then connect again." },
+  failed: { tone: "warn", text: "That didn't work: Prepwon must be in a Discord server you're in. Add it to one you manage, or ask its owner to connect first." },
+};
 const CHAT_RESULT: Record<string, Notice> = {
   removed: { tone: "good", text: "Disconnected. Your notices stay in the app." },
   failed: { tone: "warn", text: "That chat app could not be disconnected. Try again in a moment." },
@@ -69,6 +77,7 @@ const PROVIDER_FAILED: Notice = {
 function noticeFor(params: Record<string, string | string[] | undefined>, states: ConnectionState[]): Notice | null {
   const one = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : "");
   if (one("slack")) return SLACK_RESULT[one("slack")] ?? SLACK_RESULT.failed!;
+  if (one("discord")) return DISCORD_RESULT[one("discord")] ?? DISCORD_RESULT.failed!;
   if (one("chat")) return CHAT_RESULT[one("chat")] ?? null;
   if (one("calendar")) return CALENDAR_RESULT[one("calendar")] ?? null;
   // A member's refused change needs no notice: the page already says only owners connect tools.

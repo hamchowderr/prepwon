@@ -421,11 +421,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
-    // Chat apps for notices: Slack's sign-in is this stub's own page; Telegram gives a code the bot (POST /__chat-start) redeems.
-    if (url.pathname === "/__slack-signin") {
+    // Chat apps for notices: Slack's and Discord's sign-ins are this stub's own pages; Telegram gives a code the bot (POST /__chat-start) redeems.
+    const signIn = url.pathname.match(/^\/__(slack|discord)-signin$/)?.[1];
+    if (signIn) {
       const orgId = url.searchParams.get("org") ?? "";
-      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== "slack"), { platform: "slack", label: "Agency Workspace", createdAt: new Date().toISOString() }]);
-      res.writeHead(302, { location: `${appUrl}/app/connections?slack=connected` });
+      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== signIn), { platform: signIn, label: signIn === "slack" ? "Agency Workspace" : "Sam", createdAt: new Date().toISOString() }]);
+      res.writeHead(302, { location: `${appUrl}/app/connections?${signIn}=connected` });
       return res.end();
     }
     if (url.pathname === "/__chat-start") {
@@ -435,14 +436,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       chats.set(orgId, [...(chats.get(orgId) ?? []), { platform: "telegram", label: "Sam", createdAt: new Date().toISOString() }]);
       return send(200, { ok: true });
     }
-    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram)(\/connect)?)?$/);
+    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram|discord)(\/connect)?)?$/);
     if (chat) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, orgId, platform, connect] = chat as unknown as [string, string, string | undefined, string | undefined];
       const list = chats.get(orgId) ?? [];
-      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram"], channels: list });
+      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram", "discord"], channels: list });
       if (platform && connect && req.method === "POST") {
-        if (platform === "slack") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__slack-signin?org=${orgId}` });
+        if (platform === "slack" || platform === "discord") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__${platform}-signin?org=${orgId}` });
         if (platform !== "telegram") return send(503, { error: "unavailable" });
         const code = `TG${String(Date.now()).slice(-6)}`;
         chatCodes.set(code, orgId);

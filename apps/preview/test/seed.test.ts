@@ -13,6 +13,8 @@ const dataDir = mkdtempSync(join(tmpdir(), 'prepwon-preview-'));
 let api: PreviewApi;
 let db: Client;
 let orgId: string;
+// The cookie of the session the first test opens.
+const signed = encodeURIComponent(`token-1.${createHmac('sha256', 'x'.repeat(32)).update('token-1').digest('base64')}`);
 
 const rows = async (sql: string) => (await db.execute(sql)).rows.map((r) => ({ ...r }) as Record<string, unknown>);
 
@@ -42,10 +44,16 @@ it('knows a person by the cookie the web app gave them, though the preview is on
     sql: 'INSERT INTO auth_session (id, token, userId, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
     args: ['s1', 'token-1', user, new Date(Date.now() + 86_400_000).toISOString(), now, now],
   });
-  const signed = encodeURIComponent(`token-1.${createHmac('sha256', 'x'.repeat(32)).update('token-1').digest('base64')}`);
   const calendars = (cookie: string) => api.app.request(`/orgs/${orgId}/calendars`, { headers: { cookie } });
   expect((await calendars(`better-auth.session_token=${signed}`)).status).toBe(200);
   expect((await calendars('better-auth.session_token=token-1.wrong')).status).toBe(401);
+});
+
+it('connects Discord through the preview’s own page', async () => {
+  const discord = await api.app.request(`/orgs/${orgId}/notice-channels/discord/connect`, { method: 'POST', headers: { cookie: `better-auth.session_token=${signed}` } });
+  expect(discord.status).toBe(200);
+  expect(await discord.text()).toContain('tool=Discord');
+  expect(await rows("SELECT destination FROM notice_channels WHERE platform = 'discord'")).toEqual([{ destination: 'example-discord' }]);
 });
 
 it('gives every call a report whose problems and industry were found', async () => {

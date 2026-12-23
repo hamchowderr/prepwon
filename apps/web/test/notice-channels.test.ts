@@ -19,13 +19,15 @@ describe("a rep's chat apps for notices", () => {
     });
   });
 
-  it("starts a link and passes only Slack, Telegram and Teams addresses on", async () => {
+  it("starts a link and passes only Slack, Discord, Telegram and Teams addresses on", async () => {
     const step = { kind: "code", code: "ABCD2345", url: "https://t.me/prepwon_bot?start=ABCD2345" };
     const fetcher = vi.fn(async () => Response.json(step));
     expect(await startChatConnect("org_1", "telegram", "c=1", env, fetcher)).toEqual(step);
     expect(fetcher).toHaveBeenCalledWith("https://api.example/orgs/org_1/notice-channels/telegram/connect", expect.objectContaining({ method: "POST" }));
     const slack = { kind: "redirect", url: "https://slack.com/oauth/v2/authorize?state=x" };
     expect(await startChatConnect("org_1", "slack", null, env, vi.fn(async () => Response.json(slack)))).toEqual(slack);
+    const discord = { kind: "redirect", url: "https://discord.com/oauth2/authorize?state=x" };
+    expect(await startChatConnect("org_1", "discord", null, env, vi.fn(async () => Response.json(discord)))).toEqual(discord);
     const elsewhere = vi.fn(async () => Response.json({ kind: "redirect", url: "https://evil.example/" }));
     expect(await startChatConnect("org_1", "slack", null, env, elsewhere)).toHaveProperty("error");
     const badCode = vi.fn(async () => Response.json({ kind: "code", code: "<b>", url: "https://t.me/x" }));
@@ -42,6 +44,6 @@ describe("a rep's chat apps for notices", () => {
   });
 
   it("knows the three platforms", () => {
-    expect(["slack", "teams", "telegram", "discord"].map(isChatPlatform)).toEqual([true, true, true, false]);
+    expect(["slack", "teams", "telegram", "discord", "email"].map(isChatPlatform)).toEqual([true, true, true, true, false]);
   });
 });

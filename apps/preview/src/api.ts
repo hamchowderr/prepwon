@@ -17,7 +17,7 @@ import type { CompanyDraft } from '@prepwon/server/src/company/profile.ts';
 import { pageFilesFromEnv } from '@prepwon/server/src/followup/store.ts';
 import { libraryFinder } from '@prepwon/server/src/library.ts';
 import { type LiveCalls, liveCalls } from '@prepwon/server/src/live/service.ts';
-import type { NoticeChannels, NoticePlatform } from '@prepwon/server/src/notices/channels.ts';
+import { NOTICE_PLATFORMS, PLATFORM_NAMES, type NoticeChannels, type NoticePlatform } from '@prepwon/server/src/notices/channels.ts';
 import { appNotifier } from '@prepwon/server/src/notices/store.ts';
 import { createBookingWorkflow, runBooking } from '@prepwon/server/src/report/workflow.ts';
 import { openServer } from '@prepwon/server/src/server.ts';
@@ -235,9 +235,8 @@ export function practiceLines(owner: PracticeOwner) {
 
 /** Chat apps for notices: connecting one goes through the preview's own page. */
 function exampleChannels(control: ControlDb, connectUrl: (tool: string, back: string) => string, publicUrl: string): NoticeChannels {
-  const platforms: NoticePlatform[] = ['slack', 'teams', 'telegram'];
   return {
-    platforms,
+    platforms: [...NOTICE_PLATFORMS],
     async connect(orgId: string, userId: string, platform: NoticePlatform) {
       const db = await control.openOrgDb(orgId);
       const at = new Date().toISOString();
@@ -245,7 +244,7 @@ function exampleChannels(control: ControlDb, connectUrl: (tool: string, back: st
         sql: 'INSERT INTO notice_channels (user_id, platform, destination, label, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
         args: [userId, platform, `example-${platform}`, 'Your Agency', at],
       });
-      return { kind: 'redirect', url: connectUrl({ slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' }[platform], `${publicUrl}/app/connections`) };
+      return { kind: 'redirect', url: connectUrl(PLATFORM_NAMES[platform], `${publicUrl}/app/connections`) };
     },
     async list(orgId: string, userId: string) {
       const { rows } = await (await control.openOrgDb(orgId)).execute({ sql: 'SELECT platform, label, created_at FROM notice_channels WHERE user_id = ?', args: [userId] });
