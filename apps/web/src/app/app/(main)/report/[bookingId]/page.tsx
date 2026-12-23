@@ -90,19 +90,22 @@ export default async function BookingReportPage({
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
-    <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
-      <div className="min-w-0">{outcome}</div>
-      {notes && (
-        <div className={cn("flex min-w-0 flex-col gap-4", !(written && hasFollowUp) && longRight)}>
-          <CallNotesPanel notes={notes} />
-          {notes.review && <CallReviewPanel review={notes.review} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
-        </div>
-      )}
-      {hasFollowUp && (
-        <div className={cn("min-w-0", written && longRight)}>
-          <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />
-        </div>
-      )}
+    <div className="flex flex-col gap-4">
+      <div className={cn("grid items-start gap-4 lg:grid-rows-[auto_1fr]", (notes || hasFollowUp) && "lg:grid-cols-2")}>
+        <div className="min-w-0">{outcome}</div>
+        {notes && (
+          <div className={cn("min-w-0", !(written && hasFollowUp) && longRight)}>
+            <CallNotesPanel notes={notes} />
+          </div>
+        )}
+        {hasFollowUp && (
+          <div className={cn("min-w-0", written && longRight)}>
+            <FollowUpPanel bookingId={bookingId} initial={followUp} services={orgServices} />
+          </div>
+        )}
+      </div>
+      {/* Full width: it is the longest part, and beside the others it would leave their column empty. */}
+      {notes?.review && <CallReviewPanel review={notes.review} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
     </div>
   );
   return (
