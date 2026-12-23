@@ -37,6 +37,7 @@ import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
+import { type CallReader, callReviewAgent, type CallReviewHandlers, createCallReviewHandlers } from './aftercall/review.ts';
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { companyEdit, companyStore } from './company/store.ts';
@@ -94,11 +95,13 @@ export interface ServerDeps {
   practice?: PracticeConfig | null;
   /** Finds the lines practice reviews are built from. Default: the practice review agent. */
   practiceReader?: PracticeReader;
+  /** Reads a real call for its review. Default: the call review agent. */
+  callReader?: CallReader;
   /** Monthly caps on the platform's keys; without it nothing is capped. */
   usage?: UsageMeter;
 }
 
-export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   bookings(request: Request, orgId: string): Promise<Response>;
@@ -209,6 +212,7 @@ export function createHandlers({
   notify,
   practice,
   practiceReader,
+  callReader,
   usage,
 }: ServerDeps): Handlers {
   /**
@@ -267,6 +271,7 @@ export function createHandlers({
       notify,
     }),
     // Reps start their own practice calls, so members may write there.
+    ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
 
@@ -696,6 +701,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.practice(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/call-review', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.rerunCallReview(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
     registerApiRoute('/orgs/:orgId/practice', { method: 'ALL', ...open, handler: (c) => handlers.practiceIndustry(c.req.raw, c.req.param('orgId')) }),
     registerApiRoute('/orgs/:orgId/practice/:practiceId/review', {
       method: 'POST',
@@ -766,7 +776,7 @@ export interface MastraOptions {
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   return new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent },
+    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
       ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),

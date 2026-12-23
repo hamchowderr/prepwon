@@ -1,0 +1,13 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "0 Calls during jobs may go to voicemail.",
+        "systemMessage": "You read a sales call between a rep and a business owner"
+      },
+      "response": {
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"rep\": 0, \"owner\": 9}], \"problems\": [{\"problem\": 0, \"rep\": 0, \"owner\": 1}], \"nextStep\": null}"
+      }
+    }
+  ]
+}

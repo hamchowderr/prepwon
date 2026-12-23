@@ -51,7 +51,7 @@ export interface PracticeCall {
 /** A call ends at 15 minutes; past this, its words are not coming. */
 const LOST_MS = 20 * 60_000;
 /** The server lets a review be run again after two minutes. */
-const STUCK_MS = 2 * 60_000;
+export const STUCK_MS = 2 * 60_000;
 
 const text = (v: unknown) => (typeof v === "string" ? v : null);
 

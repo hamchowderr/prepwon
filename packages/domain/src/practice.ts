@@ -248,26 +248,52 @@ export interface PracticeReview {
   nextStep: PracticeQuote | null
 }
 
+/** What a reader of a real call's transcript found. `problem` is a position in the report's list of problems. */
+export interface CallFindings {
+  numbers: ({ lever: Lever } & PracticeExchange)[]
+  problems: ({ problem: number } & PracticeExchange)[]
+  nextStep: PracticeExchange | null
+}
+
+/** A real call, checked for the same things as practice. The problems are the ones its report listed. */
+export type CallReview = Pick<PracticeReview, 'repPercent' | 'numbers' | 'nextStep'> & { problems: PracticeReview['problem'][] }
+
 const words = (lines: Line[]) => lines.reduce((n, l) => n + l.text.split(/\s+/).filter(Boolean).length, 0)
 
 /**
- * Compares a finished call with the owner that was played. A finding counts only
- * when its two lines exist, one spoken by each side, and an answer comes after
- * its question; anything else is a miss.
+ * The words of a finding. It counts only when its two lines exist, one spoken
+ * by each side, and an answer comes after its question; anything else is a miss.
  */
-export function practiceReview(owner: PracticeOwner, lines: Line[], findings: PracticeFindings): PracticeReview {
-  const quote = (e: PracticeExchange | null | undefined, answered = true): PracticeQuote | null => {
-    const rep = e && lines[e.rep]
-    const reply = e && lines[e.owner]
-    if (!rep?.rep || !reply || reply.rep || (answered && e.owner < e.rep)) return null
-    return { rep: rep.text, owner: reply.text }
-  }
+function quoteOf(lines: Line[], e: PracticeExchange | null | undefined, answered = true): PracticeQuote | null {
+  const rep = e && lines[e.rep]
+  const reply = e && lines[e.owner]
+  if (!rep?.rep || !reply || reply.rep || (answered && e.owner < e.rep)) return null
+  return { rep: rep.text, owner: reply.text }
+}
+
+/** The parts of a review that do not depend on who the owner was. */
+function reviewed(lines: Line[], { numbers, nextStep }: Pick<PracticeFindings, 'numbers' | 'nextStep'>): Pick<PracticeReview, 'repPercent' | 'numbers' | 'nextStep'> {
   const all = words(lines)
   return {
     repPercent: all ? Math.round((words(lines.filter((l) => l.rep)) / all) * 100) : 0,
-    numbers: LEVERS.map((lever) => ({ lever, question: NUMBER_QUESTIONS[lever], found: quote(findings.numbers.find((n) => n.lever === lever)) })),
-    problem: { lever: owner.problem.lever, text: owner.problem.text, question: owner.problem.ask, found: quote(findings.problem) },
+    numbers: LEVERS.map((lever) => ({ lever, question: NUMBER_QUESTIONS[lever], found: quoteOf(lines, numbers.find((n) => n.lever === lever)) })),
     // Either side may propose the next step, so its lines may come in any order.
-    nextStep: quote(findings.nextStep, false),
+    nextStep: quoteOf(lines, nextStep, false),
+  }
+}
+
+/** Compares a finished practice call with the owner that was played. */
+export function practiceReview(owner: PracticeOwner, lines: Line[], findings: PracticeFindings): PracticeReview {
+  return {
+    ...reviewed(lines, findings),
+    problem: { lever: owner.problem.lever, text: owner.problem.text, question: owner.problem.ask, found: quoteOf(lines, findings.problem) },
+  }
+}
+
+/** Compares a finished real call with its report's problems. */
+export function callReview(problems: Report['problems'], lines: Line[], findings: CallFindings): CallReview {
+  return {
+    ...reviewed(lines, findings),
+    problems: problems.map((p, i) => ({ lever: p.lever, text: p.problem, question: p.ask || USUAL_PROBLEMS[p.lever].ask, found: quoteOf(lines, findings.problems.find((f) => f.problem === i)) })),
   }
 }
