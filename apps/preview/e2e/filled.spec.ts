@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 const PAGES: [path: string, shows: string | RegExp][] = [
   ['/app', 'Won This Month'],
   ['/app/calls', 'Whitlock Family Law'],
-  ['/app/report', 'Coastal Shine Cleaning'],
+  ['/app/report', 'Whitlock Family Law'],
   ['/app/practice', 'Your Progress'],
   ['/app/deals', 'Win Rate By Playbook'],
   ['/app/calendar', /Bots Scheduled/],
@@ -33,6 +33,10 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} scrolls sideways`).toBeLessThanOrEqual(viewport.width);
     };
     for (const [path, shows] of PAGES) await check(path, shows);
+
+    await page.goto('/app/report');
+    await page.getByRole('button', { name: /^Past/ }).click();
+    await expect(page.getByText('Coastal Shine Cleaning').filter({ visible: true }).first()).toBeVisible();
 
     await page.goto('/app/deals');
     await page.getByRole('link', { name: /Gloss Garage Detailing/ }).first().click();
