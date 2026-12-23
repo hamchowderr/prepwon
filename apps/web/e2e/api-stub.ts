@@ -149,6 +149,12 @@ function draftPage(): FollowUpPage {
   };
 }
 
+/** The sub-accounts the stand-in's GoHighLevel agency has. */
+const SUB_ACCOUNTS = [
+  { id: "SubAccountNorth00001", name: "North Office (Roofing, HVAC)" },
+  { id: "SubAccountSouth00002", name: "South Office" },
+];
+
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" } });
   let step = 0;
@@ -272,6 +278,29 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           auth_config: { id: a.config, auth_scheme: "OAUTH2", is_composio_managed: true, is_disabled: false },
         }));
       return send(200, { items, next_cursor: null, total_pages: 1 });
+    }
+    // GoHighLevel through Composio: an agency with several sub-accounts answers nothing until one is named.
+    if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/proxy$/.test(url.pathname)) {
+      const b = JSON.parse(body) as { endpoint: string; body?: { locationId?: string } };
+      if (b.endpoint.endsWith("/oauth/locationToken")) return send(200, { status: 201, data: { access_token: `for-${b.body?.locationId}` } });
+      return send(200, { status: 200, data: { location: { companyId: "agency" } } });
+    }
+    if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/HIGHLEVEL_LOCATION_LOCATIONS_GET_LOCATION$/.test(url.pathname)) {
+      const b = JSON.parse(body) as { custom_connection_data?: { val: { extra_token_data: { locationId: string } } } };
+      const on = SUB_ACCOUNTS.find((l) => l.id === b.custom_connection_data?.val.extra_token_data.locationId);
+      const names = SUB_ACCOUNTS.map((l) => `${l.id} (${l.name})`).join(", ");
+      const error = `This is a HighLevel agency connection. This agency has several installed sub-accounts: ${names}. Set the Agency Location ID field on this connected account to choose the sub-account to use.`;
+      return send(200, on ? { data: { location: on }, error: null, successful: true, log_id: "l" } : { data: {}, error, successful: false, log_id: "l" });
+    }
+    if (/^\/api\/v3(?:\.\d+)?\/tools\/HIGHLEVEL_LOCATION_/.test(url.pathname)) {
+      const slug = url.pathname.split("/").pop()!;
+      const version = "20261216_00";
+      return send(200, {
+        slug, name: slug, description: "", human_description: "", version, available_versions: [version], tags: [], scopes: [], no_auth: false, is_deprecated: false,
+        input_parameters: { type: "object", properties: {} }, output_parameters: { type: "object", properties: {} },
+        toolkit: { slug: "highlevel_location", name: "HighLevel Location", logo: "" },
+        deprecated: { available_versions: [version], displayName: slug, is_deprecated: false, toolkit: { logo: "" }, version },
+      });
     }
     const salesPath = url.pathname.match(/^\/orgs\/([^/]+)\/calendars\/([^/]+)\/events\/([^/]+)\/sales$/);
     if (salesPath && req.method === "POST") {

@@ -162,7 +162,7 @@ export const mastra = createMastra(handlers, {
     findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)),
     usage,
     // COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
-    crmFor: crmFromEnv(process.env) ?? undefined,
+    crmFor: crmFromEnv(process.env, control) ?? undefined,
   }),
   afterCallWorkflow: createAfterCallWorkflow({
     control,
@@ -172,6 +172,6 @@ export const mastra = createMastra(handlers, {
     notify: notifierFor(control),
     followUpFiles: pageFilesFromEnv(process.env, config.dataDir),
     followUpWriter: followUpAgent,
-    crmFor: crmFromEnv(process.env) ?? undefined,
+    crmFor: crmFromEnv(process.env, control) ?? undefined,
   }),
 });
