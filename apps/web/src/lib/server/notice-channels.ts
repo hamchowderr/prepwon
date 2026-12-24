@@ -49,6 +49,31 @@ export async function startChatConnect(
   return step;
 }
 
+/** The chat apps linked by a sign-in page. */
+export type SignInPlatform = "slack" | "discord";
+
+/**
+ * Hands Slack's or Discord's answer to the API server with this person's
+ * session: only who started the sign-in can finish it. `next` is Discord's
+ * second step, adding Prepwon to a server.
+ */
+export async function finishChatConnect(
+  platform: SignInPlatform,
+  query: URLSearchParams,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<{ result: string } | { next: string }> {
+  const [state, code] = [query.get("state"), query.get("code")];
+  if (!state || !code) return { result: "failed" };
+  const body = JSON.stringify({ state, code, ...(query.has("added") ? { addedToServer: true } : {}) });
+  const res = await forward(`/notices/${platform}/finish`, { method: "POST", cookie, body }, env, fetcher);
+  if (!res.ok) return { result: "failed" };
+  const { result, next } = (await res.json()) as { result?: string; next?: string };
+  if (next && ALLOWED.test(next)) return { next };
+  return { result: result && /^[a-z]+$/.test(result) ? result : "failed" };
+}
+
 /** Stops the rep's notices in that chat app. */
 export async function removeChatChannel(
   orgId: string,

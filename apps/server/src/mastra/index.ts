@@ -45,6 +45,8 @@ import { withModelMeter } from '@prepwon/models';
  * - POST /calendar/oauth/finish    connects it, for the person who started the sign-in
  * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
+ * - GET  /notices/slack|discord/callback  a chat app's sign-in answer, passed on to the web app
+ * - POST /notices/slack|discord/finish    links it, for the person who started the sign-in
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a room token for the rep's browser (POST)
  * - POST /orgs/:orgId/bookings/:bookingId/call-review   runs a real call's failed review again

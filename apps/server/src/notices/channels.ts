@@ -56,6 +56,12 @@ export function noticeChannelsConfigFromEnv(env: NodeJS.ProcessEnv): NoticeChann
 export const SLACK_SCOPES = ['chat:write', 'im:write', 'users:read'];
 export const SLACK_CALLBACK_PATH = '/notices/slack/callback';
 export const DISCORD_CALLBACK_PATH = '/notices/discord/callback';
+/** The chat apps linked by a sign-in page; the others by a code sent to their bot. */
+export type SignInPlatform = 'slack' | 'discord';
+/** Where the web app hands a sign-in's answer back, with the signed-in person's session. */
+export const noticeFinishPath = (platform: SignInPlatform) => `/notices/${platform}/finish`;
+/** The web app's page a callback goes on to. */
+export const noticeFinishPage = (platform: SignInPlatform) => `/app/connections/${platform}/finish`;
 const DISCORD_API = 'https://discord.com/api/v10';
 /** Discord refuses a bot's message to someone it shares no server with. */
 const NO_SHARED_SERVER = 50278;
@@ -77,6 +83,13 @@ export type ConnectStep =
   | { kind: 'redirect'; url: string }
   /** Open the bot and send it the code (Telegram's link sends it by itself). */
   | { kind: 'code'; url: string; code: string };
+
+/** A chat app's answer to a sign-in. `addedToServer`: Discord's, once Prepwon was added to a server. */
+export interface SignInAnswer {
+  state: string;
+  code: string;
+  addedToServer?: boolean;
+}
 
 export interface NoticeChannelsDeps {
   control: ControlDb;
@@ -181,16 +194,26 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
   /** Discord's sign-in: `identify` says who the person is; `bot` also adds Prepwon to a server they manage. */
   const discordUrl = (state: string, scopes: string[]) => discordSignIn!.createAuthorizationURL('https://discord.com/oauth2/authorize', state, scopes).toString();
 
-  /** Uses a link code once: who it was made for, or null when unknown, used or expired. */
-  async function redeem(code: string, platform: NoticePlatform): Promise<{ orgId: string; userId: string } | null> {
+  /**
+   * Uses a link code once: who it was made for, or null when unknown, used or
+   * expired. With `userId`, only that person can use it, and a try by anyone
+   * else leaves it unused.
+   */
+  async function redeem(code: string, platform: NoticePlatform, userId?: string): Promise<{ orgId: string; userId: string } | null> {
     const r = (
       await control.client.execute({
-        sql: 'DELETE FROM notice_links WHERE code_hash = ? AND platform = ? RETURNING org_id, user_id, expires_at',
-        args: [sha256(code.trim().toUpperCase()), platform],
+        sql: `DELETE FROM notice_links WHERE code_hash = ? AND platform = ?${userId ? ' AND user_id = ?' : ''} RETURNING org_id, user_id, expires_at`,
+        args: [sha256(code.trim().toUpperCase()), platform, ...(userId ? [userId] : [])],
       })
     ).rows[0];
     if (!r || String(r.expires_at) < now().toISOString()) return null;
     return { orgId: String(r.org_id), userId: String(r.user_id) };
+  }
+
+  /** The first message in a linked chat. It names the company, so a person led into linking someone else's notices sees whose they are. */
+  async function connectedText(orgId: string): Promise<string> {
+    const org = await control.getOrg(orgId);
+    return `Connected. ${org ? `Prepwon notices for ${org.name}` : 'Your Prepwon notices'} come here now.`;
   }
 
   /** A rep sent the Teams or Telegram bot their code; `reply` posts back to that chat. */
@@ -202,7 +225,7 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
       return;
     }
     await save(who.orgId, who.userId, platform, channelId, null, author.fullName || author.userName || null);
-    await reply('Connected. Your Prepwon notices come here now.');
+    await reply(await connectedText(who.orgId));
   }
 
   if (chat) {
@@ -239,21 +262,19 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
     /**
      * Slack's answer to the app install: keeps the workspace's bot token and
      * links the DM of the person who signed in to Slack. Slack names them, so
-     * their Slack email need not be the one they use in Prepwon. Answers where
-     * the web app should land.
+     * their Slack email need not be the one they use in Prepwon. Only `userId`,
+     * who started the sign-in, can finish it.
      */
-    async slackCallback(request: Request): Promise<{ linked: boolean; reason?: string }> {
+    async finishSlack(answer: SignInAnswer, userId: string): Promise<{ linked: boolean; reason?: string }> {
       const slack = adapters.slack;
-      const params = new URL(request.url).searchParams;
-      const state = params.get('state') ?? '';
       if (!slack || !slackKey) return { linked: false, reason: 'unavailable' };
-      const who = state ? await redeem(state, 'slack') : null;
+      const who = await redeem(answer.state, 'slack', userId);
       if (!who) return { linked: false, reason: 'expired' };
       // The adapter's own callback drops `authed_user`, who installed the app.
       const granted = await new WebClient(undefined, { slackApiUrl: config.slack!.apiUrl }).oauth.v2.access({
         client_id: config.slack!.clientId,
         client_secret: config.slack!.clientSecret,
-        code: params.get('code') ?? '',
+        code: answer.code,
         redirect_uri: `${deps.publicUrl}${SLACK_CALLBACK_PATH}`,
       });
       const enterprise = Boolean(granted.is_enterprise_install);
@@ -278,30 +299,29 @@ export function noticeChannels(deps: NoticeChannelsDeps) {
      * Discord's answer to the sign-in: sends the person a first direct message
      * and links it. Discord lets the bot write only to someone it shares a
      * server with, so a person it shares none with goes on (`next`) to add
-     * Prepwon to one of theirs, and comes back here.
+     * Prepwon to one of theirs, and comes back here. Only `userId`, who started
+     * the sign-in, can finish it.
      */
-    async discordCallback(request: Request): Promise<{ linked: boolean; reason?: string; next?: string }> {
+    async finishDiscord(answer: SignInAnswer, userId: string): Promise<{ linked: boolean; reason?: string; next?: string }> {
       const discord = adapters.discord;
-      const params = new URL(request.url).searchParams;
-      const state = params.get('state') ?? '';
       if (!discord || !discordSignIn) return { linked: false, reason: 'unavailable' };
-      const who = state ? await redeem(state, 'discord') : null;
+      const who = await redeem(answer.state, 'discord', userId);
       if (!who) return { linked: false, reason: 'expired' };
-      const tokens = await discordSignIn.validateAuthorizationCode(`${discordApi}/oauth2/token`, params.get('code') ?? '', null);
+      const tokens = await discordSignIn.validateAuthorizationCode(`${discordApi}/oauth2/token`, answer.code, null);
       const res = await fetch(`${discordApi}/users/@me`, { headers: { authorization: `Bearer ${tokens.accessToken()}` } });
       if (!res.ok) throw new Error(`Discord did not say who signed in (${res.status})`);
       const person = (await res.json()) as { id: string; username: string; global_name?: string | null };
       await chat!.initialize();
       try {
         const dm = await discord.openDM(person.id);
-        await chat!.channel(dm).post('Connected. Your Prepwon notices come here now.');
+        await chat!.channel(dm).post(await connectedText(who.orgId));
         await save(who.orgId, who.userId, 'discord', dm, null, person.global_name || person.username);
         return { linked: true };
       } catch (error) {
         const code = discordCode(error);
         if (code === MESSAGES_OFF) return { linked: false, reason: 'blocked' };
-        // `guild_id`: they just added Prepwon to a server, so asking again would go round in circles.
-        if (code !== NO_SHARED_SERVER || params.has('guild_id')) throw error;
+        // They just added Prepwon to a server, so asking again would go round in circles.
+        if (code !== NO_SHARED_SERVER || answer.addedToServer) throw error;
         return { linked: false, next: discordUrl(await newCode(who.orgId, who.userId, 'discord'), ['identify', 'bot']) };
       }
     },

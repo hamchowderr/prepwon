@@ -122,13 +122,13 @@ describe('apiRoutes', () => {
         seen.push(`notice channels ${orgId} ${platform ?? '-'} ${action ?? '-'}`);
         return new Response(null, { status: 200 });
       },
-      slackCallback: async () => {
-        seen.push('slack callback');
+      noticeCallback: async (_req, platform) => {
+        seen.push(`${platform} callback`);
         return new Response(null, { status: 302 });
       },
-      discordCallback: async () => {
-        seen.push('discord callback');
-        return new Response(null, { status: 302 });
+      noticeFinish: async (_req, platform) => {
+        seen.push(`${platform} finish`);
+        return new Response(null, { status: 200 });
       },
       noticeWebhook: async (_req, platform) => {
         seen.push(`notice webhook ${platform}`);
@@ -216,6 +216,8 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/audits/:bookingId/publish', false],
       ['GET', '/audit/:orgId/:bookingId', false],
       ['POST', '/calendar/oauth/finish', false],
+      ['POST', '/notices/slack/finish', false],
+      ['POST', '/notices/discord/finish', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -252,7 +254,7 @@ describe('apiRoutes', () => {
     await handlerOf(routes[54]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [57, 58, 59, 60, 61]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [43, 44, 50, 51, 52, 53, 55, 62]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [43, 44, 50, 51, 52, 53, 55, 62, 63, 64]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -311,6 +313,8 @@ describe('apiRoutes', () => {
       'notice webhook telegram',
       'company research',
       'calendar finish',
+      'slack finish',
+      'discord finish',
     ]);
   });
 });
