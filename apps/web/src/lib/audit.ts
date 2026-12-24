@@ -1,4 +1,4 @@
-import { type AuditFinding, type AuditInputs, type AuditPage, type AuditPeriod, auditInputProblem, type PageLook } from "@prepwon/domain";
+import { type AuditFinding, type AuditInputs, type AuditPage, type AuditPeriod, auditInputProblem, type PageLook, weeksToCover, wonBack } from "@prepwon/domain";
 
 /** A booking's lead leak audit as the API server returns it to the rep. */
 export type RepAudit = {
@@ -88,4 +88,25 @@ export function stageNote(findings: Pick<AuditFinding, "leak" | "label">[]): str
   if (leaks) return `${leaks} ${leaks === 1 ? "Leak" : "Leaks"} To Look At`;
   if (findings.some((f) => f.label === "ask")) return "A Question For You";
   return findings.length ? "No Leak Seen" : "Not Checked";
+}
+
+const EVERY: Record<AuditPeriod, string> = { week: "a week", "two-weeks": "every two weeks", month: "a month" };
+
+/** When the first fix covers its price: with the calls the slider wins back, or with all of what its leak can cost. Null when there is no amount to work from. */
+export function fixCovers({ calls, findings, fix }: Pick<AuditPage, "calls" | "findings" | "fix">, won: number): { lead: string; when: string; weeks: { first: number; last: number | null } | null } | null {
+  const leak = fix?.leak && findings.find((f) => f.id === fix.leak!.id);
+  if (!fix || !leak) return null;
+  const some = leak.id === "missed-calls" && calls ? wonBack(calls, won) : null;
+  const cost = some ?? leak.cost;
+  if (!cost) return null;
+  const at = some ? `At ${won} missed ${won === 1 ? "call" : "calls"} won back ${EVERY[calls!.period]}, that work` : "If all the work at stake here is won back, it";
+  if (!fix.price) return { lead: `${at} is worth`, when: `${cost.text} a month`, weeks: null };
+  const weeks = weeksToCover(cost, fix);
+  if (!weeks) return { lead: `${at} does not cover`, when: "the monthly price", weeks: null };
+  const { first, last } = weeks;
+  return {
+    lead: `${at} ${fix.monthly ? "covers the monthly price and adds up to the one-time price" : "adds up to this price"}`,
+    when: first === last ? `in week ${first}` : last ? `between week ${first} and week ${last}` : `in week ${first} at the earliest`,
+    weeks,
+  };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { type AuditInputs, type AuditService, auditEvidence, auditFindings, auditInputProblem, auditPage, type CallState, NO_AUDIT_INPUTS, newCall, type Report } from '../src/index.ts'
+import { type AuditInputs, type AuditService, auditEvidence, auditFindings, auditInputProblem, auditPage, type CallState, NO_AUDIT_INPUTS, newCall, type Report, weeksToCover, wonBack } from '../src/index.ts'
 
 const SITE = 'https://ridge-roofing.example'
 const REPORT: Report = {
@@ -167,5 +167,49 @@ describe('the lead leak audit', () => {
     expect(page.findings.some((f) => f.id === 'missed-calls')).toBe(false)
     expect(page.fix!.leak!.id).toBe('slow-replies')
     expect(page.fee).toEqual({ amount: 500, days: 30 })
+  })
+
+  it("draws the calls only from the owner's own log, with every call in it", () => {
+    const calls = (phone: AuditInputs['phone'], removed: string[] = []) => auditPage(auditEvidence(REPORT, CALL), inputs({ phone, removed }), about).calls
+    expect(calls(LOG)).toMatchObject({ total: 60, missed: 14, period: 'week' })
+    expect(calls(null)).toBeNull()
+    expect(calls({ ...LOG!, total: null })).toBeNull()
+    expect(calls({ ...LOG!, missed: 0 })).toBeNull()
+    expect(calls({ ...LOG!, from: 'test', agreed: true })).toBeNull()
+    expect(calls(LOG, ['missed-calls'])).toBeNull()
+  })
+
+  it('works out calls won back the way the finding does, and nothing without both numbers', () => {
+    const page = auditPage(auditEvidence(REPORT, CALL), inputs({ phone: LOG }), about)
+    // 4 a week is 17 a month: 17 × 30% × $12,000.
+    expect(wonBack(page.calls!, 4)!.sum).toBe('17 × 30% × $12,000 = $61,200 a month')
+    expect(wonBack(page.calls!, 14)).toEqual(page.findings.find((f) => f.id === 'missed-calls')!.cost)
+    expect(wonBack(page.calls!, 0)).toBeNull()
+    const none = auditPage(auditEvidence(REPORT, null), inputs({ phone: LOG }), about).calls!
+    expect(none.worth).toBeNull()
+    expect(wonBack(none, 4)).toBeNull()
+  })
+
+  it('says when a price is covered, from the high end to the low, after the monthly price', () => {
+    // $5,200 a month is $1,200 a week.
+    expect(weeksToCover({ low: 5200, high: 5200 }, { price: 1500, monthly: null })).toEqual({ first: 2, last: 2 })
+    expect(weeksToCover({ low: 2600, high: 5200 }, { price: 2400, monthly: null })).toEqual({ first: 2, last: 4 })
+    expect(weeksToCover({ low: 100, high: 5350 }, { price: 1200, monthly: 150 })).toEqual({ first: 1, last: null })
+    expect(weeksToCover({ low: 100, high: 150 }, { price: 1200, monthly: 150 })).toBeNull()
+    expect(weeksToCover({ low: 5200, high: 5200 }, { price: null, monthly: 150 })).toBeNull()
+  })
+
+  it("compares only the owner's own numbers, and only with a published one", () => {
+    const compare = (report: Report, part: Partial<AuditInputs>, call: CallState | null = null) => auditPage(auditEvidence(report, call), inputs(part), about).compare
+    const dental = { ...REPORT, industry: 'Dental practice' }
+    expect(compare(dental, { rate: 0.4 })).toMatchObject([
+      { id: 'rate', theirs: 0.4, usual: 0.55, standing: 'behind', who: 'Dental Practice', source: expect.stringMatching(/^https:/) },
+      { id: 'site_speed', theirs: 5.2, usual: 2.5, standing: 'behind', source: 'https://web.dev/articles/lcp' },
+    ])
+    expect(compare(dental, {}, CALL)[0]).toMatchObject({ id: 'rate', theirs: 0.3 })
+    // Not given by the owner; no published number for roofing; taken off by the rep.
+    expect(compare(dental, {}).map((c) => c.id)).toEqual(['site_speed'])
+    expect(compare(REPORT, { rate: 0.4 }).map((c) => c.id)).toEqual(['site_speed'])
+    expect(compare(dental, { removed: ['site_speed'] })).toEqual([])
   })
 })

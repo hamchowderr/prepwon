@@ -71,6 +71,13 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   await owner.goto(link);
   await expect(owner.getByRole("heading", { level: 1 })).toHaveText("Where Ridge Roofing Co Can Lose Enquiries");
   await expect(owner).toHaveTitle("Your Lead Leak Audit From Deals Agency");
+  // The calls as a picture, and what winning some back is worth: 4 a week is 17 a month.
+  await expect(owner.getByRole("img", { name: "60 calls in one week, 14 of them missed" })).toBeVisible();
+  await expect(owner.getByText("17 × 30% × $12,000 = $61,200 a month")).toBeVisible();
+  await owner.getByRole("slider").press("ArrowRight");
+  await expect(owner.getByText("Win back 5 of the 14 missed calls")).toBeVisible();
+  await expect(owner.getByText("22 × 30% × $12,000 = $79,200 a month")).toBeVisible();
+  await expect(owner.getByRole("region", { name: "How You Compare" }).getByText("Slower than what Google counts as good.")).toBeVisible();
   // From the owner's own numbers: one amount. From an assumed share: a range.
   const answer = owner.getByRole("region", { name: "Getting An Answer" });
   await expect(answer.getByText("61 × 30% × $12,000 = $219,600 a month")).toBeVisible();
@@ -80,6 +87,7 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   const last = owner.getByRole("region", { name: "Fix This First" });
   await expect(last.getByText("Missed-Call Text Back")).toBeVisible();
   await expect(last.getByText("$1,500")).toBeVisible();
+  await expect(last.getByText("At 5 missed calls won back a week, that work adds up to this price in week 1.")).toBeVisible();
   await expect(last.getByText("This audit costs $500. Go ahead with the build within 30 days and it comes off the price.")).toBeVisible();
   // Every finding has a label and a source; nothing the rep took off or keeps to themselves is here.
   const findings = owner.getByRole("main").getByRole("listitem").filter({ has: owner.getByRole("heading", { level: 3 }) });

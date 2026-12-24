@@ -8,6 +8,7 @@
  */
 import type { CallState } from './call.ts'
 import { wasSaid } from './capacity.ts'
+import { type Comparison, type Standing, standing } from './comparisons.ts'
 import type { PricedService } from './followup.ts'
 import { money, percent } from './format.ts'
 import { RECOVERY } from './funnel.ts'
@@ -121,10 +122,30 @@ export type AuditFinding = {
 export type AuditFee = { amount: number; days: number }
 export type AuditFix = { serviceId: string; name: string; does: string | null; price: number | null; monthly: number | null; leak: { id: string; title: string } | null }
 
+/** The calls in the owner's log, for the picture of them. `rate` and `sale` are what a call won back is worked out from; null when either is not known. */
+export type AuditCalls = { total: number; missed: number; period: AuditPeriod; worth: { rate: AuditFactor; sale: AuditFactor } | null }
+
+/** One of their numbers beside a published one. */
+export type AuditComparison = {
+  id: string
+  name: string
+  unit: 'share' | 'seconds'
+  theirs: number
+  usual: number
+  better: Comparison['better']
+  standing: Standing
+  /** Who the other number comes from, and where to read it. */
+  who: string
+  source: string
+}
+
 export type AuditPage = {
   version: 1
   from: string
   to: { name: string; company: string }
+  /** Null without a phone log that has every call and the missed ones. */
+  calls: AuditCalls | null
+  compare: AuditComparison[]
   findings: AuditFinding[]
   notChecked: { name: string; looked: string }[]
   fix: AuditFix | null
@@ -147,7 +168,8 @@ const CHECKS = [
 ] as const satisfies { field: string; stage: AuditStage; name: string }[]
 
 const FIELDS: string[] = CHECKS.map((c) => c.field)
-/** Google counts the main content showing within this many seconds as good: https://web.dev/articles/lcp */
+const GOOD_SECONDS_SOURCE = 'https://web.dev/articles/lcp'
+/** Google counts the main content showing within this many seconds as good. */
 const GOOD_SECONDS = 2.5
 
 const positive = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
@@ -243,6 +265,32 @@ function monthly(n: number, period: AuditPeriod, name: string): AuditFactor {
   return { name, low: value, high: value, text: count(value), note: sum ? `${count(n)} in ${text} × ${sum}` : `${count(n)} in ${text}`, source: null }
 }
 
+const MISSED_A_MONTH = 'Missed Calls A Month'
+
+/** What answering `n` more of the missed calls is worth a month, worked out the way the finding's own cost is. */
+export function wonBack({ period, worth }: AuditCalls, n: number): AuditCost | null {
+  return worth && n > 0 ? costOf([monthly(n, period, MISSED_A_MONTH), worth.rate, worth.sale]) : null
+}
+
+/** "one week" and the like, for a sentence. */
+export const periodText = (period: AuditPeriod) => PERIODS[period].text
+
+/**
+ * The weeks in which work worth this much a month adds up to a one-time price,
+ * after any monthly price: `first` from the high end and `last` from the low.
+ * `last` is null when the low end never gets there. Null when neither does, or
+ * when there is no one-time price to add up to.
+ */
+export function weeksToCover(cost: Pick<AuditCost, 'low' | 'high'>, { price, monthly: fee }: Pick<AuditFix, 'price' | 'monthly'>): { first: number; last: number | null } | null {
+  if (!price) return null
+  const week = (amount: number) => {
+    const left = ((amount - (fee ?? 0)) * 12) / 52
+    return left > 0 ? Math.ceil(price / left) : null
+  }
+  const first = week(cost.high)
+  return first === null ? null : { first, last: week(cost.low) }
+}
+
 type Found = Omit<AuditFinding, 'cost' | 'needs'> & Partial<Pick<AuditFinding, 'cost' | 'needs'>>
 const finding = (f: Found): AuditFinding => ({ cost: null, needs: null, ...f })
 
@@ -279,9 +327,12 @@ function readLinks(f: ReportFact, name: string): Checked {
   }
 }
 
+/** How long the main content took to show, or null when the test gave no time. */
+const secondsIn = (f: ReportFact) => Number(/main content shows at ([\d.]+) s/.exec(linesOf(f.value)[0] ?? '')?.[1]) || null
+
 function readSpeed(f: ReportFact, name: string): Checked {
   const line = linesOf(f.value)[0] ?? ''
-  const seconds = Number(/main content shows at ([\d.]+) s/.exec(line)?.[1])
+  const seconds = secondsIn(f)
   if (!seconds) return { findings: [], notChecked: [{ name, looked: 'The speed test gave no time for the main content.' }] }
   const slow = seconds > GOOD_SECONDS
   return {
@@ -357,7 +408,7 @@ function ownerCounts(e: AuditEvidence, inputs: AuditInputs): AuditFinding[] {
     out.push(
       phone.from === 'test'
         ? finding({ ...base, title: 'Test Calls Nobody Answered', detail: `${of} test ${phone.total === 1 ? 'call' : 'calls'} went unanswered.`, source: test, needs: n ? TEST_NEEDS : null })
-        : finding({ ...base, title: 'Calls Nobody Got Back To', detail: `${of} ${(phone.total ?? n) === 1 ? 'call' : 'calls'} in ${PERIODS[phone.period].text} got no answer and no call back.`, source: log!, ...(n > 0 && costFrom(monthly(n, phone.period, 'Missed Calls A Month'), null, ['rate', 'sale'], e, inputs)) }),
+        : finding({ ...base, title: 'Calls Nobody Got Back To', detail: `${of} ${(phone.total ?? n) === 1 ? 'call' : 'calls'} in ${PERIODS[phone.period].text} got no answer and no call back.`, source: log!, ...(n > 0 && costFrom(monthly(n, phone.period, MISSED_A_MONTH), null, ['rate', 'sale'], e, inputs)) }),
     )
   } else out.push(ask('missed-calls', 'answer', 'Calls Nobody Got Back To', 'How many calls last week got no answer and no call back?', 'Your phone log shows this'))
 
@@ -442,9 +493,32 @@ function firstFix(findings: AuditFinding[], e: AuditEvidence, inputs: AuditInput
   return service ? { serviceId: service.id, name: service.name, does: service.does || null, price: service.price, monthly: service.monthly ?? null, leak: leak && { id: leak.id, title: leak.title } } : null
 }
 
+/** The picture of the calls. A handful of test calls is not one, and neither is a count without the calls it is out of. */
+function callsOf(e: AuditEvidence, inputs: AuditInputs): AuditCalls | null {
+  const { phone } = inputs
+  if (auditInputProblem(inputs) || phone?.from !== 'log' || !phone.total || !phone.missed) return null
+  const [rate, sale] = [numberFor('rate', e, inputs), numberFor('sale', e, inputs)]
+  return { total: phone.total, missed: phone.missed, period: phone.period, worth: rate && sale ? { rate, sale } : null }
+}
+
+/** Their own numbers beside published ones. A number we assumed for them is never compared, and an industry with no published number gets no row. */
+function compareOf(e: AuditEvidence, inputs: AuditInputs, kept: AuditFinding[]): AuditComparison[] {
+  const out: AuditComparison[] = []
+  const theirs = positive(inputs.rate) ? inputs.rate : e.rate?.value
+  const usual = e.usual?.rate
+  if (theirs && usual)
+    out.push({ id: 'rate', name: 'Enquiries That Become Customers', unit: 'share', theirs, usual: usual.value, better: 'higher', standing: standing(theirs, { usual: usual.value, better: 'higher' }), who: e.usual!.industry, source: usual.source })
+  const speed = kept.some((f) => f.id === 'site_speed') ? e.facts.find((f) => f.field === 'site_speed') : null
+  const seconds = speed && secondsIn(speed)
+  if (seconds)
+    out.push({ id: 'site_speed', name: 'Seconds Until Your Website Shows On A Phone', unit: 'seconds', theirs: seconds, usual: GOOD_SECONDS, better: 'lower', standing: seconds > GOOD_SECONDS ? 'behind' : 'ahead', who: 'Google’s guide to page speed', source: GOOD_SECONDS_SOURCE })
+  return out
+}
+
 /** The page the owner gets, without what the rep took off. */
 export function auditPage(e: AuditEvidence, inputs: AuditInputs, about: { from: string; to: AuditPage['to']; services: AuditService[]; fee: AuditFee | null }): AuditPage {
   const { findings, notChecked } = auditFindings(e, inputs)
   const kept = findings.filter((f) => !inputs.removed.includes(f.id))
-  return { version: 1, from: about.from, to: about.to, findings: kept, notChecked, fix: firstFix(kept, e, inputs, about.services), fee: about.fee }
+  const calls = kept.some((f) => f.id === 'missed-calls') ? callsOf(e, inputs) : null
+  return { version: 1, from: about.from, to: about.to, calls, compare: compareOf(e, inputs, kept), findings: kept, notChecked, fix: firstFix(kept, e, inputs, about.services), fee: about.fee }
 }

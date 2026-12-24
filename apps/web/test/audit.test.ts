@@ -1,6 +1,6 @@
-import { NO_AUDIT_INPUTS } from "@prepwon/domain";
+import { type AuditFinding, type AuditPage, NO_AUDIT_INPUTS } from "@prepwon/domain";
 import { describe, expect, it } from "vitest";
-import { fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
+import { fixCovers, fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
 import { loadAuditFee, saveAuditFee } from "@/lib/server/audit-fee";
 
 const form = toAuditForm(NO_AUDIT_INPUTS);
@@ -25,6 +25,21 @@ it("never says a stage nobody could check is fine", () => {
   expect(stageNote([{ leak: false, label: "ask" }, { leak: false, label: "confirmed" }])).toBe("A Question For You");
   expect(stageNote([{ leak: false, label: "confirmed" }])).toBe("No Leak Seen");
   expect(stageNote([{ leak: true, label: "assumed" }])).toBe("1 Leak To Look At");
+});
+
+it("says when the first fix covers its price, from the calls won back or from all its leak can cost", () => {
+  const factor = (n: number) => ({ name: "", low: n, high: n, text: String(n), note: "", source: null });
+  const calls: AuditPage["calls"] = { total: 64, missed: 9, period: "week", worth: { rate: factor(0.5), sale: factor(240) } };
+  const leak = (id: string, low: number, high: number) => ({ id, leak: true, cost: { low, high, text: `$${low} to $${high}`, sum: "", factors: [] } }) as unknown as AuditFinding;
+  const fix = (id: string, price: number | null, monthly: number | null) => ({ serviceId: "s", name: "", does: null, price, monthly, leak: { id, title: "" } });
+  const findings = [leak("missed-calls", 4680, 4680), leak("slow-replies", 312, 1030)];
+  // 3 a week is 13 a month: $1,560, less $150, is $325 a week.
+  expect(fixCovers({ calls, findings, fix: fix("missed-calls", 1200, 150) }, 3)).toEqual({ lead: "At 3 missed calls won back a week, that work covers the monthly price and adds up to the one-time price", when: "in week 4", weeks: { first: 4, last: 4 } });
+  expect(fixCovers({ calls, findings, fix: fix("slow-replies", 1200, null) }, 3)).toMatchObject({ when: "between week 6 and week 17" });
+  expect(fixCovers({ calls, findings, fix: fix("slow-replies", 1200, 400) }, 3)).toMatchObject({ when: "in week 9 at the earliest", weeks: { first: 9, last: null } });
+  expect(fixCovers({ calls, findings, fix: fix("slow-replies", 1200, 2000) }, 3)).toMatchObject({ when: "the monthly price", weeks: null });
+  expect(fixCovers({ calls, findings, fix: fix("missed-calls", null, 150) }, 3)).toMatchObject({ when: "$1,560 a month", weeks: null });
+  expect(fixCovers({ calls, findings: [], fix: fix("missed-calls", 1200, null) }, 3)).toBeNull();
 });
 
 describe("the audit fee", () => {
