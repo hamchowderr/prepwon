@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { CALL_ID, SCREEN_TOKEN } from "./api-stub";
-import { base, seedLiveCalls, signUp } from "./helpers";
+import { base, seedLiveCalls, signUp, watch } from "./helpers";
 
 const step = async () => {
   const res = await fetch(`${process.env.PREPWON_E2E_API}/__step`, { method: "POST" });
@@ -12,7 +12,7 @@ const noSideScroll = () => document.documentElement.scrollWidth <= window.innerW
 test("a recorded call replays through the rep's screen and the prospect sees only what they said", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  watch(page, errors);
   await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
 
   await page.goto(`${base()}/app/live/${CALL_ID}`);
@@ -25,6 +25,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   const screenUrl = await page.getByRole("link", { name: "Preview Their Screen" }).getAttribute("href");
   expect(screenUrl).toBe(`${base()}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}`);
   const prospect = await (await browser.newContext()).newPage();
+  watch(prospect, errors);
   await prospect.goto(screenUrl!);
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 

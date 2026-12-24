@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PreviewApi } from '../src/api.ts';
 import { previewApp } from '../src/app.ts';
 import { composioRoutes, exampleAccounts } from '../src/composio.ts';
-import { BAR, passOn, swapText } from '../src/proxy.ts';
+import { bar, passOn, swapText } from '../src/proxy.ts';
 
 const PUBLIC = 'https://preview.example';
 const dir = mkdtempSync(join(tmpdir(), 'prepwon-preview-app-'));
@@ -26,7 +26,7 @@ beforeAll(async () => {
   await control.migrate();
   writeFileSync(mailbox, '');
   const stub = new Hono();
-  stub.get('/page', (c) => c.html(`<html><body><a href="${webUrl}/app">Home</a></body></html>`));
+  stub.get('/page', (c) => c.html(`<html><body><a href="${webUrl}/app">Home</a></body></html>`, 200, { 'content-security-policy': "script-src 'nonce-YWJj+/0=' 'strict-dynamic'" }));
   stub.get('/moved', (c) => c.redirect(`${webUrl}/app`));
   stub.post('/echo', async (c) => c.json({ origin: c.req.header('origin'), forwarded: c.req.header('x-forwarded-host') ?? null, body: await c.req.text() }));
   web = serve({ fetch: stub.fetch, port: 0, hostname: '127.0.0.1' }) as Server;
@@ -57,7 +57,8 @@ describe('the proxy', () => {
 
   it('answers pages, redirects and forms as the public address, and adds the Preview box', async () => {
     const page = await passOn(new Request(`${PUBLIC}/page`), webUrl, PUBLIC);
-    expect(await page.text()).toBe(`<html><body><a href="${PUBLIC}/app">Home</a></body></html>${BAR}`);
+    expect(await page.text()).toBe(`<html><body><a href="${PUBLIC}/app">Home</a></body></html><script src="/preview/bar.js" async nonce="YWJj+/0="></script>`);
+    expect(bar(null)).toBe('<script src="/preview/bar.js" async></script>');
     expect(page.headers.get('x-robots-tag')).toContain('noindex');
     expect((await passOn(new Request(`${PUBLIC}/moved`), webUrl, PUBLIC)).headers.get('location')).toBe(`${PUBLIC}/app`);
     const form = await passOn(new Request(`${PUBLIC}/echo`, { method: 'POST', body: 'hi', headers: { origin: PUBLIC, 'x-forwarded-host': 'preview.example' } }), webUrl, PUBLIC);

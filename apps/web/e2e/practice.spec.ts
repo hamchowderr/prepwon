@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedBooking, seedPracticeCalls, seedProgress, seedProspects, signUp } from "./helpers";
+import { base, seedBooking, seedPracticeCalls, seedProgress, seedProspects, signUp, watch } from "./helpers";
 
 const fitsWindow = () => document.documentElement.scrollHeight <= window.innerHeight;
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
@@ -12,6 +12,8 @@ async function ready(page: Page, name = "Practice Agency") {
 }
 
 test("a rep practices a booked call from its report", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
   await ready(page);
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("link", { name: "Practice This Call" }).click();
@@ -54,6 +56,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
 
   await page.getByRole("button", { name: "Practice Again" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
+  expect(errors).toEqual([]);
 });
 
 test("the microphone a rep picks is used on the next call", async ({ page }) => {

@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
 import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
-import { base, seedBooking, seedCallsList, seedProspects, signUp } from "./helpers";
+import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "./helpers";
 
 /** Every field a report lists under The Business. */
 const FIELDS = [
@@ -392,7 +392,7 @@ async function forgetWebsite(company: string) {
 
 test("a guest with a personal email gets a report once the rep adds their website", async ({ page }) => {
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  watch(page, errors);
   const company = `Website Agency ${Date.now()}`;
   await signUp(page, `website-${Date.now()}@agency.example`, company);
   await seedBooking(company);

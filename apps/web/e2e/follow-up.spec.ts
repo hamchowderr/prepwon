@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
-import { base, seedPastCall, signUp } from "./helpers";
+import { base, seedPastCall, signUp, watch } from "./helpers";
 
 test("the rep writes, edits and sends the follow-up page; the prospect opens and accepts it", async ({ page, context }) => {
   test.setTimeout(90_000);
@@ -119,6 +119,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // The prospect: no sign-in, the rep's prices, and an accept.
   const prospect = await context.browser()!.newPage();
   await prospect.setViewportSize({ width: 390, height: 844 });
+  watch(prospect, errors);
   await prospect.goto(link!);
   await expect(prospect.getByRole("heading", { level: 1 })).toHaveText("Every call answered");
   await expect(prospect.getByText("$2,400").first()).toBeVisible();

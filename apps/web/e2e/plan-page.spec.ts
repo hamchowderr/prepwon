@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { base, seedPastCall, signUp } from "./helpers";
+import { base, seedPastCall, signUp, watch } from "./helpers";
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/plan-${name}.png`, fullPage: true });
@@ -37,7 +37,7 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   const link = await livePage(page);
   const p = await visit(browser, link, 1440);
   const errors: string[] = [];
-  p.on("pageerror", (e) => errors.push(e.message));
+  watch(p, errors);
 
   // Six of twenty empty; two filled at $450 each is $3,900 a month.
   await expect(p.getByRole("img", { name: /room for 20 jobs, 4 of them empty/ })).toBeVisible();
