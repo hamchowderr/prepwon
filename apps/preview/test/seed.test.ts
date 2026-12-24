@@ -65,7 +65,7 @@ it('gives every call a report whose problems and industry were found', async () 
 it('fills the Deals page with open, won and lost calls and one still to record', async () => {
   const stages = Object.fromEntries((await rows('SELECT stage, COUNT(*) AS n FROM deals GROUP BY stage')).map((r) => [r.stage, r.n]));
   expect(stages).toEqual({ open: 3, won: 4, lost: 2 });
-  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND b.starts_at < datetime('now', '-1 hour')")).toHaveLength(1);
+  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND datetime(b.starts_at) < datetime('now', '-1 hour')")).toHaveLength(1);
 });
 
 it('writes notes, a review and a follow-up page for the recorded calls', async () => {
@@ -86,7 +86,7 @@ it('takes the coming calls from the calendar, and only the sales calls', async (
   const [calendar] = await api.calendars.list(orgId, null);
   const events = await api.calendars.upcoming(orgId, calendar!);
   expect(events.length).toBeGreaterThan(10);
-  const coming = await rows("SELECT payload, cancelled_at FROM bookings WHERE starts_at > datetime('now')");
+  const coming = await rows("SELECT payload, cancelled_at FROM bookings WHERE datetime(starts_at) > datetime('now')");
   expect(coming.filter((b) => !b.cancelled_at).length).toBeGreaterThanOrEqual(4);
   expect(coming.filter((b) => b.cancelled_at)).toHaveLength(1);
 });
