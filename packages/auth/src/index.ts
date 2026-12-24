@@ -153,11 +153,9 @@ export {
   mailerFromEnv,
   mailSenderFromEnv,
   parseSender,
-  toSendMail,
   toSendMailer,
   type MailEnvOptions,
   type MailMessage,
   type SendMail,
-  type Sender,
   type ToSendClient,
 } from './mail.ts';

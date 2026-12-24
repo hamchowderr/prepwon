@@ -184,7 +184,6 @@ export const COLORS = [
   { id: "pink", label: "Pink", shades: ["oklch(59.2% 0.249 0.584)", "oklch(65.6% 0.241 354.308)", "oklch(71.8% 0.202 349.761)", "oklch(82.3% 0.12 346.018)", "oklch(89.9% 0.061 343.231)"] },
   { id: "rose", label: "Rose", shades: ["oklch(58.6% 0.253 17.585)", "oklch(64.5% 0.246 16.439)", "oklch(71.2% 0.194 13.428)", "oklch(81% 0.117 11.638)", "oklch(89.2% 0.058 10.001)"] },
 ] as const;
-export const CHART_SHADES = [600, 500, 400, 300, 200] as const;
 
 export const RADII = [
   { id: "none", label: "None" },

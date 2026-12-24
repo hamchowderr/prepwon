@@ -8,10 +8,12 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "check": "turbo run typecheck test"
+    "check": "npm run unused && turbo run typecheck test",
+    "unused": "fallow dead-code"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "fallow": "4.0.0",
     "turbo": "^2.11.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

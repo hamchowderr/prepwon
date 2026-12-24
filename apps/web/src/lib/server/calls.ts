@@ -168,12 +168,6 @@ export async function bookedCall(db: Client, bookingId: string, now: Date = new 
   return r ? toCall(r as Row, now) : null;
 }
 
-/** The call to show first: the next one coming up, else the latest past one, else null (the org has none yet). */
-export async function nextCall(db: Client, now: Date = new Date()): Promise<BookedCall | null> {
-  const { upcoming, past } = await bookedCalls(db, now, 1);
-  return upcoming[0] ?? past[0] ?? null;
-}
-
 /** How long before its start a call counts as live, and how long after. */
 export const LIVE_WINDOW = { beforeMs: 15 * 60 * 1000, afterMs: 2 * 60 * 60 * 1000 };
 

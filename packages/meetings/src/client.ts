@@ -26,10 +26,6 @@ export type CreateBotInput = {
   joinAt: Date
   /** Where Recall posts finalized utterances (transcript.data). */
   transcriptWebhookUrl: string
-  /** A page the bot shows as its camera, 1280x720. */
-  cameraPageUrl?: string
-  /** Posted to the meeting chat when the bot joins. */
-  joinMessage?: string
   metadata?: Record<string, string>
 }
 
@@ -205,25 +201,9 @@ export class RecallClient {
     return this.call('POST', '/bot/', createBotBody(input))
   }
 
-  getBot(botId: string): Promise<RecallBot> {
-    return this.call('GET', `/bot/${encodeURIComponent(botId)}/`)
-  }
-
   /** Removes a scheduled bot that has not started joining. */
   deleteBot(botId: string): Promise<unknown> {
     return this.call('DELETE', `/bot/${encodeURIComponent(botId)}/`)
-  }
-
-  leaveCall(botId: string): Promise<unknown> {
-    return this.call('POST', `/bot/${encodeURIComponent(botId)}/leave_call/`)
-  }
-
-  startCameraPage(botId: string, url: string): Promise<unknown> {
-    return this.call('POST', `/bot/${encodeURIComponent(botId)}/output_media/`, { camera: { kind: 'webpage', config: { url } } })
-  }
-
-  stopCameraPage(botId: string): Promise<unknown> {
-    return this.call('DELETE', `/bot/${encodeURIComponent(botId)}/output_media/`, { camera: true })
   }
 
   getRecording(recordingId: string): Promise<RecallRecording> {
@@ -284,7 +264,6 @@ export function createBotBody(input: CreateBotInput) {
     join_at: input.joinAt.toISOString(),
     metadata: input.metadata ?? {},
     automatic_leave: AUTOMATIC_LEAVE,
-    ...(input.joinMessage && { chat: { on_bot_join: { send_to: 'everyone', message: input.joinMessage, pin: true } } }),
     recording_config: {
       transcript: {
         // prioritize_accuracy delays transcripts by minutes; low latency is 1-3 s.
@@ -292,11 +271,6 @@ export function createBotBody(input: CreateBotInput) {
       },
       realtime_endpoints: [{ type: 'webhook', url: input.transcriptWebhookUrl, events: [...REALTIME_EVENTS] }],
     },
-    ...(input.cameraPageUrl && {
-      output_media: { camera: { kind: 'webpage', config: { url: input.cameraPageUrl } } },
-      // A webpage camera needs the bigger machine to render smoothly.
-      variant: { zoom: 'web_4_core', google_meet: 'web_4_core', microsoft_teams: 'web_4_core' },
-    }),
   }
 }
 
