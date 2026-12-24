@@ -98,6 +98,14 @@ describe('the owner of a practice call', () => {
     }
   })
 
+  it("does not guess a booked prospect's voice from the name", () => {
+    expect(practiceOwner(report(), usual)).not.toHaveProperty('voice')
+  })
+
+  it('is told to write words for speaking', () => {
+    expect(practicePrompt(practiceOwner(report(), usual))).toContain('Everything you write is spoken aloud')
+  })
+
   it('drops braces and line breaks that came from a website', () => {
     const owner = practiceOwner(report({ prospect: { name: '{{x}}\nAda', email: '', website: '' } }), usual)
     expect(practiceOpening(owner)).toMatch(/^Hi, this is x Ada\. /)
@@ -172,7 +180,7 @@ describe('an owner made up from an industry', () => {
         const owner = industryOwner(id, 'busy', { random: () => r })
         expect(owner).toMatchObject({ industry: name, manner: 'busy' })
         const [first, ...last] = owner.name.split(' ')
-        expect(MADE_UP.first).toContain(first)
+        expect(MADE_UP.first[owner.voice!]).toContain(first)
         expect(MADE_UP.last).toContain(last.join(' '))
         expect(MADE_UP.business).toContain(owner.business.slice(0, -trade.length - 1))
         const usual = talk.problems.find((p) => p.problem === owner.problem.text)!

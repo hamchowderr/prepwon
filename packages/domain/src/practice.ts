@@ -42,9 +42,16 @@ export const PRACTICE_INDUSTRIES = [
 
 export type PracticeIndustry = (typeof PRACTICE_INDUSTRIES)[number]['id']
 
-/** Invented for practice, so an owner is never a real person or company. */
+/** The voices an owner can have. */
+export const PRACTICE_VOICES = ['female', 'male'] as const
+export type PracticeVoice = (typeof PRACTICE_VOICES)[number]
+
+/** Invented for practice, so an owner is never a real person or company. Each first name comes with the voice that says it. */
 export const MADE_UP = {
-  first: ['Alma', 'Bram', 'Corin', 'Delia', 'Emmett', 'Greta', 'Idris', 'Jonah', 'Lena', 'Maren', 'Nico', 'Petra', 'Rosa', 'Silas', 'Tova', 'Wes'],
+  first: {
+    female: ['Alma', 'Delia', 'Greta', 'Lena', 'Maren', 'Petra', 'Rosa', 'Tova'],
+    male: ['Bram', 'Corin', 'Emmett', 'Idris', 'Jonah', 'Nico', 'Silas', 'Wes'],
+  },
   last: ['Ambrell', 'Corvane', 'Dellwick', 'Fennimar', 'Hallorby', 'Jessamont', 'Kestrow', 'Lindgrave', 'Marlowick', 'Ostrander-Vale', 'Pellowby', 'Quillfeather'],
   business: ['Brindlemarrow', 'Dunmarrick', 'Fernhollow Reach', 'Halverlyn', 'Larkenbury', 'Mosswick Lane', 'Pinderfield', 'Quillhamber', 'Tarrowmede', 'Wexlerby'],
 } as const
@@ -65,6 +72,8 @@ export const PRACTICE_VOICE_PATHS = { begin: '/practice/voice/begin', finish: '/
 export interface PracticeBrief {
   prompt: string
   opening: string
+  /** Null for a booked prospect: a name does not say how someone sounds. */
+  voice: PracticeVoice | null
 }
 
 /** A finished call as the voice worker sends it. `at` is seconds from the start. */
@@ -116,6 +125,8 @@ export interface PracticeOwner {
   guarded?: Lever
   /** What this owner says instead of yes, once. Calls saved before this have none. */
   pushback?: PushbackKind
+  /** The voice of a made-up owner. A booked prospect has none, and neither do calls saved before this. */
+  voice?: PracticeVoice
 }
 
 /** Rounds to two figures, because an owner says "about 60 a month", not 63.7. */
@@ -177,10 +188,11 @@ export function industryOwner(
   const { words, putsOff } = INDUSTRY_TALK[id]!
   const { stage, problem, ask, scene } = pick(practiceProblems(id).filter((p) => p.problem !== last))
   const { numbers: own, ...told } = scene ?? {}
+  const voice = pick(PRACTICE_VOICES)
   // Keeping customers shows in how often one buys.
   const lever = stage === 'stay' ? 'tx' : stage
   return {
-    name: `${pick(MADE_UP.first)} ${pick(MADE_UP.last)}`,
+    name: `${pick(MADE_UP.first[voice])} ${pick(MADE_UP.last)}`,
     business: `${pick(MADE_UP.business)} ${trade}`,
     industry: name,
     manner,
@@ -190,6 +202,7 @@ export function industryOwner(
     ...(scene && { scene: told as Omit<OwnerScene, 'numbers'> }),
     ...(own && { counts: own.counts }),
     pushback: pick(PUSHBACK_KINDS),
+    voice,
   }
 }
 
@@ -252,6 +265,14 @@ export function practicePrompt(owner: PracticeOwner): string {
         `What is behind it, told only if the rep asks: ${pushback.behind}`,
         'If the rep asks what you mean and answers that, let it go. If they argue or press you, stay unconvinced. Raise no other objection to buying.',
       ].join('\n'),
+    [
+      'How you talk. Everything you write is spoken aloud, so write it the way people say it, not the way they write it:',
+      '- Use contractions and plain words. Half sentences are fine. Never use lists, headings or dashes.',
+      '- React to what the rep just said before you answer it, and start each reply differently from your last one.',
+      '- Now and then, use a filler such as "um" or "I mean", or start a sentence again when you are working something out. Most replies need none.',
+      '- Do not repeat the question back, thank the rep for asking, or end each reply with a question of your own.',
+      '- Stay even most of the time, and let your feelings show where the subject matters to you.',
+    ].join('\n'),
     [
       'Rules:',
       '- Speak like a business owner in a meeting they set up: one to three short sentences at a time.',
