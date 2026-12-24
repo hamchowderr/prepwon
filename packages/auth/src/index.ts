@@ -16,6 +16,7 @@ import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { getMigrations } from 'better-auth/db/migration';
 import { emailOTP } from 'better-auth/plugins';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 
 export type SendCode = (email: string, code: string) => Promise<void>;
 
@@ -34,6 +35,8 @@ export interface AuthOptions {
    * Emails reach it trimmed and lower-cased.
    */
   canSignIn?: (email: string) => Promise<boolean>;
+  /** How many sign-in codes one email address may be sent in an hour. Default `CODES_PER_HOUR`. */
+  codesPerHour?: number;
 }
 
 /** The error code a refused new email gets, so the sign-in page can offer the waitlist. */
@@ -41,6 +44,17 @@ export const BETA_WAITLIST = 'BETA_WAITLIST';
 const REFUSED_MESSAGE = 'prepwon is in a closed beta. Join the waitlist and we will email you when your spot opens.';
 
 const refused = () => APIError.from('FORBIDDEN', { code: BETA_WAITLIST, message: REFUSED_MESSAGE });
+
+/** The error code when an email has had its codes for the hour. */
+export const TOO_MANY_CODES = 'TOO_MANY_CODES';
+/** How many sign-in codes one email address may be sent in an hour. */
+export const CODES_PER_HOUR = 5;
+
+const tooManyCodes = () =>
+  APIError.from('TOO_MANY_REQUESTS', {
+    code: TOO_MANY_CODES,
+    message: 'We already sent several codes to this email. Use the newest one, or try again in an hour.',
+  });
 
 export const CODE_LENGTH = 6;
 export const CODE_TTL_SECONDS = 10 * 60;
@@ -52,6 +66,8 @@ function authConfig(options: AuthOptions) {
   const onSendError =
     options.onSendError ?? ((error, email) => console.error(`[AUTH] Sign-in code to ${email} was not sent`, error));
   const { canSignIn } = options;
+  // Counted in this server's memory: a restart starting the counts again is harmless.
+  const codes = new RateLimiterMemory({ points: options.codesPerHour ?? CODES_PER_HOUR, duration: 3600 });
   return {
     appName: 'Prepwon',
     baseURL: options.baseURL,
@@ -66,12 +82,17 @@ function authConfig(options: AuthOptions) {
     hooks: {
       // Runs before a code is made, so a refused email is never sent one.
       before: createAuthMiddleware(async (ctx) => {
-        if (!canSignIn || ctx.path !== '/email-otp/send-verification-otp') return;
+        if (ctx.path !== '/email-otp/send-verification-otp') return;
         const body = ctx.body as { email?: unknown; type?: unknown } | undefined;
         if (body?.type !== 'sign-in' || typeof body.email !== 'string') return;
         const email = body.email.trim().toLowerCase();
-        if (await ctx.context.internalAdapter.findUserByEmail(email)) return;
-        if (!(await canSignIn(email))) throw refused();
+        if (canSignIn && !(await ctx.context.internalAdapter.findUserByEmail(email)) && !(await canSignIn(email))) {
+          throw refused();
+        }
+        // The same answer whether or not the address has an account.
+        await codes.consume(email).catch(() => {
+          throw tooManyCodes();
+        });
       }),
     },
     databaseHooks: {

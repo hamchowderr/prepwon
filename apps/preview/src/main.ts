@@ -55,6 +55,8 @@ const web = spawn(process.execPath, ['server.js'], {
     SITE_ICON_URL: apiUrl,
     PREPWON_SIGN_UPS: 'waitlist',
     PREPWON_ADMIN_EMAILS: EXAMPLE_USER.email,
+    // Every visitor signs in as the one example user.
+    PREPWON_CODES_PER_HOUR: '10000',
     ...composioEnv(apiUrl),
   },
 });

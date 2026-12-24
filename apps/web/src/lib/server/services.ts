@@ -42,6 +42,7 @@ export async function startServices(env: Env = process.env, sendCode?: SendCode,
       baseURL: config.baseURL,
       sendCode: send,
       canSignIn: config.signUps === "open" ? undefined : (email) => beta.canSignIn(email, config.adminEmails),
+      codesPerHour: config.codesPerHour,
     };
     await migrateAuth(options);
     return { config, control, auth: createAuth(options), sendMail: mail, beta };
