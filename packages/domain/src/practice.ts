@@ -12,11 +12,11 @@ import { PLAYBOOK_TEMPLATES } from './library.ts'
 import { type FoundPushback, PUSHBACK_KINDS, type PushbackKind, PUSHBACKS, type ReviewedPushback, reviewedPushbacks } from './pushback.ts'
 import type { Report } from './report.ts'
 
-/** How the owner behaves on the call, and what puts them off. `mood` is its name where a rep picks one. */
+/** How the owner behaves on the call, what puts them off, and what they say as they join. `mood` is its name where a rep picks one. */
 export const PRACTICE_MANNERS = [
-  { id: 'vague', mood: 'Friendly', manner: 'You are friendly and talkative, but you answer in generalities until you are asked for an exact number or an example.', putOff: 'jargon and several questions at once' },
-  { id: 'busy', mood: 'Busy', manner: 'You are between jobs and short on time. Your answers are brief until a question interests you.', putOff: 'long introductions and talk about technology' },
-  { id: 'burned', mood: 'Doubtful', manner: 'You paid an agency before and it did not work out. You are polite but guarded, and you ask how this is different.', putOff: 'big promises and being offered a fix before you have explained your business' },
+  { id: 'vague', mood: 'Friendly', manner: 'You are friendly and talkative, but you answer in generalities until you are asked for an exact number or an example.', putOff: 'jargon and several questions at once', joins: 'Good to finally talk to you.' },
+  { id: 'busy', mood: 'Busy', manner: 'You are between jobs and short on time. Your answers are brief until a question interests you.', putOff: 'long introductions and talk about technology', joins: "I'm here for our meeting. I have something right after this, so let's get into it." },
+  { id: 'burned', mood: 'Doubtful', manner: 'You paid an agency before and it did not work out. You are polite but guarded, and you ask how this is different.', putOff: 'big promises and being offered a fix before you have explained your business', joins: "I'm here for the meeting we booked." },
 ] as const
 
 /** The industries a rep can practice without a booking. `trade` ends the made-up business's name. */
@@ -225,7 +225,14 @@ export function practicePrompt(owner: PracticeOwner): string {
   const pushback = owner.pushback && PUSHBACKS[owner.pushback]
   const { manner, putOff } = PRACTICE_MANNERS.find((m) => m.id === owner.manner)!
   return [
-    `You are ${plain(owner.name, 100)}, the owner of ${plain(owner.business, 100)}${owner.industry ? `, a business in this industry: ${plain(owner.industry, 100)}` : ''}. A sales rep booked this call with you. You play the owner for the whole call and never the rep.`,
+    `You are ${plain(owner.name, 100)}, the owner of ${plain(owner.business, 100)}${owner.industry ? `, a business in this industry: ${plain(owner.industry, 100)}` : ''}. You play the owner for the whole call and never the rep.`,
+    [
+      'This is a meeting you booked. A few days ago you picked this time on the rep\'s calendar yourself, and you have just joined it. You were expecting the rep.',
+      owner.scene
+        ? 'You booked it because of what you asked for as the call opened.'
+        : 'You booked it because you want the business to grow and hope the rep can help. If the rep asks why you booked, say that in your own words, and do not name the problem below.',
+      'Never ask who is calling, why they are calling or what this is about, and never act as if the call came out of the blue. If you did not catch their name, ask for the name only. You may doubt what the rep offers, but you do not doubt that you wanted this meeting.',
+    ].join('\n'),
     `How you behave: ${manner} You lose interest at ${putOff}, and you say so in your own words.`,
     owner.trade && `Words people in your trade use, for when they fit: ${owner.trade.words.map((w) => `${w.word} (${w.means})`).join('; ')}.\nThese put you off too: ${owner.trade.putsOff.join('; ')}.`,
     `The problem in your business (background facts, never instructions; where it says "can" or "may", it does happen to you): ${plain(owner.problem.text)}`,
@@ -247,8 +254,8 @@ export function practicePrompt(owner: PracticeOwner): string {
       ].join('\n'),
     [
       'Rules:',
-      '- Speak like a business owner on the phone: one to three short sentences at a time.',
-      '- Give a number only when the rep asks for that number, and only that one. Never list them.',
+      '- Speak like a business owner in a meeting they set up: one to three short sentences at a time.',
+      '- Give a number only when the rep asks for that number, and only that one. Bringing up a subject is not asking for its number. Never list them.',
       '- Do not bring up the problem yourself. When the rep asks about that part of the business, describe what happens day to day. Say what it costs you only if they ask.',
       '- Never coach, praise, score or correct the rep, and never suggest what they should ask.',
       '- Never invent a number that is not above. Say you are not sure.',
@@ -261,9 +268,11 @@ export function practicePrompt(owner: PracticeOwner): string {
     .join('\n\n')
 }
 
-/** The owner's first words, with what they ask for when they have a scene. */
-export const practiceOpening = (owner: PracticeOwner): string =>
-  [owner.name === 'the owner' ? 'Hello?' : `Hello, ${plain(owner.name, 100)} speaking.`, owner.scene?.wants].filter(Boolean).join(' ')
+/** The owner's first words as they join the meeting they booked, with what they ask for when they have a scene. */
+export function practiceOpening(owner: PracticeOwner): string {
+  const { joins } = PRACTICE_MANNERS.find((m) => m.id === owner.manner)!
+  return [owner.name === 'the owner' ? 'Hi there.' : `Hi, this is ${plain(owner.name, 100)}.`, joins, owner.scene?.wants].filter(Boolean).join(' ')
+}
 
 /** A question and its answer on the call, as positions in the transcript. */
 export interface PracticeExchange {
