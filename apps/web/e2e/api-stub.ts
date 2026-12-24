@@ -234,6 +234,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // Reps' calendars: the sign-in page is this stub's own, standing in for Google's.
   const calendars = new Map<string, { id: string; userId: string; mine: boolean; platform: string; email: string; status: string }[]>();
   // Composio's connected accounts, for the CRM and payment sign-ins.
+  const held = new Map<string, { user: string; config: string }>();
   let accounts: { id: string; user: string; config: string; since: string }[] = [];
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
@@ -300,12 +301,23 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     // Composio: list, sign in (this stub's own page, which comes straight back) and disconnect.
     if (url.pathname === "/__composio-signin") {
       const q = (k: string) => url.searchParams.get(k) ?? "";
-      accounts.push({ id: `ca_${accounts.length}_${Date.now()}`, user: q("user"), config: q("config"), since: new Date().toISOString() });
-      res.writeHead(302, { location: q("callback") });
+      // Held until the app says who came back, as Composio does for a project with a verifier address.
+      const session = `sess_${held.size}_${Date.now()}`;
+      held.set(session, { user: q("user"), config: q("config") });
+      res.writeHead(302, { location: `${appUrl}/app/connections/verify?session_uri=${session}` });
       return res.end();
     }
     const composio = url.pathname.match(/^\/api\/v3(?:\.\d+)?\/connected_accounts(?:\/([^/]+))?$/);
     if (composio) {
+      if (req.method === "POST" && composio[1] === "complete_auth") {
+        const b = JSON.parse(body) as { session_uri: string; user_id: string };
+        const waiting = held.get(b.session_uri);
+        held.delete(b.session_uri);
+        if (waiting?.user !== b.user_id) return send(400, { error: { message: "mismatch", code: 1, slug: "mismatch", status: 400 } });
+        const id = `ca_${accounts.length}_${Date.now()}`;
+        accounts.push({ id, ...waiting, since: new Date().toISOString() });
+        return send(200, { connected_account_id: id, toolkit_slug: waiting.config.slice(3) });
+      }
       if (req.method === "POST") {
         const b = JSON.parse(body) as { auth_config_id: string; user_id: string; callback_url: string };
         const q = new URLSearchParams({ user: b.user_id, config: b.auth_config_id, callback: b.callback_url });

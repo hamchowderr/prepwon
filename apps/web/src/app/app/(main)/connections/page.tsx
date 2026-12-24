@@ -73,6 +73,8 @@ const PROVIDER_FAILED: Notice = {
   text: "That didn't work: the connection service didn't answer. Try again in a minute; if it keeps failing, tell your Prepwon contact.",
 };
 
+const UNFINISHED: Notice = { tone: "warn", text: "That sign-in did not finish. Choose Connect again, and finish it in this browser." };
+
 /** What a sign-in or a change that just came back did, in words. */
 function noticeFor(params: Record<string, string | string[] | undefined>, states: ConnectionState[]): Notice | null {
   const one = (k: string) => (typeof params[k] === "string" ? (params[k] as string) : "");
@@ -82,6 +84,7 @@ function noticeFor(params: Record<string, string | string[] | undefined>, states
   if (one("calendar")) return CALENDAR_RESULT[one("calendar")] ?? null;
   // A member's refused change needs no notice: the page already says only owners connect tools.
   if (one("error") === "fluentcrm") return { tone: "warn", text: fluentCrmFailed(one("why")) };
+  if (one("error") === "unfinished") return UNFINISHED;
   if (one("error")) return one("error") === "owner" ? null : PROVIDER_FAILED;
   const back = states.find((s) => s.provider === one("back"));
   if (!back) return null;

@@ -7,7 +7,7 @@ import { type ChatStep, isChatPlatform, removeChatChannel, startChatConnect } fr
 import { FluentCrmError } from "@prepwon/crm";
 import { subAccountStore } from "@prepwon/db";
 import { fluentCrmFailed } from "@/lib/fluentcrm-words";
-import { checkHighLevel, composioFromEnv, connectLink, crmStates, disconnect, isProvider } from "@/lib/server/connections";
+import { checkHighLevel, composioFromEnv, CONNECT_COOKIE, CONNECT_MINUTES, connectLink, crmStates, disconnect, isProvider } from "@/lib/server/connections";
 import { APPROVE_MINUTES, disconnectFluentCrm, FLUENTCRM_BACK, FLUENTCRM_COOKIE, startFluentCrm } from "@/lib/server/fluentcrm";
 import { fluentCrmSetup } from "@/lib/server/fluentcrm-setup";
 import { services } from "@/lib/server/services";
@@ -27,6 +27,14 @@ export async function connectTool(form: FormData): Promise<void> {
     console.error(`[connections] Connect link for ${provider} failed`, error);
     redirect(`/app/connections?error=${provider}`);
   }
+  (await cookies()).set(CONNECT_COOKIE, provider, {
+    httpOnly: true,
+    // Lax: it must come along when the owner returns from the tool's sign-in.
+    sameSite: "lax",
+    secure: config.baseURL.startsWith("https:"),
+    path: "/app/connections",
+    maxAge: CONNECT_MINUTES * 60,
+  });
   redirect(url);
 }
 
