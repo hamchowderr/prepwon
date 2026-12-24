@@ -26,6 +26,7 @@ test("notes written after a call show on its report, and the notice links there"
   // The same things practice looks for, with both results side by side.
   const review = page.getByRole("region", { name: "Real Call Review" });
   await expect(review.getByText("3 of 5 numbers · Rep spoke 41% of the words")).toBeVisible();
+  await expect(review.getByText("1 Pushback", { exact: true })).toBeVisible();
   // The four parts are short cards, two by two: each row starts and ends together.
   await page.setViewportSize({ width: 1440, height: 900 });
   const cards = await Promise.all(["Call Outcome", "Follow-Up Page", "Call Notes", "Real Call Review"].map(async (title) => (await page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }).boundingBox())!));
@@ -47,6 +48,7 @@ test("notes written after a call show on its report, and the notice links there"
   await expect(row("Problem · Average Sale").getByLabel("Not covered in practice")).toBeVisible();
   await expect(row("Repeat Purchases").getByText("“How many times does a customer buy from you in a year?”")).toBeVisible();
   await expect(row("Next Step").getByLabel("Found in practice")).toBeVisible();
+  await expect(row("Someone Else Decides")).toContainText("Owner: “I would have to ask my brother, he owns half of it.”Rep: No reply to it.Ask back:");
 
   const shots = process.env.SHOTS_DIR;
   for (const width of [1440, 768, 360]) {
@@ -111,9 +113,9 @@ test("a recorded call plays from its report, and from a quote's moment", async (
   await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
   await expect(sound).toHaveCount(0);
   await review.getByRole("button", { name: "Read What Was Said" }).click();
-  // The player moves beside the quotes. Only the quote whose line is known has a moment.
+  // The player moves beside the quotes. Only a quote whose line is known has a moment.
   await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
-  await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(1);
+  await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(2);
   await said.getByRole("button", { name: "Hear It · 0:04" }).click();
   await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(4);
   await sound.evaluate((a: HTMLAudioElement) => a.pause());

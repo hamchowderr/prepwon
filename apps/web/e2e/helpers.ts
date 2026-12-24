@@ -155,6 +155,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
         ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
       ],
       nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
+      pushbacks: [{ kind: "decider", line: 1, owner: "I would have to ask my brother, he owns half of it.", rep: null }],
     };
     const lines = [
       { speaker: "Rep", rep: true, text: "How many calls do you get in a month?", at: 4 },
@@ -558,6 +559,7 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
       ],
       problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
       nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },
+      pushbacks: [{ kind: "email", line: 3, owner: "Can you just send me an email?", rep: "What should it cover?" }],
     };
     const said = (rep: boolean, text: string, at: number) => ({ speaker: rep ? "You" : "Robin Example", text, at, rep });
     const transcript = JSON.stringify([

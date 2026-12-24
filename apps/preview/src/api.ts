@@ -234,6 +234,7 @@ export function practiceLines(owner: PracticeOwner) {
       said: Object.fromEntries(LEVERS.flatMap((l) => (l in said ? [[l, { value: 0, quote: said[l as keyof typeof said] }]] : []))),
     },
     'You',
+    owner.pushback,
   ).map(({ rep, text, at }) => ({ rep, text, at: at * 2 }));
 }
 

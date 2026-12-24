@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -33,6 +33,9 @@ export const extractionSchema = z.object({
     .nullable()
     .describe('The weakest lever, only when the prospect describes a concrete problem with it. Null otherwise.'),
   moneyQuestion: z.string().nullable().describe('The exact line, if the prospect just asked what a fix is worth or would cost. Null otherwise.'),
+  pushbacks: z
+    .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
+    .describe('Each time the PROSPECT held back from agreeing in the newest lines. Empty if they did not.'),
   step: z
     .number()
     .int()
@@ -66,6 +69,10 @@ Rules:
   When they say how much is taken, or give only a share, leave empty out and ask for the count.
 - A share said per month goes in leaveMonthly as said. Never turn it into a yearly share yourself.
 - Never invent a number. If unsure, leave it out.
+- A pushback is the prospect holding back from buying or from a next step. Its kinds:
+${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
+  Its quote must be the prospect's exact words, copied from the transcript. A plain question, a detail about the business, or asking
+  what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
 - The next question fills the most important gap for the current step. Before all five numbers are in, ask for the
   missing one that matters most. When customers keep buying (members, patients, tenants, plans, regular visits), also ask
   how many customers they have today and how many stay each year. Skip both when customers buy once.

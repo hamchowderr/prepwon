@@ -14,6 +14,7 @@ it.each(BUSINESSES.map((b) => [b.company, b] as const))('finds every question ag
   for (const p of b.problems) expect(lines[found.ask(p.ask)!.owner]!.text).toBe(p.answer);
   expect(lines[found.problem!.owner]!.text).toBe(b.problems.at(-1)!.answer);
   expect(found.nextStep).not.toBeNull();
+  expect(found.pushbacks).toEqual([{ kind: 'think', owner: expect.any(Number), rep: expect.any(Number) }]);
 });
 
 it('reads a live call as it is said: the step moves on and the next question is one not asked yet', () => {
@@ -25,7 +26,7 @@ it('reads a live call as it is said: the step moves on and the next question is 
   expect(early.numbers).toEqual([{ lever: 'leads', value: 960, quote: b.said.leads!.quote }]);
   expect(early.askNext!.question).toBe(NUMBER_QUESTIONS.conv);
   const all = readLines(b, lines, half, lines.length);
-  expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me') });
+  expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me'), pushbacks: [{ kind: 'think' }] });
 });
 
 it('puts calls on working days', () => {

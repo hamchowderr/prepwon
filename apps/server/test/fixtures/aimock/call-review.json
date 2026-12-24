@@ -6,7 +6,7 @@
         "systemMessage": "You read a sales call between a rep and a business owner"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"leads\", \"rep\": 0, \"owner\": 9}], \"problems\": [{\"problem\": 0, \"rep\": 0, \"owner\": 1}], \"nextStep\": null}"
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"rep\": 0, \"owner\": 9}], \"problems\": [{\"problem\": 0, \"rep\": 0, \"owner\": 1}], \"nextStep\": null, \"pushbacks\": []}"
       }
     }
   ]

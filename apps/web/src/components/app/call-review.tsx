@@ -1,7 +1,7 @@
 "use client";
 
 import type { Line, PracticeReview } from "@prepwon/domain";
-import { CircleCheck, CircleDashed, Minus } from "lucide-react";
+import { CircleCheck, CircleDashed, MessageCircleQuestionMark, Minus } from "lucide-react";
 import { useState } from "react";
 import { runCallReviewAgain } from "@/app/app/(main)/report/[bookingId]/actions";
 import { callReviewRows } from "@/lib/call-review";
@@ -9,6 +9,7 @@ import { numbersFound, quotedAt } from "@/lib/practice";
 import type { CallNotes } from "@/lib/server/call-notes";
 import { cn } from "@/lib/utils";
 import { primaryAction, Panel, PanelHead, secondaryAction } from "./parts";
+import { PushbackWords } from "./pushbacks";
 import { PlayMoment, RealCallPlayer } from "./real-call-sound";
 import { Refresh } from "./refresh";
 import { SidePanel } from "./side-panel";
@@ -65,6 +66,7 @@ export function CallReviewPanel({
     );
   const columns = practice ? "grid-cols-[minmax(0,1fr)_4rem_4rem]" : "grid-cols-[minmax(0,1fr)_4rem]";
   const rows = callReviewRows(content, practice);
+  const pushbacks = content.pushbacks ?? [];
   const marks = (r: (typeof rows)[number]) => (
     <>
       {practice && <Mark found={r.practiced} where="in practice" />}
@@ -98,6 +100,12 @@ export function CallReviewPanel({
                 {r.title}
               </li>
             ))}
+            {pushbacks.length > 0 && (
+              <li className="flex items-center gap-2 border-t border-pw-line py-1.5 text-sm text-pw-ink">
+                <MessageCircleQuestionMark className="size-5 flex-none text-pw-ink2" aria-hidden="true" />
+                {pushbacks.length === 1 ? "1 Pushback" : `${pushbacks.length} Pushbacks`}
+              </li>
+            )}
           </ul>
         </div>
         <SidePanel
@@ -143,6 +151,22 @@ export function CallReviewPanel({
               })}
             </ul>
           </div>
+          {pushbacks.length > 0 && (
+            <section aria-labelledby="pushbacks-title">
+              <h3 id="pushbacks-title" className="m-0 pb-2 text-base font-extrabold text-pw-ink">
+                When They Pushed Back
+              </h3>
+              <ul className="m-0 list-none p-0">
+                {pushbacks.map((p) => (
+                  <li key={p.line} className="border-t border-pw-line py-3">
+                    <PushbackWords pushback={p} rep="Rep">
+                      {lines[p.line] && <PlayMoment at={lines[p.line]!.at} />}
+                    </PushbackWords>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </SidePanel>
       </div>
     </Panel>

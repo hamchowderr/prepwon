@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { orgLibrary } from '@prepwon/db';
-import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
+import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, PUSHBACK_KINDS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
 import { AccessToken, EgressStatus, type EncodedFileOutput, EncodedFileType, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -184,6 +184,7 @@ describe('practice with no booking', () => {
     const owner = JSON.parse(String(call!.owner)) as PracticeOwner;
     // The browser learns who it is calling, and nothing about what they hide.
     expect(body.owner).toEqual({ name: owner.name, business: owner.business });
+    expect(PUSHBACK_KINDS).toContain(owner.pushback);
     expect(owner).toMatchObject({ industry: name, manner: 'burned' });
     expect(INDUSTRY_TALK[id]!.problems.map((p) => p.problem)).toContain(owner.problem.text);
     const { room } = await begin(t, Promise.resolve(res));
@@ -347,6 +348,7 @@ describe('the review after a practice call', () => {
     expect(review.problem).toMatchObject({ text: PROBLEM, found: { rep: said[3]![1], owner: said[4]![1] } });
     expect(review.problem.question).toBeTruthy();
     expect(review.nextStep).toEqual({ rep: said[6]![1], owner: said[5]![1] });
+    expect(review.pushbacks).toEqual([{ kind: 'email', line: 5, owner: said[5]![1], rep: said[6]![1] }]);
   });
 
   it('works the same for a call with no booking', async () => {
@@ -371,7 +373,7 @@ describe('the review after a practice call', () => {
   });
 
   it('can be run again after it failed, by the rep or an owner only', async () => {
-    const generate = vi.fn().mockRejectedValueOnce(new Error('model down')).mockResolvedValue({ object: { numbers: [], problem: null, nextStep: null } });
+    const generate = vi.fn().mockRejectedValueOnce(new Error('model down')).mockResolvedValue({ object: { numbers: [], problem: null, nextStep: null, pushbacks: [] } });
     const t = await setup({ reader: { generate } as unknown as PracticeReader });
     const id = await run(t);
     await settled(t, 'failed');
@@ -392,7 +394,7 @@ describe('the review after a practice call', () => {
   });
 
   it('can be run again when a restart cut it off, but not while it is being written', async () => {
-    const generate = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue({ object: { numbers: [], problem: null, nextStep: null } });
+    const generate = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue({ object: { numbers: [], problem: null, nextStep: null, pushbacks: [] } });
     const t = await setup({ reader: { generate } as unknown as PracticeReader });
     const id = await run(t);
     expect((await t.rerun(id)).status).toBe(409);

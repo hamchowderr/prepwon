@@ -6,7 +6,7 @@
         "systemMessage": "You read a practice sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"leads\", \"rep\": 1, \"owner\": 2}, {\"lever\": \"sale\", \"rep\": 5, \"owner\": 40}], \"problem\": {\"rep\": 3, \"owner\": 4}, \"nextStep\": {\"rep\": 6, \"owner\": 5}}"
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"rep\": 1, \"owner\": 2}, {\"lever\": \"sale\", \"rep\": 5, \"owner\": 40}], \"problem\": {\"rep\": 3, \"owner\": 4}, \"nextStep\": {\"rep\": 6, \"owner\": 5}, \"pushbacks\": [{\"kind\": \"email\", \"owner\": 5, \"rep\": 6}]}"
       }
     }
   ]
