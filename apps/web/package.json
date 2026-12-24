@@ -39,11 +39,11 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
+    "@libsql/client": "^0.18.0",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0"
   }

@@ -14,7 +14,7 @@ export type PaymentProvider = "stripe";
 export type ComposioProvider = CrmProvider | PaymentProvider;
 /** FluentCRM is on the company's own site, so it connects there (fluentcrm.ts). */
 export type Provider = ComposioProvider | "fluentcrm";
-export type ConnectionGroup = "crm" | "payments";
+type ConnectionGroup = "crm" | "payments";
 
 export const CRM_PROVIDERS: { id: CrmProvider; env: string }[] = [
   { id: "gohighlevel", env: "COMPOSIO_AUTH_CONFIG_GOHIGHLEVEL" },
@@ -29,10 +29,6 @@ const GROUPS: Record<ConnectionGroup, { id: ComposioProvider; env: string }[]> =
   payments: PAYMENT_PROVIDERS,
 };
 const ALL_PROVIDERS = [...CRM_PROVIDERS, ...PAYMENT_PROVIDERS];
-
-export function isCrmProvider(value: string): value is CrmProvider {
-  return CRM_PROVIDERS.some((p) => p.id === value);
-}
 
 export function isProvider(value: string): value is ComposioProvider {
   return ALL_PROVIDERS.some((p) => p.id === value);

@@ -6,7 +6,8 @@ Prepares a rep for every sales call: researches the prospect's business, scores 
 
 ```bash
 npm ci
-npm run check    # turbo: typecheck + test in every package; what CI runs
+npm run check    # Fallow, then typecheck + test in every package; what CI runs
+npm run unused   # Fallow alone: fails on code, files or packages nothing uses
 ```
 
 Tests never call a real model: `USE_AIMOCK=true` routes every model role in `packages/models` to AIMock.

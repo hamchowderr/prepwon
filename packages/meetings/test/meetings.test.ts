@@ -30,70 +30,61 @@ describe('createBot', () => {
 
   it('uses the region or base URL it is given', async () => {
     const a = fakeFetch([json({ id: 'b' })])
-    await new RecallClient({ apiKey: 'k', region: 'eu-central-1', fetch: a.fn }).getBot('b')
-    expect(a.seen[0]!.url).toBe('https://eu-central-1.recall.ai/api/v1/bot/b/')
+    await new RecallClient({ apiKey: 'k', region: 'eu-central-1', fetch: a.fn }).getRecording('b')
+    expect(a.seen[0]!.url).toBe('https://eu-central-1.recall.ai/api/v1/recording/b/')
     const b = fakeFetch([json({ id: 'b' })])
-    await new RecallClient({ apiKey: 'k', baseUrl: 'https://recall.test/', fetch: b.fn }).getBot('b')
-    expect(b.seen[0]!.url).toBe('https://recall.test/api/v1/bot/b/')
+    await new RecallClient({ apiKey: 'k', baseUrl: 'https://recall.test/', fetch: b.fn }).getRecording('b')
+    expect(b.seen[0]!.url).toBe('https://recall.test/api/v1/recording/b/')
   })
 
   it('needs an api key', () => {
     expect(() => new RecallClient({ apiKey: '' })).toThrow()
   })
 
-  it('asks for low-latency streaming transcription and a 4-core webpage camera', () => {
-    const body = createBotBody({ ...input, cameraPageUrl: 'https://x/screen', joinMessage: 'hi' })
+  it('asks for low-latency streaming transcription', () => {
+    const body = createBotBody(input)
     expect(body.recording_config.transcript.provider.recallai_streaming).toEqual({ mode: 'prioritize_low_latency', language_code: 'en' })
     expect(body.recording_config.realtime_endpoints).toEqual([{ type: 'webhook', url: 'https://x/hook', events: ['transcript.data', 'participant_events.speech_on', 'participant_events.speech_off'] }])
-    expect(body.output_media?.camera.config.url).toBe('https://x/screen')
-    expect(body.variant?.google_meet).toBe('web_4_core')
-    expect(body.chat?.on_bot_join.message).toBe('hi')
-    expect(createBotBody(input)).not.toHaveProperty('output_media')
   })
 })
 
 describe('other bot calls', () => {
-  it('leaves a call, deletes a bot, and surfaces errors', async () => {
-    const { fn, seen } = fakeFetch([json({}), new Response(null, { status: 204 }), json({ detail: 'nope' }, 400)])
+  it('deletes a bot and surfaces errors', async () => {
+    const { fn, seen } = fakeFetch([new Response(null, { status: 204 }), json({ detail: 'nope' }, 400)])
     const c = new RecallClient({ apiKey: 'k', fetch: fn })
-    await c.leaveCall('bot_1')
     await c.deleteBot('bot_1')
-    expect(seen.map((s) => `${s.init.method} ${s.url}`)).toEqual(['POST https://us-west-2.recall.ai/api/v1/bot/bot_1/leave_call/', 'DELETE https://us-west-2.recall.ai/api/v1/bot/bot_1/'])
-    await expect(c.getBot('bot_1')).rejects.toMatchObject({ status: 400, body: { detail: 'nope' } })
+    expect(seen.map((s) => `${s.init.method} ${s.url}`)).toEqual(['DELETE https://us-west-2.recall.ai/api/v1/bot/bot_1/'])
+    await expect(c.getRecording('bot_1')).rejects.toMatchObject({ status: 400, body: { detail: 'nope' } })
   })
 
   it('retries 429 after Retry-After and gives up on other errors at once', async () => {
     const waits: number[] = []
     const { fn, seen } = fakeFetch([json({}, 429, { 'retry-after': '2' }), json({ id: 'b' })])
     const c = new RecallClient({ apiKey: 'k', fetch: fn, sleep: async (ms) => void waits.push(ms) })
-    expect(await c.getBot('b')).toEqual({ id: 'b' })
+    expect(await c.getRecording('b')).toEqual({ id: 'b' })
     expect(waits).toEqual([2000])
     expect(seen).toHaveLength(2)
     const bad = fakeFetch([json({}, 401), json({ id: 'b' })])
-    await expect(new RecallClient({ apiKey: 'k', fetch: bad.fn, sleep: noSleep }).getBot('b')).rejects.toBeInstanceOf(RecallError)
+    await expect(new RecallClient({ apiKey: 'k', fetch: bad.fn, sleep: noSleep }).getRecording('b')).rejects.toBeInstanceOf(RecallError)
     expect(bad.seen).toHaveLength(1)
   })
 
   it('stops after four tries on repeated 503', async () => {
     const f = fakeFetch([json({}, 503), json({}, 503), json({}, 503), json({}, 503), json({ id: 'b' })])
-    await expect(new RecallClient({ apiKey: 'k', fetch: f.fn, sleep: noSleep }).getBot('b')).rejects.toMatchObject({ status: 503 })
+    await expect(new RecallClient({ apiKey: 'k', fetch: f.fn, sleep: noSleep }).getRecording('b')).rejects.toMatchObject({ status: 503 })
     expect(f.seen).toHaveLength(4)
   })
 
-  it('starts and stops the camera page, creates and reads transcripts, downloads one', async () => {
+  it('creates and reads transcripts, downloads one', async () => {
     const parts = [{ participant: { id: 1, name: 'Ana' }, words: [{ text: 'Hi' }, { text: '.' }] }]
-    const { fn, seen } = fakeFetch([json({}), json({}), json({ id: 't1' }), json({ id: 't1' }), json(parts), new Response('x', { status: 403 })])
+    const { fn, seen } = fakeFetch([json({ id: 't1' }), json({ id: 't1' }), json(parts), new Response('x', { status: 403 })])
     const c = new RecallClient({ apiKey: 'k', fetch: fn })
-    await c.startCameraPage('b', 'https://x/s')
-    await c.stopCameraPage('b')
     await c.createTranscript('r1')
     await c.getTranscript('t1')
     expect(await c.downloadTranscript('https://signed/t')).toEqual(parts)
     await expect(c.downloadTranscript('https://signed/t')).rejects.toMatchObject({ status: 403 })
-    expect(seen[0]!.url).toContain('/bot/b/output_media/')
-    expect(JSON.parse(seen[0]!.init.body as string)).toEqual({ camera: { kind: 'webpage', config: { url: 'https://x/s' } } })
-    expect(seen[2]!.url).toContain('/recording/r1/create_transcript/')
-    expect(seen[4]!.init).toBeUndefined()
+    expect(seen[0]!.url).toContain('/recording/r1/create_transcript/')
+    expect(seen[2]!.init).toBeUndefined()
   })
 })
 

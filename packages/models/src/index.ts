@@ -1,6 +1,4 @@
 import { gateway, type GatewayModelId } from '@ai-sdk/gateway'
-
-export type { GatewayModelId }
 import { createOpenAI } from '@ai-sdk/openai'
 
 import { metered } from './meter.ts'

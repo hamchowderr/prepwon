@@ -30,7 +30,7 @@ export interface Playbook {
  */
 export type FindPlaybook = (orgId: string, industry: string | null, kind?: { siteText: string } | { variant: string | null }) => Promise<{ playbook: Playbook | null; services: ServiceOption[] }>;
 
-export type { Report, ReportFact, ServiceOption };
+export type { Report, ServiceOption };
 
 export interface ReportInput {
   prospect: Report['prospect'];
