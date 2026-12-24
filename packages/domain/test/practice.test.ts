@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, practiceOpening, practiceOwner, practiceProgress, practicePrompt, callReview, practiceReview, type PracticeReview, type Report } from '../src/index.ts'
+import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, practiceOpening, practiceOwner, practiceProgress, practicePrompt, callReview, practiceReview, type PracticeReview, type Report } from '../src/index.ts'
 
 const report = (over: Partial<Report> = {}): Report => ({
   version: 1,
@@ -85,10 +85,23 @@ describe('the owner of a practice call', () => {
     expect(practicePrompt({ ...owner, guarded: 'leads', numbers: null })).not.toContain('Hold back most')
   })
 
+  it.each(PRACTICE_MANNERS)('knows it booked the meeting when it is $mood, whoever it is', ({ id, joins }) => {
+    const booked = { ...practiceOwner(report(), usual), manner: id }
+    for (const owner of [booked, ...PRACTICE_INDUSTRIES.map((i) => industryOwner(i.id, id))]) {
+      expect(practiceOpening(owner)).toContain(`Hi, this is ${owner.name}. ${joins}`)
+      const prompt = practicePrompt(owner)
+      expect(prompt).toContain('This is a meeting you booked')
+      expect(prompt).toContain('Never ask who is calling, why they are calling or what this is about')
+      expect(prompt).toContain(owner.scene ? 'because of what you asked for as the call opened' : 'If the rep asks why you booked')
+      // Nothing left that describes a call out of the blue.
+      expect(`${practiceOpening(owner)} ${prompt}`).not.toMatch(/speaking\.|Hello\?|A sales rep booked/)
+    }
+  })
+
   it('drops braces and line breaks that came from a website', () => {
     const owner = practiceOwner(report({ prospect: { name: '{{x}}\nAda', email: '', website: '' } }), usual)
-    expect(practiceOpening(owner)).toBe('Hello, x Ada speaking.')
-    expect(practiceOpening(practiceOwner(report({ prospect: { name: '', email: '', website: '' } }), usual))).toBe('Hello?')
+    expect(practiceOpening(owner)).toMatch(/^Hi, this is x Ada\. /)
+    expect(practiceOpening(practiceOwner(report({ prospect: { name: '', email: '', website: '' } }), usual))).toMatch(/^Hi there\. /)
   })
 })
 
@@ -218,7 +231,7 @@ describe('an owner whose problem has a scene', () => {
 
   it.each(withScene)('opens a %s call with the request, and tells %s only when asked', (id, problemId) => {
     const { owner, scene } = ownerWith(id, problemId)
-    expect(practiceOpening(owner)).toBe(`Hello, ${owner.name} speaking. ${scene.wants}`)
+    expect(practiceOpening(owner)).toBe(`Hi, this is ${owner.name}. I'm here for our meeting. I have something right after this, so let's get into it. ${scene.wants}`)
     const prompt = practicePrompt(owner)
     expect(prompt).toContain(`only when the rep asks about it: ${scene.day}`)
     expect(prompt).toContain(`only if the rep asks what you have tried or what worries you: ${scene.tried}`)
@@ -245,7 +258,7 @@ describe('an owner whose problem has a scene', () => {
   it('changes nothing for a problem without one', () => {
     const owner = industryOwner('roofing', 'busy', { random: () => 0 })
     expect(owner).not.toHaveProperty('scene')
-    expect(practiceOpening(owner)).toBe(`Hello, ${owner.name} speaking.`)
+    expect(practiceOpening(owner).endsWith("let's get into it.")).toBe(true)
     expect(practicePrompt(owner)).toContain('\nEnquiries: about')
     expect(practicePrompt(owner)).not.toContain('You opened the call')
   })
