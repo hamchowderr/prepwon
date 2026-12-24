@@ -47,11 +47,14 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(deals.getByText('Oakline Property Management')).toBeVisible();
     await deals.getByRole('link', { name: 'Previous Page' }).click();
     await page.getByRole('link', { name: /Gloss Garage Detailing/ }).first().click();
+    // Deals says Accepted too, so wait for the call's own page and its last card before measuring.
+    await expect(page.getByRole('region', { name: 'Real Call Review' }).getByRole('button', { name: 'Read What Was Said' })).toBeVisible();
     await expect(page.getByText('Accepted').first()).toBeVisible();
     // A closed deal has the most to show after its call, and still fits a laptop screen.
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'After The Call scrolls').toBeLessThanOrEqual(viewport.height);
     const prospectPage = await page.locator('a[href*="/f/"]').first().getAttribute('href');
     const audit = await page.locator('a[href*="/a/"]').first().getAttribute('href');
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-after-call-${size}.png`, fullPage: true });
     await check(prospectPage!, 'A Plan For Gloss Garage Detailing');
     await check(audit!, 'Where Gloss Garage Detailing Can Lose Enquiries');
     await expect(page.getByRole('region', { name: 'Fix This First' }).getByText('This audit costs $500.')).toBeVisible();

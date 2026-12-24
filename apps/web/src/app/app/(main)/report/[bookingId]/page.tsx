@@ -94,9 +94,9 @@ export default async function BookingReportPage({
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
   const hasFollowUp = res.status !== 503 && !writing;
-  // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two.
+  // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two, five as three over two.
   const cards = [askForNotes, true, hasFollowUp, audit, notes, notes?.review].filter(Boolean).length;
-  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2 @[62rem]:grid-cols-3"][Math.min(cards, 5)];
+  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2 @[62rem]:grid-cols-6 @[62rem]:*:col-span-2 @[62rem]:*:nth-[n+4]:col-span-3"][Math.min(cards, 5)];
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
