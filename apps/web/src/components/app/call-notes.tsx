@@ -1,6 +1,4 @@
-import Link from "next/link";
-import type { CallNotes, Notice } from "@/lib/server/call-notes";
-import { LocalTime } from "./local-time";
+import type { CallNotes } from "@/lib/server/call-notes";
 import { Chip, Panel, PanelHead, secondaryAction } from "./parts";
 import { RealCallPlayer } from "./real-call-sound";
 import { Refresh } from "./refresh";
@@ -77,32 +75,6 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
           </div>
         )}
       </div>
-    </Panel>
-  );
-}
-
-/** The rep's newest notices. */
-export function NoticesPanel({ notices }: { notices: Notice[] }) {
-  if (!notices.length) return null;
-  return (
-    <Panel aria-labelledby="notices-title">
-      <PanelHead id="notices-title" title="Notices" />
-      <ul className="m-0 flex list-none flex-col gap-2 px-4 pb-4 sm:px-5">
-        {notices.map((x) => (
-          <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-            {x.link ? (
-              <Link href={x.link} className="text-pw-ink underline-offset-2 hover:underline">
-                {x.text}
-              </Link>
-            ) : (
-              <span className="text-pw-ink">{x.text}</span>
-            )}
-            <span className="text-xs text-pw-ink3">
-              <LocalTime iso={x.createdAt} />
-            </span>
-          </li>
-        ))}
-      </ul>
     </Panel>
   );
 }

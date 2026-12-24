@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         admin={isAdmin(config.adminEmails, user.email)}
       />
       <SidebarInset id="main" className="min-w-0 bg-pw-bg">
-        <AppHeader />
+        <AppHeader orgId={org.id} />
         {children}
       </SidebarInset>
     </SidebarProvider>

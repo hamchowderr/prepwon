@@ -7,12 +7,13 @@ import { CustomizePanel } from "@/components/app/customizer";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { pageTitle } from "./nav";
+import { NoticesBell } from "./notices-bell";
 
 const iconButton =
   "flex size-9 cursor-pointer items-center justify-center rounded-pw-8 border-0 bg-transparent text-pw-ink2 hover:bg-pw-hl hover:text-pw-ink";
 
-/** The page title, then light or dark and the Customize panel on the right. */
-export function AppHeader() {
+/** The page title, then the notices, light or dark, and the Customize panel on the right. */
+export function AppHeader({ orgId }: { orgId: string }) {
   const title = pageTitle(usePathname());
   const { appearance, update, customizing, setCustomizing } = useAppearance();
   const dark = appearance.mode === "dark";
@@ -22,6 +23,7 @@ export function AppHeader() {
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       <span className="min-w-0 truncate text-sm font-semibold text-pw-ink2">{title ?? "Prepwon"}</span>
       <div className="ml-auto flex items-center gap-1">
+        <NoticesBell key={orgId} className={iconButton} />
         <button
           type="button"
           className={iconButton}

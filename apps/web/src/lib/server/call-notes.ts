@@ -6,9 +6,9 @@ import { STUCK_MS } from "./practice";
 type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
 
 /**
- * Notes after the call and the rep's notices, read from the org's own database.
- * The server writes both: the after-call workflow once Recall's transcript of
- * the recording is done.
+ * Notes after the call, read from the org's own database. The server's
+ * after-call workflow writes them once Recall's transcript of the recording
+ * is done.
  */
 export type CallNotesStatus = "transcribing" | "writing" | "ready" | "failed";
 
@@ -33,14 +33,6 @@ export interface CallNotes {
   lines: Line[];
   /** The call checked for what practice checks. Null before it starts, and on calls from before there were reviews. */
   review: { status: "writing" | "ready" | "failed" | "skipped"; content: CallReview | null } | null;
-}
-
-export interface Notice {
-  id: string;
-  kind: string;
-  text: string;
-  link: string | null;
-  createdAt: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
@@ -82,13 +74,4 @@ export async function callNotesFor(db: Client, bookingId: string, now = Date.now
 /** Asks the API server to write a real call's failed review again. */
 export async function rerunCallReview(orgId: string, bookingId: string, cookie: string | null, env: Record<string, string | undefined> = process.env, fetcher: typeof fetch = fetch): Promise<boolean> {
   return (await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/call-review`, { method: "POST", cookie }, env, fetcher)).ok;
-}
-
-/** The member's newest notices: their own and the org-wide ones. */
-export async function noticesFor(db: Client, userId: string, limit = 5): Promise<Notice[]> {
-  const { rows } = await db.execute({
-    sql: "SELECT id, kind, text, link, created_at FROM notices WHERE user_id IS NULL OR user_id = ? ORDER BY created_at DESC LIMIT ?",
-    args: [userId, limit],
-  });
-  return rows.map((r) => ({ id: String(r.id), kind: String(r.kind), text: String(r.text), link: str(r.link), createdAt: String(r.created_at) }));
 }
