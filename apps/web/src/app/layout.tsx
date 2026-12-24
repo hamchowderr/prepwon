@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Mono, Manrope, Newsreader } from "next/font/google";
 import { KeyboardFocus } from "@/components/keyboard-focus";
+import { UpdatedNotice } from "@/components/updated-notice";
 import { appFontVariables } from "@/lib/app-fonts";
 import "./globals.css";
 
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className={`${manrope.variable} ${newsreader.variable} ${dmMono.variable} ${appFontVariables}`}>
       <body>
         <KeyboardFocus />
+        <UpdatedNotice />
         {children}
       </body>
     </html>
