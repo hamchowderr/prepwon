@@ -5,8 +5,19 @@ import { SITE_URL } from "./src/lib/site";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+/** Sent with every answer: only this app may frame its pages, and browsers keep to https once they have seen it. */
+const PROTECTION = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" },
+];
+
 const config: NextConfig = {
   output: "standalone",
+  poweredByHeader: false,
   outputFileTracingRoot: root,
   turbopack: {
     root,
@@ -18,6 +29,9 @@ const config: NextConfig = {
   serverExternalPackages: ["@libsql/client", "libsql"],
   // Types are checked by `npm run typecheck` (TypeScript 7), not by next build.
   typescript: { ignoreBuildErrors: true },
+  async headers() {
+    return [{ source: "/:path*", headers: PROTECTION }];
+  },
   async redirects() {
     return [
       // This address is the app; /app sends signed-out people to /sign-in.
