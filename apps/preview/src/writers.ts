@@ -33,7 +33,7 @@ export const callReader = writer((prompt) => {
     const e = found.ask(p.ask);
     return e ? [{ problem, ...e }] : [];
   });
-  return { numbers: found.numbers, problems, problem: found.problem, nextStep: found.nextStep };
+  return { numbers: found.numbers, problems, problem: found.problem, nextStep: found.nextStep, pushbacks: found.pushbacks };
 });
 
 export const notesWriter = writer((prompt) => {

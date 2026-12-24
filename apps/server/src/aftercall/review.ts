@@ -4,7 +4,7 @@ import { type CallFindings, callReview, type Line, type Report } from '@prepwon/
 import { resolveModel, withModelMeter } from '@prepwon/models';
 import { z } from 'zod';
 
-import { exchange, FIVE_NUMBERS, LINE_RULE, NEXT_STEP_RULES, nextStepFound, NUMBER_RULE, numberedLines, numbersFound, safe } from '../practice/review.ts';
+import { exchange, FIVE_NUMBERS, LINE_RULE, NEXT_STEP_RULES, nextStepFound, NUMBER_RULE, numberedLines, numbersFound, PUSHBACK_RULES, pushbacksFound, safe } from '../practice/review.ts';
 import type { UsageMeter } from '../usage/caps.ts';
 
 /**
@@ -18,6 +18,7 @@ export const callFindingsSchema = z.object({
     .array(z.object({ problem: z.number().int().describe("The problem's number in the list"), ...exchange }))
     .describe("Each listed problem the owner confirmed: the rep's question and the reply that describes it. Leave out one that never came up"),
   nextStep: nextStepFound,
+  pushbacks: pushbacksFound,
 }) satisfies z.ZodType<CallFindings>;
 
 export const CALL_REVIEW_INSTRUCTIONS = `You read a sales call between a rep and a business owner, and point to lines in it.
@@ -30,6 +31,7 @@ Rules:
 ${LINE_RULE}
 ${NUMBER_RULE}
 - A listed problem counts only when the owner described it happening in their business after a question from the rep. The rep naming it without the owner confirming does not count.
+${PUSHBACK_RULES}
 ${NEXT_STEP_RULES}`;
 
 export const callReviewAgent = new Agent({

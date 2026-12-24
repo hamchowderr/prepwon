@@ -1,4 +1,4 @@
-import { type Extraction, LEVERS, type Lever, type Line, NUMBER_QUESTIONS } from '@prepwon/domain';
+import { type Extraction, type FoundPushback, LEVERS, type Lever, type Line, NUMBER_QUESTIONS, PUSHBACK_KINDS, type PushbackKind, PUSHBACKS } from '@prepwon/domain';
 
 import type { Business } from './businesses.ts';
 
@@ -11,7 +11,7 @@ const OPENING = 'What made you want to talk about this now?';
 const SO_WHAT = 'So if that one thing were fixed, would the rest get easier?';
 const NEXT_STEP = 'Can I walk you through a plan with prices on Thursday at two?';
 
-export function callScript(b: Pick<Business, 'person' | 'goal' | 'problems' | 'said'>, rep: string): Line[] {
+export function callScript(b: Pick<Business, 'person' | 'goal' | 'problems' | 'said'>, rep: string, pushback: PushbackKind = 'think'): Line[] {
   const first = b.person.split(' ')[0]!;
   const turns: [owner: boolean, text: string][] = [
     [false, `Hi ${first}, thanks for making the time today.`],
@@ -22,6 +22,10 @@ export function callScript(b: Pick<Business, 'person' | 'goal' | 'problems' | 's
     ...b.problems.flatMap((p): [boolean, string][] => [[false, p.ask], [true, p.answer]]),
     [false, SO_WHAT],
     [true, 'It would change my week. What would something like that be worth to me?'],
+    [false, 'I can put a price beside each part, so you choose what goes first.'],
+    [true, PUSHBACKS[pushback].says],
+    [false, PUSHBACKS[pushback].ask],
+    [true, 'I have paid for things that never got used, so I want to be sure of this one.'],
     [false, NEXT_STEP],
     [true, 'Thursday at two works. Send me the invite.'],
   ];
@@ -35,8 +39,10 @@ export function callScript(b: Pick<Business, 'person' | 'goal' | 'problems' | 's
 
 type Exchange = { rep: number; owner: number };
 
+const pushbackIn = (text: string) => PUSHBACK_KINDS.find((k) => PUSHBACKS[k].says === text);
+
 /** Where each question was asked in a numbered transcript, as the review prompts print it: `12 REP: words`. */
-export function findExchanges(prompt: string): { numbers: ({ lever: Lever } & Exchange)[]; problem: Exchange | null; nextStep: Exchange | null; ask(question: string): Exchange | null } {
+export function findExchanges(prompt: string): { numbers: ({ lever: Lever } & Exchange)[]; problem: Exchange | null; nextStep: Exchange | null; pushbacks: FoundPushback[]; ask(question: string): Exchange | null } {
   const lines = [...prompt.matchAll(/^(\d+) (REP|OWNER): (.*)$/gm)].map((m) => ({ n: Number(m[1]), rep: m[2] === 'REP', text: m[3]! }));
   const ask = (question: string): Exchange | null => {
     const i = lines.findIndex((l) => l.rep && l.text === question);
@@ -52,6 +58,10 @@ export function findExchanges(prompt: string): { numbers: ({ lever: Lever } & Ex
     // The exchange right before the rep sums up is the last problem they asked about.
     problem: before?.rep ? { rep: before.n, owner: before.n + 1 } : null,
     nextStep: ask(NEXT_STEP),
+    pushbacks: lines.flatMap((l, i) => {
+      const kind = l.rep ? undefined : pushbackIn(l.text);
+      return kind ? [{ kind, owner: l.n, rep: lines[i + 1]?.rep ? lines[i + 1]!.n : null }] : [];
+    }),
     ask,
   };
 }
@@ -72,6 +82,10 @@ export function readLines(b: Business, lines: Line[], from: number, to: number):
     goal: heard(b.goal) ? { amount: null, why: b.goal } : null,
     gap: heard(main!.answer) ? { lever: main!.lever, evidence: main!.answer } : null,
     moneyQuestion: fresh.find((l) => !l.rep && l.text.includes('worth to me'))?.text ?? null,
+    pushbacks: fresh.flatMap((l) => {
+      const kind = l.rep ? undefined : pushbackIn(l.text);
+      return kind ? [{ kind, quote: l.text }] : [];
+    }),
     step,
     askNext: { question: open[0] ?? NEXT_STEP, reason: open.length ? 'You do not have this number yet.' : 'You have what you need. Agree the next step.', alternates: open.slice(1, 3) },
   };

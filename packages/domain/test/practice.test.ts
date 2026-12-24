@@ -28,6 +28,7 @@ describe('the owner of a practice call', () => {
       manner: 'busy',
       problem: { lever: 'conv', text: 'Quotes are never followed up', ask: 'What happens after a quote?' },
       numbers: { leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: 0.3 },
+      pushback: 'later',
     })
   })
 
@@ -103,10 +104,10 @@ describe('the review of a practice call', () => {
     line(false, 'Can you send me something?'),
     line(true, 'I will send a plan on Friday.'),
   ]
-  const none = { numbers: [], problem: null, nextStep: null }
+  const none = { numbers: [], problem: null, nextStep: null, pushbacks: [] }
 
   it('quotes what was found, and gives a question for each miss', () => {
-    const r = practiceReview(owner, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problem: { rep: 3, owner: 4 }, nextStep: { rep: 6, owner: 5 } })
+    const r = practiceReview(owner, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problem: { rep: 3, owner: 4 }, nextStep: { rep: 6, owner: 5 }, pushbacks: [{ kind: 'email', owner: 5, rep: 6 }] })
     expect(r.numbers.map((n) => [n.lever, n.found?.owner ?? n.question])).toEqual([
       ['leads', 'About a hundred.'],
       ['conv', 'Out of ten enquiries, how many become customers?'],
@@ -121,6 +122,7 @@ describe('the review of a practice call', () => {
       found: { rep: 'And after a quote goes out?', owner: 'Nothing, honestly.' },
     })
     expect(r.nextStep).toEqual({ rep: 'I will send a plan on Friday.', owner: 'Can you send me something?' })
+    expect(r.pushbacks).toEqual([{ kind: 'email', line: 5, owner: 'Can you send me something?', rep: 'I will send a plan on Friday.' }])
     expect(r.repPercent).toBe(56) // 18 of 32 words
   })
 
@@ -135,14 +137,14 @@ describe('the review of a practice call', () => {
 
   it('checks a real call against each problem its report listed', () => {
     const problems = [{ lever: 'conv', problem: 'Calls go to voicemail.', ask: 'What happens to a missed call?' }, { lever: 'sale', problem: 'Quotes are thin.', ask: '' }] as never
-    const r = callReview(problems, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problems: [{ problem: 0, rep: 3, owner: 4 }, { problem: 1, rep: 4, owner: 3 }, { problem: 9, rep: 3, owner: 4 }], nextStep: null })
+    const r = callReview(problems, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problems: [{ problem: 0, rep: 3, owner: 4 }, { problem: 1, rep: 4, owner: 3 }, { problem: 9, rep: 3, owner: 4 }], nextStep: null, pushbacks: [] })
     expect(r.numbers[0]!.found).toEqual({ rep: lines[1]!.text, owner: lines[2]!.text })
     expect(r.problems).toMatchObject([
       { text: 'Calls go to voicemail.', question: 'What happens to a missed call?', found: { rep: lines[3]!.text, owner: lines[4]!.text } },
       { text: 'Quotes are thin.', found: null },
     ])
     expect(r.problems[1]!.question).toBeTruthy()
-    expect(callReview([], [], { numbers: [], problems: [], nextStep: null })).toMatchObject({ repPercent: 0, problems: [] })
+    expect(callReview([], [], { numbers: [], problems: [], nextStep: null, pushbacks: [] })).toMatchObject({ repPercent: 0, problems: [] })
   })
 })
 
@@ -228,7 +230,7 @@ describe('an owner whose problem has a scene', () => {
 
   it.each(withScene)('reviews a %s call against %s and the question that finds it', (id, problemId) => {
     const { owner, p } = ownerWith(id, problemId)
-    const r = practiceReview(owner, [], { numbers: [], problem: null, nextStep: null })
+    const r = practiceReview(owner, [], { numbers: [], problem: null, nextStep: null, pushbacks: [] })
     expect(r.problem).toEqual({ lever: p.stage, text: p.problem, question: p.ask, found: null })
   })
 

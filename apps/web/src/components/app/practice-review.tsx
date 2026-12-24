@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
 import { Pager } from "./pager";
 import { Chip, Panel, PanelHead } from "./parts";
+import { PushbackWords } from "./pushbacks";
 import { ReadTheCall } from "./read-the-call";
 import { Refresh } from "./refresh";
 import type { PastPractice } from "./report-menu";
@@ -43,10 +44,10 @@ function Mark({ found }: { found: boolean }) {
   );
 }
 
-/** From a quote to its place in the conversation. */
-function InTheCall({ quote, lines, className }: { quote: PracticeQuote; lines: Line[]; className?: string }) {
-  const at = quotedAt(lines, quote);
-  if (at === null) return null;
+/** From a quote, or a line's place in the call, to the conversation. */
+function InTheCall({ quote, lines, className }: { quote: PracticeQuote | number; lines: Line[]; className?: string }) {
+  const at = typeof quote === "number" ? quote : quotedAt(lines, quote);
+  if (at === null || !lines[at]) return null;
   return (
     <ReadTheCall line={at} className={cn("cursor-pointer self-start text-sm font-semibold underline", className)}>
       Read It In The Call · {clock(Math.floor(lines[at]!.at))}
@@ -114,6 +115,21 @@ export function PracticeReviewView({ review: r, lines }: { review: PracticeRevie
             </p>
           </Panel>
         </div>
+
+        {!!r.pushbacks?.length && (
+          <Panel aria-labelledby="pushback-title">
+            <PanelHead id="pushback-title" title="When They Pushed Back" />
+            <ul className="m-0 list-none px-4 pb-1 sm:px-5">
+              {r.pushbacks.map((p) => (
+                <li key={p.line} className="border-t border-pw-line py-3 first:border-t-0 first:pt-0">
+                  <PushbackWords pushback={p} rep="You">
+                    <InTheCall quote={p.line} lines={lines} className="text-pw-ink" />
+                  </PushbackWords>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
       </div>
 
       <Panel aria-labelledby="numbers-title">

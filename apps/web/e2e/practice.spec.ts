@@ -161,6 +161,10 @@ test("a report lists its practice calls, and a review shows what was found and m
   await expect(numbers.getByText("“What does a typical sale come to?”")).toBeVisible();
   await expect(page.getByRole("region", { name: "Next Step" })).toContainText("Friday at ten works.");
   await expect(page.getByText("You spoke 58% of the words, and the owner 42%.")).toBeVisible();
+  const pushed = page.getByRole("region", { name: "When They Pushed Back" });
+  await expect(pushed).toContainText("Owner: “Can you just send me an email?”");
+  await expect(pushed).toContainText("You: “What should it cover?”");
+  await expect(pushed).toContainText("Ask back: “Happy to. What should it cover so it helps you decide?”");
   // The review is one laptop screen. The words open beside it, from the start or at a quote.
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollHeight), "review fits a laptop").toBeLessThanOrEqual(900);

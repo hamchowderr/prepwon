@@ -55,6 +55,14 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
+  // Step four: they push back, and the one question to ask back takes the place of the next one.
+  await step();
+  const ask = page.getByTestId("ask-next");
+  await expect(ask).toContainText("They Pushed Back · Wants To Think About It");
+  await expect(ask).toContainText("Dana said: “Let me think about it”");
+  await expect(ask.getByRole("heading")).toHaveText("“Of course. What do you want to think over: the price, the timing, or whether it will work for you?”");
+  await expect(ask).toContainText("After that “Can we go through the plan on Thursday?”");
+
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
   await expect(page.getByRole("button", { name: "Hide The Numbers" })).toHaveAttribute("aria-pressed", "true");
@@ -63,7 +71,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

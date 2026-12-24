@@ -2,11 +2,20 @@
   "fixtures": [
     {
       "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): Setting that up is 3,000 dollars",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [{\"kind\": \"think\", \"quote\": \"let me think about it\"}, {\"kind\": \"price\", \"quote\": \"that is way too expensive\"}], \"step\": 4, \"askNext\": {\"question\": \"Can we go through the plan on Thursday?\", \"reason\": \"Agree what happens next.\", \"alternates\": []}}"
+      }
+    },
+    {
+      "match": {
         "userMessage": "Newest lines:\nREP (Sam Rivera): Thanks for booking",
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [], \"goal\": {\"amount\": 2000000, \"why\": \"to hire a second crew\"}, \"gap\": null, \"moneyQuestion\": null, \"step\": 1, \"askNext\": {\"question\": \"Why does a second crew matter to you this year?\", \"reason\": \"The goal is in; hear the reason in their words.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [], \"goal\": {\"amount\": 2000000, \"why\": \"to hire a second crew\"}, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"step\": 1, \"askNext\": {\"question\": \"Why does a second crew matter to you this year?\", \"reason\": \"The goal is in; hear the reason in their words.\", \"alternates\": []}}"
       }
     },
     {
@@ -15,7 +24,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 720, \"quote\": \"around 60 calls a month\"}, {\"lever\": \"conv\", \"value\": 0.2, \"quote\": \"maybe one in five turn into a job\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"step\": 2, \"askNext\": {\"question\": \"What does a typical job come to?\", \"reason\": \"Average sale is the next number that matters.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 720, \"quote\": \"around 60 calls a month\"}, {\"lever\": \"conv\", \"value\": 0.2, \"quote\": \"maybe one in five turn into a job\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"step\": 2, \"askNext\": {\"question\": \"What does a typical job come to?\", \"reason\": \"Average sale is the next number that matters.\", \"alternates\": []}}"
       }
     },
     {
@@ -24,7 +33,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"sale\", \"value\": 6000, \"quote\": \"around six grand a job\"}, {\"lever\": \"tx\", \"value\": 900, \"quote\": \"rarely come back\"}, {\"lever\": \"margin\", \"value\": 0.25, \"quote\": \"we keep about 25 cents on the dollar\"}], \"goal\": null, \"gap\": {\"lever\": \"conv\", \"evidence\": \"half the calls go to voicemail and nobody calls back\"}, \"moneyQuestion\": \"What would fixing that be worth to us?\", \"step\": 3, \"askNext\": {\"question\": \"If every missed call got a reply within five minutes, how many more of those would turn into jobs?\", \"reason\": \"They named the gap; let them size it.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"sale\", \"value\": 6000, \"quote\": \"around six grand a job\"}, {\"lever\": \"tx\", \"value\": 900, \"quote\": \"rarely come back\"}, {\"lever\": \"margin\", \"value\": 0.25, \"quote\": \"we keep about 25 cents on the dollar\"}], \"goal\": null, \"gap\": {\"lever\": \"conv\", \"evidence\": \"half the calls go to voicemail and nobody calls back\"}, \"moneyQuestion\": \"What would fixing that be worth to us?\", \"pushbacks\": [], \"step\": 3, \"askNext\": {\"question\": \"If every missed call got a reply within five minutes, how many more of those would turn into jobs?\", \"reason\": \"They named the gap; let them size it.\", \"alternates\": []}}"
       }
     },
     {
@@ -33,7 +42,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"existing\", \"value\": 400, \"quote\": \"400 on a plan\"}, {\"lever\": \"leaveMonthly\", \"value\": 0.02, \"quote\": \"we lose maybe 2% a month\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"step\": 2, \"askNext\": {\"question\": \"What usually makes them leave?\", \"reason\": \"They live on plans; hear why some go.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"existing\", \"value\": 400, \"quote\": \"400 on a plan\"}, {\"lever\": \"leaveMonthly\", \"value\": 0.02, \"quote\": \"we lose maybe 2% a month\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"step\": 2, \"askNext\": {\"question\": \"What usually makes them leave?\", \"reason\": \"They live on plans; hear why some go.\", \"alternates\": []}}"
       }
     },
     {
@@ -51,7 +60,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"room\", \"value\": 5, \"quote\": \"five roofs a week\"}, {\"lever\": \"empty\", \"value\": 2, \"quote\": \"two of those are open\"}, {\"lever\": \"worth\", \"value\": 9000, \"quote\": \"nine grand each\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"step\": 2, \"askNext\": {\"question\": \"What does one roof bring in?\", \"reason\": \"Their room is known; hear what one is worth.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"room\", \"value\": 5, \"quote\": \"five roofs a week\"}, {\"lever\": \"empty\", \"value\": 2, \"quote\": \"two of those are open\"}, {\"lever\": \"worth\", \"value\": 9000, \"quote\": \"nine grand each\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"step\": 2, \"askNext\": {\"question\": \"What does one roof bring in?\", \"reason\": \"Their room is known; hear what one is worth.\", \"alternates\": []}}"
       }
     }
   ]
