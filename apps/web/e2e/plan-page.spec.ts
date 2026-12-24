@@ -13,11 +13,13 @@ async function livePage(page: Page, off: string[] = [], services: string[] = [])
   await seedPastCall(company);
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Change The Page" }).click();
   await page.getByLabel("Review Requests").check();
   for (const name of services) await page.getByLabel(name).check();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
   if (off.length > 0) await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   for (const name of off) await page.getByRole("switch", { name }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   return (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
@@ -107,10 +109,11 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await expect(still.getByText("$3,900")).toBeVisible();
   await still.context().close();
 
+  await page.getByRole("button", { name: "Change The Page" }).click();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await page.getByRole("switch", { name: "Their Room For More Work" }).click();
   await page.getByRole("button", { name: "Update The Page" }).click();
-  await expect(page.getByRole("button", { name: "Update The Page" })).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const plain = await visit(browser, link, 1440);
   await expect(plain.getByRole("slider")).toHaveCount(0);
   await expect(plain.getByText("50%").first()).toBeVisible();
@@ -153,10 +156,11 @@ test("the prospect tries the texts and the booking as their own customer, and no
   await p.context().close();
 
   // Without a service that has one, the section is gone.
+  await page.getByRole("button", { name: "Change The Page" }).click();
   await page.getByLabel("Online Booking").uncheck();
   await page.getByLabel("Missed-Call Text Back").uncheck();
   await page.getByRole("button", { name: "Update The Page" }).click();
-  await expect(page.getByRole("button", { name: "Update The Page" })).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const without = await visit(browser, link, 1440);
   await expect(without.getByRole("heading", { name: "What Changes For Each Person" })).toBeVisible();
   await expect(without.getByRole("heading", { name: "Try It As Your Customer" })).toHaveCount(0);
@@ -173,14 +177,19 @@ test("the Stripe link charges both prices, and the rep and the prospect see them
   await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Change The Page" }).click();
   await expect(page.getByText("for the one-time and monthly prices")).toBeVisible();
   await page.getByLabel("Review Requests").check();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Change The Page" }).click();
   const note = page.getByText(/^Stripe pay link for/);
   await expect(note).toContainText("$2,400 once and $197 a month");
   await expect(note).toContainText("The first month is due when they pay.");
   await note.scrollIntoViewIfNeeded();
   await shot(page, "pay-rep");
+  await page.keyboard.press("Escape");
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
 
   // They keep one part: the link and the words follow what they chose.

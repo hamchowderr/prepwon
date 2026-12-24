@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
 import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
-import { base, seedBooking, signUp } from "./helpers";
+import { base, seedBooking, seedCallsList, seedProspects, signUp } from "./helpers";
 
 /** Every field a report lists under The Business. */
 const FIELDS = [
@@ -81,7 +81,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
     await expect(page.locator("main, #main").getByText("Sample", { exact: true })).toHaveCount(0);
   }
 
-  // Report lists every report, with search and a status filter.
+  // Reports lists every report, with search.
   expect((await page.goto(`${base()}/app/report`))?.status()).toBe(200);
   await expect(page.locator("h1").first()).toHaveText("Reports");
   await expect(page.locator("#main").getByText("Sample", { exact: true })).toHaveCount(0);
@@ -91,8 +91,6 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(row).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search Reports" }).fill("ridge");
   await expect(row).toBeVisible();
-  // One report has one status, so there is no status filter to pick from.
-  await expect(page.getByRole("group", { name: "Report status" })).toHaveCount(0);
   await row.click();
   await page.waitForURL(`${base()}/app/report/bk1`);
 
@@ -101,13 +99,20 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(page.getByRole("region", { name: "Questions To Ask" })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveText(["Report", "After The Call"]);
   await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toHaveCount(1);
-  for (const name of ["Where To Start", "Questions To Ask", "Numbers To Ask For", "The Business"]) await expect(page.getByRole("region", { name })).toBeVisible();
+  for (const name of ["Where To Start", "Questions To Ask", "Numbers To Ask For"]) await expect(page.getByRole("region", { name })).toBeVisible();
   await expect(page.getByRole("region", { name: "Where To Start" })).toContainText("Missed-Call Text Back");
-  await expect(page.getByRole("region", { name: "The Business" })).toContainText("Not Found: Team Size");
+  // Why to ask something, and where it was read, open under the question.
+  const quote = page.getByRole("link", { name: /Leave a message and we will call you back/ });
+  await expect(quote).toHaveCount(0);
+  await page.getByRole("button", { name: /When you are on a roof and the phone rings/ }).click();
   // What was read opens where it was read, at the quoted words; the website opens the website.
   await expect(page.locator("#main").getByRole("link", { name: "ridgeroofing.example", exact: true })).toHaveAttribute("href", "https://ridgeroofing.example");
-  await expect(page.getByRole("link", { name: /Contact form only/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message");
-  await expect(page.getByRole("link", { name: /Leave a message and we will call you back/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message%20and,will%20call%20you%20back");
+  await page.getByRole("button", { name: /^The Business/ }).click();
+  const business = page.getByRole("dialog", { name: "The Business" });
+  await expect(business).toContainText("Not Found, So AskTeam Size:");
+  await expect(business.getByRole("link", { name: /Contact form only/ })).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message");
+  await page.keyboard.press("Escape");
+  await expect(quote).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message%20and,will%20call%20you%20back");
   await page.getByRole("tab", { name: "After The Call" }).click();
   await expect(page.getByRole("form", { name: "Call Outcome" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Questions To Ask" })).toHaveCount(0);
@@ -212,8 +217,8 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} at ${width}px`).toBe(true);
       // No empty side: the report's panels reach the page's right padding.
-      const [main, business] = [(await page.locator("#main").boundingBox())!, (await page.getByRole("region", { name: "The Business" }).boundingBox())!];
-      expect(main.x + main.width - (business.x + business.width), `${name} right gap at ${width}px`).toBeLessThanOrEqual(32);
+      const [main, numbers] = [(await page.locator("#main").boundingBox())!, (await page.getByRole("region", { name: "Numbers To Ask For" }).boundingBox())!];
+      expect(main.x + main.width - (numbers.x + numbers.width), `${name} right gap at ${width}px`).toBeLessThanOrEqual(32);
       if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${width}.png`, fullPage: true });
     }
   };
@@ -234,16 +239,24 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   const questions = page.getByRole("list", { name: "Questions To Ask" }).getByRole("listitem");
   // Five to open with, then the problem they left out.
   await expect(questions).toHaveCount(6);
+  const open = (i: number) => questions.nth(i).getByRole("button").click();
+  await open(5);
   await expect(questions.nth(5)).toContainText("From The Research");
   await expect(questions.nth(0)).toContainText("How does your work split between insurance claims");
+  await open(1);
   await expect(questions.nth(1)).toContainText("Staff Or Capacity");
+  await open(2);
   await expect(questions.nth(2)).toContainText("Usual In Their Industry");
-  await expect(page.getByText("Words They Use")).toBeVisible();
-  await expect(page.getByText("What Puts Them Off")).toBeVisible();
+  await page.getByRole("button", { name: /^How They Talk/ }).click();
+  const talk = page.getByRole("dialog", { name: "How They Talk" });
+  for (const name of ["Words They Use", "What Puts Them Off"]) await expect(talk.getByRole("region", { name })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(talk).toHaveCount(0);
   await shoot("report-questions");
 
   await save({ questions: undefined, talk: undefined, variant: null, askFirst: "How does your work split between insurance claims, retail replacement and commercial roofing?" });
   await page.reload();
+  await page.getByRole("button", { name: /How does your work split/ }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Ask First" })).toContainText("How does your work split between insurance claims");
   await shoot("report-ask-first");
 
@@ -260,14 +273,18 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await page.reload();
   await expect(page.getByText("Ask First", { exact: true })).toHaveCount(0);
   await expect(page.getByText("From your Roofing playbook, Commercial Roofing. Some usual numbers are not published")).toBeVisible();
+  const numbers = page.getByRole("list", { name: "Numbers To Ask For" });
+  await numbers.getByRole("button", { name: "Average Sale" }).click();
   await expect(page.getByRole("link", { name: /Usual \$1,525/ })).toHaveAttribute("href", "https://figures.example/sales");
-  await expect(page.getByText("Ask", { exact: true })).toHaveCount(2);
-  const margin = page.getByRole("listitem").filter({ hasText: "Kept From Each Sale Before Overhead" });
+  await numbers.getByRole("button", { name: "Leads" }).click();
+  await expect(numbers.getByText("Nobody publishes a usual number.")).toBeVisible();
+  await numbers.getByRole("button", { name: "Kept From Each Sale Before Overhead" }).click();
+  const margin = numbers.getByRole("listitem").filter({ hasText: "Kept From Each Sale Before Overhead" });
   await expect(margin).toContainText("left after the labor and materials for that job?");
   await expect(margin).not.toContainText(/profit/i);
   await shoot("report-kind");
 
-  // A report with everything the research can find: every fact and 8 problems fits two screens, the rest one click away.
+  // A report with everything the research can find: every fact and 8 problems still fits one desktop screen, the rest one click away.
   const problem = (i: number) => ({
     lever: (["conv", "leads", "tx", "sale"] as const)[i % 4]!,
     problem: `Part ${i + 1} of how enquiries are handled may leave some people waiting for a reply.`,
@@ -288,26 +305,26 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   });
   await page.reload();
   await shoot("report-full");
-  expect(await page.evaluate(() => document.documentElement.scrollHeight), "a full report's height at 1440px").toBeLessThanOrEqual(1800);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), "a full report's height at 1440px").toBeLessThanOrEqual(900);
   const last = page.getByText("When enquiry number 8 comes in", { exact: false });
-  await expect(last).toBeHidden();
-  await page.getByText("5 More Questions").click();
+  await expect(last).toHaveCount(0);
+  await page.getByRole("button", { name: "5 More Questions" }).click();
   await expect(last).toBeVisible();
-  // Every fact sits in its category's box, the same five whatever the industry.
-  const business = page.getByRole("region", { name: "The Business" });
-  await expect(business.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
-  const website = page.getByRole("region", { name: "Website And Booking" });
-  await expect(page.getByText("Fact 13:")).toHaveCount(0);
-  // The rest of a box opens beside the page, which keeps its height, at 1440px and on a phone.
+  await page.keyboard.press("Escape");
+  await expect(last).toHaveCount(0);
+  // Every fact sits in its category's box, the same five whatever the industry, beside a page that keeps its height.
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const height = () => page.evaluate(() => document.documentElement.scrollHeight);
     const before = await height();
-    await website.getByRole("button", { name: "3 More" }).click();
-    const panel = page.getByRole("dialog", { name: "Website And Booking" });
-    await expect(panel.getByText("Fact 13:")).toBeVisible();
-    await expect(panel.getByRole("link")).toHaveCount(5);
-    await expect(panel.getByText("Payment Plans: Can customers pay over time?")).toBeVisible();
+    await page.getByRole("button", { name: /^The Business/ }).click();
+    const panel = page.getByRole("dialog", { name: "The Business" });
+    await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
+    const website = panel.getByRole("region", { name: "Website And Booking" });
+    await expect(website.getByText("Fact 13:")).toBeVisible();
+    await expect(website.getByRole("link")).toHaveCount(5);
+    await expect(website.getByText("Payment Plans: Can customers pay over time?")).toBeVisible();
     await expect.poll(async () => { const b = (await panel.boundingBox())!; return Math.round(b.x + b.width); }).toBe(width);
     expect(await height()).toBe(before);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -315,6 +332,48 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
   }
+});
+
+test("reports show as even cards, a screen at a time, coming up apart from past", async ({ page }) => {
+  const company = `Cards Agency ${Date.now()}`;
+  await signUp(page, `cards-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  await seedProspects(company, 7);
+  await seedCallsList(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report`);
+  const which = page.getByRole("group", { name: "Which Reports" });
+  // bk1, seven finished, one being written, and two calls with no report.
+  await expect(which.getByRole("button", { name: /Coming Up/ })).toHaveText("Coming Up11");
+  const cards = page.getByRole("list", { name: "Coming Up Reports" }).getByRole("listitem");
+  await expect(cards).toHaveCount(6);
+  const first = cards.filter({ hasText: "Ridge Roofing Co" });
+  await expect(first).toContainText("Start WithConversionMissed-Call Text Back");
+  await expect(first).toContainText("When you are on a roof and the phone rings");
+  await expect(page.getByText("Report Ready")).toHaveCount(0);
+
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await cards.evaluateAll((all) => all.map((c) => c.getBoundingClientRect()).map((b) => `${Math.round(b.width)}x${Math.round(b.height)}`));
+    expect(new Set(boxes).size, `one card size at ${width}px`).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/reports-${width}.png`, fullPage: true });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), "a page of reports fits a desktop screen").toBeLessThanOrEqual(0);
+
+  await page.getByRole("link", { name: "Next Page" }).click();
+  await expect(cards).toHaveCount(5);
+  await expect(cards.filter({ hasText: "Being Written" })).toHaveCount(1);
+  // Changing the group or the search starts from the first page.
+  await which.getByRole("button", { name: /Past/ }).click();
+  await expect(page).not.toHaveURL(/page=/);
+  const past = page.getByRole("list", { name: "Past Reports" }).getByRole("listitem");
+  await expect(past).toHaveCount(2);
+  await expect(past.filter({ hasText: "Sam Reyes" })).toContainText("Meeting Cancelled");
+  await expect(past.filter({ hasText: "Lee Park" })).toContainText("No Outcome Yet");
+  await page.getByRole("searchbox", { name: "Search Reports" }).fill("lee");
+  await expect(past).toHaveCount(1);
+  await expect(which.getByRole("button", { name: /Coming Up/ })).toHaveText("Coming Up0");
 });
 
 /** The booking as a calendar guest with a personal email leaves it: no website, and a report with nothing researched. */

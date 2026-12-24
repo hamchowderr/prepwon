@@ -127,16 +127,18 @@ test("a report lists its practice calls, and a review shows what was found and m
   await seedPracticeCalls(await ready(page, "Reviewed Agency"));
   await page.goto(`${base()}/app/report/bk1`);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-missed.png`, fullPage: true });
-  const missed = page.getByRole("region", { name: "Missed In Practice" });
+  await page.getByRole("button", { name: /^Missed In Practice/ }).click();
+  const missed = page.getByRole("dialog", { name: "Missed In Practice" });
   await expect(missed.getByText("From your last practice of this call")).toBeVisible();
   await expect(missed.getByRole("listitem")).toHaveCount(5);
   await expect(missed.getByRole("listitem").first()).toHaveText("Their Problem“When you are on a roof and the phone rings, what happens to that call?”");
   await expect(missed).not.toContainText("How many enquiries");
+  await page.keyboard.press("Escape");
   // The missed question and the missed numbers carry the mark too, with the missed number moved above the one that was found.
   await expect(page.getByRole("region", { name: "Questions To Ask" }).getByText("Missed In Practice")).toHaveCount(1);
   const toAsk = page.getByRole("region", { name: "Numbers To Ask For" }).getByRole("listitem");
-  await expect(toAsk.filter({ hasText: "Missed In Practice" })).toHaveCount(1);
-  await expect(toAsk.first()).toContainText("Average SaleMissed In Practice");
+  await expect(toAsk.filter({ hasText: "Missed" })).toHaveCount(1);
+  await expect(toAsk.first()).toContainText("Average SaleMissed");
   await expect(toAsk.nth(1)).toContainText("Leads");
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
