@@ -6,6 +6,14 @@ import type { Page } from "@playwright/test";
 
 export const base = () => process.env.BASE_URL!;
 
+/** Keeps every error a page throws and every script or other part its policy refuses. */
+export function watch(page: Page, errors: string[]) {
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && m.text().includes("Content Security Policy")) errors.push(m.text());
+  });
+}
+
 export async function codeFor(email: string): Promise<string> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {

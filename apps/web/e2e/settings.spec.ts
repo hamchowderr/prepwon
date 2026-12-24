@@ -124,7 +124,8 @@ test("the tabs and options fit a small phone in every font", async ({ page }) =>
     await font.click();
     await page.evaluate(() => document.fonts.ready);
     const name = await font.textContent();
-    expect(await cramped(page), `no room in ${name}`).toEqual([]);
+    // The tabs ease to the larger size, so this waits for them to settle.
+    await expect.poll(() => cramped(page), { message: `no room in ${name}`, timeout: 2000 }).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `runs past the side in ${name}`).toBeLessThanOrEqual(0);
   }
 });

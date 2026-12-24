@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedPastCall, signUp } from "./helpers";
+import { base, seedPastCall, signUp, watch } from "./helpers";
 
 const shot = async (page: Page, name: string, fullPage = false) => {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/audit-${name}.png`, fullPage, animations: "disabled" });
@@ -9,7 +9,7 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 test("the rep makes, changes and shares the lead leak audit, and the owner opens it", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  watch(page, errors);
   const company = `Audit Agency ${Date.now()}`;
   await signUp(page, `audit-${Date.now()}@agency.example`, company);
   await seedPastCall(company);
@@ -67,7 +67,7 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   await expect(page.getByRole("link", { name: "Open The Audit" })).toHaveAttribute("href", link);
 
   const owner = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  owner.on("pageerror", (e) => errors.push(e.message));
+  watch(owner, errors);
   await owner.goto(link);
   await expect(owner.getByRole("heading", { level: 1 })).toHaveText("Where Ridge Roofing Co Can Lose Enquiries");
   await expect(owner).toHaveTitle("Your Lead Leak Audit From Deals Agency");

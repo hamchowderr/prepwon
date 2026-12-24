@@ -1,14 +1,15 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { BASE_POLICY } from "./src/lib/script-policy";
 import { SITE_URL } from "./src/lib/site";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-/** Sent with every answer: only this app may frame its pages, and browsers keep to https once they have seen it. */
+/** Sent with every answer: only this app may frame its pages, and browsers keep to https once they have seen it. Pages get a fuller policy in src/proxy.ts. */
 const PROTECTION = [
   { key: "Strict-Transport-Security", value: "max-age=63072000" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+  { key: "Content-Security-Policy", value: BASE_POLICY },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

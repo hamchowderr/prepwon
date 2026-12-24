@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Mono, Manrope, Newsreader } from "next/font/google";
+import { connection } from "next/server";
 import { KeyboardFocus } from "@/components/keyboard-focus";
 import { UpdatedNotice } from "@/components/updated-notice";
 import { appFontVariables } from "@/lib/app-fonts";
@@ -26,7 +27,9 @@ export const metadata: Metadata = {
     "prepwon learns each prospect's business before you meet, gives you the questions that fill the gaps, guides you through the call, and writes the follow-up.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // No page is made at build time, the not-found page included: its scripts need this request's one-time code.
+  await connection();
   return (
     <html lang="en" suppressHydrationWarning className={`${manrope.variable} ${newsreader.variable} ${dmMono.variable} ${appFontVariables}`}>
       <body>
