@@ -51,9 +51,19 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
   });
 
 test('the Calls page fits the window at any text size', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1920, height: 960 });
   await open(page);
-  await page.goto('/app/calls');
-  await expect(page.getByText('Likely Problems').first()).toBeVisible();
+  // The example reports are still being written for a few seconds after the app opens, and finished ones make taller cards.
+  await expect(async () => {
+    await page.goto('/app/calls');
+    await expect(page.getByText('Likely Problems').first()).toBeVisible({ timeout: 1000 });
+    await expect(page.getByText('Researching', { exact: true })).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 45_000 });
+  // Written out on a large window, and a count on a small one.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.getByText('Likely Problems')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^\d+ Problems$/ }).first()).toBeVisible();
   const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   for (const scale of ['sm', '', 'lg']) {
     await page.evaluate((s) => document.documentElement.setAttribute('data-pw-scale', s), scale);
