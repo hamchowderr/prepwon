@@ -33,7 +33,7 @@ import { noticeStore } from './notices/store.ts';
 import type { BotResult } from './bookings/bot.ts';
 import { bookingRemoval } from './bookings/remove.ts';
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
-import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
+import { CALENDAR_CALLBACK_PATH, CALENDAR_FINISH_PAGE, CALENDAR_FINISH_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers, readJson } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
@@ -140,8 +140,10 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   companyResearch(request: Request): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
   calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', eventId?: string): Promise<Response>;
-  /** The provider's answer to a calendar sign-in. */
+  /** The provider's answer to a calendar sign-in, passed on to the web app, which knows who is signed in. */
   calendarCallback(request: Request): Promise<Response>;
+  /** Connects the calendar, for the person who started the sign-in only. */
+  calendarFinish(request: Request): Promise<Response>;
   /** Recall's calendar.sync_events and calendar.update webhooks. */
   recallWebhook(request: Request): Promise<Response>;
   /** The signed-in member's newest notices: their own and the org-wide ones. */
@@ -168,6 +170,7 @@ export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'serie
 export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable(), bot: z.boolean().optional() });
 /** Calls to take off the lists, or with `undo` to put back. */
 export const removeInput = z.strictObject({ ids: z.array(z.string().min(1)).min(1).max(1000), notSales: z.boolean().optional(), undo: z.boolean().optional() });
+export const calendarFinishInput = z.strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
@@ -531,19 +534,26 @@ export function createHandlers({
 
     async calendarCallback(request) {
       const q = new URL(request.url).searchParams;
-      const back = (result: 'connected' | 'failed') => {
-        const to = new URL('/app/calendar', appUrl ?? new URL(request.url).origin);
-        to.searchParams.set('calendar', result);
-        return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
-      };
-      const state = q.get('state');
-      const code = q.get('code');
-      if (!calendars || !state || !code) return back('failed');
+      const [state, code] = [q.get('state'), q.get('code')];
+      const to = new URL(state && code ? CALENDAR_FINISH_PAGE : '/app/calendar', appUrl ?? new URL(request.url).origin);
+      if (state && code) {
+        to.searchParams.set('state', state);
+        to.searchParams.set('code', code);
+      } else to.searchParams.set('calendar', 'failed');
+      return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    },
+
+    async calendarFinish(request) {
+      const user = await signedInUser(auth, request.headers);
+      if (!user) return json({ error: 'unauthorized' }, 401);
+      if (!calendars) return json({ error: 'unavailable', message: 'Calendars are not set up on this server' }, 503);
+      const b = await readBody(request, calendarFinishInput);
+      if ('error' in b) return b.error;
       try {
-        return back((await calendars.callback(state, code)) ? 'connected' : 'failed');
+        return json({ connected: (await calendars.callback(b.data.state, b.data.code, user.id)) !== null });
       } catch (error) {
         console.warn(`[CALENDAR] sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
-        return back('failed');
+        return json({ connected: false });
       }
     },
 
@@ -949,6 +959,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     ),
     registerApiRoute('/orgs/:orgId/bookings/remove', { method: 'POST', ...open, handler: (c) => handlers.removeBookings(c.req.raw, c.req.param('orgId')) }),
     ...(['GET', 'POST'] as const).map((method) => registerApiRoute('/company/research', { method, ...open, handler: (c) => handlers.companyResearch(c.req.raw) })),
+    registerApiRoute(CALENDAR_FINISH_PATH, { method: 'POST', ...open, handler: (c) => handlers.calendarFinish(c.req.raw) }),
   ]);
 }
 

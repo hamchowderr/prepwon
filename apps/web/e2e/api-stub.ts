@@ -310,10 +310,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       return send(200, { step });
     }
     if (url.pathname === "/__calendar-signin") {
-      const orgId = url.searchParams.get("org") ?? "";
-      calendars.set(orgId, [{ id: `cal_${Date.now()}`, userId: "rep", mine: true, platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
-      res.writeHead(302, { location: `${appUrl}/app/calendar?calendar=connected` });
+      res.writeHead(302, { location: `${appUrl}/app/calendar/finish?state=${url.searchParams.get("org") ?? ""}&code=ok` });
       return res.end();
+    }
+    if (url.pathname === "/calendar/oauth/finish" && req.method === "POST") {
+      calendars.set((JSON.parse(body) as { state: string }).state, [{ id: `cal_${Date.now()}`, userId: "rep", mine: true, platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
+      return send(200, { connected: true });
     }
     // Composio: list, sign in (this stub's own page, which comes straight back) and disconnect.
     if (url.pathname === "/__composio-signin") {

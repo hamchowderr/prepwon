@@ -11,7 +11,7 @@ import { createAfterCallWorkflow, runAfterCall } from '@prepwon/server/src/after
 import { apiRoutes } from '@prepwon/server/src/app.ts';
 import { bookingBot } from '@prepwon/server/src/bookings/bot.ts';
 import { bookingChanges } from '@prepwon/server/src/bookings/changes.ts';
-import { CALENDAR_CALLBACK_PATH } from '@prepwon/server/src/calendar/oauth.ts';
+import { CALENDAR_CALLBACK_PATH, CALENDAR_FINISH_PATH } from '@prepwon/server/src/calendar/oauth.ts';
 import { type CalendarService, calendarService } from '@prepwon/server/src/calendar/service.ts';
 import type { CompanyDraft } from '@prepwon/server/src/company/profile.ts';
 import { pageFilesFromEnv } from '@prepwon/server/src/followup/store.ts';
@@ -193,10 +193,11 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
   }
 
   const app = new Hono();
-  app.use(CALENDAR_CALLBACK_PATH, async (c, next) => {
+  app.use(CALENDAR_FINISH_PATH, async (c, next) => {
+    const sent = c.req.raw.clone();
     await next();
     // Recall's webhook starts the first sync on the live app.
-    const orgId = c.req.query('state')?.split('.')[0];
+    const orgId = ((await sent.json()) as { state?: string }).state?.split('.')[0];
     if (!orgId || !(await control.getOrg(orgId))) return;
     for (const calendar of await calendars.list(orgId, null)) await calendars.sync(orgId, calendar.id).catch(failed('calendar sync'));
   });
