@@ -21,7 +21,7 @@
  *   turns the check on; `0`, `false`, `off`, `no` or `disabled` turns it off
  *   (trimmed, any case). An empty or unrecognised value uses the default.
  *   On held-out findings it dropped no correct value but also kept the wrong
- *   values that real runs produced (measured in the legacy app), so it stays off.
+ *   values that real runs produced (measured in Fire Enrich), so it stays off.
  * - Cost: when on, each finding with a value is one paid gateway call per
  *   run, and a failing or slow call can add up to the 3 s timeout per group.
  * - `EVIDENCE_CHECK_THRESHOLD`: the probability a finding needs to be kept,

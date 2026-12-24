@@ -6,6 +6,5 @@
 **/*.db
 .git
 .beads
-legacy
 .env
 .env.*
