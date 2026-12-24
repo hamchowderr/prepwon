@@ -10,7 +10,7 @@ import { isIP } from 'node:net';
 import { isPublicAddress, publicLookup } from '@prepwon/crm';
 import { pagespeedonline } from '@googleapis/pagespeedonline';
 
-import { firecrawlClient, withFirecrawlRetry } from '../tools/firecrawl-client.ts';
+import { firecrawlClient, withFirecrawlRetry } from '../firecrawl-client.ts';
 
 /** One page read in full. */
 export interface Page {

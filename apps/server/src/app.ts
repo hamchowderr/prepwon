@@ -5,7 +5,6 @@ import type { ControlDb } from '@prepwon/db';
 import { Mastra } from '@mastra/core';
 import { type Middleware, registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
-import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon/research';
 import {
   PLAYBOOK_TEMPLATES,
   PRACTICE_VOICE_PATHS,
@@ -937,22 +936,19 @@ function onlyOwnRoutes(routes: Route[]): Middleware {
 }
 
 /**
- * The server's Mastra instance: the routes, the research engine's agents,
- * workflow and classifier, the report research with its checklist agent, and
- * the booking workflow with its problems agent.
+ * The server's Mastra instance: the routes, the agents, the report research, the
+ * booking workflow and the notes after a call.
  */
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
   const routes = apiRoutes(handlers, options.meterFor);
   const mastra = new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
+    agents: { reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
-      ...researchWorkflows,
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
       ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),
       ...(options.afterCallWorkflow && { afterCall: options.afterCallWorkflow }),
     },
-    classifiers: researchClassifiers,
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: routes },
   });
   // Set here and not in `server.middleware`, which runs after some of Mastra's routes are already in place.

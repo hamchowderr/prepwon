@@ -1,10 +1,10 @@
 /**
- * Pacing of Firecrawl calls: the per-minute window every call waits in, and
- * the wait for the reset time a 429 names.
+ * Pacing of Firecrawl calls: the per-minute window every call waits in, the
+ * wait for the reset time a 429 names, and the retries of other failures.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { rateLimitResetMs, resetFirecrawlPace, withFirecrawlRetry } from '../../src/tools/firecrawl-client.ts';
+import { rateLimitResetMs, resetFirecrawlPace, withFirecrawlRetry } from '../src/firecrawl-client.ts';
 
 const limited = (seconds: number) =>
   Object.assign(new Error(`Rate limit exceeded. Consumed (req/min): 31, Remaining: 0. Upgrade your plan or try again later, please retry after ${seconds}s, resets at Thu Dec 17 2026`), {
@@ -76,13 +76,27 @@ describe('Firecrawl pacing', () => {
     expect(op).toHaveBeenCalledTimes(5);
   });
 
-  it('stops waiting when the run is cancelled during a reset wait', async () => {
-    const controller = new AbortController();
-    const op = vi.fn().mockRejectedValue(limited(30));
-    const outcome = expect(withFirecrawlRetry(op, { label: 'test', signal: controller.signal })).rejects.toThrow();
-    await vi.advanceTimersByTimeAsync(1_000);
-    controller.abort();
+  it('retries a gateway failure or a lost connection after 1 and 2 seconds, then gives up', async () => {
+    const gateway = Object.assign(new Error('Unavailable'), { status: 503 });
+    const op = vi.fn().mockRejectedValueOnce(gateway).mockRejectedValueOnce(new Error('Network error')).mockResolvedValueOnce('done');
+    const call = withFirecrawlRetry(op, { label: 'test' });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(op).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(op).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(call).resolves.toBe('done');
+
+    const down = vi.fn().mockRejectedValue(gateway);
+    const outcome = expect(withFirecrawlRetry(down, { label: 'test' })).rejects.toThrow('Unavailable');
+    await vi.runAllTimersAsync();
     await outcome;
+    expect(down).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not retry a call Firecrawl refused for good', async () => {
+    const op = vi.fn().mockRejectedValue(Object.assign(new Error('Payment required'), { status: 402 }));
+    await expect(withFirecrawlRetry(op, { label: 'test' })).rejects.toThrow('Payment required');
     expect(op).toHaveBeenCalledTimes(1);
   });
 });
