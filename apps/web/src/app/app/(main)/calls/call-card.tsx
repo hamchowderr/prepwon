@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, CircleHelp, Clock, Eye, FileText, Mail, MessageSquareText, Mic, RefreshCw, Target, TriangleAlert, Trophy, User } from "lucide-react";
+import { CircleHelp, Clock, Eye, FileText, Mail, MessageSquareText, Mic, RefreshCw, Target, TriangleAlert, Trophy, User } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { LocalTime } from "@/components/app/local-time";
@@ -10,6 +10,7 @@ import { Chip } from "@/components/app/parts";
 import { Peek } from "@/components/app/peek";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { CARD_PROBLEMS, type CallFacts, type CallPeek, startsIn } from "@/lib/call-card";
+import type { CardShape } from "@/lib/call-fit";
 import type { CallOwner, CallRowData, RowBot } from "@/lib/call-name";
 import { LEVER_NAMES } from "@/lib/levers";
 import { cn } from "@/lib/utils";
@@ -86,11 +87,13 @@ const times = (items: string[]) => (
   </ul>
 );
 
-function itemsOf(facts: CallFacts, past: boolean): Item[] {
+function itemsOf({ facts, group }: CallRow, dense: boolean): Item[] {
+  if (group === "cancelled") return [];
+  const past = group === "past";
   const { followUp } = facts;
   const items: (Item | false | null)[] = [
     !past && facts.questions > 0 && { id: "questions", icon: CircleHelp, count: facts.questions, label: plural(facts.questions, "Question"), body: (p) => list(p.questions) },
-    !past && facts.problems > CARD_PROBLEMS && { id: "problems", icon: TriangleAlert, count: facts.problems, label: plural(facts.problems, "Problem"), body: (p) => list(p.problems) },
+    !past && facts.problems > (dense ? 0 : CARD_PROBLEMS) && { id: "problems", icon: TriangleAlert, count: facts.problems, label: plural(facts.problems, "Problem"), body: (p) => list(p.problems) },
     !past &&
       facts.practice > 0 && {
         id: "practice",
@@ -150,6 +153,17 @@ function itemsOf(facts: CallFacts, past: boolean): Item[] {
   return items.filter((i): i is Item => !!i);
 }
 
+/** What decides a card's height, for working out how many fit. */
+export const shapeOf = (call: CallRow, dense: boolean): CardShape => ({
+  group: call.group,
+  problems: call.facts.topProblems.length,
+  about: !!call.facts.about,
+  start: !!call.facts.start,
+  next: !!call.facts.deal?.nextStep,
+  items: itemsOf(call, dense).length,
+  bot: !!call.bot,
+});
+
 function DealChip({ facts }: { facts: CallFacts }) {
   if (!facts.deal) return <Chip>No Outcome Yet</Chip>;
   const { stage, value } = facts.deal;
@@ -160,13 +174,21 @@ function DealChip({ facts }: { facts: CallFacts }) {
 
 /**
  * One call: its guest, when it is, what Prepwon has on it, and its bot. The card
- * is as tall as the fullest one in its row, with the counts and the bot at its foot. Clicking the card opens the report; pointing at (or tapping) an item
- * shows the words behind it.
+ * is as tall as the fullest one in its row, with the counts and the bot at its
+ * foot. Clicking the card opens the report; pointing at (or tapping) an item
+ * shows the words behind it. A dense card keeps its problems behind their item.
+ * A line added here needs its height in `cardUnits`.
  */
-export function CallCard({ call: c, removing, onRemove }: { call: CallRow; removing: boolean; onRemove: (notSales: boolean) => void }) {
+export function CallCard({ call: c, dense, removing, onRemove }: { call: CallRow; dense: boolean; removing: boolean; onRemove: (notSales: boolean) => void }) {
   const [peek, setPeek] = useState<CallPeek | "failed" | null>(null);
   const past = c.group === "past";
-  const items = c.group === "cancelled" ? [] : itemsOf(c.facts, past);
+  const items = itemsOf(c, dense);
+  const written = c.group === "upcoming" && !dense;
+  const start = c.facts.start && (
+    <>
+      Start With <b className="text-pw-ink">{LEVER_NAMES[c.facts.start]}</b>
+    </>
+  );
   const asked = useRef(false);
   // Asked for once, when a rep first reaches the card, so a long list loads without every report's words.
   const load = async () => {
@@ -188,7 +210,7 @@ export function CallCard({ call: c, removing, onRemove }: { call: CallRow; remov
       onPointerEnter={items.length ? load : undefined}
       onFocus={items.length ? load : undefined}
       aria-busy={removing}
-      className={cn("relative flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface p-4 hover:border-pw-ink3", removing && "opacity-50")}
+      className={cn("relative flex min-w-0 flex-col gap-2 rounded-pw-14 border border-pw-line bg-pw-surface hover:border-pw-ink3", dense ? "p-3" : "p-4", removing && "opacity-50")}
     >
       <span className="flex items-center gap-2.5">
         <GuestAvatar bookingId={c.bookingId} name={c.person ?? c.name} />
@@ -209,32 +231,34 @@ export function CallCard({ call: c, removing, onRemove }: { call: CallRow; remov
       </span>
       <span className="flex min-w-0 items-center justify-between gap-2">
         <Line icon={Clock}>{c.startsAt ? <LocalTime iso={c.startsAt} /> : "No Time Set"}</Line>
-        {c.platform && PLATFORM_LOGO[c.platform] && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={PLATFORM_LOGO[c.platform]} alt={c.platform} title={c.platform} className="relative z-10 size-4 shrink-0" />
+        {c.group === "upcoming" && c.startsAt && (
+          <span className="shrink-0 text-xs whitespace-nowrap text-pw-ink3">
+            <StartsIn iso={c.startsAt} />
+          </span>
         )}
       </span>
-      {c.group === "upcoming" && c.startsAt && (
-        <Line icon={AlarmClock}>
-          <StartsIn iso={c.startsAt} />
-        </Line>
-      )}
       {who && <Line icon={User}>{who}</Line>}
-      <span className="flex min-w-0 flex-wrap gap-2">
+      <span className="flex min-w-0 items-center gap-2">
         {c.facts.industry && (
-          <Chip className="min-w-0 max-w-full">
+          <Chip className="min-w-0">
             <span className="truncate">{c.facts.industry}</span>
           </Chip>
         )}
-        {past ? <DealChip facts={c.facts} /> : c.chips}
+        <span className="flex shrink-0 gap-2">{past ? <DealChip facts={c.facts} /> : c.chips}</span>
+        {c.platform && PLATFORM_LOGO[c.platform] && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={PLATFORM_LOGO[c.platform]} alt={c.platform} title={c.platform} className="relative z-10 ml-auto size-4 shrink-0" />
+        )}
       </span>
-      {c.group === "upcoming" && c.facts.about && <p className="m-0 line-clamp-3 text-sm text-pw-ink2">{c.facts.about}</p>}
-      {c.group === "upcoming" && c.facts.topProblems.length > 0 && (
+      {written && c.facts.topProblems.length > 0 && (
         <div className="flex flex-col gap-1.5 text-sm">
-          <b className="flex items-center gap-1.5 text-pw-ink">
-            <TriangleAlert className="size-4 shrink-0 text-pw-accent" aria-hidden="true" />
-            Likely Problems
-          </b>
+          <span className="flex min-w-0 items-center justify-between gap-2">
+            <b className="flex shrink-0 items-center gap-1.5 text-pw-ink">
+              <TriangleAlert className="size-4 shrink-0 text-pw-accent" aria-hidden="true" />
+              Likely Problems
+            </b>
+            {start && <span className="truncate text-xs text-pw-ink2">{start}</span>}
+          </span>
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-pw-ink2 marker:text-pw-ink3">
             {c.facts.topProblems.map((p) => (
               <li key={p}>
@@ -244,10 +268,11 @@ export function CallCard({ call: c, removing, onRemove }: { call: CallRow; remov
           </ul>
         </div>
       )}
-      {c.group === "upcoming" && c.facts.start && (
-        <Line icon={Target}>
-          Start With <b className="text-pw-ink">{LEVER_NAMES[c.facts.start]}</b>
-        </Line>
+      {written && c.facts.topProblems.length === 0 && (
+        <>
+          {c.facts.about && <p className="m-0 line-clamp-2 text-sm text-pw-ink2">{c.facts.about}</p>}
+          {start && <Line icon={Target}>{start}</Line>}
+        </>
       )}
       {past && deal?.nextStep && (
         <Line icon={Target}>

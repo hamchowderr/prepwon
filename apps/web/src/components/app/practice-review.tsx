@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { LocalTime } from "./local-time";
 import { Pager } from "./pager";
 import { Chip, Panel, PanelHead } from "./parts";
+import { ReadTheCall } from "./read-the-call";
 import { Refresh } from "./refresh";
 import type { PastPractice } from "./report-menu";
 
@@ -25,7 +26,7 @@ const PENDING: Record<Exclude<ReviewState, "ready">, { title: string; text: stri
 export function ReviewPending({ state, children }: { state: ReviewState; children?: React.ReactNode }) {
   if (state === "ready") return null;
   return (
-    <Panel className="flex flex-col items-start gap-3 p-5" role="status">
+    <Panel className="flex max-w-2xl flex-col items-start gap-3 p-5" role="status">
       <h2 className="m-0 text-base font-extrabold text-pw-ink">{PENDING[state].title}</h2>
       <p className="m-0 text-[0.9375rem] text-pw-ink2">{PENDING[state].text}</p>
       {children}
@@ -47,9 +48,9 @@ function InTheCall({ quote, lines, className }: { quote: PracticeQuote; lines: L
   const at = quotedAt(lines, quote);
   if (at === null) return null;
   return (
-    <a href={`#line-${at}`} className={cn("self-start text-sm font-semibold underline", className)}>
+    <ReadTheCall line={at} className={cn("cursor-pointer self-start text-sm font-semibold underline", className)}>
       Read It In The Call · {clock(Math.floor(lines[at]!.at))}
-    </a>
+    </ReadTheCall>
   );
 }
 
@@ -77,25 +78,43 @@ function Result({ found, question, lines }: { found: PracticeQuote | null; quest
 /** What the rep found, what they missed with the question to ask next time, and what the owner was hiding. */
 export function PracticeReviewView({ review: r, lines }: { review: PracticeReview; lines: Line[] }) {
   return (
-    <>
-      <section aria-labelledby="problem-title" className="flex flex-col gap-3 rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]">
-        <h2 id="problem-title" className="m-0 text-sm font-bold text-[#f2b89a]">
-          The Owner&apos;s Problem · {LEVER_NAMES[r.problem.lever]}
-        </h2>
-        <p className="m-0 font-serif text-2xl leading-snug font-medium break-words">{r.problem.text}</p>
-        <p className="m-0 text-[0.9375rem] break-words text-[#e9e2f2]">
-          {r.problem.found ? (
-            <>
-              You found it by asking: “{r.problem.found.rep}”
-            </>
-          ) : (
-            <>
-              You did not get to it. Ask: “{r.problem.question}”
-            </>
-          )}
-        </p>
-        {r.problem.found && <InTheCall quote={r.problem.found} lines={lines} />}
-      </section>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section aria-labelledby="problem-title" className="flex grow flex-col justify-center gap-3 rounded-pw-14 bg-[#3b426d] p-6 xl:gap-4 xl:p-8 text-[#fbf6ee]">
+          <h2 id="problem-title" className="m-0 text-sm font-bold text-[#f2b89a]">
+            The Owner&apos;s Problem · {LEVER_NAMES[r.problem.lever]}
+          </h2>
+          <p className="m-0 font-serif text-2xl leading-snug font-medium break-words xl:text-[2.125rem]">{r.problem.text}</p>
+          <p className="m-0 text-[0.9375rem] break-words text-[#e9e2f2]">
+            {r.problem.found ? (
+              <>
+                You found it by asking: “{r.problem.found.rep}”
+              </>
+            ) : (
+              <>
+                You did not get to it. Ask: “{r.problem.question}”
+              </>
+            )}
+          </p>
+          {r.problem.found && <InTheCall quote={r.problem.found} lines={lines} />}
+        </section>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Panel aria-labelledby="next-title">
+            <PanelHead id="next-title" title="Next Step" />
+            <div className="flex gap-3 px-4 pb-4 sm:px-5">
+              <Mark found={!!r.nextStep} />
+              <Result found={r.nextStep} question={NEXT_STEP_QUESTION} lines={lines} />
+            </div>
+          </Panel>
+          <Panel aria-labelledby="talk-title">
+            <PanelHead id="talk-title" title="Who Talked" />
+            <p className="m-0 px-4 pb-4 text-[0.9375rem] text-pw-ink2 sm:px-5">
+              You spoke {r.repPercent}% of the words, and the owner {100 - r.repPercent}%.
+            </p>
+          </Panel>
+        </div>
+      </div>
 
       <Panel aria-labelledby="numbers-title">
         <PanelHead id="numbers-title" title="The Five Numbers" aside={`You asked for ${numbersFound(r)} of ${r.numbers.length}`} />
@@ -111,23 +130,7 @@ export function PracticeReviewView({ review: r, lines }: { review: PracticeRevie
           ))}
         </ul>
       </Panel>
-
-      <div className="grid gap-5 md:grid-cols-2">
-        <Panel aria-labelledby="next-title">
-          <PanelHead id="next-title" title="Next Step" />
-          <div className="flex gap-3 px-4 pb-4 sm:px-5">
-            <Mark found={!!r.nextStep} />
-            <Result found={r.nextStep} question={NEXT_STEP_QUESTION} lines={lines} />
-          </div>
-        </Panel>
-        <Panel aria-labelledby="talk-title">
-          <PanelHead id="talk-title" title="Who Talked" />
-          <p className="m-0 px-4 pb-4 text-[0.9375rem] text-pw-ink2 sm:px-5">
-            You spoke {r.repPercent}% of the words, and the owner {100 - r.repPercent}%.
-          </p>
-        </Panel>
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -143,15 +146,14 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
 /** A prospect's business, or the industry of a made-up owner. */
 const who = (c: PracticeCall) => (c.bookingId === null ? c.owner.industry : c.owner.business);
 
-/** The company's practice calls, on the Practice page. `names` holds other people's names, when an owner sees theirs. */
-export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
+/** The company's practice calls, a page at a time. `names` holds other people's names, when an owner sees theirs. */
+export function PracticeCallsList({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
   const { rows, ...page } = pageOf(calls, query.calls);
   return (
-    <Panel aria-labelledby="practice-title">
-      <PanelHead id="practice-title" title="Practice Calls" />
-      <ul className="m-0 list-none px-4 pb-2 sm:px-5">
+    <>
+      <ul className="m-0 list-none p-0">
         {rows.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0">
+          <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0 first:pt-0">
             <Link href={`/app/practice/${c.bookingId ?? "industry"}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
               {who(c) && <>{who(c)} · </>}
               <LocalTime iso={c.startedAt} />
@@ -178,8 +180,10 @@ export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCal
           </li>
         ))}
       </ul>
-      <Pager of={page} param="calls" query={query} label="Practice Calls" />
-    </Panel>
+      <div className="-mx-4 sm:-mx-5">
+        <Pager of={page} param="calls" query={query} label="Practice Calls" />
+      </div>
+    </>
   );
 }
 
