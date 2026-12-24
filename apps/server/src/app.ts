@@ -5,7 +5,7 @@ import { type BookingHookStore, bookingHookStore, type ControlDb } from '@prepwo
 import type { Client } from '@libsql/client';
 
 import { Mastra } from '@mastra/core';
-import { registerApiRoute } from '@mastra/core/server';
+import { type Middleware, registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
 import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon/research';
 import {
@@ -986,13 +986,32 @@ export interface MastraOptions {
   meterFor?: (orgId: string) => ModelMeter;
 }
 
+/** Mastra's own routes stay open only under `mastra dev`, which sets this, so Studio works on a developer's machine. */
+const inDevelopment = () => process.env.MASTRA_DEV === 'true' && process.env.NODE_ENV !== 'production';
+
+/**
+ * Answers 404 to every address that is not under one of the app's own routes.
+ * Mastra serves its agents, workflow runs and storage with no sign-in, and a
+ * release can add more, so what is served is listed here and not what is refused.
+ */
+function onlyOwnRoutes(routes: Route[]): Middleware {
+  const root = (path: string) => path.split('/')[1] ?? '';
+  const own = new Set(['health', ...routes.map((r) => root(r.path))]);
+  return {
+    // Without a path, Mastra runs a middleware on /api/* only.
+    path: '*',
+    handler: async (c, next) => (own.has(root(c.req.path)) ? next() : json({ error: 'not_found' }, 404)),
+  };
+}
+
 /**
  * The server's Mastra instance: the routes, the research engine's agents,
  * workflow and classifier, the report research with its checklist agent, and
  * the booking workflow with its problems agent.
  */
 export function createMastra(handlers: Handlers, options: MastraOptions = {}): Mastra {
-  return new Mastra({
+  const routes = apiRoutes(handlers, options.meterFor);
+  const mastra = new Mastra({
     storage: options.storage ?? new InMemoryStore(),
     agents: { ...researchAgents, reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
@@ -1002,6 +1021,9 @@ export function createMastra(handlers: Handlers, options: MastraOptions = {}): M
       ...(options.afterCallWorkflow && { afterCall: options.afterCallWorkflow }),
     },
     classifiers: researchClassifiers,
-    server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: apiRoutes(handlers, options.meterFor) },
+    server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: routes },
   });
+  // Set here and not in `server.middleware`, which runs after some of Mastra's routes are already in place.
+  if (!inDevelopment()) mastra.setServerMiddleware([onlyOwnRoutes(routes)]);
+  return mastra;
 }

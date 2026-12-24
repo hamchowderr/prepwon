@@ -1,7 +1,7 @@
 import { createHonoServer } from '@mastra/deployer/server';
 import { describe, expect, it } from 'vitest';
 
-import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
+import { apiRoutes, BOOKINGS_SECRET_HEADER, createMastra, MASTRA_API_PREFIX } from '../src/app.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 /** The real Mastra server app (Hono) with the routes, answered in process: no port is opened. */
@@ -9,7 +9,7 @@ async function app() {
   const server = await testServer();
   const hono = await createHonoServer(createMastra(server.handlers), { tools: {} });
   const request = (path: string, init: RequestInit = {}) => hono.request(`${PUBLIC_URL}${path}`, init);
-  return { ...server, request };
+  return { ...server, hono, request };
 }
 
 const postJson = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
@@ -57,5 +57,29 @@ describe('the Mastra server', () => {
     const { id } = (await res.json()) as { id: string };
     const { rows } = await (await control.openOrgDb(org.id)).execute('SELECT id, prospect_email FROM bookings');
     expect(rows.map((r) => ({ ...r }))).toEqual([{ id, prospect_email: 'owner@example.com' }]);
+  });
+
+  it('serves nothing but the app\'s own routes and /health', async () => {
+    const { hono, handlers } = await app();
+    const own = new Set(['/health', ...apiRoutes(handlers).map((r) => r.path)]);
+    // Mastra lets no middleware refuse its own sign-in endpoints; the next check shows they hold nothing here.
+    const signIn = `${MASTRA_API_PREFIX}/auth/`;
+    const others = hono.routes.filter((r) => r.path.startsWith('/') && r.path !== '/*' && !own.has(r.path) && !r.path.startsWith(signIn));
+    // Mastra registers its agents, workflow runs, memory and logs; were none found, this test would check nothing.
+    expect(others.filter((r) => r.path.startsWith(`${MASTRA_API_PREFIX}/`)).length).toBeGreaterThan(50);
+    const open: string[] = [];
+    for (const { method, path } of others) {
+      const res = await hono.request(`${PUBLIC_URL}${path.replace(/:[^/]+/g, 'x').replace(/\*/g, 'x')}`, { method: method === 'ALL' ? 'GET' : method });
+      if (res.status !== 404) open.push(`${method} ${path} ${res.status}`);
+    }
+    expect(open).toEqual([]);
+    expect(await (await hono.request(`${PUBLIC_URL}${signIn}capabilities`)).json()).toEqual({ enabled: false, login: null });
+  });
+
+  it('gives a stranger no agents, saved runs or welcome page', async () => {
+    const { request } = await app();
+    for (const path of ['agents', 'workflows', 'workflows/booking/runs', 'memory/threads', 'tools', 'logs'].map((p) => `${MASTRA_API_PREFIX}/${p}`).concat('/', '/%6dastra/agents', '//mastra/agents'))
+      expect([path, (await request(path)).status]).toEqual([path, 404]);
+    expect((await request(`${MASTRA_API_PREFIX}/agents/companyProfile/generate`, postJson({ messages: 'hi' }))).status).toBe(404);
   });
 });
