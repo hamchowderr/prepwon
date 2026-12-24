@@ -14,5 +14,8 @@ export const RESEARCH_MODEL_KEY = 'researchModel';
 /** The strategy of the group being researched; picks the research agent's tools. */
 export const RESEARCH_STRATEGY_KEY = 'researchStrategy';
 
+/** The id of the run's own browser (`openRunBrowser`). Set only for a `browser` group. */
+export const RESEARCH_BROWSER_KEY = 'researchBrowser';
+
 export type ResearchStrategy = ResearchGroupType['strategy'];
 

@@ -26,9 +26,19 @@
  * `FirecrawlBrowser` provisions hosted Chrome sessions through the Firecrawl
  * API and drives them with the deterministic `@mastra/agent-browser` toolset,
  * so nothing has to run a browser locally — which is what makes this work on a
- * serverless deployment at all. `scope: 'shared'` gives the whole process one
- * session instead of one per thread: a session is a billed sandbox, and
- * enrichment drives a handful of pages in sequence rather than many at once.
+ * serverless deployment at all.
+ *
+ * Each browser group of a run gets a session of its own ({@link openRunBrowser}), so two
+ * reports never act on the same page and nothing a site stores in the browser
+ * reaches the next report. Each is its own `FirecrawlBrowser` rather than one
+ * with `scope: 'thread'`, because that one keeps the current thread in a field
+ * of the instance, which two runs at once would overwrite for each other.
+ * `scope: 'shared'` means one session for all of the group's threads. A
+ * session is billed by the minute until it closes, so the run closes it as soon
+ * as it is done; one that is never used is never opened.
+ *
+ * The registered {@link browserAgent} is for running the agent by itself, as
+ * Studio does. No research run uses it.
  *
  * ## Why the browser is built lazily
  *
@@ -45,6 +55,8 @@
  * The one property answered without building is `providerType`, which the
  * `Agent` constructor checks to reject CLI providers.
  */
+import { randomUUID } from 'node:crypto';
+
 import { FirecrawlBrowser, type FirecrawlBrowserConfig } from '@mastra/browser-firecrawl';
 import { Agent } from '@mastra/core/agent';
 import { Memory } from '@mastra/memory';
@@ -53,8 +65,8 @@ import { resolveModel } from '@prepwon/models';
 import { scrapeTool } from '../tools/firecrawl.ts';
 import { BLOCKED_DOMAINS_LABEL } from '../tools/filters.ts';
 
-/** A `FirecrawlBrowser` that is constructed on first use rather than now. */
-function lazyFirecrawlBrowser(config: FirecrawlBrowserConfig): FirecrawlBrowser {
+/** A `FirecrawlBrowser` that is constructed on first use rather than now, and how to end it. */
+function lazyFirecrawlBrowser(config: FirecrawlBrowserConfig): { browser: FirecrawlBrowser; retire(): Promise<void> } {
   let real: FirecrawlBrowser | undefined;
   const instance = (): FirecrawlBrowser => (real ??= new FirecrawlBrowser(config));
 
@@ -62,7 +74,7 @@ function lazyFirecrawlBrowser(config: FirecrawlBrowserConfig): FirecrawlBrowser 
   // holds before anything is built. Every read, write and `in` check is
   // forwarded to the real browser, with methods bound to it so their `this`
   // and private state are the real ones, not the proxy's.
-  return new Proxy(Object.create(FirecrawlBrowser.prototype) as FirecrawlBrowser, {
+  const browser = new Proxy(Object.create(FirecrawlBrowser.prototype) as FirecrawlBrowser, {
     get(_target, property) {
       if (property === 'providerType') return 'sdk';
 
@@ -78,9 +90,12 @@ function lazyFirecrawlBrowser(config: FirecrawlBrowserConfig): FirecrawlBrowser 
       return Reflect.has(instance(), property);
     },
   });
+
+  // Retired, not only closed: a tool call still under way cannot open it again.
+  return { browser, retire: async () => real?.retire() };
 }
 
-export const browserAgent = new Agent({
+const createBrowserAgent = (browser: FirecrawlBrowser) => new Agent({
   id: 'browser',
   name: 'Browser',
   description:
@@ -105,7 +120,7 @@ export const browserAgent = new Agent({
     '- An honest unknown is worth more than a value obtained by getting around a control. Never guess a value to avoid reporting unknown.',
   ].join('\n'),
   model: resolveModel('research'),
-  browser: lazyFirecrawlBrowser({ scope: 'shared' }),
+  browser,
   /**
    * Required, not optional, for this agent.
    *
@@ -122,3 +137,36 @@ export const browserAgent = new Agent({
   memory: new Memory(),
   tools: { scrape: scrapeTool },
 });
+
+export const browserAgent = createBrowserAgent(lazyFirecrawlBrowser({ scope: 'shared' }).browser);
+
+export type BrowserAgent = typeof browserAgent;
+
+/** The browser agents of the runs under way, by the id each run puts on its request context. */
+const runBrowsers = new Map<string, BrowserAgent>();
+
+export interface RunBrowser {
+  /** Goes on the request context as `RESEARCH_BROWSER_KEY`. */
+  id: string;
+  /** Ends the hosted session, if one was opened. Never throws: a session that could not be ended expires by itself. */
+  close(): Promise<void>;
+}
+
+/** A browser agent with a hosted session of its own, for one research run. The session opens on first use. */
+export function openRunBrowser(): RunBrowser {
+  const id = randomUUID();
+  const { browser, retire } = lazyFirecrawlBrowser({ scope: 'shared' });
+  runBrowsers.set(id, createBrowserAgent(browser));
+  return {
+    id,
+    async close() {
+      runBrowsers.delete(id);
+      await retire().catch((error: unknown) =>
+        console.warn(`[RESEARCH] A browser session was not closed: ${error instanceof Error ? error.message : String(error)}`)
+      );
+    },
+  };
+}
+
+/** The browser agent of the run with this id, while it is open. */
+export const runBrowserAgent = (id: unknown): BrowserAgent | undefined => (typeof id === 'string' ? runBrowsers.get(id) : undefined);

@@ -13,9 +13,10 @@
  *
  * ## Why browser groups run in a pass of their own
  *
- * The browser agent drives one shared hosted session (`scope: 'shared'` in
- * `agents/browser.ts`); two groups driving it at once would click over each
- * other. Search and agent groups have no such constraint, so the groups are
+ * A browser group opens a hosted session of its own and closes it when it is
+ * done (`openRunBrowser` in `agents/browser.ts`). Sessions are billed by the
+ * minute and an account may only have so many at once, so a run drives one at a
+ * time. Search and agent groups have no such constraint, so the groups are
  * partitioned: every non-browser group runs first, two at a time, then the
  * browser groups run one at a time in a second `.foreach` with concurrency 1.
  * Browser groups go last because they are the slowest and most expensive tier;
@@ -39,7 +40,8 @@ import { z } from 'zod';
 
 import { resolveModel } from '@prepwon/models';
 
-import { RESEARCH_MODEL_KEY, RESEARCH_STRATEGY_KEY } from './agents/research-context.ts';
+import { openRunBrowser } from './agents/browser.ts';
+import { RESEARCH_BROWSER_KEY, RESEARCH_MODEL_KEY, RESEARCH_STRATEGY_KEY } from './agents/research-context.ts';
 import { checkEvidenceSupport, evidenceCheckConfig } from './evidence-support.ts';
 import { checkFindings, toEnrichments, type GroupResult } from './mappers.ts';
 import { readUrlsFromToolResult } from './read-urls.ts';
@@ -258,10 +260,11 @@ function unidentified(email: string): CompanyContextType {
   return { companyName: '', domain, website: '', description: '', confidence: 0 };
 }
 
-function requestContextFor(researchModel: string | undefined, strategy?: ResearchGroupType['strategy']) {
+function requestContextFor(researchModel: string | undefined, strategy?: ResearchGroupType['strategy'], browserId?: string) {
   const requestContext = new RequestContext<Record<string, unknown>>();
   if (researchModel) requestContext.set(RESEARCH_MODEL_KEY, researchModel);
   if (strategy) requestContext.set(RESEARCH_STRATEGY_KEY, strategy);
+  if (browserId) requestContext.set(RESEARCH_BROWSER_KEY, browserId);
   return requestContext;
 }
 
@@ -455,35 +458,41 @@ function researchGroupStep<TId extends string>(id: TId) {
         fieldNames: group.fieldNames,
       } satisfies GroupStartEvent);
 
-      const stream = await agent.stream(renderGroupPrompt(item, company), {
-        requestContext: requestContextFor(item.researchModel, group.strategy),
-        maxSteps: MAX_STEPS[group.strategy],
-        prepareStep: answerOnLastStep(MAX_STEPS[group.strategy]),
-        abortSignal,
-        // Browser groups need a memory thread for the sub-agent's page tracking
-        // (see agents/research.ts). History is not replayed: each group starts
-        // clean even though browser groups of one run share the thread.
-        ...(group.strategy === 'browser'
-          ? {
-              memory: {
-                thread: item.runId,
-                resource: item.sessionId,
-                options: { lastMessages: false as const },
-              },
-            }
-          : {}),
-        structuredOutput: structuredOutputOptions(
-          PhaseOutput,
-          item.researchModel,
-          researchStructuringInstructions(group.fieldNames)
-        ),
-      });
-
       const readUrls = new Set<string>();
-      await forwardStream(stream.fullStream, writer, group.id, readUrls);
+      let parsed: ReturnType<typeof PhaseOutput.safeParse>;
+      const browser = group.strategy === 'browser' ? openRunBrowser() : undefined;
+      try {
+        const stream = await agent.stream(renderGroupPrompt(item, company), {
+          requestContext: requestContextFor(item.researchModel, group.strategy, browser?.id),
+          maxSteps: MAX_STEPS[group.strategy],
+          prepareStep: answerOnLastStep(MAX_STEPS[group.strategy]),
+          abortSignal,
+          // Browser groups need a memory thread for the sub-agent's page tracking
+          // (see agents/research.ts). History is not replayed: each group starts
+          // clean even though browser groups of one run share the thread.
+          ...(group.strategy === 'browser'
+            ? {
+                memory: {
+                  thread: item.runId,
+                  resource: item.sessionId,
+                  options: { lastMessages: false as const },
+                },
+              }
+            : {}),
+          structuredOutput: structuredOutputOptions(
+            PhaseOutput,
+            item.researchModel,
+            researchStructuringInstructions(group.fieldNames)
+          ),
+        });
 
-      // Undefined when the structuring call failed (see structuredOutputOptions).
-      const parsed = PhaseOutput.safeParse(await stream.object);
+        await forwardStream(stream.fullStream, writer, group.id, readUrls);
+
+        // Undefined when the structuring call failed (see structuredOutputOptions).
+        parsed = PhaseOutput.safeParse(await stream.object);
+      } finally {
+        await browser?.close();
+      }
       const output = parsed.success ? parsed.data : NO_FINDINGS;
       const structuredOutputFailed = !parsed.success;
 
