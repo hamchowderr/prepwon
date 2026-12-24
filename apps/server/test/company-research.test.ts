@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CompanyDraft } from '../src/company/profile.ts';
+import { READS_PER_DAY } from '../src/company/read-limit.ts';
 import { companyResearch, FRESH_MS, STUCK_MS } from '../src/company/research.ts';
 import { PUBLIC_URL, signIn, testServer, tick } from './helpers.ts';
 
@@ -74,6 +75,27 @@ describe('company research routes', () => {
     expect(((await kept.json()) as { draft: CompanyDraft }).draft).toEqual(draftOf(SITE));
     expect((await found('other.test')).status).toBe(404);
     expect(reads).toBe(1);
+  });
+
+  it('stops one person at the daily limit, not for a website already read, and not anyone else', async () => {
+    let reads = 0;
+    const server = await testServer({ draftCompany: async (w) => (reads++, draftOf(w)) });
+    const one = await signIn(server, 'one@agency.test');
+    const two = await signIn(server, 'two@agency.test');
+    const read = async (website: string, { cookie } = one) =>
+      (await server.handlers.companyResearch(new Request(`${PUBLIC_URL}/company/research`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ website }) }))).status;
+
+    for (let i = 0; i < READS_PER_DAY; i++) expect(await read(`site${i}.test`)).toBe(202);
+    expect(await read('one-more.test')).toBe(429);
+    expect(reads).toBe(READS_PER_DAY);
+    expect(await read('site0.test')).toBe(202);
+    expect(await read('one-more.test', two)).toBe(202);
+
+    // The same count covers reading for a company that is set up.
+    const org = await server.control.createOrg({ name: 'Agency', website: 'agency.test' });
+    await server.control.addMember(org.id, one.userId, 'owner');
+    const draft = await server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${org.id}/company/draft`, { method: 'POST', headers: { cookie: one.cookie }, body: '{}' }), org.id, 'draft');
+    expect(draft.status).toBe(429);
   });
 
   it('answers 503 when the server cannot read websites', async () => {

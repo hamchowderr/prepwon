@@ -41,7 +41,8 @@ import { withModelMeter } from '@prepwon/models';
  * - /orgs/:orgId/library, playbooks, services   the org's playbooks and prices (members read, owners change)
  * - /orgs/:orgId/company[/draft|/approve]       what the org sells, drafted from its website, used once approved
  * - /orgs/:orgId/calendars[/connect|/:id|/:id/events]  each rep's own calendar (Recall Calendar V2)
- * - GET  /calendar/oauth/callback  the calendar sign-in's answer
+ * - GET  /calendar/oauth/callback  the calendar sign-in's answer, passed on to the web app
+ * - POST /calendar/oauth/finish    connects it, for the person who started the sign-in
  * - POST /recall/calendar          Recall's calendar.* webhooks, and recording.done / transcript.done /
  *                                 transcript.failed for notes after the call (RECALL_WEBHOOK_SECRET)
  * - GET  /orgs/:orgId/notices      the signed-in member's notices

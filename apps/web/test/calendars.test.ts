@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { isPlatform, isSkipScope } from "@/lib/calendars";
-import { loadCalendars, loadEvents, removeCalendar, setSales, setSkip, startConnect } from "@/lib/server/calendars";
+import { finishConnect, loadCalendars, loadEvents, removeCalendar, setSales, setSkip, startConnect } from "@/lib/server/calendars";
 
 const env = { PREPWON_API_URL: "https://api.example" };
 const view = {
@@ -47,6 +47,20 @@ describe("connecting and disconnecting", () => {
   it("refuses a sign-in address that is not https", async () => {
     const fetcher = vi.fn(async () => Response.json({ url: "javascript:alert(1)" }));
     expect(await startConnect("org_1", "google_calendar", null, env, fetcher)).toHaveProperty("error");
+  });
+
+  it("finishes a sign-in with the signed-in person's session, and only calls it connected when the server does", async () => {
+    const fetcher = vi.fn(async () => Response.json({ connected: true }));
+    expect(await finishConnect("org_1.s", "code", "c=1", env, fetcher)).toBe("connected");
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://api.example/calendar/oauth/finish",
+      expect.objectContaining({ method: "POST", headers: expect.objectContaining({ cookie: "c=1" }), body: JSON.stringify({ state: "org_1.s", code: "code" }) }),
+    );
+    expect(await finishConnect("org_1.s", "code", "c=2", env, vi.fn(async () => Response.json({ connected: false })))).toBe("failed");
+    expect(await finishConnect("org_1.s", "code", null, env, vi.fn(async () => new Response(null, { status: 401 })))).toBe("failed");
+    const unused = vi.fn();
+    expect(await finishConnect("org_1.s", null, "c=1", env, unused)).toBe("failed");
+    expect(unused).not.toHaveBeenCalled();
   });
 
   it("deletes a calendar, and says so plainly when it is already gone", async () => {

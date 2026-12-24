@@ -16,6 +16,7 @@
     "@mastra/browser-firecrawl": "^0.4.1",
     "@mastra/core": "^1.89.0",
     "@mastra/memory": "^1.44.0",
+    "@prepwon/crm": "*",
     "@prepwon/models": "*",
     "firecrawl": "^4.60.0",
     "zod": "^4.6.7"

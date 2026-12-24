@@ -435,14 +435,16 @@ export function calendarService(deps: CalendarDeps) {
     },
 
     /**
-     * The provider's answer. The state is used once and only within ten minutes.
+     * The provider's answer. The state is used once, only within ten minutes and only by
+     * the person who started the sign-in: a sign-in link sent to someone else must not
+     * put their calendar in the sender's company.
      * A calendar the rep already connected gets the new token instead of a second calendar.
      */
-    async callback(state: string, code: string): Promise<{ orgId: string; calendar: Calendar } | null> {
+    async callback(state: string, code: string, signedInAs: string): Promise<{ orgId: string; calendar: Calendar } | null> {
       const orgId = state.split('.')[0] ?? '';
       if (!orgId || !(await deps.control.getOrg(orgId))) return null;
       const db = await deps.control.openOrgDb(orgId);
-      const { rows } = await db.execute({ sql: 'DELETE FROM calendar_connects WHERE state_hash = ? RETURNING *', args: [sha256(state)] });
+      const { rows } = await db.execute({ sql: 'DELETE FROM calendar_connects WHERE state_hash = ? AND user_id = ? RETURNING *', args: [sha256(state), signedInAs] });
       const pending = rows[0];
       if (!pending || now().getTime() - Date.parse(String(pending.created_at)) > CONNECT_TTL_MS) return null;
       const userId = String(pending.user_id);

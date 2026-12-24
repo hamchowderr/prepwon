@@ -33,7 +33,7 @@ import { noticeStore } from './notices/store.ts';
 import type { BotResult } from './bookings/bot.ts';
 import { bookingRemoval } from './bookings/remove.ts';
 import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
-import { CALENDAR_CALLBACK_PATH } from './calendar/oauth.ts';
+import { CALENDAR_CALLBACK_PATH, CALENDAR_FINISH_PAGE, CALENDAR_FINISH_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers, readJson } from './followup/handlers.ts';
 import type { PayLinksFor } from './followup/pay.ts';
@@ -50,6 +50,7 @@ import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { type AuditAction, type AuditHandlers, auditFeeInput, createAuditHandlers } from './audit/handlers.ts';
 import { auditFeeStore } from './audit/store.ts';
 import { lookInput, lookStore, type SiteLook } from './company/look.ts';
+import { readLimit } from './company/read-limit.ts';
 import { companyResearch } from './company/research.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
@@ -142,8 +143,10 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   companyResearch(request: Request): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
   calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', eventId?: string): Promise<Response>;
-  /** The provider's answer to a calendar sign-in. */
+  /** The provider's answer to a calendar sign-in, passed on to the web app, which knows who is signed in. */
   calendarCallback(request: Request): Promise<Response>;
+  /** Connects the calendar, for the person who started the sign-in only. */
+  calendarFinish(request: Request): Promise<Response>;
   /** Recall's calendar.sync_events and calendar.update webhooks. */
   recallWebhook(request: Request): Promise<Response>;
   /** The signed-in member's newest notices: their own and the org-wide ones. */
@@ -170,6 +173,7 @@ export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'serie
 export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable(), bot: z.boolean().optional() });
 /** Calls to take off the lists, or with `undo` to put back. */
 export const removeInput = z.strictObject({ ids: z.array(z.string().min(1)).min(1).max(1000), notSales: z.boolean().optional(), undo: z.boolean().optional() });
+export const calendarFinishInput = z.strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look' | 'audit-fee';
@@ -280,6 +284,8 @@ export function createHandlers({
   usage,
 }: ServerDeps): Handlers {
   const research = draftCompany && companyResearch(control.client, draftCompany);
+  const mayRead = readLimit();
+  const readTooMany = () => json({ error: 'too_many', message: 'You had many websites read today. Try again tomorrow.' }, 429);
 
   /**
    * The signed-in user's role in the org, or the answer to send instead:
@@ -454,6 +460,7 @@ export function createHandlers({
           const { draft } = await research!.get(website);
           return draft ? json(await store.saveDraft(draft), 201) : none();
         }
+        if (!(await mayRead(a.userId))) return readTooMany();
         try {
           return json(await store.saveDraft(await draftCompany(website)), 201);
         } catch (error) {
@@ -477,6 +484,7 @@ export function createHandlers({
         const website = (await store.get())?.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
         if (!website) return json({ error: 'invalid', message: 'Your company has no website set.' }, 400);
         if (!readLook) return json({ error: 'unavailable', message: 'Reading a website is not set up on this server.' }, 503);
+        if (!(await mayRead(a.userId))) return readTooMany();
         try {
           return json(await readLook(website));
         } catch (error) {
@@ -489,11 +497,16 @@ export function createHandlers({
     },
 
     async companyResearch(request) {
-      if (!(await signedInUser(auth, request.headers))) return json({ error: 'unauthorized' }, 401);
+      const user = await signedInUser(auth, request.headers);
+      if (!user) return json({ error: 'unauthorized' }, 401);
       if (!research) return json({ error: 'unavailable', message: 'Reading websites is not set up on this server' }, 503);
       if (request.method === 'POST') {
         const b = await readBody(request, researchInput);
-        return 'error' in b ? b.error : json(await research.start(b.data.website), 202);
+        if ('error' in b) return b.error;
+        // Asking again for a website that was read, or is being read, costs nothing.
+        const { status } = await research.get(b.data.website);
+        if ((status === 'none' || status === 'failed') && !(await mayRead(user.id))) return readTooMany();
+        return json(await research.start(b.data.website), 202);
       }
       const asked = siteUrl(new URL(request.url).searchParams.get('website') ?? '');
       return asked ? json(await research.get(asked)) : json({ error: 'invalid', message: 'website: Give a website like acme.com' }, 400);
@@ -541,19 +554,26 @@ export function createHandlers({
 
     async calendarCallback(request) {
       const q = new URL(request.url).searchParams;
-      const back = (result: 'connected' | 'failed') => {
-        const to = new URL('/app/calendar', appUrl ?? new URL(request.url).origin);
-        to.searchParams.set('calendar', result);
-        return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
-      };
-      const state = q.get('state');
-      const code = q.get('code');
-      if (!calendars || !state || !code) return back('failed');
+      const [state, code] = [q.get('state'), q.get('code')];
+      const to = new URL(state && code ? CALENDAR_FINISH_PAGE : '/app/calendar', appUrl ?? new URL(request.url).origin);
+      if (state && code) {
+        to.searchParams.set('state', state);
+        to.searchParams.set('code', code);
+      } else to.searchParams.set('calendar', 'failed');
+      return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    },
+
+    async calendarFinish(request) {
+      const user = await signedInUser(auth, request.headers);
+      if (!user) return json({ error: 'unauthorized' }, 401);
+      if (!calendars) return json({ error: 'unavailable', message: 'Calendars are not set up on this server' }, 503);
+      const b = await readBody(request, calendarFinishInput);
+      if ('error' in b) return b.error;
       try {
-        return back((await calendars.callback(state, code)) ? 'connected' : 'failed');
+        return json({ connected: (await calendars.callback(b.data.state, b.data.code, user.id)) !== null });
       } catch (error) {
         console.warn(`[CALENDAR] sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
-        return back('failed');
+        return json({ connected: false });
       }
     },
 
@@ -965,6 +985,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       registerApiRoute(`/orgs/:orgId/audits/:bookingId/${action}`, { method: 'POST', ...open, handler: (c) => handlers.audit(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), action) }),
     ),
     registerApiRoute('/audit/:orgId/:bookingId', { method: 'GET', ...open, handler: (c) => handlers.auditPublic(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')) }),
+    registerApiRoute(CALENDAR_FINISH_PATH, { method: 'POST', ...open, handler: (c) => handlers.calendarFinish(c.req.raw) }),
   ]);
 }
 

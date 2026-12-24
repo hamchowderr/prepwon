@@ -34,6 +34,10 @@ describe('apiRoutes', () => {
         seen.push('calendar callback');
         return new Response(null, { status: 302 });
       },
+      calendarFinish: async () => {
+        seen.push('calendar finish');
+        return new Response(null, { status: 200 });
+      },
       recallWebhook: async () => {
         seen.push('recall webhook');
         return new Response(null, { status: 202 });
@@ -211,6 +215,7 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/audits/:bookingId/make', false],
       ['POST', '/orgs/:orgId/audits/:bookingId/publish', false],
       ['GET', '/audit/:orgId/:bookingId', false],
+      ['POST', '/calendar/oauth/finish', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -247,7 +252,7 @@ describe('apiRoutes', () => {
     await handlerOf(routes[54]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [57, 58, 59, 60, 61]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [43, 44, 50, 51, 52, 53, 55]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [43, 44, 50, 51, 52, 53, 55, 62]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -305,6 +310,7 @@ describe('apiRoutes', () => {
       'notice webhook teams',
       'notice webhook telegram',
       'company research',
+      'calendar finish',
     ]);
   });
 });

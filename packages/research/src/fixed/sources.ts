@@ -3,6 +3,11 @@
  * PageSpeed Insights, and plain requests to the business's own links), behind
  * one interface so tests replay recorded responses instead.
  */
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { isIP } from 'node:net';
+
+import { isPublicAddress, publicLookup } from '@prepwon/crm';
 import { pagespeedonline } from '@googleapis/pagespeedonline';
 
 import { firecrawlClient, withFirecrawlRetry } from '../tools/firecrawl-client.ts';
@@ -66,26 +71,49 @@ const PAGESPEED_TIMEOUT_MS = 90_000;
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 const errorKind = (error: unknown): LinkResult['error'] => {
-  const e = error as { name?: string; cause?: { code?: string } };
+  const e = error as { name?: string; code?: string };
   if (e.name === 'TimeoutError' || e.name === 'AbortError') return 'timeout';
-  if (['ENOTFOUND', 'EAI_AGAIN'].includes(e.cause?.code ?? '')) return 'dns';
+  if (['ENOTFOUND', 'EAI_AGAIN'].includes(e.code ?? '')) return 'dns';
   return 'failed';
 };
 
+const MAX_REDIRECTS = 10;
+
+export interface ProbeOptions {
+  timeoutMs?: number;
+  /** Whether an address written as a number may be opened. Default: only one on the open internet. */
+  allow?: (address: string) => boolean;
+}
+
 /**
- * {@link Sources.probe} with the platform's `fetch`: HEAD first, then GET when
- * the server refuses HEAD (405 or 501). Only these two methods are ever sent.
+ * {@link Sources.probe}: HEAD first, then GET when the server refuses HEAD (405
+ * or 501). Only these two methods are ever sent. The links come from websites
+ * people type in, so each one, and each redirect, must lead to the open
+ * internet and never to this server's own network.
  */
-export async function probeLink(url: string, timeoutMs = PROBE_TIMEOUT_MS): Promise<LinkResult> {
-  const open = (method: 'HEAD' | 'GET') =>
-    fetch(url, { method, redirect: 'follow', headers: { 'user-agent': BROWSER_UA, accept: 'text/html,*/*' }, signal: AbortSignal.timeout(timeoutMs) });
+export async function probeLink(url: string, { timeoutMs = PROBE_TIMEOUT_MS, allow = isPublicAddress }: ProbeOptions = {}): Promise<LinkResult> {
+  const open = (method: 'HEAD' | 'GET', at: URL, signal: AbortSignal, hops = MAX_REDIRECTS): Promise<number> =>
+    new Promise((resolve, reject) => {
+      const host = at.hostname.replace(/^\[|\]$/g, '');
+      if (!['http:', 'https:'].includes(at.protocol) || (isIP(host) && !allow(host))) return reject(new Error(`${host} is not a public address`));
+      const send = at.protocol === 'https:' ? httpsRequest : httpRequest;
+      const req = send(at, { method, lookup: publicLookup, headers: { 'user-agent': BROWSER_UA, accept: 'text/html,*/*' }, signal }, (res) => {
+        const status = res.statusCode ?? 0;
+        const to = res.headers.location;
+        // Only the status matters: the page itself is not read.
+        res.on('error', () => undefined).destroy();
+        if (![301, 302, 303, 307, 308].includes(status) || !to) return resolve(status);
+        if (hops === 0 || !URL.canParse(to, at)) return reject(new Error(`${host} redirects to nowhere`));
+        open(method, new URL(to, at), signal, hops - 1).then(resolve, reject);
+      });
+      req.on('error', reject);
+      req.end();
+    });
   try {
-    let res = await open('HEAD');
-    if (res.status === 405 || res.status === 501) {
-      res = await open('GET');
-      await res.body?.cancel();
-    }
-    return { status: res.status };
+    const at = new URL(url);
+    let status = await open('HEAD', at, AbortSignal.timeout(timeoutMs));
+    if (status === 405 || status === 501) status = await open('GET', at, AbortSignal.timeout(timeoutMs));
+    return { status };
   } catch (error) {
     return { status: null, error: errorKind(error) };
   }

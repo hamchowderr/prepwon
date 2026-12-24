@@ -8,6 +8,7 @@ import {
   crmStates,
   crmUserId,
   disconnect,
+  finishLink,
   paymentsUserId,
 } from "@/lib/server/connections";
 
@@ -32,6 +33,10 @@ function fakeAccounts(items: Account[] = [], fail = false) {
     },
     async delete(id) {
       calls.push(["delete", id]);
+      return {};
+    },
+    async completeAuth(params) {
+      calls.push(["complete", params]);
       return {};
     },
   };
@@ -133,6 +138,30 @@ describe("connectLink", () => {
     await expect(connectLink(composioFromEnv(ENV, () => fake.accounts), "org1", "salesforce", "https://x.example")).rejects.toThrow(
       /not set up on this server/,
     );
+    expect(fake.calls).toEqual([]);
+  });
+});
+
+describe("finishLink", () => {
+  const PAY = { ...ENV, COMPOSIO_AUTH_CONFIG_STRIPE: "ac_stripe" };
+
+  it("finishes a sign-in as the company whose browser started it", async () => {
+    const fake = fakeAccounts();
+    const setup = composioFromEnv(PAY, () => fake.accounts);
+    expect(await finishLink(setup, "org1", "hubspot", "sess_1")).toBe("hubspot");
+    expect(await finishLink(setup, "org1", "stripe", "sess_2")).toBe("stripe");
+    expect(fake.calls).toEqual([
+      ["complete", { userId: "org1:crm", sessionUri: "sess_1" }],
+      ["complete", { userId: "org1:payments", sessionUri: "sess_2" }],
+    ]);
+  });
+
+  it("finishes nothing for a browser that started no sign-in, or without a session", async () => {
+    const fake = fakeAccounts();
+    const setup = composioFromEnv(PAY, () => fake.accounts);
+    expect(await finishLink(setup, "org1", undefined, "sess_1")).toBeNull();
+    expect(await finishLink(setup, "org1", "somewhere", "sess_1")).toBeNull();
+    expect(await finishLink(setup, "org1", "hubspot", null)).toBeNull();
     expect(fake.calls).toEqual([]);
   });
 });

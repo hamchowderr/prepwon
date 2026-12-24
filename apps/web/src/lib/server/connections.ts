@@ -64,6 +64,7 @@ export interface ComposioAccounts {
   }>;
   link(userId: string, authConfigId: string, options: { callbackUrl: string; allowMultiple?: boolean }): Promise<{ redirectUrl?: string | null }>;
   delete(id: string): Promise<unknown>;
+  completeAuth(params: { userId: string; sessionUri: string }): Promise<unknown>;
 }
 
 type Env = Record<string, string | undefined>;
@@ -196,6 +197,21 @@ export async function connectLink(setup: ComposioSetup, orgId: string, provider:
   });
   if (!request.redirectUrl) throw new Error("The connection service did not return a sign-in page.");
   return request.redirectUrl;
+}
+
+/** Remembers in the owner's own browser which tool they went to sign in to. */
+export const CONNECT_COOKIE = "pw_connect";
+export const CONNECT_MINUTES = 15;
+
+/**
+ * Finishes a sign-in Composio is holding: it sends the person here with a one-time session, and makes the
+ * connection active only once this confirms who came back. `started` is the tool this browser set out for;
+ * without it the sign-in was started somewhere else and stays unfinished.
+ */
+export async function finishLink(setup: ComposioSetup, orgId: string, started: string | undefined, sessionUri: string | null): Promise<ComposioProvider | null> {
+  if (!setup.accounts || !sessionUri || !started || !isProvider(started)) return null;
+  await setup.accounts.completeAuth({ userId: userIdFor(groupOf(started), orgId), sessionUri });
+  return started;
 }
 
 /** Disconnects one of the organisation's accounts for a tool. Touches only the organisation's own accounts. */
