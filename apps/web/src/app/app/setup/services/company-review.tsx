@@ -129,7 +129,7 @@ function DraftForm({ draft, again, about, skip }: { draft: CompanyDraft; again: 
         ) : (
           <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
             {services.map((s, i) => (
-              <li key={i} className="sm:last:odd:col-span-2">
+              <li key={i}>
                 <Panel className={cn("flex h-full flex-col gap-2 p-4 transition-opacity", !s.keep && "opacity-60")}>
                   <div className="flex items-start justify-between gap-3">
                     {s.editing ? (

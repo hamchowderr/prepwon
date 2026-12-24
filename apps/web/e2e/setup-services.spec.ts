@@ -81,6 +81,9 @@ test("a new owner goes from company to calendar, and is not asked for the websit
   const save = page.getByRole("button", { name: "Save And Add 3 Services" });
   await expect(save).toBeVisible();
   await expect(page.getByLabel("What Your Company Does")).toHaveCount(0);
+  // An odd last card keeps the others' width.
+  const widths = await page.getByRole("region", { name: "Your Services" }).getByRole("listitem").evaluateAll((all) => all.map((li) => Math.round(li.getBoundingClientRect().width)));
+  expect(new Set(widths).size).toBe(1);
   await phone("2-services");
   await save.click();
 
