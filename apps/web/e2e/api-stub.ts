@@ -502,10 +502,15 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     // Chat apps for notices: Slack's and Discord's sign-ins are this stub's own pages; Telegram gives a code the bot (POST /__chat-start) redeems.
     const signIn = url.pathname.match(/^\/__(slack|discord)-signin$/)?.[1];
     if (signIn) {
-      const orgId = url.searchParams.get("org") ?? "";
-      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== signIn), { platform: signIn, label: signIn === "slack" ? "Agency Workspace" : "Sam", createdAt: new Date().toISOString() }]);
-      res.writeHead(302, { location: `${appUrl}/app/connections?${signIn}=connected` });
+      res.writeHead(302, { location: `${appUrl}/app/connections/${signIn}/finish?state=${url.searchParams.get("org") ?? ""}&code=ok` });
       return res.end();
+    }
+    const finished = url.pathname.match(/^\/notices\/(slack|discord)\/finish$/)?.[1];
+    if (finished && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const { state: orgId } = JSON.parse(body) as { state: string };
+      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== finished), { platform: finished, label: finished === "slack" ? "Agency Workspace" : "Sam", createdAt: new Date().toISOString() }]);
+      return send(200, { result: "connected" });
     }
     if (url.pathname === "/__chat-start") {
       const orgId = [...chatCodes.entries()].find(([code]) => code === url.searchParams.get("code"))?.[1];

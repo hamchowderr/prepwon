@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isChatPlatform, loadChatChannels, removeChatChannel, startChatConnect } from "@/lib/server/notice-channels";
+import { finishChatConnect, isChatPlatform, loadChatChannels, removeChatChannel, startChatConnect } from "@/lib/server/notice-channels";
 
 const env = { PREPWON_API_URL: "https://api.example" };
 
@@ -33,6 +33,26 @@ describe("a rep's chat apps for notices", () => {
     const badCode = vi.fn(async () => Response.json({ kind: "code", code: "<b>", url: "https://t.me/x" }));
     expect(await startChatConnect("org_1", "telegram", null, env, badCode)).toHaveProperty("error");
     expect(await startChatConnect("org_1", "teams", null, env, vi.fn(async () => Response.json({}, { status: 503 })))).toHaveProperty("error");
+  });
+
+  it("finishes a sign-in with the signed-in person's session, and goes only to Discord for a second step", async () => {
+    const query = new URLSearchParams({ state: "s", code: "k" });
+    const fetcher = vi.fn(async () => Response.json({ result: "connected" }));
+    expect(await finishChatConnect("slack", query, "c=1", env, fetcher)).toEqual({ result: "connected" });
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://api.example/notices/slack/finish",
+      expect.objectContaining({ method: "POST", headers: expect.objectContaining({ cookie: "c=1" }), body: JSON.stringify({ state: "s", code: "k" }) }),
+    );
+    const second = vi.fn(async () => Response.json({ next: "https://discord.com/oauth2/authorize?state=x" }));
+    expect(await finishChatConnect("discord", new URLSearchParams({ state: "s", code: "k", added: "1" }), null, env, second)).toEqual({ next: "https://discord.com/oauth2/authorize?state=x" });
+    expect(second).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({ state: "s", code: "k", addedToServer: true }) }));
+    for (const answer of [{ next: "https://evil.example/" }, { result: "<b>&x=1" }, {}]) {
+      expect(await finishChatConnect("discord", query, null, env, vi.fn(async () => Response.json(answer)))).toEqual({ result: "failed" });
+    }
+    expect(await finishChatConnect("slack", query, null, env, vi.fn(async () => new Response(null, { status: 401 })))).toEqual({ result: "failed" });
+    const unused = vi.fn();
+    expect(await finishChatConnect("slack", new URLSearchParams({ state: "s" }), "c=1", env, unused)).toEqual({ result: "failed" });
+    expect(unused).not.toHaveBeenCalled();
   });
 
   it("disconnects, and treats one already gone as done", async () => {

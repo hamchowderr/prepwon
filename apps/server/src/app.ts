@@ -26,7 +26,17 @@ import { type ModelMeter, withModelMeter } from '@prepwon/models';
 
 import { type AfterCallEvents, isAfterCallEvent, type RecallArtifactEvent } from './aftercall/events.ts';
 import { callNotesAgent } from './aftercall/notes.ts';
-import { DISCORD_CALLBACK_PATH, NOTICE_PLATFORMS, type NoticeChannels, type NoticePlatform, PLATFORM_NAMES, SLACK_CALLBACK_PATH } from './notices/channels.ts';
+import {
+  DISCORD_CALLBACK_PATH,
+  NOTICE_PLATFORMS,
+  type NoticeChannels,
+  noticeFinishPage,
+  noticeFinishPath,
+  type NoticePlatform,
+  PLATFORM_NAMES,
+  type SignInPlatform,
+  SLACK_CALLBACK_PATH,
+} from './notices/channels.ts';
 import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
@@ -154,10 +164,10 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   usage(request: Request, orgId: string): Promise<Response>;
   /** The member's own chat apps for notices: list, connect, disconnect. */
   noticeChannels(request: Request, orgId: string, platform?: string, action?: 'connect'): Promise<Response>;
-  /** Slack's answer to installing Prepwon's app. */
-  slackCallback(request: Request): Promise<Response>;
-  /** Discord's answer to the sign-in, or to adding Prepwon to a server. */
-  discordCallback(request: Request): Promise<Response>;
+  /** Slack's or Discord's answer to a sign-in, passed on to the web app, which knows who is signed in. */
+  noticeCallback(request: Request, platform: SignInPlatform): Promise<Response>;
+  /** The web app hands that answer back with the person's session; only who started the sign-in can finish it. */
+  noticeFinish(request: Request, platform: SignInPlatform): Promise<Response>;
   /** The Teams and Telegram bots' webhooks. */
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
@@ -174,6 +184,7 @@ export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable()
 /** Calls to take off the lists, or with `undo` to put back. */
 export const removeInput = z.strictObject({ ids: z.array(z.string().min(1)).min(1).max(1000), notSales: z.boolean().optional(), undo: z.boolean().optional() });
 export const calendarFinishInput = z.strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096) });
+export const noticeFinishInput = z.strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096), addedToServer: z.boolean().optional() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look' | 'audit-fee';
@@ -610,36 +621,32 @@ export function createHandlers({
       return json({ error: 'method_not_allowed' }, 405);
     },
 
-    async slackCallback(request) {
-      const back = (result: string) => {
-        const to = new URL('/app/connections', appUrl ?? new URL(request.url).origin);
-        to.searchParams.set('slack', result);
-        return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
-      };
-      if (!noticeChannels || new URL(request.url).searchParams.get('error')) return back('failed');
-      try {
-        const r = await noticeChannels.slackCallback(request);
-        return back(r.linked ? 'connected' : (r.reason ?? 'failed'));
-      } catch (error) {
-        console.warn(`[NOTICES] Slack install failed: ${error instanceof Error ? error.message : String(error)}`);
-        return back('failed');
-      }
+    async noticeCallback(request, platform) {
+      const q = new URL(request.url).searchParams;
+      const [state, code] = [q.get('state'), q.get('code')];
+      const answered = state && code && !q.get('error');
+      const to = new URL(answered ? noticeFinishPage(platform) : '/app/connections', appUrl ?? new URL(request.url).origin);
+      if (answered) {
+        to.searchParams.set('state', state);
+        to.searchParams.set('code', code);
+        if (q.has('guild_id')) to.searchParams.set('added', '1');
+      } else to.searchParams.set(platform, 'failed');
+      return new Response(null, { status: 302, headers: { location: to.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
     },
 
-    async discordCallback(request) {
-      const go = (location: string) => new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
-      const back = (result: string) => {
-        const to = new URL('/app/connections', appUrl ?? new URL(request.url).origin);
-        to.searchParams.set('discord', result);
-        return go(to.toString());
-      };
-      if (!noticeChannels || new URL(request.url).searchParams.get('error')) return back('failed');
+    async noticeFinish(request, platform) {
+      const user = await signedInUser(auth, request.headers);
+      if (!user) return json({ error: 'unauthorized' }, 401);
+      if (!noticeChannels) return json({ error: 'unavailable', message: 'Chat apps are not set up on this server' }, 503);
+      const b = await readBody(request, noticeFinishInput);
+      if ('error' in b) return b.error;
       try {
-        const r = await noticeChannels.discordCallback(request);
-        return r.next ? go(r.next) : back(r.linked ? 'connected' : (r.reason ?? 'failed'));
+        const r: { linked: boolean; reason?: string; next?: string } =
+          platform === 'slack' ? await noticeChannels.finishSlack(b.data, user.id) : await noticeChannels.finishDiscord(b.data, user.id);
+        return json(r.next ? { next: r.next } : { result: r.linked ? 'connected' : (r.reason ?? 'failed') });
       } catch (error) {
-        console.warn(`[NOTICES] Discord sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
-        return back('failed');
+        console.warn(`[NOTICES] ${PLATFORM_NAMES[platform]} sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
+        return json({ result: 'failed' });
       }
     },
 
@@ -972,8 +979,8 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       handler: (c) => handlers.noticeChannels(c.req.raw, c.req.param('orgId'), c.req.param('platform'), 'connect'),
     }),
     registerApiRoute('/orgs/:orgId/usage', { method: 'GET', ...open, handler: (c) => handlers.usage(c.req.raw, c.req.param('orgId')) }),
-    registerApiRoute(SLACK_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.slackCallback(c.req.raw) }),
-    registerApiRoute(DISCORD_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.discordCallback(c.req.raw) }),
+    registerApiRoute(SLACK_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.noticeCallback(c.req.raw, 'slack') }),
+    registerApiRoute(DISCORD_CALLBACK_PATH, { method: 'GET', ...open, handler: (c) => handlers.noticeCallback(c.req.raw, 'discord') }),
     ...(['teams', 'telegram'] as const).map((platform) =>
       registerApiRoute(`/notices/${platform}/webhook`, { method: 'POST', ...open, handler: (c) => handlers.noticeWebhook(c.req.raw, platform) }),
     ),
@@ -986,6 +993,9 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     ),
     registerApiRoute('/audit/:orgId/:bookingId', { method: 'GET', ...open, handler: (c) => handlers.auditPublic(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')) }),
     registerApiRoute(CALENDAR_FINISH_PATH, { method: 'POST', ...open, handler: (c) => handlers.calendarFinish(c.req.raw) }),
+    ...(['slack', 'discord'] as const).map((platform) =>
+      registerApiRoute(noticeFinishPath(platform), { method: 'POST', ...open, handler: (c) => handlers.noticeFinish(c.req.raw, platform) }),
+    ),
   ]);
 }
 

@@ -145,6 +145,24 @@ async function setup(options: { telegramFails?: boolean } = {}) {
       await new Promise((r) => setTimeout(r, 10));
     }
   };
+  /** Slack's or Discord's answer comes to the server, goes on to the web app, and is posted back with a session. Answers where the person lands. */
+  const signedInAt = async (platform: 'slack' | 'discord', state: string, who: { cookie: string } | null = rep, extra = '') => {
+    const res = await server.handlers.noticeCallback(new Request(`${PUBLIC_URL}/notices/${platform}/callback?code=${platform}-code&state=${state}${extra}`), platform);
+    expect(res.status).toBe(302);
+    const to = new URL(res.headers.get('location')!);
+    if (to.pathname !== `/app/connections/${platform}/finish`) return to.toString();
+    const done = await server.handlers.noticeFinish(
+      new Request(`${PUBLIC_URL}/notices/${platform}/finish`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: PUBLIC_URL, ...(who && { cookie: who.cookie }) },
+        body: JSON.stringify({ state: to.searchParams.get('state'), code: to.searchParams.get('code'), ...(to.searchParams.has('added') && { addedToServer: true }) }),
+      }),
+      platform,
+    );
+    if (done.status !== 200) return done.status;
+    const { result, next } = (await done.json()) as { result?: string; next?: string };
+    return next ?? `${APP_URL}/app/connections?${platform}=${result}`;
+  };
   let update = 1;
   const telegramMessage = async (text: string, secret = TELEGRAM_SECRET) => {
     const body = {
@@ -200,6 +218,7 @@ async function setup(options: { telegramFails?: boolean } = {}) {
     linked,
     telegramMessage,
     teamsMessage,
+    signedInAt,
     notify,
     channels: () => channels,
     later: (ms: number) => (clock = new Date(clock.getTime() + ms)),
@@ -217,7 +236,7 @@ describe('notices in chat apps', () => {
     expect(step.url).toBe(`https://t.me/prepwon_test_bot?start=${step.code}`);
 
     expect(await t.telegramMessage(`/start ${step.code}`)).toBe(200);
-    expect(sent(t.telegram.calls, '/sendMessage').map((c) => JSON.parse(c.body).text)).toEqual(['Connected. Your Prepwon notices come here now.']);
+    expect(sent(t.telegram.calls, '/sendMessage').map((c) => JSON.parse(c.body).text)).toEqual(['Connected. Prepwon notices for Acme Automation come here now.']);
     expect(await t.linked(t.rep)).toEqual([expect.objectContaining({ platform: 'telegram' })]);
     expect(await t.linked(t.owner)).toEqual([]);
 
@@ -241,7 +260,7 @@ describe('notices in chat apps', () => {
     // The same code again is refused.
     await t.telegramMessage(`/start ${first.code}`);
     expect(sent(t.telegram.calls, '/sendMessage').map((c) => JSON.parse(c.body).text)).toEqual([
-      'Connected. Your Prepwon notices come here now.',
+      'Connected. Prepwon notices for Acme Automation come here now.',
       'Open Prepwon, go to Connections, choose Connect Telegram, and send the code it shows you here.',
     ]);
 
@@ -282,6 +301,8 @@ describe('notices in chat apps', () => {
     expect(await t.teamsMessage(step.code!)).toBe(200);
     expect(await t.linked(t.rep)).toEqual([expect.objectContaining({ platform: 'teams', label: 'Sam Rivera' })]);
 
+    expect(t.teams.calls.map((c) => c.body).join()).toContain('Connected. Prepwon notices for Acme Automation come here now.');
+
     await t.notify({ userId: null, kind: 'calendar_disconnected', text: 'Your calendar disconnected.', link: '/app/calendar' });
     const posts = t.teams.calls.filter((c) => /\/v3\/conversations\/.+\/activities/.test(c.path));
     expect(posts.length).toBeGreaterThanOrEqual(2);
@@ -300,9 +321,7 @@ describe('notices in chat apps', () => {
     expect(authorize.searchParams.get('scope')).toBe('chat:write,im:write,users:read');
     const state = authorize.searchParams.get('state')!;
 
-    const res = await t.server.handlers.slackCallback(new Request(`${PUBLIC_URL}/notices/slack/callback?code=slack-code&state=${state}`));
-    expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe(`${APP_URL}/app/connections?slack=connected`);
+    expect(await t.signedInAt('slack', state)).toBe(`${APP_URL}/app/connections?slack=connected`);
     // The bot token is stored encrypted.
     const install = (await t.server.control.client.execute("SELECT bot_token, team_name FROM slack_installs WHERE team_id = 'T1'")).rows[0]!;
     expect(install.team_name).toBe('Acme Workspace');
@@ -317,16 +336,30 @@ describe('notices in chat apps', () => {
     expect(decodeURIComponent(post)).toContain(`${APP_URL}/app/live/call-1`);
 
     // The same state again lands on "expired".
-    const again = await t.server.handlers.slackCallback(new Request(`${PUBLIC_URL}/notices/slack/callback?code=slack-code&state=${state}`));
-    expect(again.headers.get('location')).toBe(`${APP_URL}/app/connections?slack=expired`);
+    expect(await t.signedInAt('slack', state)).toBe(`${APP_URL}/app/connections?slack=expired`);
   });
 
-  const discordReturn = async (t: Awaited<ReturnType<typeof setup>>, state: string, extra = '') => {
-    const res = await t.server.handlers.discordCallback(new Request(`${PUBLIC_URL}/notices/discord/callback?code=discord-code&state=${state}${extra}`));
-    expect(res.status).toBe(302);
-    return res.headers.get('location')!;
-  };
+  const discordReturn = async (t: Awaited<ReturnType<typeof setup>>, state: string, extra = '') => String(await t.signedInAt('discord', state, t.rep, extra));
   const stateOf = (url: string) => new URL(url).searchParams.get('state')!;
+
+  it('lets only the person who started a Slack or Discord sign-in finish it', async () => {
+    const t = await setup();
+    const stranger = await signIn(t.server, 'stranger@elsewhere.test');
+    for (const platform of ['slack', 'discord'] as const) {
+      const state = stateOf((await t.connect(t.rep, platform)).url);
+      // Someone else, a teammate, and a visitor who is not signed in.
+      expect(await t.signedInAt(platform, state, stranger)).toBe(`${APP_URL}/app/connections?${platform}=expired`);
+      expect(await t.signedInAt(platform, state, t.owner)).toBe(`${APP_URL}/app/connections?${platform}=expired`);
+      expect(await t.signedInAt(platform, state, null)).toBe(401);
+      expect(await t.linked(t.rep)).toEqual([]);
+      expect(await t.linked(t.owner)).toEqual([]);
+      // Their tries did not use it up.
+      expect(await t.signedInAt(platform, state)).toBe(`${APP_URL}/app/connections?${platform}=connected`);
+      await t.api(t.rep, 'DELETE', `/${platform}`);
+    }
+    expect(sent(t.slack.calls, '/oauth.v2.access')).toHaveLength(1);
+    expect(sent(t.discord.calls, '/oauth2/token')).toHaveLength(1);
+  });
 
   it('links Discord by sign-in with a first direct message and copies notices there', async () => {
     const t = await setup();
@@ -340,7 +373,7 @@ describe('notices in chat apps', () => {
 
     expect(await discordReturn(t, stateOf(step.url))).toBe(`${APP_URL}/app/connections?discord=connected`);
     expect(sent(t.discord.calls, '/users/@me/channels')[0]!.body).toContain('80351110224678912');
-    expect(sent(t.discord.calls, '/channels/319674150115610528/messages')[0]!.body).toContain('Connected. Your Prepwon notices come here now.');
+    expect(sent(t.discord.calls, '/channels/319674150115610528/messages')[0]!.body).toContain('Connected. Prepwon notices for Acme Automation come here now.');
     expect(await t.linked(t.rep)).toEqual([expect.objectContaining({ platform: 'discord', label: 'Sam Rivera' })]);
 
     await t.notify({ userId: t.rep.userId, kind: 'notes_ready', text: 'Notes from your call are ready.', link: '/app/report/bk1' });
