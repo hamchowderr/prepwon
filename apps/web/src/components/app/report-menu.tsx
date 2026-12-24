@@ -84,7 +84,7 @@ export function ReportMenu({ bookingId, canRerun, versions, practiced, more }: {
               ))}
               {more && (
                 <DropdownMenuItem asChild className="min-h-9 font-semibold">
-                  <Link href="/app/practice" className="no-underline">
+                  <Link href="/app/practice?calls=1" className="no-underline">
                     All Practice Calls
                   </Link>
                 </DropdownMenuItem>

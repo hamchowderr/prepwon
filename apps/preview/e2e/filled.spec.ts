@@ -4,7 +4,7 @@ const PAGES: [path: string, shows: string | RegExp][] = [
   ['/app', 'Won This Month'],
   ['/app/calls', 'Whitlock Family Law'],
   ['/app/report', 'Whitlock Family Law'],
-  ['/app/practice', 'Your Progress'],
+  ['/app/practice', 'Who Do You Want To Call?'],
   ['/app/deals', 'Win Rate By Playbook'],
   ['/app/calendar', /Bots Scheduled/],
   ['/app/playbooks', 'Speed to Lead'],

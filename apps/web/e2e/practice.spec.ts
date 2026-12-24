@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { base, seedBooking, seedPracticeCalls, seedProgress, seedProspects, signUp } from "./helpers";
 
+const fitsWindow = () => document.documentElement.scrollHeight <= window.innerHeight;
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 async function ready(page: Page, name = "Practice Agency") {
@@ -243,6 +244,15 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
     expect(await page.evaluate(noSideScroll), `prospects at ${width}px`).toBe(true);
     if (shots) await page.screenshot({ path: `${shots}/prospects-${width}.png`, fullPage: true });
   }
+  // Everything on one laptop screen. On a phone the start stays in view, at the top of the page and at its end.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(fitsWindow), "page fits a laptop").toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/phone.png` });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   // Fifteen prospects, six at a time. Turning the page moves nothing below it, and the pick stays.
   const pages = page.getByRole("navigation", { name: "Your Next Calls Pages" });
   for (const width of [360, 1440]) {
@@ -261,7 +271,7 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
     await expect(pages.getByRole("button", { name: "Next Calls" })).toBeDisabled();
     expect(await below()).toBe(before);
     if (shots) await page.screenshot({ path: `${shots}/prospects-last-${width}.png`, fullPage: true });
-    await expect(card.getByText("Prepwon plays Dana Ortiz")).toBeVisible();
+    await expect(card.getByRole("heading", { name: "Ridge Roofing Co" })).toBeVisible();
     await pages.getByRole("button", { name: "Previous Calls" }).click();
     await pages.getByRole("button", { name: "Previous Calls" }).click();
   }
@@ -297,7 +307,8 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
 test("a prospect's practice calls are on the Practice page too, by business", async ({ page }) => {
   await seedPracticeCalls(await ready(page));
   await page.goto(`${base()}/app/practice`);
-  const list = page.getByRole("region", { name: "Practice Calls" });
+  await page.getByRole("button", { name: "Practice Calls" }).click();
+  const list = page.getByRole("dialog", { name: "Practice Calls" });
   await expect(list.getByRole("link").first()).toHaveAttribute("href", /\/app\/practice\/bk1\/pc-/);
 });
 
@@ -357,7 +368,8 @@ test("past calls with no booking are listed, reviewed and practiced again", asyn
   await page.goto(`${base()}/app/practice`);
   await page.getByText("Dental", { exact: true }).first().click();
   await expect(page.getByText("Best: 1 Of 5")).toHaveCount(1);
-  const list = page.getByRole("region", { name: "Practice Calls" });
+  await page.getByRole("button", { name: "Practice Calls" }).click();
+  const list = page.getByRole("dialog", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
   await expect(list.getByRole("listitem").first()).toContainText("Dental");
   await list.getByRole("link").first().click();
@@ -373,41 +385,50 @@ test("past calls with no booking are listed, reviewed and practiced again", asyn
   expect((await page.goto(`${base()}/app/practice/bk1/pc-ready`))?.status()).toBe(404);
 });
 
-test("the Practice page asks for more calls first, then shows what is missed most, for the team too", async ({ page }) => {
+test("progress opens beside the Practice page: more calls first, then what is missed most, for the team too", async ({ page }) => {
   const company = await ready(page, "Progress Agency");
   await page.goto(`${base()}/app/practice`);
-  const mine = page.getByRole("region", { name: "Your Progress" });
-  await expect(mine).toContainText("Finish 3 more reviewed calls to see which number you miss most.");
-  await expect(mine.getByRole("heading")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Team Progress" })).toHaveCount(0);
+  // Nothing to open before the first call.
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Progress", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Practice Calls" })).toHaveCount(0);
 
   await seedProgress(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
+  expect(await page.evaluate(fitsWindow), "page fits a laptop").toBe(true);
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Progress" });
+  const mine = panel.getByRole("region", { name: "Your Progress" });
   await expect(mine.getByText("Last 4 Reviewed Calls")).toBeVisible();
   await expect(mine.getByRole("listitem")).toHaveCount(7);
   await expect(mine.getByRole("listitem").filter({ hasText: "Most Missed" })).toContainText("1 of 4");
   await expect(mine.getByText("“Out of every $100 from a sale", { exact: false })).toBeVisible();
-  const team = page.getByRole("region", { name: "Team Progress" });
+  const team = panel.getByRole("region", { name: "Team Progress" });
   await expect(team.getByRole("heading", { name: "Sam Rivera" })).toBeVisible();
   await expect(team.getByText("Last 2 Reviewed Calls")).toBeVisible();
   await expect(team.getByText("Most Missed")).toHaveCount(0);
-  // Six calls: five on the first page, and the oldest on the next, without leaving the list.
-  const list = page.getByRole("region", { name: "Practice Calls" });
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `progress at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/progress-${width}.png` });
+  }
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  // Six calls: five on the first page, and the oldest on the next, without closing the list.
+  await page.getByRole("button", { name: "Practice Calls" }).click();
+  const list = page.getByRole("dialog", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(list.getByText("1 to 5 of 6")).toBeVisible();
   await expect(list.getByRole("link", { name: "Previous Page" })).toHaveCount(0);
   await list.getByRole("link", { name: "Next Page" }).click();
   await expect(list.getByText("6 to 6 of 6")).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await list.getByRole("link", { name: "Previous Page" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(5);
-  const shots = process.env.SHOTS_DIR;
-  for (const width of [360, 768, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(noSideScroll), `progress at ${width}px`).toBe(true);
-    if (shots) await page.screenshot({ path: `${shots}/progress-${width}.png`, fullPage: true });
-  }
+  if (shots) await page.screenshot({ path: `${shots}/practice-calls.png` });
 });
 
 test("a report's header stays short, with past practice calls behind More", async ({ page }) => {
@@ -433,5 +454,6 @@ test("a report's header stays short, with past practice calls behind More", asyn
   }
   await more.click();
   await page.getByRole("menuitem", { name: "All Practice Calls" }).click();
-  await page.waitForURL(`${base()}/app/practice`);
+  await page.waitForURL(`${base()}/app/practice?calls=1`);
+  await expect(page.getByRole("dialog", { name: "Practice Calls" }).getByRole("listitem")).toHaveCount(5);
 });

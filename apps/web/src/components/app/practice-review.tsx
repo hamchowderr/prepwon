@@ -143,15 +143,14 @@ const LIST_STATE: Record<Exclude<ReviewState, "ready">, string> = {
 /** A prospect's business, or the industry of a made-up owner. */
 const who = (c: PracticeCall) => (c.bookingId === null ? c.owner.industry : c.owner.business);
 
-/** The company's practice calls, on the Practice page. `names` holds other people's names, when an owner sees theirs. */
-export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
+/** The company's practice calls, a page at a time. `names` holds other people's names, when an owner sees theirs. */
+export function PracticeCallsList({ calls, names, query }: { calls: PracticeCall[]; names: Record<string, string>; query: Record<string, string | undefined> }) {
   const { rows, ...page } = pageOf(calls, query.calls);
   return (
-    <Panel aria-labelledby="practice-title">
-      <PanelHead id="practice-title" title="Practice Calls" />
-      <ul className="m-0 list-none px-4 pb-2 sm:px-5">
+    <>
+      <ul className="m-0 list-none p-0">
         {rows.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0">
+          <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-pw-line py-3 first:border-t-0 first:pt-0">
             <Link href={`/app/practice/${c.bookingId ?? "industry"}/${c.id}`} className="min-w-0 text-sm font-semibold break-words text-pw-ink underline">
               {who(c) && <>{who(c)} · </>}
               <LocalTime iso={c.startedAt} />
@@ -178,8 +177,10 @@ export function PracticeCallsPanel({ calls, names, query }: { calls: PracticeCal
           </li>
         ))}
       </ul>
-      <Pager of={page} param="calls" query={query} label="Practice Calls" />
-    </Panel>
+      <div className="-mx-4 sm:-mx-5">
+        <Pager of={page} param="calls" query={query} label="Practice Calls" />
+      </div>
+    </>
   );
 }
 
