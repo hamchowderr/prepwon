@@ -48,6 +48,7 @@ import { type CallReader, callReviewAgent, type CallReviewHandlers, createCallRe
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { lookInput, lookStore, type SiteLook } from './company/look.ts';
+import { readLimit } from './company/read-limit.ts';
 import { companyResearch } from './company/research.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
@@ -278,6 +279,8 @@ export function createHandlers({
   usage,
 }: ServerDeps): Handlers {
   const research = draftCompany && companyResearch(control.client, draftCompany);
+  const mayRead = readLimit();
+  const readTooMany = () => json({ error: 'too_many', message: 'You had many websites read today. Try again tomorrow.' }, 429);
 
   /**
    * The signed-in user's role in the org, or the answer to send instead:
@@ -450,6 +453,7 @@ export function createHandlers({
           const { draft } = await research!.get(website);
           return draft ? json(await store.saveDraft(draft), 201) : none();
         }
+        if (!(await mayRead(a.userId))) return readTooMany();
         try {
           return json(await store.saveDraft(await draftCompany(website)), 201);
         } catch (error) {
@@ -467,6 +471,7 @@ export function createHandlers({
         const website = (await store.get())?.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
         if (!website) return json({ error: 'invalid', message: 'Your company has no website set.' }, 400);
         if (!readLook) return json({ error: 'unavailable', message: 'Reading a website is not set up on this server.' }, 503);
+        if (!(await mayRead(a.userId))) return readTooMany();
         try {
           return json(await readLook(website));
         } catch (error) {
@@ -479,11 +484,16 @@ export function createHandlers({
     },
 
     async companyResearch(request) {
-      if (!(await signedInUser(auth, request.headers))) return json({ error: 'unauthorized' }, 401);
+      const user = await signedInUser(auth, request.headers);
+      if (!user) return json({ error: 'unauthorized' }, 401);
       if (!research) return json({ error: 'unavailable', message: 'Reading websites is not set up on this server' }, 503);
       if (request.method === 'POST') {
         const b = await readBody(request, researchInput);
-        return 'error' in b ? b.error : json(await research.start(b.data.website), 202);
+        if ('error' in b) return b.error;
+        // Asking again for a website that was read, or is being read, costs nothing.
+        const { status } = await research.get(b.data.website);
+        if ((status === 'none' || status === 'failed') && !(await mayRead(user.id))) return readTooMany();
+        return json(await research.start(b.data.website), 202);
       }
       const asked = siteUrl(new URL(request.url).searchParams.get('website') ?? '');
       return asked ? json(await research.get(asked)) : json({ error: 'invalid', message: 'website: Give a website like acme.com' }, 400);
