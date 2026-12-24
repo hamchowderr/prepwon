@@ -122,6 +122,13 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     referred_by TEXT,
     created_at TEXT NOT NULL
   )`,
+  // What a company's website says it sells, read before the company is set up. `draft` is a CompanyDraft.
+  `CREATE TABLE company_research (
+    website TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('reading', 'ready', 'failed')),
+    draft TEXT CHECK (draft IS NULL OR json_valid(draft)),
+    started_at TEXT NOT NULL
+  )`,
 ];
 
 /** Each organisation's own database. */

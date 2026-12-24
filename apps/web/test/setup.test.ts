@@ -70,13 +70,13 @@ describe("setupOrg", () => {
 });
 
 describe("signUpWebsite", () => {
-  it("is the website given on the beta form, or nothing", async () => {
+  it("is the website given on the beta form, else a work email's domain, else nothing", async () => {
     const beta = betaStore((await control()).client);
     await beta.join("rep@sample.example", "https://Sample.example/");
     await beta.join("none@sample.example");
     expect(await signUpWebsite(beta, "rep@sample.example")).toBe("sample.example");
-    expect(await signUpWebsite(beta, "none@sample.example")).toBe("");
-    expect(await signUpWebsite(beta, "stranger@sample.example")).toBe("");
+    expect(await signUpWebsite(beta, "none@Sample.example")).toBe("sample.example");
+    expect(await signUpWebsite(beta, "stranger@gmail.com")).toBe("");
   });
 });
 

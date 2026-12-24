@@ -53,6 +53,7 @@ const failed = (what: string) => (error: unknown) => console.error(`[PREVIEW] ${
 /** What the setup page would read from the new company's website. */
 const exampleCompany = (website: string): CompanyDraft => ({
   website,
+  name: 'My Agency',
   summary: 'Builds automations for local service businesses: answering new enquiries, following up quotes and bringing past customers back.',
   audience: 'Home service, dental and property management companies with 5 to 50 people',
   services: [
@@ -119,7 +120,10 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
         })),
       onBooking: booking,
       addBot: (orgId, id) => bookingBot({ control: db, recall, publicUrl }).retry(orgId, id),
-      draftCompany: async (website) => exampleCompany(website),
+      draftCompany: async (website) => {
+        await new Promise((r) => setTimeout(r, config.researchMs ?? 0));
+        return exampleCompany(website);
+      },
       readLook: async () => ({ logo: null, brand: '#0b5563', hot: '#e4572e' }),
       siteExists: async () => true,
       appUrl: publicUrl,

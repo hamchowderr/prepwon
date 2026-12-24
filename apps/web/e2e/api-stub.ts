@@ -105,6 +105,8 @@ const STUB_FOUND = [
   { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
 
+const STUB_DRAFT = { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND };
+
 /** Application passwords the stand-in WordPress site accepts, each with its id. */
 const sitePasswords = new Map<string, string>();
 
@@ -457,6 +459,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
+    // A website read before its company is set up: one cannot be read, one is still being read when first asked.
+    if (url.pathname === "/company/research") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const site = req.method === "POST" ? (JSON.parse(body) as { website: string }).website : url.searchParams.get("website")!;
+      if (site === "unreadable.example") return send(202, { status: "failed", draft: null });
+      if (site === "guided.example" && req.method === "POST") return send(202, { status: "reading", draft: null });
+      return send(200, { status: "ready", draft: { name: "Guided Automation", ...STUB_DRAFT } });
+    }
     // What the company sells, drafted from its website. The first read fails, as a site that is down for a moment does.
     const company = url.pathname.match(/^\/orgs\/([^/]+)\/company(?:\/(draft|approve))?$/);
     if (company) {
@@ -464,11 +474,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const [, orgId, action] = company as unknown as [string, string, string | undefined];
       const profile = companies.get(orgId);
       if (action === "draft") {
+        if (body.includes('"found"')) {
+          const kept = { ...profile, draft: STUB_DRAFT, draftedAt: new Date().toISOString() };
+          companies.set(orgId, kept);
+          return send(201, kept);
+        }
         const n = (companyReads.get(orgId) ?? 0) + 1;
         companyReads.set(orgId, n);
         await new Promise((r) => setTimeout(r, 400));
         if (n === 1) return send(502, { error: "draft_failed" });
-        const next = { ...profile, draft: { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND }, draftedAt: new Date().toISOString() };
+        const next = { ...profile, draft: STUB_DRAFT, draftedAt: new Date().toISOString() };
         companies.set(orgId, next);
         return send(201, next);
       }

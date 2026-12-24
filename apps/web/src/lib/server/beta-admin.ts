@@ -1,6 +1,7 @@
 import { betaApprovedEmail, type SendMail } from "@prepwon/auth";
 import { BETA_QUESTIONS, BetaError, type BetaPlace, type BetaSignup, type BetaStore } from "@prepwon/db";
 import { NEXT_BATCH } from "@/lib/beta-waitlist";
+import { companyWebsite } from "./setup";
 
 /**
  * The beta waitlist as an admin runs it. Admins are the emails in
@@ -13,6 +14,8 @@ export interface BetaAdminDeps {
   sendMail: SendMail;
   baseURL: string;
   adminEmails: ReadonlySet<string>;
+  /** Starts reading a company's website, so setup is filled in when they arrive. */
+  research?: (website: string) => Promise<unknown>;
 }
 
 export const isAdmin = (adminEmails: ReadonlySet<string>, email: string) => adminEmails.has(email.trim().toLowerCase());
@@ -67,6 +70,8 @@ async function guarded(deps: BetaAdminDeps, admin: string, run: () => Promise<Ad
 /** Approves one email and sends the sign-in link; returns the link when the email did not send. */
 async function letIn(deps: BetaAdminDeps, admin: string, email: string): Promise<{ email: string; unsent: string | null }> {
   const signup = await deps.beta.approve(email, admin.trim().toLowerCase());
+  const website = companyWebsite(signup.website, signup.email);
+  if (website) await deps.research?.(website).catch((error: unknown) => console.warn(`[beta] ${website} was not read ahead`, error));
   const url = `${deps.baseURL}/sign-in?${new URLSearchParams({ email: signup.email }).toString()}`;
   try {
     await deps.sendMail(signup.email, betaApprovedEmail({ url }));

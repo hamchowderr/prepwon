@@ -1,5 +1,5 @@
 import type { BetaStore, ControlDb, orgLibrary, UserOrg } from "@prepwon/db";
-import { PLAYBOOK_TEMPLATES } from "@prepwon/domain";
+import { isPersonalEmail, PLAYBOOK_TEMPLATES } from "@prepwon/domain";
 import { normalizeWebsite } from "../sign-in";
 
 /**
@@ -35,9 +35,14 @@ export function pickOrg(orgs: UserOrg[], preferred?: string | null): UserOrg | n
   return (preferred ? orgs.find((o) => o.id === preferred) : undefined) ?? orgs[0] ?? null;
 }
 
-/** The website this email gave when it joined the beta, or "": setup must not ask for it twice. */
+/** A company's website: the one given, else the domain of a work email, else "". */
+export function companyWebsite(given: string | null | undefined, email: string): string {
+  return normalizeWebsite(given ?? "") || (isPersonalEmail(email) ? "" : normalizeWebsite(email.split("@")[1] ?? ""));
+}
+
+/** The website of the company this email signed up for: setup must not ask for it twice. */
 export async function signUpWebsite(beta: Pick<BetaStore, "get">, email: string): Promise<string> {
-  return normalizeWebsite((await beta.get(email))?.website ?? "");
+  return companyWebsite((await beta.get(email))?.website, email);
 }
 
 /** Adds each picked industry's playbook, leaving out unknown ones and ones the company has. */

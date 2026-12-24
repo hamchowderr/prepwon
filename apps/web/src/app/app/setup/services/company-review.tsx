@@ -36,7 +36,8 @@ export function CompanyReview({ waiting, again }: { waiting: CompanyDraft | null
     void read();
   }, [waiting, read]);
 
-  if (draft) return <DraftForm draft={draft} again={again} skip={skip} />;
+  // What the company does was confirmed in the step before, when it was read by then.
+  if (draft) return <DraftForm draft={draft} again={again} about={again || !waiting} skip={skip} />;
   if (error)
     return (
       <Panel className="flex flex-col gap-4 p-5 sm:p-6">
@@ -66,7 +67,7 @@ export function CompanyReview({ waiting, again }: { waiting: CompanyDraft | null
   );
 }
 
-function DraftForm({ draft, again, skip }: { draft: CompanyDraft; again: boolean; skip: React.ReactNode }) {
+function DraftForm({ draft, again, about, skip }: { draft: CompanyDraft; again: boolean; about: boolean; skip: React.ReactNode }) {
   const id = useId();
   const [summary, setSummary] = useState(draft.summary);
   const [audience, setAudience] = useState(draft.audience);
@@ -102,20 +103,22 @@ function DraftForm({ draft, again, skip }: { draft: CompanyDraft; again: boolean
         save();
       }}
     >
-      <Panel className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-summary`} className="text-sm font-bold text-pw-ink">
-            What Your Company Does
-          </Label>
-          <Textarea id={`${id}-summary`} value={summary} maxLength={600} onChange={(e) => setSummary(e.target.value)} className={cn(field, "min-h-16 flex-1")} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-audience`} className="text-sm font-bold text-pw-ink">
-            Who You Sell To
-          </Label>
-          <Textarea id={`${id}-audience`} value={audience} maxLength={300} onChange={(e) => setAudience(e.target.value)} className={cn(field, "min-h-16 flex-1")} />
-        </div>
-      </Panel>
+      {about && (
+        <Panel className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-summary`} className="text-sm font-bold text-pw-ink">
+              What Your Company Does
+            </Label>
+            <Textarea id={`${id}-summary`} value={summary} maxLength={600} onChange={(e) => setSummary(e.target.value)} className={cn(field, "min-h-16 flex-1")} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-audience`} className="text-sm font-bold text-pw-ink">
+              Who You Sell To
+            </Label>
+            <Textarea id={`${id}-audience`} value={audience} maxLength={300} onChange={(e) => setAudience(e.target.value)} className={cn(field, "min-h-16 flex-1")} />
+          </div>
+        </Panel>
+      )}
 
       <section aria-labelledby={`${id}-services`} className="flex flex-col gap-3">
         <h2 id={`${id}-services`} className="m-0 text-base font-extrabold text-pw-ink">

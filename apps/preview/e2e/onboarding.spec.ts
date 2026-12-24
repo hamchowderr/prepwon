@@ -27,13 +27,14 @@ test('a new user goes from sign-up to a first report', async ({ page }, info) =>
   await page.getByLabel('Sign-in code').fill((await box.locator('b').innerText()).trim());
 
   await page.waitForURL(/\/app\/setup$/);
-  await page.getByLabel('Company name').fill('My Agency');
-  await page.getByLabel(/website/i).fill('myagency.test');
+  // Read from the website their work email points to; nothing to type.
+  await expect(page.getByLabel('Company name')).toHaveValue('My Agency', { timeout: 20_000 });
+  await expect(page.getByLabel('What Your Company Does')).toHaveValue(/Builds automations/);
   await shot('2-company');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Confirm And Continue' }).click();
 
   const sell = page.getByRole('form', { name: 'What you sell' });
-  await expect(sell.getByLabel('What Your Company Does')).toHaveValue(/Builds automations/);
+  await expect(sell.getByRole('button', { name: 'Save And Add 4 Services' })).toBeVisible();
   await shot('3-services');
   await sell.getByRole('button', { name: 'Save And Add 4 Services' }).click();
 

@@ -5,7 +5,6 @@ test("setup reads the website, and the owner keeps, edits or drops what it found
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const stamp = Date.now();
-  // The first read fails in the stub: skipping it still opens the app.
   await signUp(page, `sells-${stamp}@agency.example`, `Sells Agency ${stamp}`);
 
   await page.goto(`${base()}/app/settings`);
@@ -14,12 +13,6 @@ test("setup reads the website, and the owner keeps, edits or drops what it found
   // Opened on its own, it is not a step of setup.
   await expect(page.getByRole("list", { name: "Setup steps" })).toHaveCount(0);
   const form = page.getByRole("form", { name: "What you sell" });
-  const retry = page.getByRole("button", { name: "Try Again" });
-  await expect(form.or(retry)).toBeVisible();
-  if (await retry.isVisible()) {
-    await expect(page.getByRole("alert").filter({ hasText: "couldn't read your website" })).toBeVisible();
-    await retry.click();
-  }
   await expect(form.getByLabel("What Your Company Does")).toHaveValue("We build booking and follow-up systems.");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/setup-services.png`, fullPage: true });
 
@@ -69,22 +62,25 @@ test("a new owner goes from company to calendar, and is not asked for the websit
   await page.getByLabel("Sign-in code").fill(await codeFor(email));
   await page.waitForURL(/\/app\/setup$/);
   await expect(step).toHaveText("Company");
+  await expect(page.getByText("Reading guided.example.", { exact: false })).toBeVisible();
   await expect(page.getByText("Website: guided.example")).toBeVisible();
   await expect(page.getByLabel("Your company's website")).toHaveCount(0);
-  await expect(page.getByLabel("Company name")).toHaveValue("Guided");
+  await expect(page.getByLabel("Company name")).toHaveValue("Guided Automation");
+  await expect(page.getByLabel("What Your Company Does")).toHaveValue("We build booking and follow-up systems.");
+  await expect(page.getByLabel("Who You Sell To")).toHaveValue("Owners of local service companies.");
   await phone("1-company");
-  await page.getByRole("button", { name: "Change website" }).click();
-  await expect(page.getByLabel("Your company's website")).toHaveValue("guided.example");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Who You Sell To").fill("");
+  await page.getByRole("button", { name: "Confirm And Continue" }).click();
+  await expect(page.getByText("Say what your company does and who you sell to.")).toBeVisible();
+  await page.getByLabel("Who You Sell To").fill("Roofers.");
+  await page.getByRole("button", { name: "Confirm And Continue" }).click();
 
   await page.waitForURL(`${base()}/app/setup/services`);
   await expect(step).toHaveText("Services");
-  // The stub's first read of a website fails, and may already have been retried by the page.
-  const retry = page.getByRole("button", { name: "Try Again" });
+  // Already found with the company, and what it does is not asked twice.
   const save = page.getByRole("button", { name: "Save And Add 3 Services" });
-  await expect(save.or(retry)).toBeVisible();
-  if (await retry.isVisible()) await retry.click();
   await expect(save).toBeVisible();
+  await expect(page.getByLabel("What Your Company Does")).toHaveCount(0);
   await phone("2-services");
   await save.click();
 
@@ -113,4 +109,37 @@ test("a new owner goes from company to calendar, and is not asked for the websit
   await page.goto(`${base()}/app/playbooks`);
   await expect(page.getByRole("list", { name: "Your industries" }).getByRole("button")).toHaveText([/HVAC/, /Roofing/]);
   expect(errors).toEqual([]);
+});
+
+test("a website that cannot be read can be changed, and setup still goes on without it", async ({ page }) => {
+  const email = `down-${Date.now()}@gmail.com`;
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.78.${Date.now() % 250}.5` });
+  await page.goto(`${base()}/sign-in?email=${encodeURIComponent(email)}`);
+  await page.getByRole("button", { name: "Email me a sign-in code" }).or(page.getByLabel("Sign-in code")).first().waitFor();
+  await page.getByLabel("Sign-in code").fill(await codeFor(email));
+  await page.waitForURL(/\/app\/setup$/);
+
+  // A personal email names no company, so only the website is asked for.
+  await expect(page.getByLabel("Company name")).toHaveCount(0);
+  const website = page.getByLabel("Your company's website");
+  await website.fill("nope");
+  await page.getByRole("button", { name: "Read My Website" }).click();
+  await expect(page.getByText("Enter your company's website, like yourcompany.com.")).toBeVisible();
+  await website.fill("agency.example");
+  await page.getByRole("button", { name: "Read My Website" }).click();
+  await expect(page.getByLabel("Company name")).toHaveValue("Guided Automation");
+
+  await page.getByRole("button", { name: "Change website" }).click();
+  await website.fill("https://Unreadable.example/");
+  await page.getByRole("button", { name: "Read My Website" }).click();
+  await expect(page.getByText("We couldn't read this website yet.", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Company name")).toHaveValue("Unreadable");
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // The next step reads it again; the stub's first read fails.
+  await page.waitForURL(`${base()}/app/setup/services`);
+  const retry = page.getByRole("button", { name: "Try Again" });
+  await expect(page.getByRole("alert").filter({ hasText: "couldn't read your website" })).toBeVisible();
+  await retry.click();
+  await expect(page.getByLabel("What Your Company Does")).toHaveValue("We build booking and follow-up systems.");
 });

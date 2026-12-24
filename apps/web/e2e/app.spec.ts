@@ -105,7 +105,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await signIn(page, email);
   if (shots) await shot(page, `${shots}/setup.png`);
 
-  await expect(page.getByRole("heading", { name: "Your Company" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Confirm Your Company" })).toBeVisible();
   await expect(page.getByText("Website: sample.example")).toBeVisible();
   await page.getByLabel("Company name").fill("");
   await page.getByRole("button", { name: "Continue" }).click();
