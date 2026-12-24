@@ -18,7 +18,10 @@ ENV NODE_ENV=production \
     PREPWON_MASTRA_DB_URL=file:/data/mastra.db
 # The build output carries its own node_modules, installed for this platform.
 COPY --from=build /repo/apps/server/.mastra/output ./
+COPY apps/server/start.sh /start.sh
 VOLUME /data
 EXPOSE 4111
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://localhost:'+(process.env.PORT||4111)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# Gives /data to the user `node`, then runs the server as that user.
+ENTRYPOINT ["sh", "/start.sh"]
 CMD ["node", "index.mjs"]

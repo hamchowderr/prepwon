@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # The API server's entrypoint, on a data folder root made.
+      - run: docker run --rm -v "$PWD/apps/server:/src:ro" node:22-slim sh /src/test/start.sh
   e2e:
     needs: check
     runs-on: ubuntu-latest

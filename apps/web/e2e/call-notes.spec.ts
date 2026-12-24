@@ -38,6 +38,8 @@ test("notes written after a call show on its report, and the notice links there"
   await notes.getByRole("button", { name: "Read All Notes" }).click();
   await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog"), "Escape closes the notes").toHaveCount(0);
+  await expect(page).toHaveURL(/\/app\/report\/bk1/);
   await review.getByRole("button", { name: "Read What Was Said" }).click();
   const said = page.getByRole("dialog", { name: "What Was Said" });
   const row = (name: string) => said.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
