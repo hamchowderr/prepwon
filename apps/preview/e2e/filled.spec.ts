@@ -114,3 +114,11 @@ test('connecting a CRM comes back connected', async ({ page }) => {
   await page.waitForURL(/\/app\/connections/);
   await expect(page.getByText('Salesforce is connected.')).toBeVisible();
 });
+
+test('opens for more visitors in an hour than one email may have sign-in codes', async ({ request }) => {
+  test.slow();
+  for (let visitor = 1; visitor <= 7; visitor++) {
+    const res = await request.post('/preview/filled', { maxRedirects: 0 });
+    expect(res.status(), `visitor ${visitor}`).toBe(303);
+  }
+});

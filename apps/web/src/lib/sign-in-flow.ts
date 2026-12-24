@@ -22,6 +22,8 @@ export function signInErrorMessage(error: { code?: string; status?: number; mess
       return "That code has expired. Press “Send a new code”.";
     case "TOO_MANY_ATTEMPTS":
       return "Too many tries with that code. Press “Send a new code”.";
+    case "TOO_MANY_CODES":
+      return "We already sent several codes to this email. Use the newest one, or try again in an hour.";
     case "NOT_SET_UP":
       return "Sign-in is not set up on this server yet. Try again later.";
   }

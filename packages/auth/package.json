@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "better-auth": "^1.7.30",
+    "rate-limiter-flexible": "^11.9.0",
     "tosend": "^1.2.0"
   }
 }
