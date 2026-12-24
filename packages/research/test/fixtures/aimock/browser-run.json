@@ -1,0 +1,73 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Research group: Price behind a toggle",
+        "systemMessage": "You research facts about one company",
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "id": "call_toggle_browser",
+            "name": "agent-browser",
+            "arguments": {
+              "prompt": "Open https://toggle.example/pricing and report the team price."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Research group: Price behind a toggle",
+        "systemMessage": "You research facts about one company",
+        "hasToolResult": true
+      },
+      "response": {
+        "content": "{\"findings\":[{\"field\":\"team_price\",\"value\":\"$49\",\"confidence\":0.9,\"evidence\":[],\"sourcesAgree\":true}],\"notes\":\"\"}"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Open https://toggle.example/pricing and report the team price.",
+        "systemMessage": "You read web pages that will not give up their content to a plain fetch",
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "id": "call_toggle_goto",
+            "name": "browser_goto",
+            "arguments": {
+              "url": "https://toggle.example/pricing"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Open https://toggle.example/pricing and report the team price.",
+        "systemMessage": "You read web pages that will not give up their content to a plain fetch",
+        "hasToolResult": true
+      },
+      "response": {
+        "content": "The team price is $49, on https://toggle.example/pricing."
+      }
+    },
+    {
+      "match": {
+        "userMessage": "{\"findings\":[{\"field\":\"team_price\",\"value\":\"$49\",\"confidence\":0.9,\"evidence\":[],\"sourcesAgree\":true}],\"notes\":\"\"}",
+        "systemMessage": [
+          "You turn a research transcript",
+          "Fields: team_price."
+        ],
+        "responseFormat": "json_schema"
+      },
+      "response": {
+        "content": "{\"findings\":[{\"field\":\"team_price\",\"value\":\"$49\",\"confidence\":0.9,\"evidence\":[],\"sourcesAgree\":true}],\"notes\":\"\"}"
+      }
+    }
+  ]
+}

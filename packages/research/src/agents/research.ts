@@ -17,6 +17,8 @@
  * `@mastra/core` 1.71 turns into a tool named `agent-<key>` for the model
  * (`Agent.listAgentTools` in `dist/agent-*.js`). It is resolved per call, so a
  * search or agent group never sees it and never provisions a browser session.
+ * A browser group gets the agent its step opened for it, with a session no other
+ * run shares (`openRunBrowser`).
  *
  * ## Memory
  *
@@ -43,8 +45,9 @@ import { firecrawlAgentTool } from '../tools/firecrawl-agent.ts';
 import { mapTool, scrapeTool, searchTool } from '../tools/firecrawl.ts';
 import { BLOCKED_DOMAINS_LABEL } from '../tools/filters.ts';
 
-import { browserAgent } from './browser.ts';
+import { type BrowserAgent, runBrowserAgent } from './browser.ts';
 import {
+  RESEARCH_BROWSER_KEY,
   RESEARCH_MODEL_KEY,
   RESEARCH_STRATEGY_KEY,
   type ResearchStrategy,
@@ -84,7 +87,9 @@ export const researchAgent = new Agent({
     const strategy = strategyOf(requestContext);
     return strategy === 'agent' ? { ...SEARCH_TOOLS, firecrawlAgent: firecrawlAgentTool } : SEARCH_TOOLS;
   },
-  agents: ({ requestContext }): Record<string, typeof browserAgent> =>
-    strategyOf(requestContext) === 'browser' ? { browser: browserAgent } : {},
+  agents: ({ requestContext }): Record<string, BrowserAgent> => {
+    const browser = strategyOf(requestContext) === 'browser' ? runBrowserAgent(requestContext.get(RESEARCH_BROWSER_KEY)) : undefined;
+    return browser ? { browser } : {};
+  },
   memory: new Memory(),
 });
