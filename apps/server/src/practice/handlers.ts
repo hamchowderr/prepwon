@@ -353,7 +353,7 @@ export function createPracticeHandlers({ control, access, practice, audio, usage
       // Not waited for: the owner answers at once.
       if (audio) void record(audio, orgId, id, sent.data.room).catch((error: unknown) => console.error(`[PRACTICE] sound not saved for ${id}: ${error instanceof Error ? error.message : String(error)}`));
       const owner = JSON.parse(String(call.rows[0]!.owner)) as PracticeOwner;
-      return json({ prompt: practicePrompt(owner), opening: practiceOpening(owner) } satisfies PracticeBrief);
+      return json({ prompt: practicePrompt(owner), opening: practiceOpening(owner), voice: owner.voice ?? null } satisfies PracticeBrief);
     },
 
     async finishPractice(request) {

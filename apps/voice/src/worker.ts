@@ -25,9 +25,8 @@ const call = practiceCall(api);
 
 export default createLiveKitWorker({
   mastra: new Mastra({}),
-  // LiveKit Inference models, paid through the LiveKit project.
+  // A LiveKit Inference model, paid through the LiveKit project, like the voice in voice.ts.
   stt: 'deepgram/nova-3',
-  tts: 'cartesia/sonic-3',
   memory: false,
   observability: false,
   ...call,

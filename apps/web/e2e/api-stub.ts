@@ -299,7 +299,9 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const companyReads = new Map<string, number>();
   const salesMarks = new Map<string, Map<string, { sales: boolean; bot: boolean }>>();
   const calendarEvents = (calendarId: string) => {
-    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    // Counted from the top of this hour, so no meeting runs past midnight and shows on two days, whatever time the tests run.
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const at = (h: number) => new Date((hour + h) * 3_600_000).toISOString();
     const skipped = skips.get(calendarId) ?? new Set<string>();
     const withSkip = (ev: { id: string; seriesId: string | null; decision: { record: boolean; reason?: string }; bot: string | null }) => {
       const scope = skipped.has(`event:${ev.id}`) ? "event" : ev.seriesId && skipped.has(`series:${ev.seriesId}`) ? "series" : null;

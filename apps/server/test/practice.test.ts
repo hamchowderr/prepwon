@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { orgLibrary } from '@prepwon/db';
-import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, practiceOpening, PUSHBACK_KINDS, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
+import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOICE_AGENT, PRACTICE_VOICE_PATHS, PRACTICE_VOICES, practiceOpening, PUSHBACK_KINDS, type PracticeBrief, type PracticeOwner, type PracticeReview, type PracticeTranscript, type Report } from '@prepwon/domain';
 import { AccessToken, EgressStatus, type EncodedFileOutput, EncodedFileType, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -188,7 +188,9 @@ describe('practice with no booking', () => {
     expect(owner).toMatchObject({ industry: name, manner: 'burned' });
     expect(INDUSTRY_TALK[id]!.problems.map((p) => p.problem)).toContain(owner.problem.text);
     const { room } = await begin(t, Promise.resolve(res));
-    const { prompt, opening } = (await (await t.send('begin', { room })).json()) as { prompt: string; opening: string };
+    const { prompt, opening, voice } = (await (await t.send('begin', { room })).json()) as PracticeBrief;
+    expect(voice).toBe(owner.voice);
+    expect(PRACTICE_VOICES).toContain(voice);
     expect(opening).toBe(practiceOpening(owner));
     expect(prompt).toContain(owner.problem.text);
   });
@@ -257,7 +259,8 @@ describe("the voice worker's requests", () => {
     const { room } = await begin(t);
     const res = await t.send('begin', { room });
     expect(res.status).toBe(200);
-    const brief = (await res.json()) as { prompt: string; opening: string };
+    const brief = (await res.json()) as PracticeBrief;
+    expect(brief.voice).toBeNull();
     expect(brief.opening).toMatch(/^Hi, this is Ada Lee\. /);
     expect(brief.prompt).toContain('This is a meeting you booked');
     expect(brief.prompt).toContain(PROBLEM);

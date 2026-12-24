@@ -20,7 +20,7 @@ function setup(...answers: (Response | Error)[]) {
 
 describe('the requests to the API server', () => {
   it('signs a hash of the body with the LiveKit secret', async () => {
-    const brief = { prompt: 'You are Ada', opening: 'Hello?' };
+    const brief = { prompt: 'You are Ada', opening: 'Hi there.', voice: null };
     const { api, fetcher } = setup(Response.json(brief));
     expect(await api.begin('r1')).toEqual(brief);
     const [url, init] = fetcher.mock.calls[0]!;
