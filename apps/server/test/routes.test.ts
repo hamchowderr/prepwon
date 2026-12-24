@@ -62,6 +62,14 @@ describe('apiRoutes', () => {
         seen.push(`follow-up ${orgId} ${bookingId} ${action ?? '-'}`);
         return new Response(null, { status: 200 });
       },
+      audit: async (_req, orgId, bookingId, action) => {
+        seen.push(`audit ${orgId} ${bookingId} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      auditPublic: async (_req, orgId, bookingId) => {
+        seen.push(`audit page ${orgId} ${bookingId}`);
+        return new Response(null, { status: 200 });
+      },
       rerunReport: async (_req, orgId, bookingId) => {
         seen.push(`rerun report ${orgId} ${bookingId}`);
         return new Response(null, { status: 202 });
@@ -202,6 +210,11 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/bookings/remove', false],
       ['GET', '/company/research', false],
       ['POST', '/company/research', false],
+      ['ALL', '/orgs/:orgId/company/audit-fee', false],
+      ['ALL', '/orgs/:orgId/audits/:bookingId', false],
+      ['POST', '/orgs/:orgId/audits/:bookingId/make', false],
+      ['POST', '/orgs/:orgId/audits/:bookingId/publish', false],
+      ['GET', '/audit/:orgId/:bookingId', false],
       ['POST', '/calendar/oauth/finish', false],
     ]);
 
@@ -237,8 +250,9 @@ describe('apiRoutes', () => {
     for (const i of [47, 48]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[49]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[54]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [57, 58, 59, 60, 61]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [43, 44, 50, 51, 52, 53, 55, 57]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [43, 44, 50, 51, 52, 53, 55, 62]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -284,6 +298,11 @@ describe('apiRoutes', () => {
       'notice channels o1 slack connect',
       'usage o1',
       'remove calls o1',
+      'company o1 audit-fee',
+      'audit o1 b1 -',
+      'audit o1 b1 make',
+      'audit o1 b1 publish',
+      'audit page o1 b1',
       'practice begin',
       'practice finish',
       'slack callback',

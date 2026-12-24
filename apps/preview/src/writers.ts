@@ -98,6 +98,14 @@ export function researchOf(b: Business): ReportResearch {
     corroboration: { evidence: [{ source_url: `${site}${page}`, exact_text: quote }] },
   });
   const [main, second] = b.problems;
+  const nth = BUSINESSES.indexOf(b);
+  // Most sites are slow on a phone, and every third is not.
+  const quick = nth % 3 === 2;
+  const seconds = quick ? 2.1 : 3.4 + (nth % 4) * 0.7;
+  const speed = `Google PageSpeed Insights, mobile test: performance score ${quick ? 88 : 52 - (nth % 4) * 6} of 100; main content shows at ${seconds.toFixed(1)} s`;
+  const town = b.place.split(',')[0]!.toLowerCase();
+  const ranked = b.services.slice(0, -1);
+  const ranks = `${ranked.length} of ${b.services.length} services rank`;
   const enrichments = {
     company_description: found(b.about, '/about', b.about),
     industry: found(b.industry, '/', b.about),
@@ -109,6 +117,23 @@ export function researchOf(b: Business): ReportResearch {
     review_themes: found(['Friendly people', 'Hard to reach by phone', 'Good work once it starts'], '/reviews', 'Great work, but it took three calls to get through'),
     owner_replies: found('Replies to about one review in four', '/reviews', 'Thank you for the kind words'),
     tools_used: found(b.tools, '/', b.tools.join(', ')),
+    site_links: found(
+      [
+        'Checked 3 booking and contact links: 2 working, 1 dead',
+        `"${b.services[0]}" goes to ${site}/services and works (answered 200)`,
+        `"Contact Us" goes to ${site}/contact and works (answered 200)`,
+        `"Get A Quote" goes to ${site}/quote and is dead (answered 404)`,
+      ],
+      '/quote',
+      'Get A Quote',
+    ),
+    site_speed: found([speed], '/', speed),
+    search_rankings: found(
+      [ranks, ...ranked.map((s, i) => `${s}: position ${4 + ((nth + i * 5) % 14)} for "${s.toLowerCase()} ${town}" (${site}/services)`), `${b.services.at(-1)}: no ranking found`],
+      '/services',
+      ranks,
+    ),
+    lead_tracking: found('Google Analytics on the site; no call or form tracking seen', '/', 'Google Analytics'),
     reviews_on_site: found('Three quotes on the home page', '/', 'What our customers say'),
   };
   return {

@@ -20,24 +20,27 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `After The Call at ${w}px`).toBeLessThanOrEqual(w);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/after-call-${w}.png`, fullPage: true });
   }
-  // The cards beside each other share one top and one bottom, and their buttons one line.
+  // Four cards, two by two: the ones beside each other share one top and one bottom, and their buttons one line.
   const box = async (l: Locator) => (await l.boundingBox())!;
-  const cards = await Promise.all(["What Was Said On The Call", "Call Outcome", "Follow-Up Page"].map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
-  const buttons = await Promise.all(["Write The Notes And The Page", "Won", "Write The Follow-Up Page"].map((name) => box(page.getByRole("button", { name, exact: true }))));
-  for (const row of [cards, buttons]) {
+  const CARDS = ["What Was Said On The Call", "Call Outcome", "Follow-Up Page", "Lead Leak Audit"];
+  const boxes = () => Promise.all(CARDS.map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
+  const cards = await boxes();
+  const buttons = await Promise.all(["Write The Notes And The Page", "Won", "Write The Follow-Up Page", "Make The Audit"].map((name) => box(page.getByRole("button", { name, exact: true }))));
+  for (const row of [cards.slice(0, 2), cards.slice(2), buttons.slice(0, 2), buttons.slice(2)]) {
     expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
     expect(new Set(row.map((b) => Math.round(b.y + b.height))).size).toBe(1);
   }
   expect(new Set(cards.map((b) => Math.round(b.width))).size).toBe(1);
-  expect(cards[0]!.width).toBeLessThanOrEqual(450);
+  expect(cards[2]!.y).toBeGreaterThan(cards[0]!.y + cards[0]!.height);
+  expect(cards[0]!.width).toBeLessThanOrEqual(560);
   expect(await width(page.getByRole("button", { name: "Won", exact: true }))).toBeLessThan(180);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
   // Written, the page is a short card like the ones beside it; what is on it is changed beside the page.
   await expect(page.getByRole("region", { name: "Services On The Page" }).getByRole("listitem")).toHaveText([/Missed-Call Text Back/]);
   await expect(page.getByLabel("Pay Link")).toHaveCount(0);
   await expect(page.getByLabel("Subject")).toHaveCount(0);
-  const written = await Promise.all(["What Was Said On The Call", "Call Outcome", "Follow-Up Page"].map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
-  expect(new Set(written.map((b) => `${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}`)).size).toBe(1);
+  const written = await boxes();
+  for (const row of [written.slice(0, 2), written.slice(2)]) expect(new Set(row.map((b) => `${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}`)).size).toBe(1);
   const change = page.getByRole("dialog", { name: "Change The Page" });
   const openChange = () => page.getByRole("button", { name: "Change The Page" }).click();
   await openChange();

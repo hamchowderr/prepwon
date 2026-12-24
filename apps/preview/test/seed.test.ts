@@ -49,6 +49,12 @@ it('knows a person by the cookie the web app gave them, though the preview is on
   expect((await calendars('better-auth.session_token=token-1.wrong')).status).toBe(401);
 });
 
+it('shares a lead leak audit wherever a follow-up page went out', async () => {
+  const [n] = await rows('SELECT (SELECT COUNT(*) FROM follow_ups WHERE published_at IS NOT NULL) AS pages, (SELECT COUNT(*) FROM audits WHERE published_at IS NOT NULL) AS audits');
+  expect(n!.audits).toBe(n!.pages);
+  for (const { live } of await rows('SELECT live FROM audits')) expect(JSON.parse(String(live))).toMatchObject({ fee: { amount: 500, days: 30 }, fix: { name: expect.any(String) } });
+});
+
 it('connects Discord through the preview’s own page', async () => {
   const discord = await api.app.request(`/orgs/${orgId}/notice-channels/discord/connect`, { method: 'POST', headers: { cookie: `better-auth.session_token=${signed}` } });
   expect(discord.status).toBe(200);

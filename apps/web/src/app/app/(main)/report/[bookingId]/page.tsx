@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AuditPanel } from "@/components/app/audit-panel";
 import { CallNotesPanel } from "@/components/app/call-notes";
 import { CallReviewPanel } from "@/components/app/call-review";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
@@ -14,6 +15,7 @@ import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
+import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
@@ -60,11 +62,13 @@ export default async function BookingReportPage({
     monthly: typeof r.monthly === "number" ? r.monthly : null,
   }));
   const cookie = (await headers()).get("cookie");
-  const [res, practice] = await Promise.all([
+  const [res, auditRes, practice] = await Promise.all([
     forward(`/orgs/${org.id}/follow-ups/${bookingId}`, { cookie }),
+    forward(`/orgs/${org.id}/audits/${bookingId}`, { cookie }),
     practiceState(org.id, bookingId, cookie),
   ]);
   const followUp = res.ok ? ((await res.json()) as RepFollowUp) : null;
+  const audit = auditRes.ok ? ((await auditRes.json()) as RepAudit) : null;
   const outcome = (
     <Panel className="flex flex-col">
       <PanelHead
@@ -90,9 +94,9 @@ export default async function BookingReportPage({
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
   const hasFollowUp = res.status !== 503 && !writing;
-  // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two.
-  const cards = [askForNotes, true, hasFollowUp, notes, notes?.review].filter(Boolean).length;
-  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2"][Math.min(cards, 4)];
+  // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two, five as three over two.
+  const cards = [askForNotes, true, hasFollowUp, audit, notes, notes?.review].filter(Boolean).length;
+  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2 @[62rem]:grid-cols-6 @[62rem]:*:col-span-2 @[62rem]:*:nth-[n+4]:col-span-3"][Math.min(cards, 5)];
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
@@ -105,6 +109,7 @@ export default async function BookingReportPage({
           {hasFollowUp && (
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           )}
+          {audit && <AuditPanel bookingId={bookingId} initial={audit} services={orgServices} />}
           {notes && <CallNotesPanel notes={notes} />}
           {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>

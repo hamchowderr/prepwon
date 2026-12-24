@@ -495,4 +495,22 @@ export const ORG_MIGRATIONS: readonly string[] = [
     user_id TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL
   )`,
+  // The lead leak audit an owner gets after a call. `evidence` is what the page may use from the report and the call, copied
+  // when it is made; `inputs` is the owner's numbers and the rep's choices; `live` is the page as it was shared, null before.
+  `CREATE TABLE audits (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    evidence TEXT NOT NULL,
+    inputs TEXT NOT NULL,
+    live TEXT,
+    published_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // What the company charges for an audit, and how many days it comes off the build. No row: no fee.
+  `CREATE TABLE audit_fee (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    amount REAL NOT NULL,
+    days INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

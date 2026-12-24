@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_LOOK, type PageLook, toHex } from "@prepwon/domain";
+import { type AuditFee as AuditFeeAmount, DEFAULT_LOOK, type PageLook, toHex } from "@prepwon/domain";
 import { Globe, ImageUp } from "lucide-react";
 import { useId, useRef, useState, useTransition } from "react";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
@@ -11,16 +11,19 @@ import { Label } from "@/components/ui/label";
 import { drawLogo, readFile } from "@/lib/draw-logo";
 import { lookStyle } from "@/lib/page-look";
 import { cn } from "@/lib/utils";
+import { AuditFee } from "./audit-fee";
 import { readLookAction, saveLookAction } from "./look-actions";
 
 const field = "min-h-11 rounded-pw-8 border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
 
 /** The logo, two colours and contact on the page a prospect gets, with that page's top beside them as they change. Owners save. */
-export function PageLookPanel({ company, website, owner, saved, me }: {
+export function PageLookPanel({ company, website, owner, saved, fee, me }: {
   company: string;
   website: string | null;
   owner: boolean;
   saved: PageLook | null;
+  /** What the audit costs; null when it could not be loaded. */
+  fee: { fee: AuditFeeAmount | null } | null;
   me: { name: string | null; email: string };
 }) {
   const id = useId();
@@ -79,7 +82,7 @@ export function PageLookPanel({ company, website, owner, saved, me }: {
 
   return (
     <Panel>
-      <PanelHead title="Prospect Page" aside={owner ? undefined : "Only Owners Change This"} />
+      <PanelHead title="Prospect Page" aside={owner ? fee && <AuditFee saved={fee.fee} /> : "Only Owners Change This"} />
       <div data-ends-together className="grid grid-cols-1 gap-6 px-4 pb-5 sm:px-5 xl:grid-cols-[20rem_minmax(0,1fr)] xl:gap-8">
         <form onSubmit={save} noValidate aria-label="Prospect Page Look" className="flex min-w-0 flex-col">
           <fieldset disabled={!owner || saving} className="m-0 flex min-w-0 flex-1 flex-col justify-between gap-5 border-0 p-0">

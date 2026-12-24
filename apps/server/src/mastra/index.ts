@@ -57,6 +57,9 @@ import { withModelMeter } from '@prepwon/models';
  * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)
  * - /orgs/:orgId/follow-ups/:bookingId[/draft|/publish]   a booking's follow-up page (members read and write)
  * - GET  /follow-up/:orgId/:bookingId, POST .../accept   the prospect's follow-up page (signed link)
+ * - /orgs/:orgId/audits/:bookingId[/make|/publish]   a booking's lead leak audit (members read and write)
+ * - GET  /audit/:orgId/:bookingId   the audit as the owner gets it (signed link)
+ * - /orgs/:orgId/company/audit-fee   what the company charges for an audit (owners write)
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();
