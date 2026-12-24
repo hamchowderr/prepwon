@@ -10,7 +10,7 @@ const FIELDS = [
   "tools_used", "google_ads", "prices_payment", "clear_next_step", "services_not_promoted", "reviews_on_site", "lead_tracking", "reply_speed", "profile_upkeep", "hiring",
 ];
 
-/** Marks the booking cancelled, as the server does when the booking tool or the rep's calendar calls it off. */
+/** Marks the booking cancelled, as the server does when the rep's calendar calls it off. */
 async function cancelBooking(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });

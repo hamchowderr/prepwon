@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ControlDb } from '@prepwon/db';
 
 import { bookingBot } from '../src/bookings/bot.ts';
-import { insertBooking } from '../src/bookings/intake.ts';
+import { insertBooking } from '../src/bookings/insert.ts';
 import { PUBLIC_URL, signIn, testServer } from './helpers.ts';
 
 const HOUR = 60 * 60_000;

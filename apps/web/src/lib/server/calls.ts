@@ -20,7 +20,7 @@ export interface BookedCall {
   prospect: { name: string; email: string; website: string };
   meetingUrl: string | null;
   startsAt: string | null;
-  /** Set when the meeting was cancelled in the booking tool or the rep's calendar. */
+  /** Set when the meeting was cancelled in the rep's calendar. */
   cancelledAt: string | null;
   /** The call is behind the rep: its recording ended, or it started more than an hour ago. */
   over: boolean;

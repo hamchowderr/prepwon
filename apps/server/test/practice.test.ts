@@ -9,7 +9,7 @@ import { INDUSTRY_TALK, MAX_PRACTICE_SECONDS, PRACTICE_INDUSTRIES, PRACTICE_VOIC
 import { AccessToken, EgressStatus, type EncodedFileOutput, EncodedFileType, TokenVerifier } from 'livekit-server-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
-import { insertBooking } from '../src/bookings/intake.ts';
+import { insertBooking } from '../src/bookings/insert.ts';
 import { practiceAudioFromEnv, type PracticeAudio, type Recording } from '../src/practice/audio.ts';
 import { practiceFromEnv } from '../src/practice/handlers.ts';
 import { practiceReviewPrompt, type PracticeReader } from '../src/practice/review.ts';

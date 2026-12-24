@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { BOOKINGS_SECRET_HEADER, MAX_BOOKING_BYTES } from '../src/app.ts';
 import { BETA_WAITLIST } from '@prepwon/auth';
 import { betaStore } from '@prepwon/db';
 
@@ -83,128 +82,6 @@ describe('closed beta sign-in', () => {
     } finally {
       await server.done();
     }
-  });
-});
-
-const booking = {
-  prospectEmail: 'Owner@Example.com',
-  prospectName: 'Ada Lee',
-  website: 'https://example.com',
-  meetingUrl: 'https://meet.example.com/abc',
-  startAt: '2026-12-17T09:00:00-08:00',
-  source: 'scheduler',
-  answers: { team: '5' },
-};
-
-async function withOrg() {
-  const server = await testServer();
-  const org = await server.control.createOrg({ name: 'Org A' });
-  const secret = await server.control.setBookingsSecret(org.id);
-  return { ...server, org, secret };
-}
-
-describe('POST /orgs/:orgId/bookings', () => {
-  it("stores a booking with the right secret in the organisation's database", async () => {
-    const { handlers, control, org, secret } = await withOrg();
-    const other = await control.createOrg({ name: 'Org B' });
-
-    const res = await handlers.bookings(post(`/orgs/${org.id}/bookings`, booking, { [BOOKINGS_SECRET_HEADER]: secret }), org.id);
-    expect(res.status).toBe(201);
-    const { id } = (await res.json()) as { id: string };
-
-    const { rows } = await (await control.openOrgDb(org.id)).execute({ sql: 'SELECT * FROM bookings WHERE id = ?', args: [id] });
-    expect(rows).toHaveLength(1);
-    const row = rows[0]!;
-    expect(row.prospect_email).toBe('owner@example.com');
-    expect(row.prospect_website).toBe('https://example.com');
-    expect(row.meeting_url).toBe('https://meet.example.com/abc');
-    expect(row.starts_at).toBe('2026-12-17T17:00:00.000Z');
-    expect(JSON.parse(String(row.payload))).toEqual(booking);
-
-    expect((await (await control.openOrgDb(other.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(0);
-  });
-
-  it('answers a repeated delivery with the first booking and starts nothing again', async () => {
-    const started: string[] = [];
-    const server = await testServer({ onBooking: async (_org, id) => started.push(id) });
-    const org = await server.control.createOrg({ name: 'Org A' });
-    const secret = await server.control.setBookingsSecret(org.id);
-    const send = async (body: unknown) => {
-      const res = await server.handlers.bookings(post(`/orgs/${org.id}/bookings`, body, { [BOOKINGS_SECRET_HEADER]: secret }), org.id);
-      return { status: res.status, body: (await res.json()) as { id: string; repeated?: boolean } };
-    };
-
-    const first = await send(booking);
-    // The same booking again, with the email in other case and the time in another zone.
-    const again = await send({ ...booking, prospectEmail: 'OWNER@example.com', startAt: '2026-12-17T17:00:00Z' });
-    expect(first.status).toBe(201);
-    expect(again).toEqual({ status: 200, body: { id: first.body.id, status: 'repeated' } });
-
-    const moved = await send({ ...booking, startAt: '2026-12-18T09:00:00-08:00' });
-    expect(moved.status).toBe(201);
-
-    // The scheduling tool's own id wins: the same id at a new time moves that booking.
-    const a = await send({ ...booking, bookingId: 'fb-42' });
-    const b = await send({ ...booking, bookingId: 'fb-42', startAt: '2026-12-19T09:00:00-08:00' });
-    expect(b).toEqual({ status: 200, body: { id: a.body.id, status: 'moved' } });
-
-    const db = await server.control.openOrgDb(org.id);
-    expect((await db.execute('SELECT id FROM bookings')).rows).toHaveLength(3);
-    expect(started).toEqual([first.body.id, moved.body.id, a.body.id]);
-  });
-
-  it('stores one booking when two deliveries arrive at once', async () => {
-    const { handlers, control, org, secret } = await withOrg();
-    const res = await Promise.all([1, 2, 3].map(() => handlers.bookings(post(`/orgs/${org.id}/bookings`, booking, { [BOOKINGS_SECRET_HEADER]: secret }), org.id)));
-    expect(res.map((r) => r.status).sort()).toEqual([200, 200, 201]);
-    expect((await (await control.openOrgDb(org.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(1);
-  });
-
-  it('refuses a wrong or missing secret and stores nothing', async () => {
-    const { handlers, control, org, secret } = await withOrg();
-    const other = await control.createOrg({ name: 'Org B' });
-    const otherSecret = await control.setBookingsSecret(other.id);
-
-    for (const headers of <Record<string, string>[]>[{ [BOOKINGS_SECRET_HEADER]: `${secret}x` }, { [BOOKINGS_SECRET_HEADER]: otherSecret }, {}]) {
-      const res = await handlers.bookings(post(`/orgs/${org.id}/bookings`, booking, headers), org.id);
-      expect(res.status).toBe(401);
-    }
-    expect((await (await control.openOrgDb(org.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(0);
-  });
-
-  it('refuses every booking for an organisation with no secret set', async () => {
-    const { handlers, control } = await testServer();
-    const org = await control.createOrg({ name: 'Org A' });
-    const res = await handlers.bookings(post(`/orgs/${org.id}/bookings`, booking, { [BOOKINGS_SECRET_HEADER]: '' }), org.id);
-    expect(res.status).toBe(401);
-  });
-
-  it('answers 404 for an unknown organisation', async () => {
-    const { handlers, secret } = await withOrg();
-    const res = await handlers.bookings(post('/orgs/missing/bookings', booking, { [BOOKINGS_SECRET_HEADER]: secret }), 'missing');
-    expect(res.status).toBe(404);
-  });
-
-  it('answers 400 for a body that is not JSON and 422 naming what a booking misses', async () => {
-    const { handlers, control, org, secret } = await withOrg();
-    const send = (body: unknown) => handlers.bookings(post(`/orgs/${org.id}/bookings`, body, { [BOOKINGS_SECRET_HEADER]: secret }), org.id);
-
-    expect((await send('not json')).status).toBe(400);
-    const { startAt: _, ...noStart } = booking;
-    const missing = await send(noStart);
-    expect(missing.status).toBe(422);
-    expect(((await missing.json()) as { message: string }).message).toBe('Missing: Start Time');
-    expect((await send({ ...booking, prospectEmail: 'not an email' })).status).toBe(422);
-    // A time with no zone could be any zone, so it is not a start time.
-    expect((await send({ ...booking, startAt: '2026-12-17 09:00' })).status).toBe(422);
-    expect((await (await control.openOrgDb(org.id)).execute('SELECT id FROM bookings')).rows).toHaveLength(0);
-  });
-
-  it('answers 413 for a body over the limit', async () => {
-    const { handlers, org, secret } = await withOrg();
-    const big = { ...booking, notes: 'x'.repeat(MAX_BOOKING_BYTES) };
-    const res = await handlers.bookings(post(`/orgs/${org.id}/bookings`, big, { [BOOKINGS_SECRET_HEADER]: secret }), org.id);
-    expect(res.status).toBe(413);
   });
 });
 

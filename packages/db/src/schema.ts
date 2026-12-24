@@ -292,29 +292,26 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE follow_ups ADD COLUMN email_subject TEXT',
   'ALTER TABLE follow_ups ADD COLUMN email_body TEXT',
   'ALTER TABLE follow_ups ADD COLUMN email_at TEXT',
-  // The booking webhook: which booking tool sends it and how its fields map onto a booking (one row).
+  // booking_hook and booking_deliveries held booking-tool webhooks. Nothing reads or writes them: bookings come from calendars.
   `CREATE TABLE booking_hook (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     tool TEXT NOT NULL,
     mapping TEXT NOT NULL CHECK (json_valid(mapping)),
     updated_at TEXT NOT NULL
   )`,
-  // The last deliveries the booking tool sent, for Send A Test.
   `CREATE TABLE booking_deliveries (
     id TEXT PRIMARY KEY,
     received_at TEXT NOT NULL,
     body TEXT NOT NULL CHECK (json_valid(body)),
-    -- moved, cancelled and ignored are written by the ready-made readers of known booking tools.
     status TEXT NOT NULL CHECK (status IN ('booked', 'repeated', 'incomplete', 'moved', 'cancelled', 'ignored')),
     booking_id TEXT,
     missing TEXT CHECK (missing IS NULL OR json_valid(missing))
   )`,
   'CREATE INDEX booking_deliveries_received ON booking_deliveries (received_at)',
-  // The booking tool's own signing secret, kept to check its signed deliveries; null when it signs nothing.
   'ALTER TABLE booking_hook ADD COLUMN signing_secret TEXT',
-  // Set when the booking tool reports the booking cancelled.
+  // Set when the calendar meeting is called off, or a rep removes the call.
   'ALTER TABLE bookings ADD COLUMN cancelled_at TEXT',
-  // The booking a calendar event belongs to: matched to a webhook booking, or made from the event.
+  // The booking a calendar event belongs to: made from the event, or shared with another rep's calendar.
   'ALTER TABLE calendar_bots ADD COLUMN booking_id TEXT',
   // Meetings a rep told Prepwon to leave alone: key is event:<Recall event id> or series:<provider series id>.
   `CREATE TABLE calendar_skips (
