@@ -45,7 +45,7 @@ export default async function LiveCallsPage() {
           </Link>
         </Panel>
       ) : (
-        <ul className="m-0 grid list-none auto-rows-fr gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3" aria-label="Live Calls">
+        <ul className="m-0 grid list-none auto-rows-fr grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3" aria-label="Live Calls">
           {calls.map((c) => {
             const on = new Date(c.startsAt) <= now;
             return (

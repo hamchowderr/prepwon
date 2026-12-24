@@ -116,6 +116,9 @@ test("two calls live at once both show, and each opens its own room", async ({ p
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `live list at ${width}px`).toBe(true);
+    // No card is wider than the list, however long the rep's address is.
+    const spill = await page.getByRole("list", { name: "Live Calls" }).evaluate((ul) => ul.scrollWidth - ul.clientWidth);
+    expect(spill, `cards past the list at ${width}px`).toBeLessThanOrEqual(0);
     const shots = process.env.SHOTS_DIR;
     if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/live-calls-${width}.png`, fullPage: true });
   }
