@@ -51,6 +51,19 @@ export async function startConnect(
   return { url };
 }
 
+/** Hands the provider's answer to the API server with this person's session: only who started the sign-in can finish it. */
+export async function finishConnect(
+  state: string | null,
+  code: string | null,
+  cookie: string | null,
+  env: Env = process.env,
+  fetcher: typeof fetch = fetch,
+): Promise<"connected" | "failed"> {
+  if (!state || !code) return "failed";
+  const res = await forward("/calendar/oauth/finish", { method: "POST", cookie, body: JSON.stringify({ state, code }) }, env, fetcher);
+  return res.ok && ((await res.json()) as { connected?: boolean }).connected === true ? "connected" : "failed";
+}
+
 /** Disconnects a calendar; its meetings' bots are removed with it. */
 export async function removeCalendar(
   orgId: string,

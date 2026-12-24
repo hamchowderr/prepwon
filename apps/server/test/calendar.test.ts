@@ -140,12 +140,25 @@ async function setup(options: { calendars?: boolean; website?: string; botMinute
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null };
   };
+  /** Google's answer, followed as `who`'s browser would: the callback goes on to the web app, which finishes it with their session. */
+  const finish = async (who: { cookie: string } | null, state: string, code: string) => {
+    const back = await server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(state)}&code=${code}`));
+    const to = new URL(back.headers.get('location')!);
+    expect(to.origin + to.pathname).toBe('https://app.prepwon.test/app/calendar/finish');
+    const res = await server.handlers.calendarFinish(
+      new Request(`${PUBLIC_URL}/calendar/oauth/finish`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(who && { cookie: who.cookie }) },
+        body: JSON.stringify(Object.fromEntries(to.searchParams)),
+      }),
+    );
+    return { status: res.status, connected: ((await res.json()) as { connected?: boolean }).connected };
+  };
   /** Starts the rep's sign-in and answers it with `code`, as Google would. */
   const connect = async (who = rep, code = 'ok') => {
     const { body } = await call(who, 'POST', undefined, 'connect', { platform: 'google_calendar' });
     const state = new URL(body.url).searchParams.get('state')!;
-    const res = await server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(state)}&code=${code}`));
-    return { state, location: res.headers.get('location'), status: res.status };
+    return { state, ...(await finish(who, state, code)) };
   };
   const webhook = async (event: unknown, secret = WHSEC) => {
     const payload = JSON.stringify(event);
@@ -163,7 +176,7 @@ async function setup(options: { calendars?: boolean; website?: string; botMinute
   };
   const db = await server.control.openOrgDb(org.id);
   const bots = async () => (await db.execute('SELECT event_id, status, bot_id, starts_at, hook_secret, note FROM calendar_bots ORDER BY created_at')).rows;
-  return { server, org, owner, rep, stranger, call, connect, webhook, fake, codes, db, bots, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
+  return { server, org, owner, rep, stranger, call, connect, finish, webhook, fake, codes, db, bots, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
 }
 
 describe('calendar sign-in', () => {
@@ -189,13 +202,12 @@ describe('calendar sign-in', () => {
     expect((await t.call(t.rep, 'POST', undefined, 'connect', { platform: 'microsoft_outlook' })).status).toBe(400);
 
     const first = await t.connect();
-    expect(first.location).toBe('https://app.prepwon.test/app/calendar?calendar=connected');
+    expect(first).toMatchObject({ status: 200, connected: true });
     expect(t.fake.log).toEqual(['create cal1 google-client refresh-ok']);
     expect(t.fake.calendars.get('cal1')!.metadata).toEqual({ org: t.org.id, user: t.rep.userId });
 
     // The state works once.
-    const replay = await t.server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(first.state)}&code=ok`));
-    expect(replay.headers.get('location')).toContain('calendar=failed');
+    expect((await t.finish(t.rep, first.state, 'ok')).connected).toBe(false);
 
     // Signing in again keeps one calendar and gives it the new token.
     await t.connect(t.rep, 'again');
@@ -211,11 +223,33 @@ describe('calendar sign-in', () => {
     const { body } = await t.call(t.rep, 'POST', undefined, 'connect', { platform: 'google_calendar' });
     const state = new URL(body.url).searchParams.get('state')!;
     t.advance(11 * 60_000);
-    const late = await t.server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?state=${encodeURIComponent(state)}&code=ok`));
-    expect(late.headers.get('location')).toContain('calendar=failed');
-    expect((await t.connect(t.rep, 'bad')).location).toContain('calendar=failed');
+    expect((await t.finish(t.rep, state, 'ok')).connected).toBe(false);
+    expect((await t.connect(t.rep, 'bad')).connected).toBe(false);
     expect(t.fake.log).toEqual([]);
     expect((await (await setup({ calendars: false })).call(null, 'GET')).status).toBe(401);
+  });
+});
+
+describe('a calendar sign-in link opened by someone else', () => {
+  it('connects nothing for another person or a signed-out visitor, and still works for the rep', async () => {
+    const t = await setup();
+    const { body } = await t.call(t.rep, 'POST', undefined, 'connect', { platform: 'google_calendar' });
+    const state = new URL(body.url).searchParams.get('state')!;
+
+    expect(await t.finish(t.stranger, state, 'theirs')).toEqual({ status: 200, connected: false });
+    // A teammate, even an owner, is someone else too.
+    expect((await t.finish(t.owner, state, 'theirs')).connected).toBe(false);
+    expect((await t.finish(null, state, 'theirs')).status).toBe(401);
+    expect(t.codes).toEqual([]);
+    expect(t.fake.log).toEqual([]);
+
+    expect((await t.finish(t.rep, state, 'ok')).connected).toBe(true);
+  });
+
+  it('goes back to the calendar page when the provider sends no code', async () => {
+    const t = await setup();
+    const back = await t.server.handlers.calendarCallback(new Request(`${PUBLIC_URL}/calendar/oauth/callback?error=access_denied`));
+    expect(back.headers.get('location')).toBe('https://app.prepwon.test/app/calendar?calendar=failed');
   });
 });
 

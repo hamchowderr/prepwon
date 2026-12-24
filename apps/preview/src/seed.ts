@@ -190,7 +190,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   // The calls coming up arrive the way they do on the live app: from a connected calendar.
   const signIn = await api.calendars.connect(orgId, me, 'google_calendar');
   const state = new URL(new URL(signIn).searchParams.get('back')!).searchParams.get('state')!;
-  const { calendar } = (await api.calendars.callback(state, 'preview'))!;
+  const { calendar } = (await api.calendars.callback(state, 'preview', me))!;
   await api.calendars.sync(orgId, calendar.id);
   api.meetings.callOff(calendar.id, emailOf(BUSINESSES[5]!));
   await api.calendars.sync(orgId, calendar.id);
