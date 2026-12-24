@@ -1,0 +1,450 @@
+/**
+ * The lead leak audit an owner gets after a call: where enquiries are lost from
+ * first contact to booked job, what each finding rests on, what it can cost and
+ * what to fix first. Code only: no model writes any of it, and every sum on the
+ * page is the one that was worked out. Only the fields named here are read from
+ * a report or a call, so a question or note for the rep cannot reach the page.
+ * Browser-safe: no Node imports.
+ */
+import type { CallState } from './call.ts'
+import { wasSaid } from './capacity.ts'
+import type { PricedService } from './followup.ts'
+import { money, percent } from './format.ts'
+import { RECOVERY } from './funnel.ts'
+import type { Lever } from './levers.ts'
+import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
+import type { Problem, Report, ReportFact } from './report.ts'
+
+export const AUDIT_STAGES = ['find', 'reach', 'answer', 'book'] as const
+export type AuditStage = (typeof AUDIT_STAGES)[number]
+export const AUDIT_STAGE_NAMES: Record<AuditStage, string> = {
+  find: 'Finding You',
+  reach: 'Getting In Touch',
+  answer: 'Getting An Answer',
+  book: 'Booking The Job',
+}
+
+/** `confirmed`: seen on a page, counted by the owner or said on the call. `assumed`: worked out from something else. `ask`: only the owner knows. */
+export type AuditLabel = 'confirmed' | 'assumed' | 'ask'
+export const AUDIT_LABELS: Record<AuditLabel, string> = { confirmed: 'Confirmed', assumed: 'Assumed', ask: 'Ask The Owner' }
+
+export const AUDIT_PERIODS = ['week', 'two-weeks', 'month'] as const
+export type AuditPeriod = (typeof AUDIT_PERIODS)[number]
+export const AUDIT_PERIOD_NAMES: Record<AuditPeriod, string> = { week: 'One Week', 'two-weeks': 'Two Weeks', month: 'One Month' }
+const PERIODS: Record<AuditPeriod, { text: string; times: number; sum: string | null }> = {
+  week: { text: 'one week', times: 52, sum: '52 ÷ 12' },
+  'two-weeks': { text: 'two weeks', times: 26, sum: '26 ÷ 12' },
+  month: { text: 'one month', times: 12, sum: null },
+}
+
+/** What the rep adds: the owner's own counts and numbers, and what to fix first. */
+export type AuditInputs = {
+  /** Null until the owner gives counts or agrees to a test. */
+  phone: {
+    from: 'log' | 'test'
+    /** A test counts only when the owner agreed to it on the call. */
+    agreed: boolean
+    period: AuditPeriod
+    /** Every call in the period, or every test made. */
+    total: number | null
+    /** Calls nobody answered or got back to. */
+    missed: number | null
+    /** Enquiries that waited over an hour for a first reply. */
+    slow: number | null
+  } | null
+  /** Quotes that got no answer in a month, by the owner's count. */
+  quiet: number | null
+  /** The share of enquiries that become customers, and the average sale, when the owner gave them. */
+  rate: number | null
+  sale: number | null
+  /** The service to start with, and the finding it fixes. Null picks for the rep. */
+  serviceId: string | null
+  leakId: string | null
+  /** Findings the rep took off the page, by id. */
+  removed: string[]
+}
+
+export const NO_AUDIT_INPUTS: AuditInputs = { phone: null, quiet: null, rate: null, sale: null, serviceId: null, leakId: null, removed: [] }
+
+/** Why the rep's numbers cannot be used as they are, or null when they can. */
+export function auditInputProblem({ phone }: AuditInputs): string | null {
+  if (!phone) return null
+  const { from, agreed, total, missed, slow } = phone
+  if (from === 'test' && !agreed) return 'A test counts only when the owner agreed to it on the call.'
+  if (from === 'test' && !total) return 'Say how many tests were made.'
+  if (missed === null && slow === null) return 'Add the missed calls or the slow replies.'
+  if (total !== null && missed !== null && missed > total) return 'There are more missed calls than calls.'
+  if (from === 'test' && slow !== null && slow > total!) return 'There are more slow replies than tests.'
+  return null
+}
+
+type OwnerNumber = { value: number; quote: string }
+type UsualNumber = { value: number; source: string }
+
+/** All the page may use from the report and the call, kept with the audit so a report made again does not change it. */
+export type AuditEvidence = {
+  facts: ReportFact[]
+  /** Public checks with no answer, with what was looked at. */
+  unchecked: { field: string; looked: string | null }[]
+  problems: Pick<Problem, 'lever' | 'problem' | 'quote' | 'source' | 'basis' | 'usual'>[]
+  /** What the owner said is going wrong, in their words. */
+  told: { lever: Lever; quote: string } | null
+  rate: OwnerNumber | null
+  sale: OwnerNumber | null
+  usual: { industry: string; rate: UsualNumber | null; sale: UsualNumber | null } | null
+  /** The services the report picked, by id. */
+  picked: string[]
+}
+
+/** One number in a cost. `low` and `high` differ when it is assumed. */
+export type AuditFactor = { name: string; low: number; high: number; text: string; note: string; source: string | null }
+/** What a leak can cost a month, with its sum written out from the numbers shown. */
+export type AuditCost = { low: number; high: number; text: string; sum: string; factors: AuditFactor[] }
+
+export type AuditFinding = {
+  id: string
+  stage: AuditStage
+  label: AuditLabel
+  title: string
+  /** Null when the title says it all. */
+  detail: string | null
+  /** The words it rests on. */
+  quote: string | null
+  source: { name: string; url: string | null }
+  /** Whether enquiries can be lost here; false for something that was checked and is only worth knowing. */
+  leak: boolean
+  cost: AuditCost | null
+  /** What a cost still needs. */
+  needs: string | null
+}
+
+export type AuditFee = { amount: number; days: number }
+export type AuditFix = { serviceId: string; name: string; does: string | null; price: number | null; monthly: number | null; leak: { id: string; title: string } | null }
+
+export type AuditPage = {
+  version: 1
+  from: string
+  to: { name: string; company: string }
+  findings: AuditFinding[]
+  notChecked: { name: string; looked: string }[]
+  fix: AuditFix | null
+  fee: AuditFee | null
+}
+
+export type AuditService = PricedService & { lever?: Lever; templateId?: string | null }
+
+/** What anyone can check from outside, in page order. */
+const CHECKS = [
+  { field: 'search_rankings', stage: 'find', name: 'Your Services On Google' },
+  { field: 'rating', stage: 'find', name: 'Rating And Reviews' },
+  { field: 'owner_replies', stage: 'find', name: 'Replies To Reviews' },
+  { field: 'site_links', stage: 'reach', name: 'Booking And Contact Links' },
+  { field: 'site_speed', stage: 'reach', name: 'Website Speed On A Phone' },
+  { field: 'clear_next_step', stage: 'reach', name: 'The First Thing A Visitor Can Do' },
+  { field: 'reply_speed', stage: 'answer', name: 'The Reply Time You Promise' },
+  { field: 'how_customers_buy', stage: 'book', name: 'How A New Customer Buys' },
+  { field: 'lead_tracking', stage: 'book', name: 'How Enquiries Are Tracked' },
+] as const satisfies { field: string; stage: AuditStage; name: string }[]
+
+const FIELDS: string[] = CHECKS.map((c) => c.field)
+/** Google counts the main content showing within this many seconds as good: https://web.dev/articles/lcp */
+const GOOD_SECONDS = 2.5
+
+const positive = (n: number | null | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
+
+/** Reads what the page may use. A number or a problem from the call counts only when its words are in what the owner said. */
+export function auditEvidence(report: Report | null, call: CallState | null): AuditEvidence {
+  const facts = (report?.facts ?? []).filter((f) => FIELDS.includes(f.field)).map(({ field, label, value, source, quote }) => ({ field, label, value, source, quote }))
+  const spoken = (call?.transcript ?? []).filter((l) => !l.rep).map((l) => l.text)
+  const heard = (key: 'conv' | 'sale'): OwnerNumber | null => {
+    const s = call?.said[key]
+    return s && positive(s.value) && wasSaid(s.quote, spoken) ? { value: s.value, quote: s.quote } : null
+  }
+  const playbook = matchPlaybook(report?.industry ?? null, PLAYBOOK_TEMPLATES)
+  const usual = (key: 'conv' | 'sale'): UsualNumber | null => {
+    // The kind of business the report found has its own numbers; the industry's are for when it found none.
+    const asked = report?.variant ? report.numbersToAsk?.find((n) => n.lever === key) : null
+    const value = report?.variant ? asked?.usual : playbook?.values[key]
+    const source = report?.variant ? asked?.usualSource : playbook?.sources[key]
+    return positive(value) && source ? { value, source } : null
+  }
+  const gap = call?.gap
+  return {
+    facts,
+    unchecked: CHECKS.filter((c) => !facts.some((f) => f.field === c.field)).map(({ field }) => ({
+      field,
+      looked: report ? (report.openQuestions?.find((q) => q.field === field)?.checked ?? null) : 'No report was made before this page, so this was not checked.',
+    })),
+    problems: (report?.problems ?? [])
+      .filter((p) => p.lever === 'leads' || p.lever === 'conv')
+      .map(({ lever, problem, quote, source, basis, usual: id }) => ({ lever, problem, quote, source, basis, ...(id && { usual: id }) })),
+    told: gap && (gap.lever === 'leads' || gap.lever === 'conv') && wasSaid(gap.evidence, spoken) ? { lever: gap.lever, quote: gap.evidence } : null,
+    rate: heard('conv'),
+    sale: heard('sale'),
+    usual: playbook ? { industry: report?.variant ?? playbook.name, rate: usual('conv'), sale: usual('sale') } : null,
+    picked: (report?.fixes ?? []).map((f) => f.id),
+  }
+}
+
+const count = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 1 })
+const range = (low: string, high: string) => (low === high ? low : `${low} to ${high}`)
+/** One decimal of a percent, as `percent` shows it, so the sum on the page is the one that was worked out. */
+const shown = (share: number) => Math.round(share * 1000) / 1000
+
+const rateFactor = (low: number, high: number, note: string, source: string | null): AuditFactor => {
+  const [l, h] = [shown(low), shown(high)]
+  return { name: 'Enquiries That Become Customers', low: l, high: h, text: range(percent(l), percent(h)), note, source }
+}
+const saleFactor = (low: number, high: number, note: string, source: string | null): AuditFactor => {
+  const [l, h] = [Math.round(low), Math.round(high)]
+  return { name: 'Average Sale', low: l, high: h, text: range(money(l), money(h)), note, source }
+}
+const shareFactor = (name: string): AuditFactor => ({
+  name,
+  low: RECOVERY.worst,
+  high: RECOVERY.best,
+  text: range(percent(RECOVERY.worst), percent(RECOVERY.best)),
+  note: 'Our assumption',
+  source: null,
+})
+
+/** The owner's number as it is, or a published one as a range from half of it, or null when there is neither. */
+function numberFor(key: 'rate' | 'sale', e: AuditEvidence, inputs: AuditInputs): AuditFactor | null {
+  const make = key === 'rate' ? rateFactor : saleFactor
+  const typed = inputs[key]
+  if (positive(typed)) return make(typed, typed, 'Your number', null)
+  const said = e[key]
+  if (said) return make(said.value, said.value, `You, on our call: “${said.quote}”`, null)
+  const usual = e.usual?.[key]
+  return usual ? make(usual.value / 2, usual.value, `Assumed: from half of the usual number for ${e.usual!.industry} up to all of it`, usual.source) : null
+}
+
+function costOf(factors: AuditFactor[]): AuditCost {
+  const times = (side: 'low' | 'high') => Math.round(factors.reduce((n, f) => n * f[side], 1))
+  const [low, high] = [times('low'), times('high')]
+  const text = range(money(low), money(high))
+  return { low, high, text, sum: `${factors.map((f) => f.text).join(' × ')} = ${text} a month`, factors }
+}
+
+const NEEDS: Record<'rate' | 'sale', string> = { rate: 'the share of enquiries that become customers', sale: 'your average sale' }
+
+/** A cost from a count and the numbers it needs, or what is missing. A count of none costs nothing. */
+function costFrom(first: AuditFactor, share: AuditFactor | null, keys: ('rate' | 'sale')[], e: AuditEvidence, inputs: AuditInputs): Pick<AuditFinding, 'cost' | 'needs'> {
+  const numbers = keys.map((key) => [key, numberFor(key, e, inputs)] as const)
+  const missing = numbers.filter(([, f]) => !f).map(([key]) => NEEDS[key])
+  if (missing.length) return { cost: null, needs: `A cost needs ${missing.join(' and ')}.` }
+  return { cost: costOf([first, ...(share ? [share] : []), ...numbers.map(([, f]) => f!)]), needs: null }
+}
+
+function monthly(n: number, period: AuditPeriod, name: string): AuditFactor {
+  const { times, sum, text } = PERIODS[period]
+  const exact = (n * times) / 12
+  const value = exact >= 10 ? Math.round(exact) : Math.round(exact * 10) / 10
+  return { name, low: value, high: value, text: count(value), note: sum ? `${count(n)} in ${text} × ${sum}` : `${count(n)} in ${text}`, source: null }
+}
+
+type Found = Omit<AuditFinding, 'cost' | 'needs'> & Partial<Pick<AuditFinding, 'cost' | 'needs'>>
+const finding = (f: Found): AuditFinding => ({ cost: null, needs: null, ...f })
+
+const textOf = (value: ReportFact['value']) => (Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value))
+const linesOf = (value: ReportFact['value']) => (Array.isArray(value) ? value : [String(value)])
+const siteName = (url: string | null) => (url && URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, '') : null)
+
+/** A link as the report's link check writes it: `"Book" goes to https://… and is dead (answered 404)`. */
+const LINK_LINE = /^"(.*)" goes to (\S+) and (.+) \(([^()]*)\)$/
+
+type Checked = { findings: AuditFinding[]; notChecked: { name: string; looked: string }[] }
+
+function readLinks(f: ReportFact, name: string): Checked {
+  const links = linesOf(f.value).flatMap((line) => {
+    const m = LINK_LINE.exec(line)
+    return m ? [{ text: m[1]!, url: m[2]!, said: m[3]!, why: m[4]! }] : []
+  })
+  const works = links.filter((l) => l.said === 'works')
+  // Only an answer from the website, or an address that does not exist, shows a link is broken. The rest may be our check.
+  const broken = links.filter((l) => l.said === 'is dead' && l.why !== 'could not be reached')
+  const unopened = links.filter((l) => !works.includes(l) && !broken.includes(l))
+  const base = { stage: 'reach', label: 'confirmed', quote: null, source: { name: 'We opened each link', url: broken[0]?.url ?? works[0]?.url ?? null } } as const
+  return {
+    findings: [
+      ...(broken.length
+        ? [finding({ ...base, id: 'broken-links', leak: true, title: broken.length === 1 ? 'A Link To Reach You Is Broken' : `${broken.length} Links To Reach You Are Broken`, detail: broken.map((l) => `“${l.text}” ${l.why} when we opened it.`).join(' ') })]
+        : []),
+      ...(works.length ? [finding({ ...base, id: 'site_links', leak: false, title: name, detail: `${works.length === 1 ? 'One link' : `${works.length} links`} we opened ${works.length === 1 ? 'works' : 'work'}: ${works.map((l) => `“${l.text}”`).join(', ')}.`, source: { ...base.source, url: works[0]!.url } })] : []),
+    ],
+    notChecked:
+      unopened.length || !links.length
+        ? [{ name, looked: unopened.length ? `${unopened.map((l) => `“${l.text}”`).join(', ')} did not open for our check. That does not show ${unopened.length === 1 ? 'it is' : 'they are'} broken.` : 'We found no link we could open. Phone and email links were not tried.' }]
+        : [],
+  }
+}
+
+function readSpeed(f: ReportFact, name: string): Checked {
+  const line = linesOf(f.value)[0] ?? ''
+  const seconds = Number(/main content shows at ([\d.]+) s/.exec(line)?.[1])
+  if (!seconds) return { findings: [], notChecked: [{ name, looked: 'The speed test gave no time for the main content.' }] }
+  const slow = seconds > GOOD_SECONDS
+  return {
+    findings: [
+      finding({
+        id: 'site_speed',
+        stage: 'reach',
+        label: 'confirmed',
+        title: slow ? 'Your Website Is Slow On A Phone' : name,
+        detail: `The main content shows after ${count(seconds)} seconds. Google counts ${GOOD_SECONDS} seconds or less as good.`,
+        quote: f.quote,
+        source: { name: line.startsWith('Google PageSpeed') ? 'Google PageSpeed Insights' : 'Chrome UX Report', url: f.source },
+        leak: slow,
+      }),
+    ],
+    notChecked: [],
+  }
+}
+
+function readRankings(f: ReportFact, name: string): Checked {
+  const lines = linesOf(f.value).slice(1)
+  const missing = lines.flatMap((l) => (l.endsWith(': no ranking found') ? [l.slice(0, -': no ranking found'.length)] : []))
+  const found = lines.filter((l) => /: position \d+ for /.test(l))
+  const source = { name: 'Google ranking data from DataForSEO', url: f.source }
+  return {
+    findings: [
+      // A search outside the ones looked at can still show the service, so this is never confirmed.
+      ...(missing.length ? [finding({ id: 'unranked', stage: 'find', label: 'assumed', title: 'Some Services May Be Hard To Find On Google', detail: `We found no ranking for ${missing.join(', ')}. We looked at the searches that bring your website the most visits.`, quote: f.quote, source, leak: true })] : []),
+      ...(found.length ? [finding({ id: 'search_rankings', stage: 'find', label: 'confirmed', title: name, detail: found.map((l) => l.replace(/ \(https?:[^)]*\)$/, '')).join('. ') + '.', quote: null, source, leak: false })] : []),
+    ],
+    notChecked: missing.length || found.length ? [] : [{ name, looked: 'The ranking data named none of your services.' }],
+  }
+}
+
+function readFact(f: ReportFact, stage: AuditStage, name: string): Checked {
+  if (f.field === 'site_links') return readLinks(f, name)
+  if (f.field === 'site_speed') return readSpeed(f, name)
+  if (f.field === 'search_rankings') return readRankings(f, name)
+  const site = siteName(f.source)
+  // Without the page and its words there is nothing to show for it.
+  const proven = !!f.quote && !!site
+  return {
+    findings: [finding({ id: f.field, stage, label: proven ? 'confirmed' : 'assumed', title: name, detail: textOf(f.value), quote: f.quote, source: { name: site ?? 'Our research before the call', url: site ? f.source : null }, leak: false })],
+    notChecked: [],
+  }
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+/** The count that settles an industry's usual problem, by the problem's id. */
+const SETTLED_BY: Record<string, string> = { 'missed-calls': 'missed-calls', 'busy-phone': 'missed-calls', 'slow-replies': 'slow-replies', 'quiet-quotes': 'quiet-quotes', 'open-quotes': 'quiet-quotes', 'open-estimates': 'quiet-quotes' }
+
+function stageOf(lever: Lever, words: string, usual?: string): AuditStage {
+  const settled = usual && SETTLED_BY[usual]
+  if (settled) return settled === 'quiet-quotes' ? 'book' : 'answer'
+  if (/\b(quotes?|estimates?|proposals?|appointments?|book(ed|ing)?)\b/i.test(words)) return 'book'
+  if (/\b(calls?|called|phones?|voicemails?|repl(y|ies)|answer(ed|s)?|messages?)\b/i.test(words)) return 'answer'
+  return lever === 'leads' ? 'find' : 'book'
+}
+
+/** The counts only the owner has: given, or asked for. */
+function ownerCounts(e: AuditEvidence, inputs: AuditInputs): AuditFinding[] {
+  const { phone, quiet } = auditInputProblem(inputs) ? { ...inputs, phone: null } : inputs
+  const out: AuditFinding[] = []
+  const ask = (id: string, stage: AuditStage, title: string, detail: string, where: string) => finding({ id, stage, label: 'ask', title, detail, quote: null, source: { name: where, url: null }, leak: false })
+  const log = phone && { name: `Your phone log, ${PERIODS[phone.period].text}`, url: null }
+  const test = { name: 'A test you agreed to on our call', url: null }
+  const TEST_NEEDS = 'A test shows what a caller meets, not how often. Your phone log gives the count a cost needs.'
+
+  if (phone && phone.missed !== null) {
+    const n = phone.missed
+    const of = phone.total ? `${count(n)} of ${count(phone.total)}` : count(n)
+    const base = { id: 'missed-calls', stage: 'answer', label: 'confirmed', quote: null, leak: n > 0 } as const
+    out.push(
+      phone.from === 'test'
+        ? finding({ ...base, title: 'Test Calls Nobody Answered', detail: `${of} test ${phone.total === 1 ? 'call' : 'calls'} went unanswered.`, source: test, needs: n ? TEST_NEEDS : null })
+        : finding({ ...base, title: 'Calls Nobody Got Back To', detail: `${of} ${(phone.total ?? n) === 1 ? 'call' : 'calls'} in ${PERIODS[phone.period].text} got no answer and no call back.`, source: log!, ...(n > 0 && costFrom(monthly(n, phone.period, 'Missed Calls A Month'), null, ['rate', 'sale'], e, inputs)) }),
+    )
+  } else out.push(ask('missed-calls', 'answer', 'Calls Nobody Got Back To', 'How many calls last week got no answer and no call back?', 'Your phone log shows this'))
+
+  if (phone && phone.slow !== null) {
+    const n = phone.slow
+    const base = { id: 'slow-replies', stage: 'answer', label: 'confirmed', quote: null, leak: n > 0 } as const
+    out.push(
+      phone.from === 'test'
+        ? finding({ ...base, title: 'Tests That Waited Over An Hour', detail: `${count(n)} of ${count(phone.total!)} tests waited over an hour for a first reply.`, source: test, needs: n ? TEST_NEEDS : null })
+        : finding({ ...base, title: 'Enquiries That Waited Over An Hour', detail: `${count(n)} ${n === 1 ? 'enquiry' : 'enquiries'} in ${PERIODS[phone.period].text} waited over an hour for a first reply.`, source: log!, ...(n > 0 && costFrom(monthly(n, phone.period, 'Slow Replies A Month'), shareFactor('Share That Goes Elsewhere'), ['rate', 'sale'], e, inputs)) }),
+    )
+  } else out.push(ask('slow-replies', 'answer', 'Enquiries That Waited Over An Hour', 'How many enquiries last week waited over an hour for a first reply?', 'Your phone and inbox show this'))
+
+  if (quiet !== null)
+    out.push(
+      finding({ id: 'quiet-quotes', stage: 'book', label: 'confirmed', title: 'Quotes That Went Quiet', detail: `${count(quiet)} ${quiet === 1 ? 'quote' : 'quotes'} in one month got no answer.`, quote: null, source: { name: 'Your own count', url: null }, leak: quiet > 0, ...(quiet > 0 && costFrom(monthly(quiet, 'month', 'Quiet Quotes A Month'), shareFactor('Share That Could Still Say Yes'), ['sale'], e, inputs)) }),
+    )
+  else out.push(ask('quiet-quotes', 'book', 'Quotes That Went Quiet', 'How many quotes last month got no answer, and who goes back to them?', 'Your quotes or job software show this'))
+  return out
+}
+
+/** Where the research looked, as a sentence. A list of places on its own would read as an answer. */
+function lookedText(looked: string): string {
+  const text = `${looked.replace(/\.$/, '')}.`
+  return /^(the|its|their|home|contact|website)\b/i.test(text) ? `We looked here: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+}
+
+/** Every finding and every check without an answer, before the rep takes anything off. */
+export function auditFindings(e: AuditEvidence, inputs: AuditInputs): Checked {
+  const checks = CHECKS.map((c): Checked => {
+    const f = e.facts.find((x) => x.field === c.field)
+    if (f) return readFact(f, c.stage, c.name)
+    const looked = e.unchecked.find((u) => u.field === c.field)?.looked?.replace(/^[^:.]{3,60}: /, '').trim()
+    return { findings: [], notChecked: [{ name: c.name, looked: looked ? lookedText(looked) : 'We found nothing we can rely on.' }] }
+  })
+  const counts = ownerCounts(e, inputs)
+  const counted = new Set(counts.filter((f) => f.label === 'confirmed').map((f) => f.id))
+  const problems = e.problems
+    .filter((p) => !(p.usual && counted.has(SETTLED_BY[p.usual] ?? '')))
+    .map((p) => finding({
+      id: `problem-${slug(p.problem)}`,
+      stage: stageOf(p.lever, p.problem, p.usual),
+      label: 'assumed',
+      title: p.problem.replace(/\.$/, ''),
+      detail: null,
+      quote: p.quote,
+      source: { name: p.basis === 'industry' ? `Usual in your industry, from ${siteName(p.source) ?? 'our research'}` : (siteName(p.source) ?? 'Our research before the call'), url: siteName(p.source) ? p.source : null },
+      leak: true,
+    }))
+  const told = e.told ? [finding({ id: 'told', stage: stageOf(e.told.lever, e.told.quote), label: 'confirmed', title: 'What You Told Us', detail: `“${e.told.quote}”`, quote: null, source: { name: 'You, on our call', url: null }, leak: true })] : []
+  const all = [...counts, ...told, ...checks.flatMap((c) => c.findings), ...problems]
+  const seen = new Set<string>()
+  const once = all.filter((f) => !seen.has(f.id) && seen.add(f.id))
+  const order = (f: AuditFinding) => (f.leak ? 0 : f.label === 'ask' ? 1 : 2)
+  return {
+    findings: AUDIT_STAGES.flatMap((stage) => once.filter((f) => f.stage === stage).sort((a, b) => order(a) - order(b))),
+    notChecked: checks.flatMap((c) => c.notChecked),
+  }
+}
+
+/** The library services that fix a leak, best first. */
+const FIXED_BY: Record<string, string[]> = {
+  'missed-calls': ['missed-call-text', 'voice-agent'],
+  'slow-replies': ['speed-to-lead', 'voice-agent'],
+  'quiet-quotes': ['quote-follow-up'],
+  'broken-links': ['online-booking'],
+}
+
+export const hasPrice = (s: Pick<PricedService, 'price' | 'monthly'>) => s.price !== null || s.monthly != null
+
+/** The one thing to do first: the rep's pick, else the leak with the largest cost and a priced service that works on it. */
+function firstFix(findings: AuditFinding[], e: AuditEvidence, inputs: AuditInputs, services: AuditService[]): AuditFix | null {
+  const priced = services.filter(hasPrice)
+  const leaks = findings.filter((f) => f.leak)
+  const leak = leaks.find((f) => f.id === inputs.leakId) ?? [...leaks].sort((a, b) => (b.cost?.high ?? 0) - (a.cost?.high ?? 0))[0] ?? null
+  const service =
+    priced.find((s) => s.id === inputs.serviceId) ??
+    (FIXED_BY[leak?.id ?? ''] ?? []).flatMap((id) => priced.filter((s) => s.templateId === id))[0] ??
+    e.picked.flatMap((id) => priced.filter((s) => s.id === id))[0] ??
+    priced.find((s) => s.lever === 'conv' || s.lever === 'leads') ??
+    priced[0]
+  return service ? { serviceId: service.id, name: service.name, does: service.does || null, price: service.price, monthly: service.monthly ?? null, leak: leak && { id: leak.id, title: leak.title } } : null
+}
+
+/** The page the owner gets, without what the rep took off. */
+export function auditPage(e: AuditEvidence, inputs: AuditInputs, about: { from: string; to: AuditPage['to']; services: AuditService[]; fee: AuditFee | null }): AuditPage {
+  const { findings, notChecked } = auditFindings(e, inputs)
+  const kept = findings.filter((f) => !inputs.removed.includes(f.id))
+  return { version: 1, from: about.from, to: about.to, findings: kept, notChecked, fix: firstFix(kept, e, inputs, about.services), fee: about.fee }
+}

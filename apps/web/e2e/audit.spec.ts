@@ -1,0 +1,110 @@
+import { expect, type Page, test } from "@playwright/test";
+import { base, seedPastCall, signUp } from "./helpers";
+
+const shot = async (page: Page, name: string, fullPage = false) => {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/audit-${name}.png`, fullPage, animations: "disabled" });
+};
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+test("the rep makes, changes and shares the lead leak audit, and the owner opens it", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const company = `Audit Agency ${Date.now()}`;
+  await signUp(page, `audit-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // The owner of the agency sets what an audit costs, and how long that comes off the build.
+  await page.goto(`${base()}/app/settings?tab=page`);
+  await page.getByRole("button", { name: "Audit Fee: None" }).click();
+  await page.getByRole("button", { name: "Save The Fee" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Write the fee as a number, like 500.");
+  await page.getByLabel("Fee", { exact: true }).fill("$500");
+  await page.getByRole("button", { name: "Save The Fee" }).click();
+  await expect(page.getByRole("button", { name: "Audit Fee: $500" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+  await shot(page, "fee-1440");
+
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Make The Audit" }).click();
+  await expect(page.getByText(/questions for the owner/)).toBeVisible();
+  await expect(page.getByText("Only you can see the page until you share it.")).toBeVisible();
+
+  const panel = page.getByRole("dialog", { name: "Change The Audit" });
+  await page.getByRole("button", { name: "Change The Audit" }).click();
+  await expect(panel.getByText("From the call: “Maybe three in ten turn into a job”")).toBeVisible();
+  // A test without the owner's yes is refused.
+  await panel.getByRole("combobox", { name: "Where The Call Counts Come From" }).click();
+  await page.getByRole("option", { name: "A Test The Owner Agreed To" }).click();
+  await panel.getByLabel("Tests Made").fill("5");
+  await panel.getByLabel("Missed Calls").fill("3");
+  await panel.getByRole("button", { name: "Save The Audit" }).click();
+  await expect(panel.getByRole("alert")).toHaveText("A test counts only when the owner agreed to it on the call.");
+  await panel.getByRole("combobox", { name: "Where The Call Counts Come From" }).click();
+  await page.getByRole("option", { name: "The Owner's Phone Log" }).click();
+  await panel.getByLabel("All Calls").fill("60");
+  await panel.getByLabel("Missed Calls").fill("14");
+  await panel.getByLabel("Slow Replies").fill("5");
+  await panel.getByRole("switch", { name: "Some Services May Be Hard To Find On Google" }).click();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  // The leak the fix was for is off the page, so another is picked.
+  await expect(panel.getByRole("combobox", { name: "The Leak It Fixes" })).toHaveText("Picked When You Save");
+  await shot(page, "panel-1440");
+  await panel.getByRole("button", { name: "Save The Audit" }).click();
+  await expect(panel).toHaveCount(0);
+  for (const w of [360, 768, 1440]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    expect(await sideways(page), `After The Call at ${w}px`).toBeLessThanOrEqual(0);
+    await shot(page, `after-call-${w}`, true);
+  }
+
+  // Until it is shared, only the agency can open it.
+  const draft = (await page.getByRole("link", { name: "See The Audit" }).getAttribute("href"))!;
+  const link = draft.replace("&draft=1", "");
+  expect((await page.request.get(link, { headers: { cookie: "" } })).status()).toBe(404);
+  await page.getByRole("button", { name: "Share The Audit" }).click();
+  await expect(page.getByRole("link", { name: "Open The Audit" })).toHaveAttribute("href", link);
+
+  const owner = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  owner.on("pageerror", (e) => errors.push(e.message));
+  await owner.goto(link);
+  await expect(owner.getByRole("heading", { level: 1 })).toHaveText("Where Ridge Roofing Co Can Lose Enquiries");
+  await expect(owner).toHaveTitle("Your Lead Leak Audit From Deals Agency");
+  // From the owner's own numbers: one amount. From an assumed share: a range.
+  const answer = owner.getByRole("region", { name: "Getting An Answer" });
+  await expect(answer.getByText("61 × 30% × $12,000 = $219,600 a month")).toBeVisible();
+  await expect(answer.getByText("22 × 10% to 33% × 30% × $12,000 = $7,920 to $26,136 a month")).toBeVisible();
+  await expect(owner.getByRole("region", { name: "Getting In Touch" }).getByText("“Book A Visit” answered 404 when we opened it.")).toBeVisible();
+  await expect(owner.getByRole("region", { name: "What We Could Not Check" }).getByText(/“Get A Quote” did not open for our check/)).toBeVisible();
+  const last = owner.getByRole("region", { name: "Fix This First" });
+  await expect(last.getByText("Missed-Call Text Back")).toBeVisible();
+  await expect(last.getByText("$1,500")).toBeVisible();
+  await expect(last.getByText("This audit costs $500. Go ahead with the build within 30 days and it comes off the price.")).toBeVisible();
+  // Every finding has a label and a source; nothing the rep took off or keeps to themselves is here.
+  const findings = owner.getByRole("main").getByRole("listitem").filter({ has: owner.getByRole("heading", { level: 3 }) });
+  expect(await findings.filter({ hasText: "Source:" }).filter({ hasText: /Confirmed|Assumed|Ask The Owner/ }).count()).toBe(await findings.count());
+  expect(await owner.content()).not.toMatch(/Rep only|Hard To Find On Google/);
+  for (const w of [390, 768, 1440]) {
+    await owner.setViewportSize({ width: w, height: 900 });
+    expect(await sideways(owner), `the audit at ${w}px`).toBeLessThanOrEqual(0);
+    await shot(owner, `page-${w}`, true);
+  }
+
+  // A change waits until the rep shares it.
+  await page.getByRole("button", { name: "Change The Audit" }).click();
+  await panel.getByRole("combobox", { name: "Service" }).click();
+  await page.getByRole("option", { name: "Review Requests, $900" }).click();
+  await panel.getByRole("button", { name: "Save The Audit" }).click();
+  await expect(page.getByText("Your changes are not shared yet.")).toBeVisible();
+  await owner.reload();
+  await expect(last.getByText("$1,500")).toBeVisible();
+  await page.getByRole("button", { name: "Share The Changes" }).click();
+  await expect(page.getByRole("link", { name: "Open The Audit" })).toBeVisible();
+  await owner.reload();
+  await expect(last.getByText("$900")).toBeVisible();
+  await owner.goto(link.replace(/token=.*/, "token=wrong"));
+  await expect(owner.getByText(/404|could not be found/i).first()).toBeVisible();
+  await owner.close();
+  expect(errors).toEqual([]);
+});

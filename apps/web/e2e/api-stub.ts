@@ -6,6 +6,14 @@ import { openControlDb } from "@prepwon/db";
 import { stubAddBot, stubRemoveCalls } from "./helpers";
 import {
   applyExtraction,
+  type AuditEvidence,
+  auditEvidence,
+  type AuditFee,
+  auditFindings,
+  type AuditInputs,
+  type AuditPage,
+  auditPage,
+  type AuditService,
   type BlockKey,
   blockSources,
   type CallState,
@@ -16,11 +24,13 @@ import {
   keepLines,
   liftGain,
   newCall,
+  NO_AUDIT_INPUTS,
   type Offer,
   type PageLook,
   priceLines,
   prospectView,
   repView,
+  type Report,
   SECTION_HEADINGS,
   type SectionKind,
   type Values,
@@ -44,6 +54,34 @@ const OFFERS: Offer[] = [
   { id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500, value: (v) => liftGain(v, "conv", 0.1) },
   { id: "sv2", name: "Review Requests", lever: "leads", price: 900, value: (v) => liftGain(v, "leads", 0.04) },
 ];
+
+export const AUDIT_TOKEN = "audit-token-for-tests";
+const AUDIT_SERVICES: AuditService[] = [
+  { id: "sv1", name: "Missed-Call Text Back", lever: "leads", templateId: "missed-call-text", price: 1500, does: "Texts anyone whose call was missed, with a link to book." },
+  { id: "sv2", name: "Review Requests", lever: "leads", templateId: "review-requests", price: 900, does: "Asks every happy customer for a review." },
+  { id: "sv3", name: "Online Booking", lever: "conv", templateId: "online-booking", price: null, does: "Lets a visitor pick a time." },
+];
+const RIDGE = "https://ridgeroofing.example";
+/** What the audit is made from: a broken link, a slow page, a missing ranking and one thing only the rep may see. */
+const AUDIT_REPORT = {
+  industry: "Roofing",
+  facts: [
+    { field: "site_links", label: "", source: `${RIDGE}/book`, quote: null, value: ["Checked 3 links", `"Book A Visit" goes to ${RIDGE}/book and is dead (answered 404)`, `"Contact" goes to ${RIDGE}/contact and works (answered 200)`, `"Get A Quote" goes to ${RIDGE}/quote and gave no answer (gave no answer within 10 seconds)`] },
+    { field: "site_speed", label: "", source: "https://pagespeed.web.dev/analysis", quote: "performance score 41 of 100; main content shows at 5.2 s", value: ["Google PageSpeed Insights, mobile test: performance score 41 of 100; main content shows at 5.2 s"] },
+    { field: "search_rankings", label: "", source: "https://dataforseo.com", quote: "1 of 2 services rank", value: ["1 of 2 services rank", `Roof Repair: position 4 for "roof repair boise" (${RIDGE}/repair)`, "Gutters: no ranking found"] },
+    { field: "rating", label: "", source: `${RIDGE}/reviews`, quote: "4.6 from 212 reviews", value: "4.6 from 212 reviews, rising" },
+    { field: "how_customers_buy", label: "", source: `${RIDGE}/contact`, quote: "We answer within two business days", value: "A contact form and a phone number" },
+  ],
+  openQuestions: [{ field: "reply_speed", label: "", question: "Rep only: how fast do they reply?", checked: "The contact page and the home page" }],
+  problems: [{ lever: "conv", problem: "Quotes may go out as one price with no choices.", quote: "We will send you a single, honest price", source: `${RIDGE}/quotes`, ask: "Rep only: what does a quote look like?", basis: "business" }],
+  fixes: [],
+  notes: ["Rep only: a note"],
+} as unknown as Report;
+const AUDIT_CALL: CallState = {
+  ...newCall(),
+  transcript: [{ speaker: "Dana Ortiz", text: "Maybe three in ten turn into a job. A full roof is around twelve thousand.", at: 40, rep: false }],
+  said: { conv: { value: 0.3, quote: "Maybe three in ten turn into a job", at: 40 }, sale: { value: 12000, quote: "A full roof is around twelve thousand", at: 44 } },
+};
 
 type Step = { lines: { speaker: string; text: string; rep: boolean }[]; extraction: Extraction };
 
@@ -283,6 +321,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   };
 
   const looks = new Map<string, PageLook>();
+  const fees = new Map<string, AuditFee | null>();
+  const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
+  const auditNow = (key: string) => {
+    const a = audits.get(key)!;
+    return auditPage(a.evidence, a.inputs, { from: "Deals Agency", to: { name: "Dana Ortiz", company: "Ridge Roofing Co" }, services: AUDIT_SERVICES, fee: fees.get(key.split("/")[0]!) ?? null });
+  };
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
     const send = (status: number, body: unknown) => {
@@ -665,6 +709,35 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       stripeLink(org, f);
       return send(200, forRep(org, bookingId));
+    }
+    const fee = url.pathname.match(/^\/orgs\/([^/]+)\/company\/audit-fee$/);
+    if (fee) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") fees.set(fee[1]!, (JSON.parse(body) as { fee: AuditFee | null }).fee);
+      return send(200, { fee: fees.get(fee[1]!) ?? null });
+    }
+    const au = url.pathname.match(/^\/orgs\/([^/]+)\/audits\/([^/]+)(?:\/(make|publish))?$/);
+    if (au) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const key = `${au[1]}/${au[2]}`;
+      if (au[3] === "make") audits.set(key, { inputs: NO_AUDIT_INPUTS, live: null, publishedAt: null, ...audits.get(key), evidence: auditEvidence(AUDIT_REPORT, AUDIT_CALL) });
+      const a = audits.get(key);
+      if (!a) return req.method === "GET" ? send(200, { audit: null, url: null }) : send(404, { error: "not_found" });
+      if (req.method === "PUT") a.inputs = JSON.parse(body) as AuditInputs;
+      if (au[3] === "publish") Object.assign(a, { live: auditNow(key), publishedAt: a.publishedAt ?? new Date().toISOString() });
+      const page = auditNow(key);
+      return send(200, {
+        audit: { inputs: a.inputs, page, findings: auditFindings(a.evidence, a.inputs).findings, heard: { rate: a.evidence.rate, sale: a.evidence.sale }, publishedAt: a.publishedAt, changed: !!a.live && JSON.stringify(a.live) !== JSON.stringify(page) },
+        url: `${appUrl}/a/${key}?token=${AUDIT_TOKEN}`,
+      });
+    }
+    const audited = url.pathname.match(/^\/audit\/([^/]+\/[^/]+)$/);
+    if (audited) {
+      const a = audits.get(audited[1]!);
+      if (url.searchParams.get("token") !== AUDIT_TOKEN || !a) return send(404, { error: "not_found" });
+      const draft = (!a.live || url.searchParams.get("draft") === "1") && /better-auth/.test(req.headers.cookie ?? "");
+      const page = draft ? auditNow(audited[1]!) : a.live;
+      return page ? send(200, { page, look: looks.get(audited[1]!.split("/")[0]!) ?? null }) : send(404, { error: "not_found" });
     }
     const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
     if (pub) {

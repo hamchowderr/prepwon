@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { betaStore, orgLibrary } from '@prepwon/db';
-import { type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
+import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
 import { lookStore } from '@prepwon/server/src/company/look.ts';
 import { followUpStore } from '@prepwon/server/src/followup/store.ts';
@@ -109,6 +111,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   });
   await company.approve(me);
   await lookStore(db).save({ logo: null, brand: '#0b5563', hot: '#ffb84d', contactName: EXAMPLE_USER.name, contactEmail: EXAMPLE_USER.email });
+  await auditFeeStore(db).save({ amount: 500, days: 30 });
   accounts.add(`${orgId}:crm`, 'ac_hubspot');
   accounts.add(`${orgId}:payments`, 'ac_stripe');
 
@@ -124,6 +127,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   };
 
   const pages = followUpStore(db, api.files, orgId);
+  const audits = auditStore(db);
   for (const [i, p] of PAST.entries()) {
     const { business: b } = p;
     const start = pastWorkday(p.daysAgo, 9 + (i * 2) % 7);
@@ -151,6 +155,11 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       await run('UPDATE notices SET created_at = ? WHERE link = ?', [ended, `/app/report/${bookingId}`]);
     }
     if (p.page) {
+      // The owner read their phone log out after the call.
+      await audits.make(bookingId);
+      const phone = { from: 'log', agreed: false, period: 'week', total: 64, missed: 9, slow: 6 } as const;
+      await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null });
+      await audits.publish(bookingId, await auditPageNow(control, db, orgId, bookingId, (await audits.read(bookingId))!));
       await pages.publish(bookingId);
       await pages.setPay(bookingId, { url: api.connectUrl('Stripe Checkout', '/'), source: 'rep', linkId: null, amount: null, monthly: null });
       if (p.page !== 'published') await pages.opened(bookingId);
