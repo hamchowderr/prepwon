@@ -29,9 +29,9 @@ export async function signUp(page: Page, email: string, company: string) {
   await page.getByLabel("Sign-in code").fill(await codeFor(email));
   await page.waitForURL(/\/app\/setup/);
   await page.getByLabel("Company name").fill(company);
-  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
-  await page.getByRole("link", { name: "Skip For Now" }).click();
-  await page.waitForURL(`${base()}/app`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`${base()}/app/setup/services`);
+  await page.goto(`${base()}/app`);
 }
 
 /** A past booking with a finished report and two priced services, as the server's booking workflow writes them. */

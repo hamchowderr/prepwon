@@ -47,7 +47,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </dl>
       <div data-even className="mt-auto grid gap-3 border-t border-pw-line px-4 py-4 sm:grid-cols-2 sm:px-5">
         {org.role === "owner" && org.website && canReadWebsite() && (
-          <Link href="/app/setup/services" className={secondaryAction}>
+          <Link href="/app/setup/services?from=settings" className={secondaryAction}>
             Read Your Website Again
           </Link>
         )}

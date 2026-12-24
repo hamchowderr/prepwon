@@ -59,6 +59,7 @@ export function pickPages(website: string, links: string[]): string[] {
 }
 
 export const profileSchema = z.object({
+  name: z.string().describe('The company\'s name as its site writes it, without a slogan or a legal ending such as LLC'),
   summary: z.string().describe('What the company does, in one or two plain sentences'),
   audience: z.string().describe('Who it sells to, in one plain sentence'),
   services: z
@@ -102,6 +103,8 @@ export interface DraftService {
 
 export interface CompanyDraft {
   website: string;
+  /** The company's name on its site. Missing on drafts from before it was read. */
+  name?: string;
   summary: string;
   audience: string;
   services: DraftService[];
@@ -151,6 +154,7 @@ export async function draftProfile(agent: Pick<Agent, 'generate'>, reader: SiteR
   const answer = profileSchema.parse(res.object);
   return {
     website,
+    name: answer.name.trim().slice(0, 120),
     summary: answer.summary.trim().slice(0, 600),
     audience: answer.audience.trim().slice(0, 300),
     services: verifyServices(answer, pages),

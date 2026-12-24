@@ -33,6 +33,20 @@ async function setup(failMail = false) {
 }
 
 describe("beta waitlist admin", () => {
+  it("has the company's website read on approval, and approves even when that fails", async () => {
+    const { svc, deps } = await setup();
+    await svc.beta.join("rep@agency.example", "https://Other.example/");
+    await svc.beta.join("two@agency.example");
+    await svc.beta.join("me@gmail.com");
+    const read: string[] = [];
+    const research = async (website: string) => {
+      read.push(website);
+      throw new Error("down");
+    };
+    for (const email of ["rep@agency.example", "two@agency.example", "me@gmail.com"]) expect((await approveSignup({ ...deps, research }, "boss@prepwon.example", email)).ok).toBe(true);
+    expect(read).toEqual(["other.example", "agency.example"]);
+  });
+
   it("knows admins by email, any case", () => {
     expect(isAdmin(new Set(["boss@prepwon.example"]), " Boss@Prepwon.example ")).toBe(true);
     expect(isAdmin(new Set(["boss@prepwon.example"]), "rep@prepwon.example")).toBe(false);

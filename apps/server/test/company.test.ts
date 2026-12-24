@@ -76,6 +76,7 @@ describe('draftProfile', () => {
     const draft = await draftProfile(companyAgent, recordedSite(read), SITE);
     expect(read.sort()).toEqual([SITE, `${SITE}about`, `${SITE}services`].sort());
     expect(draft.pages).toEqual([SITE, `${SITE}services`]);
+    expect(draft.name).toBe('Example Automation Co');
     expect(draft.summary).toContain('home service businesses');
     expect(draft.services.map((s) => [s.name, s.lever, s.source])).toEqual([
       ['Speed to Lead', 'conv', SITE],

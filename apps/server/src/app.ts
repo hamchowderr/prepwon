@@ -48,6 +48,7 @@ import { type CallReader, callReviewAgent, type CallReviewHandlers, createCallRe
 import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { lookInput, lookStore, type SiteLook } from './company/look.ts';
+import { companyResearch } from './company/research.ts';
 import { companyEdit, companyStore } from './company/store.ts';
 import { orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 
@@ -135,6 +136,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
   /** The org's company profile (read it, draft it from a website, edit and approve the draft) and how its prospect pages look. */
   company(request: Request, orgId: string, action?: CompanyAction): Promise<Response>;
+  /** Before setup: POST starts reading a company's website, GET ?website= says how far it is and what it found. */
+  companyResearch(request: Request): Promise<Response>;
   /** A rep's calendars: list, connect, disconnect, and a calendar's upcoming events. */
   calendars(request: Request, orgId: string, calendarId?: string, action?: 'connect' | 'events' | 'skip' | 'sales', eventId?: string): Promise<Response>;
   /** The provider's answer to a calendar sign-in. */
@@ -169,13 +172,13 @@ export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_c
 
 export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look';
 
-/** Which website to draft from: the org's own unless another is given. */
-export const draftInput = z.strictObject({
-  website: z
-    .string()
-    .transform((value, ctx) => siteUrl(value) ?? (ctx.addIssue({ code: 'custom', message: 'Give a website like acme.com' }), z.NEVER))
-    .optional(),
-});
+const siteInput = z.string().transform((value, ctx) => siteUrl(value) ?? (ctx.addIssue({ code: 'custom', message: 'Give a website like acme.com' }), z.NEVER));
+
+/** Which website to draft from: the org's own unless another is given. `found`: take what was read before setup, and read nothing. */
+export const draftInput = z.strictObject({ website: siteInput.optional(), found: z.boolean().optional() });
+
+/** The website of a company that has no organisation yet. */
+export const researchInput = z.strictObject({ website: siteInput });
 
 export type LibraryKind = 'templates' | 'playbooks' | 'services';
 
@@ -274,6 +277,8 @@ export function createHandlers({
   callReader,
   usage,
 }: ServerDeps): Handlers {
+  const research = draftCompany && companyResearch(control.client, draftCompany);
+
   /**
    * The signed-in user's role in the org, or the answer to send instead:
    * 401 signed out, 404 not a member (another org's data is not found), 403 a
@@ -441,6 +446,10 @@ export function createHandlers({
         const website = b.data.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
         if (!website) return json({ error: 'invalid', message: 'website: the organisation has no website, so give one' }, 400);
         if (!draftCompany) return json({ error: 'unavailable', message: 'Drafting is not set up on this server' }, 503);
+        if (b.data.found) {
+          const { draft } = await research!.get(website);
+          return draft ? json(await store.saveDraft(draft), 201) : none();
+        }
         try {
           return json(await store.saveDraft(await draftCompany(website)), 201);
         } catch (error) {
@@ -467,6 +476,17 @@ export function createHandlers({
       }
       if (action === 'approve' && a.method === 'POST') return (await store.approve(a.userId).then((p) => p && json(p))) ?? none();
       return json({ error: 'method_not_allowed' }, 405);
+    },
+
+    async companyResearch(request) {
+      if (!(await signedInUser(auth, request.headers))) return json({ error: 'unauthorized' }, 401);
+      if (!research) return json({ error: 'unavailable', message: 'Reading websites is not set up on this server' }, 503);
+      if (request.method === 'POST') {
+        const b = await readBody(request, researchInput);
+        return 'error' in b ? b.error : json(await research.start(b.data.website), 202);
+      }
+      const asked = siteUrl(new URL(request.url).searchParams.get('website') ?? '');
+      return asked ? json(await research.get(asked)) : json({ error: 'invalid', message: 'website: Give a website like acme.com' }, 400);
     },
 
     async calendars(request, orgId, calendarId, action, eventId) {
@@ -928,6 +948,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       registerApiRoute(`/notices/${platform}/webhook`, { method: 'POST', ...open, handler: (c) => handlers.noticeWebhook(c.req.raw, platform) }),
     ),
     registerApiRoute('/orgs/:orgId/bookings/remove', { method: 'POST', ...open, handler: (c) => handlers.removeBookings(c.req.raw, c.req.param('orgId')) }),
+    ...(['GET', 'POST'] as const).map((method) => registerApiRoute('/company/research', { method, ...open, handler: (c) => handlers.companyResearch(c.req.raw) })),
   ]);
 }
 
