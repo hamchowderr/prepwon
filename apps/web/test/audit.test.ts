@@ -1,6 +1,6 @@
 import { type AuditFinding, type AuditPage, NO_AUDIT_INPUTS } from "@prepwon/domain";
 import { describe, expect, it } from "vitest";
-import { fixCovers, fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
+import { evenRows, fixCovers, fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
 import { loadAuditFee, saveAuditFee } from "@/lib/server/audit-fee";
 
 const form = toAuditForm(NO_AUDIT_INPUTS);
@@ -40,6 +40,11 @@ it("says when the first fix covers its price, from the calls won back or from al
   expect(fixCovers({ calls, findings, fix: fix("slow-replies", 1200, 2000) }, 3)).toMatchObject({ when: "the monthly price", weeks: null });
   expect(fixCovers({ calls, findings, fix: fix("missed-calls", null, 150) }, 3)).toMatchObject({ when: "$1,560 a month", weeks: null });
   expect(fixCovers({ calls, findings: [], fix: fix("missed-calls", 1200, null) }, 3)).toBeNull();
+});
+
+it("fills every row of cards", () => {
+  expect([0, 1, 2, 3, 4, 5, 7].map((n) => evenRows(n, 3))).toEqual([[], [6], [3, 3], [2, 2, 2], [3, 3, 3, 3], [2, 2, 2, 3, 3], [2, 2, 2, 3, 3, 3, 3]]);
+  expect([1, 2, 3].map((n) => evenRows(n, 2))).toEqual([[6], [3, 3], [3, 3, 6]]);
 });
 
 describe("the audit fee", () => {

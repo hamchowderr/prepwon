@@ -110,3 +110,12 @@ export function fixCovers({ calls, findings, fix }: Pick<AuditPage, "calls" | "f
     weeks,
   };
 }
+
+/** How wide each of `n` cards is, in sixths, so every row is full: up to `most` in a row, and never one left alone under a row of three. */
+export function evenRows(n: number, most: 2 | 3): number[] {
+  if (n === 1) return [6];
+  if (most === 2) return Array.from({ length: n }, (_, i) => (n % 2 && i === n - 1 ? 6 : 3));
+  // The last two or four cards go two to a row when threes do not come out even.
+  const paired = [0, 4, 2][n % 3]!;
+  return Array.from({ length: n }, (_, i) => (i < n - paired ? 2 : 3));
+}

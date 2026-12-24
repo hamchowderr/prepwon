@@ -22,7 +22,7 @@ import { fromAudit, Scales } from "@/components/plan/compare";
 import { Band, H, usd } from "@/components/plan/parts";
 import { Weeks } from "@/components/plan/weeks";
 import { Slider } from "@/components/ui/slider";
-import { fixCovers, stageNote } from "@/lib/audit";
+import { evenRows, fixCovers, stageNote } from "@/lib/audit";
 import { cn } from "@/lib/utils";
 
 const STAGE_ICON: Record<AuditStage, LucideIcon> = { find: Search, reach: MousePointerClick, answer: PhoneCall, book: CalendarCheck };
@@ -61,17 +61,17 @@ function Source({ source }: { source: AuditFinding["source"] }) {
 
 function Cost({ cost }: { cost: NonNullable<AuditFinding["cost"]> }) {
   return (
-    <div className="mt-2 rounded-2xl bg-tint p-5">
+    <div className="mt-2 flex grow flex-col rounded-2xl bg-tint p-5">
       <p className="m-0">
         <strong className="block text-3xl leading-tight font-extrabold tracking-tight text-brand-text tabular-nums md:text-4xl">{cost.text}</strong>
         of work a month at stake, before your costs
       </p>
       <p className="mt-3 mb-0 font-semibold tabular-nums">{cost.sum}</p>
-      <dl className="mt-3 mb-0 grid gap-2 border-t border-border pt-3">
+      <dl className="mt-3 mb-0 flex grow flex-col">
         {cost.factors.map((f) => (
-          <div key={f.name} className="grid gap-x-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-            <dt className="font-semibold">
-              {f.name}: {f.text}
+          <div key={f.name} className="flex grow flex-col justify-center border-t border-border py-2.5 last:pb-0">
+            <dt className="flex justify-between gap-x-4 font-semibold">
+              {f.name} <span className="flex-none tabular-nums">{f.text}</span>
             </dt>
             <dd className="m-0 text-muted-foreground [overflow-wrap:anywhere]">
               {f.source ? (
@@ -89,14 +89,19 @@ function Cost({ cost }: { cost: NonNullable<AuditFinding["cost"]> }) {
   );
 }
 
-function Finding({ f }: { f: AuditFinding }) {
+/** How wide a card is, in sixths of the page. Written out so the styles are built. */
+const SPAN: Record<number, string> = { 2: "md:col-span-2", 3: "md:col-span-3", 6: "md:col-span-6" };
+const GRID = "m-0 mt-4 grid min-w-0 list-none grid-cols-1 gap-4 p-0 empty:hidden md:grid-cols-6";
+
+/** One finding. A leak has the same dashed outline as its step at the top of the page. */
+function Finding({ f, span }: { f: AuditFinding; span: number }) {
   return (
-    <li className="grid content-start gap-2 border-t-2 border-border py-6 first:border-t-0 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-2">
-        <h3 className="m-0 min-w-0 basis-64 grow text-xl leading-snug font-bold">{f.title}</h3>
+    <li className={cn("flex min-w-0 flex-col gap-2 rounded-2xl border-2 bg-white p-5 md:p-6", f.leak ? "border-dashed border-hot" : "border-border", SPAN[span])}>
+      <span>
         <Label label={f.label} />
-      </div>
-      {f.detail && <p className="m-0 text-lg [overflow-wrap:anywhere]">{f.detail}</p>}
+      </span>
+      <h3 className="m-0 mt-1 text-xl leading-snug font-bold">{f.title}</h3>
+      {f.detail && <p className="m-0 [overflow-wrap:anywhere]">{f.detail}</p>}
       {f.quote && f.quote !== f.detail && <blockquote className="m-0 border-l-4 border-border pl-4 text-muted-foreground [overflow-wrap:anywhere]">“{f.quote}”</blockquote>}
       <Source source={f.source} />
       {f.cost && <Cost cost={f.cost} />}
@@ -105,19 +110,18 @@ function Finding({ f }: { f: AuditFinding }) {
   );
 }
 
-/** Something that was checked and is only worth knowing: smaller than a leak. */
-function Checked({ f }: { f: AuditFinding }) {
-  return (
-    <li className="grid min-w-0 content-start gap-1.5 rounded-2xl border-2 border-border p-5">
-      <span>
-        <Label label={f.label} />
-      </span>
-      <h3 className="m-0 mt-1 text-lg leading-snug font-bold">{f.title}</h3>
-      {f.detail && <p className="m-0 [overflow-wrap:anywhere]">{f.detail}</p>}
-      {f.quote && f.quote !== f.detail && <p className="m-0 text-muted-foreground [overflow-wrap:anywhere]">“{f.quote}”</p>}
-      <Source source={f.source} />
-    </li>
-  );
+/** Findings in even rows across the whole page. The ones with a cost need more room, so they get rows of their own. */
+function Findings({ findings }: { findings: AuditFinding[] }) {
+  return [findings.filter((f) => f.cost), findings.filter((f) => !f.cost)].map((group, g) => {
+    const spans = evenRows(group.length, g ? 3 : 2);
+    return (
+      <ul key={g} className={GRID}>
+        {group.map((f, i) => (
+          <Finding key={f.id} f={f} span={spans[i]!} />
+        ))}
+      </ul>
+    );
+  });
 }
 
 /** Every call in their log, the missed ones outlined and filled as the slider wins them back. */
@@ -167,9 +171,6 @@ function WinBack({ calls, won, setWon }: { calls: AuditCalls; won: number; setWo
   );
 }
 
-/** Needs something: a leak, or an answer only the owner has. */
-const open = (f: AuditFinding) => f.leak || f.label === "ask";
-
 /**
  * The lead leak audit an owner gets: each step from first contact to booked
  * job, what was found there with its source, what nobody could check, and one
@@ -184,7 +185,7 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
   const covers = fixCovers(page, won);
   // Tinted and plain bands take turns, whichever of them are there.
   const first = compare.length ? 1 : 0;
-  const tint = (i: number) => (i % 2 ? "" : "bg-tint [&_.bg-tint]:bg-white");
+  const tint = (i: number) => (i % 2 ? "" : "bg-tint");
   return (
     <main id="main">
       <header className="bg-brand px-5 pt-5 pb-10 text-primary-foreground sm:px-8 md:pb-12">
@@ -245,45 +246,33 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
 
       {compare.length > 0 && (
         <Band className={tint(0)}>
-          <section aria-label="How You Compare" className={compare.length > 1 ? undefined : "grid grid-cols-1 gap-x-12 md:grid-cols-2"}>
+          <section aria-label="How You Compare">
             <H>How You Compare</H>
-            <Scales rows={compare.map(fromAudit)} />
+            <Scales rows={compare.map(fromAudit)} wide />
           </section>
         </Band>
       )}
 
       {shown.map((s, i) => (
         <Band key={s.stage} id={s.stage} className={tint(first + i)}>
-          <section aria-label={s.name} className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_1.7fr] md:gap-12">
-            <H>{s.name}</H>
-            <div className="grid min-w-0 grid-cols-1 gap-6">
-              <ul className="m-0 min-w-0 list-none p-0 empty:hidden">
-                {s.findings.filter(open).map((f) => (
-                  <Finding key={f.id} f={f} />
-                ))}
-              </ul>
-              <ul className="m-0 grid min-w-0 list-none grid-cols-1 gap-3 p-0 empty:hidden sm:grid-cols-2">
-                {s.findings
-                  .filter((f) => !open(f))
-                  .map((f) => (
-                    <Checked key={f.id} f={f} />
-                  ))}
-              </ul>
+          <section aria-label={s.name}>
+            <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <H>{s.name}</H>
+              <span className="text-lg text-muted-foreground">{stageNote(s.findings)}</span>
             </div>
+            <Findings findings={s.findings} />
           </section>
         </Band>
       ))}
 
       {page.notChecked.length > 0 && (
         <Band className={tint(first + shown.length)}>
-          <section aria-label="What We Could Not Check" className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_1.7fr] md:gap-12">
-            <div>
-              <H>What We Could Not Check</H>
-              <p className="mt-4 mb-0 text-lg text-muted-foreground">These may be fine or may not. We do not know yet.</p>
-            </div>
-            <dl className="m-0 grid min-w-0 grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-              {page.notChecked.map((n) => (
-                <div key={n.name} className="min-w-0 border-t-2 border-border pt-3">
+          <section aria-label="What We Could Not Check">
+            <H>What We Could Not Check</H>
+            <p className="mt-3 mb-7 text-lg text-muted-foreground">These may be fine or may not. We do not know yet.</p>
+            <dl className={GRID}>
+              {page.notChecked.map((n, i) => (
+                <div key={n.name} className={cn("min-w-0 border-t-2 border-border pt-3", SPAN[evenRows(page.notChecked.length, 3)[i]!])}>
                   <dt className="font-bold">{n.name}</dt>
                   <dd className="mt-0.5 mb-0 ml-0 text-muted-foreground [overflow-wrap:anywhere]">{n.looked}</dd>
                 </div>

@@ -96,6 +96,13 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   for (const w of [390, 768, 1440]) {
     await owner.setViewportSize({ width: w, height: 900 });
     expect(await sideways(owner), `the audit at ${w}px`).toBeLessThanOrEqual(0);
+    // No empty column beside the findings: they start under their heading and reach the edge of the page's column.
+    for (const name of ["Getting In Touch", "Getting An Answer", "Booking The Job"]) {
+      const part = owner.getByRole("region", { name });
+      const [whole, cards] = [(await part.boundingBox())!, await part.getByRole("listitem").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map(({ left, right }) => ({ left, right })))];
+      expect(Math.min(...cards.map((c) => c.left)), `${name} at ${w}px`).toBeCloseTo(whole.x, 0);
+      expect(Math.max(...cards.map((c) => c.right)), `${name} at ${w}px`).toBeCloseTo(whole.x + whole.width, 0);
+    }
     await shot(owner, `page-${w}`, true);
   }
 
