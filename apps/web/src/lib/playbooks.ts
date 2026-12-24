@@ -29,13 +29,18 @@ export function kindsLine(variants: { name: string }[]): string {
   return `Covers ${variants.map((v) => v.name).join(", ")}`;
 }
 
-/** The shared services and industries the org hasn't added yet, in the library's order. */
-export function libraryLeft(services: Pick<OrgService, "templateId">[], playbooks: Pick<OrgPlaybook, "templateId">[]) {
+/** Industries by name, so one is easy to find. */
+export function byName<T extends { name: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every shared service and industry, in the page's order, marked when the org already has it. */
+export function library(services: Pick<OrgService, "templateId">[], playbooks: Pick<OrgPlaybook, "templateId">[]) {
   const hasService = new Set(services.map((s) => s.templateId));
   const hasPlaybook = new Set(playbooks.map((p) => p.templateId));
   return {
-    services: SERVICE_TEMPLATES.filter((t) => !hasService.has(t.id)),
-    playbooks: PLAYBOOK_TEMPLATES.filter((t) => !hasPlaybook.has(t.id)),
+    services: byCategory(SERVICE_TEMPLATES).map(({ id, name, lever, does }) => ({ id, name, lever, does, added: hasService.has(id) })),
+    playbooks: byName(PLAYBOOK_TEMPLATES).map(({ id, name }) => ({ id, name, added: hasPlaybook.has(id) })),
   };
 }
 

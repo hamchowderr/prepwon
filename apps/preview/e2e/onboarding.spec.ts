@@ -39,8 +39,10 @@ test('a new user goes from sign-up to a first report', async ({ page }, info) =>
 
   await page.waitForURL(/\/app\/playbooks/);
   await expect(page.getByText('Speed to Lead').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Add Industry', exact: true }).click();
   await page.getByRole('button', { name: 'Add Roofing' }).click();
   await expect(page.getByRole('button', { name: 'Add Roofing' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done' }).click();
   await shot('4-industries');
 
   await page.goto('/app');
