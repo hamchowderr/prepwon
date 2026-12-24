@@ -14,7 +14,6 @@ Tests never call a real model: `USE_AIMOCK=true` routes every model role in `pac
 ## Layout
 
 - `packages/*`: shared packages (`@prepwon/<name>`). `apps/*`: the server and web app.
-- `legacy/`: the imported apps with their history, kept for reference until their code moves into packages. Nothing builds from it.
 
 ## Conventions
 
