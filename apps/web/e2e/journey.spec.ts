@@ -64,11 +64,11 @@ test("a new agency signs up, gets a booking, runs the call and logs the deal", a
   await moveCall(company, -3 * 60);
   await page.goto(`${base()}/app/report/bk1`);
   const form = page.getByRole("form", { name: "Call Outcome" });
-  await form.getByText("Won", { exact: true }).click();
+  await page.getByRole("button", { name: "Won", exact: true }).click();
   await form.getByLabel("What Closed It").fill("They saw the missed calls during jobs.");
   await form.getByLabel("Deal Value").fill("$4,500");
   await form.getByRole("button", { name: "Save Outcome" }).click();
-  await expect(form.getByRole("status")).toHaveText(/Saved/);
+  await expect(page.getByRole("status").filter({ hasText: "Saved. It shows on the Deals screen." })).toBeVisible();
   await page.goto(`${base()}/app/deals`);
   await expect(page.getByText("They saw the missed calls during jobs.")).toBeVisible();
   await page.goto(`${base()}/app`);
