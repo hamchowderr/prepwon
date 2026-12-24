@@ -11,8 +11,6 @@ import { draftProfile, firecrawlReader } from '../company/profile.ts';
 import { payLinksFromEnv } from '../followup/pay.ts';
 import { practiceAudioFromEnv } from '../practice/audio.ts';
 import { practiceFromEnv } from '../practice/handlers.ts';
-import { applyIntake } from '../bookings/intake.ts';
-import { schedulingFromEnv, startSchedulingSync } from '../bookings/scheduling.ts';
 import { pageFilesFromEnv } from '../followup/store.ts';
 import { libraryFinder } from '../library.ts';
 import { agentExtractor } from '../live/extract.ts';
@@ -36,8 +34,6 @@ import { withModelMeter } from '@prepwon/models';
  * - GET  /health                  Mastra's liveness check
  * - POST /orgs/:orgId/bookings/:bookingId/bot    a rep adds a bot to a call that has none
  * - ALL  /api/auth/*              Better Auth: email code sign-in and sessions
- * - POST /orgs/:orgId/bookings    a scheduling tool's booking webhook (per-organisation secret);
- *                                 starts the booking workflow (research, report, meeting bot)
  * - /orgs/:orgId/library, playbooks, services   the org's playbooks and prices (members read, owners change)
  * - /orgs/:orgId/company[/draft|/approve]       what the org sells, drafted from its website, used once approved
  * - /orgs/:orgId/calendars[/connect|/:id|/:id/events]  each rep's own calendar (Recall Calendar V2)
@@ -77,7 +73,7 @@ const recall = recallFromEnv(process.env);
 const calendarLogin = calendarAuth(calendarAppsFromEnv(process.env), config.publicUrl);
 const logged = (what: string) => (error: unknown) => console.error(`[BOOKING] ${what}: ${error instanceof Error ? error.message : String(error)}`);
 const onBooking = (orgId: string, bookingId: string) => runBooking(mastra, control, orgId, bookingId);
-// Moves or removes a booking's own bot when the booking tool or the calendar moves or cancels it.
+// Moves or removes a booking's own bot when the calendar moves or cancels it, or a rep removes it.
 const onBookingChange = (orgId: string, bookingId: string, change: 'moved' | 'cancelled') =>
   bookingChanges({ control, recall, publicUrl: config.publicUrl, usage })(orgId, bookingId, change);
 // Monthly caps per company on the platform's keys: PREPWON_LIMIT_BOT_MINUTES, PREPWON_LIMIT_RESEARCH_RUNS,
@@ -103,7 +99,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
             publicUrl: config.publicUrl,
             notify: notifierFor(control),
             usage,
-            // Meetings with no webhook booking become bookings with reports.
+            // Sales calls become bookings with reports.
             bookings: {
               created: (orgId, id) => void onBooking(orgId, id).catch(logged(`workflow failed for ${id}`)),
               changed: (orgId, id, change) => void onBookingChange(orgId, id, change).catch(logged(`${change} handling failed for ${id}`)),
@@ -144,24 +140,6 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
     })),
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
-
-// COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_ZOHO_BOOKINGS, _ACUITY_SCHEDULING and/or _HUBSPOT (tool versions COMPOSIO_TOOLKIT_VERSION_*):
-// companies that connect Zoho Bookings, Acuity or HubSpot get their appointments and HubSpot Meetings bookings read every 10 minutes.
-const schedulingFor = schedulingFromEnv(process.env);
-if (schedulingFor) {
-  startSchedulingSync(
-    {
-      control,
-      accountsFor: schedulingFor,
-      apply: (db, orgId, intake) =>
-        applyIntake(db, intake, {
-          created: (id) => void onBooking(orgId, id).catch(logged(`workflow failed for ${id}`)),
-          changed: (id, change) => void onBookingChange(orgId, id, change).catch(logged(`${change} handling failed for ${id}`)),
-        }),
-    },
-    10 * 60_000,
-  );
-}
 
 export const mastra = createMastra(handlers, {
   meterFor,

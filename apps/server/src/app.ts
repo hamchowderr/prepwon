@@ -1,18 +1,12 @@
 import { lookup } from 'node:dns/promises';
 import { type Auth, signedInUser } from '@prepwon/auth';
-import { type BookingHookStore, bookingHookStore, type ControlDb } from '@prepwon/db';
-
-import type { Client } from '@libsql/client';
+import type { ControlDb } from '@prepwon/db';
 
 import { Mastra } from '@mastra/core';
 import { type Middleware, registerApiRoute } from '@mastra/core/server';
 import { InMemoryStore, type MastraCompositeStore } from '@mastra/core/storage';
 import { researchAgents, researchClassifiers, researchWorkflows } from '@prepwon/research';
 import {
-  BOOKING_FIELD_LABELS,
-  BOOKING_FIELDS,
-  flattenDelivery,
-  guessMapping,
   PLAYBOOK_TEMPLATES,
   PRACTICE_VOICE_PATHS,
   RUN_STALLED_MS,
@@ -42,7 +36,6 @@ import { noticeStore } from './notices/store.ts';
 
 import type { BotResult } from './bookings/bot.ts';
 import { bookingRemoval } from './bookings/remove.ts';
-import { type Applied, applyIntake, type Intake, interpret, signatureRefused } from './bookings/intake.ts';
 import { CALENDAR_CALLBACK_PATH, CALENDAR_FINISH_PAGE, CALENDAR_FINISH_PATH } from './calendar/oauth.ts';
 import type { CalendarService } from './calendar/service.ts';
 import { createFollowUpHandlers, type FollowUpAction, type FollowUpHandlers, readJson } from './followup/handlers.ts';
@@ -82,12 +75,9 @@ const BOT_LATE_MS = 60 * 60_000;
 export interface ServerDeps {
   control: ControlDb;
   auth: Auth;
-  /**
-   * Called once a booking is stored, without waiting: starts the booking
-   * workflow. The webhook answers 201 whatever this does.
-   */
+  /** Runs a booking's workflow (research, report, meeting bot), without waiting. Without it, running a report again answers 503. */
   onBooking?: (orgId: string, bookingId: string) => Promise<unknown>;
-  /** Called, without waiting, when the booking tool moves or cancels a stored booking. */
+  /** Called, without waiting, when a rep removes a coming call or puts it back. */
   onBookingChange?: (orgId: string, bookingId: string, change: 'moved' | 'cancelled') => Promise<unknown>;
   /** Adds a bot to a booked call that has none. Without it, that route answers 503. */
   addBot?: (orgId: string, bookingId: string) => Promise<BotResult>;
@@ -142,9 +132,6 @@ export interface ServerDeps {
 export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers, CallRecordingHandlers, AuditHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
-  bookings(request: Request, orgId: string): Promise<Response>;
-  /** The booking webhook's tool, field mapping and last deliveries (Send A Test). Owners change it. */
-  bookingHook(request: Request, orgId: string): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
   library(request: Request, orgId: string, kind: LibraryKind, itemId?: string): Promise<Response>;
   /** The org's company profile (read it, draft it from a website, edit and approve the draft) and how its prospect pages look. */
@@ -198,35 +185,6 @@ export const draftInput = z.strictObject({ website: siteInput.optional(), found:
 export const researchInput = z.strictObject({ website: siteInput });
 
 export type LibraryKind = 'templates' | 'playbooks' | 'services';
-
-/** The header the booking webhook carries its secret in. */
-export const BOOKINGS_SECRET_HEADER = 'x-hook-secret';
-export const MAX_BOOKING_BYTES = 64 * 1024;
-
-export { bookingInput, bookingKey } from './bookings/intake.ts';
-
-/** What Send A Test shows: the tool, its mapping and the last deliveries with their fields. */
-async function hookView(hooks: BookingHookStore) {
-  const hook = await hooks.get();
-  const deliveries = await hooks.deliveries();
-  return {
-    tool: hook?.tool ?? null,
-    mapping: hook?.mapping ?? null,
-    // Whether deliveries are checked; the secret itself never leaves the server.
-    signed: Boolean(hook?.signingSecret),
-    deliveries: deliveries.map((d) => {
-      const fields = flattenDelivery(d.body);
-      return { id: d.id, receivedAt: d.receivedAt, status: d.status, bookingId: d.bookingId, missing: d.missing, fields, guess: guessMapping(fields) };
-    }),
-  };
-}
-
-export const bookingHookInput = z.strictObject({
-  tool: z.string().trim().min(1).max(60),
-  mapping: z.partialRecord(z.enum(BOOKING_FIELDS), z.string().trim().min(1).max(300)),
-  /** The tool's signing secret: a new one replaces the old, null clears it, left out keeps it. */
-  signingSecret: z.string().trim().min(8).max(300).nullable().optional(),
-});
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -317,22 +275,6 @@ export function createHandlers({
     return { userId: user.id, method, role };
   }
 
-  /** Stores what a delivery asks for and starts the workflow of each new booking. */
-  function apply(db: Client, orgId: string, intake: Intake): Promise<Applied> {
-    return applyIntake(db, intake, {
-      created: (id) => {
-        onBooking?.(orgId, id).catch((error: unknown) => {
-          console.error(`[BOOKING] workflow failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
-        });
-      },
-      changed: (id, change) => {
-        onBookingChange?.(orgId, id, change).catch((error: unknown) => {
-          console.error(`[BOOKING] ${change} handling failed for ${id}: ${error instanceof Error ? error.message : String(error)}`);
-        });
-      },
-    });
-  }
-
   return {
     // Reps switch the prospect screen's numbers on their own calls, so members may write there.
     ...createLiveHandlers({
@@ -360,53 +302,6 @@ export function createHandlers({
     ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, audio: practiceAudio, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
-
-    async bookings(request, orgId) {
-      if (!(await control.getOrg(orgId))) return json({ error: 'not_found', message: 'No such organisation' }, 404);
-      // Tools that cannot set a header put the secret in the address instead.
-      const given = request.headers.get(BOOKINGS_SECRET_HEADER) ?? new URL(request.url).searchParams.get('key') ?? '';
-      if (!(await control.checkBookingsSecret(orgId, given))) return json({ error: 'unauthorized' }, 401);
-
-      const text = await request.text();
-      if (Buffer.byteLength(text) > MAX_BOOKING_BYTES) return json({ error: 'too_large' }, 413);
-      let body: unknown;
-      try {
-        body = JSON.parse(text);
-      } catch {
-        return json({ error: 'invalid', message: 'The body is not JSON' }, 400);
-      }
-      const db = await control.openOrgDb(orgId);
-      const hooks = bookingHookStore(db);
-      const hook = await hooks.get();
-      // A tool that signs its deliveries is checked once the owner gives Prepwon its signing secret.
-      if (signatureRefused(hook, request.headers, text)) return json({ error: 'bad_signature', message: 'The signature does not match' }, 401);
-      const applied = await apply(db, orgId, interpret(hook, body));
-      await hooks.record(body, applied.status, applied.bookingId, applied.missing);
-      if (applied.status === 'incomplete') {
-        return json({ error: 'incomplete', missing: applied.missing, message: `Missing: ${applied.missing.map((f) => BOOKING_FIELD_LABELS[f]).join(', ')}` }, 422);
-      }
-      return json({ id: applied.bookingId, status: applied.status }, applied.status === 'booked' ? 201 : 200);
-    },
-
-    async bookingHook(request, orgId) {
-      const a = await access(request, orgId);
-      if ('error' in a) return a.error;
-      const db = await control.openOrgDb(orgId);
-      const hooks = bookingHookStore(db);
-      if (a.method === 'PUT') {
-        const parsed = await readBody(request, bookingHookInput);
-        if ('error' in parsed) return parsed.error;
-        const { tool, mapping, signingSecret } = parsed.data;
-        await hooks.save(tool, mapping, signingSecret);
-        // The newest delivery that could not be read is tried again with the new tool and mapping.
-        const latest = (await hooks.deliveries(1))[0];
-        if (latest?.status === 'incomplete') {
-          const applied = await apply(db, orgId, interpret(await hooks.get(), latest.body));
-          await hooks.update(latest.id, applied.status, applied.bookingId, applied.missing);
-        }
-      } else if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-      return json(await hookView(hooks));
-    },
 
     async library(request, orgId, kind, itemId) {
       // Members read; only owners change what the org sells and at what price.
@@ -803,11 +698,6 @@ const open = { requiresAuth: false } as const;
 export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => ModelMeter) {
   return meterRoutes(meterFor, [
     registerApiRoute('/api/auth/*', { method: 'ALL', ...open, handler: (c) => handlers.auth(c.req.raw) }),
-    registerApiRoute('/orgs/:orgId/bookings', {
-      method: 'POST',
-      ...open,
-      handler: (c) => handlers.bookings(c.req.raw, c.req.param('orgId')),
-    }),
     registerApiRoute('/orgs/:orgId/library', {
       method: 'GET',
       ...open,
@@ -917,11 +807,6 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.followUpPublic(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), true),
-    }),
-    registerApiRoute('/orgs/:orgId/booking-hook', {
-      method: 'ALL',
-      ...open,
-      handler: (c) => handlers.bookingHook(c.req.raw, c.req.param('orgId')),
     }),
     registerApiRoute('/orgs/:orgId/bookings/:bookingId/report', {
       method: 'POST',

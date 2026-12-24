@@ -54,7 +54,7 @@ export default async function LiveCallsPage() {
                   <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0 leading-tight">
                       <span className="line-clamp-2 text-base font-bold break-words">{c.title}</span>
-                      <span className="mt-1 block truncate text-sm text-pw-ink2">{[c.rep, c.platform].filter(Boolean).join(" · ") || "From your booking tool"}</span>
+                      <span className="mt-1 block truncate text-sm text-pw-ink2">{[c.rep, c.platform].filter(Boolean).join(" · ") || "Booked Call"}</span>
                     </span>
                     <Chip className="shrink-0" tone={on ? "live" : "plain"}>
                       {liveLabel(c.startsAt, now)}

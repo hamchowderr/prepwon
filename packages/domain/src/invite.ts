@@ -4,7 +4,7 @@
  * as "Question: answer", and list each person as a name above an email.
  * Browser-safe: no Node imports.
  */
-import { isPersonalEmail, normalizeSite } from './booking-intake.ts'
+import { isPersonalEmail, normalizeSite } from './websites.ts'
 
 export interface InviteDetails {
   name: string | null

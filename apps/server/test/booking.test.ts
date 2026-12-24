@@ -1,6 +1,6 @@
 /**
- * The booking workflow end to end with no network: a booking posted to the
- * webhook is researched (a recorded research result in
+ * The booking workflow end to end with no network: a stored booking
+ * is researched (a recorded research result in
  * `test/fixtures/research/`), its likely problems come from AIMock
  * (`test/fixtures/aimock/report-problems.json`), the report is built and saved
  * in the org's database, and the bot is scheduled against a stubbed Recall API.
@@ -10,8 +10,8 @@ import { matchIndustry } from '@prepwon/domain';
 import { RecallClient } from '@prepwon/meetings';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BOOKINGS_SECRET_HEADER, createMastra } from '../src/app.ts';
-import { insertBooking } from '../src/bookings/intake.ts';
+import { createMastra } from '../src/app.ts';
+import { insertBooking, type NewBooking } from '../src/bookings/insert.ts';
 import { buildReport, type FindPlaybook, type Playbook, type Report } from '../src/report/build.ts';
 import type { ReportResearch } from '../src/report/checklist.ts';
 import { changesSince, keepsEarlier } from '../src/report/keep.ts';
@@ -61,15 +61,16 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
   const researched: string[] = [];
   let mastra: ReturnType<typeof createMastra>;
   const server = await testServer({
-    onBooking: (orgId, bookingId) => {
-      const p = runBooking(mastra, server.control, orgId, bookingId).catch((e: unknown) => {
-        failures.push(String(e));
-      });
-      pending.push(p);
-      return p;
-    },
+    onBooking: (orgId, bookingId) => run(orgId, bookingId),
     siteExists: async (host) => host !== 'ridgeroofng.test',
   });
+  const run = (orgId: string, bookingId: string) => {
+    const p = runBooking(mastra, server.control, orgId, bookingId).catch((e: unknown) => {
+      failures.push(String(e));
+    });
+    pending.push(p);
+    return p;
+  };
   const usage = options.limits ? usageMeter({ control: server.control, defaults: options.limits, notify: appNotifier(server.control), now: () => NOW }) : undefined;
   mastra = createMastra(server.handlers, {
     bookingWorkflow: createBookingWorkflow({
@@ -94,22 +95,13 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
     }),
   });
   const org = await server.control.createOrg({ name: 'Acme Sales', website: 'https://acme.test' });
-  const secret = await server.control.setBookingsSecret(org.id);
-  const post = async (body: unknown = booking) => {
-    const res = await server.handlers.bookings(
-      new Request(`${PUBLIC_URL}/orgs/${org.id}/bookings`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
-        body: JSON.stringify(body),
-      }),
-      org.id,
-    );
-    expect(res.status).toBe(201);
-    const { id } = (await res.json()) as { id: string };
-    await Promise.all(pending.splice(0));
+  const db = await server.control.openOrgDb(org.id);
+  let made = 0;
+  const post = async (body: NewBooking = booking) => {
+    const id = (await insertBooking(db, body, `calendar:ev-${++made}`, () => NOW))!;
+    await run(org.id, id);
     return id;
   };
-  const db = await server.control.openOrgDb(org.id);
   const report = async (bookingId: string) => {
     const { rows } = await db.execute({ sql: 'SELECT status, content FROM reports WHERE booking_id = ?', args: [bookingId] });
     return { status: String(rows[0]!.status), content: JSON.parse(String(rows[0]!.content)) as Report };
@@ -342,7 +334,7 @@ describe('booking workflow', () => {
   it('books a phone call with no meeting link: a report, and no bot', async () => {
     const { recall, requests } = stubRecall();
     const t = await setup({ recall });
-    const { meetingUrl: _none, ...phone } = booking;
+    const phone = { ...booking, meetingUrl: '' };
     const bookingId = await t.post(phone);
     expect((await t.report(bookingId)).status).toBe('ready');
     expect((await t.calls())[0]).toMatchObject({ status: 'no_bot', note: 'This call has no meeting link (a phone or in-person call), so no bot joins.' });
@@ -441,24 +433,15 @@ describe('booking workflow', () => {
   });
 });
 
-describe('bookings webhook', () => {
-  it('never researches a website that is not an http(s) address with a host', async () => {
+describe('insertBooking', () => {
+  it('stores one booking per key, however many arrive at once', async () => {
     const t = await setup();
-    const secret = await t.control.setBookingsSecret(t.org.id);
-    const db = await t.control.openOrgDb(t.org.id);
-    for (const website of ['mailto:ada@example.com', 'ftp://example.com', 'https://localhost']) {
-      const res = await t.handlers.bookings(
-        new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
-          body: JSON.stringify({ ...booking, website, bookingId: `bad-${website}` }),
-        }),
-        t.org.id,
-      );
-      expect(res.status, website).toBeLessThan(500);
-    }
-    const sites = (await db.execute('SELECT DISTINCT prospect_website FROM bookings')).rows.map((r) => r.prospect_website);
-    for (const site of sites) expect(String(site)).toMatch(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+    const ids = await Promise.all([1, 2, 3].map(() => insertBooking(t.db, { ...booking, prospectEmail: 'Ada@Gmail.com', startAt: '2026-12-18T07:00:00-08:00' }, 'calendar:same', () => NOW)));
+    expect(ids.filter(Boolean)).toHaveLength(1);
+    const { rows } = await t.db.execute('SELECT prospect_email, prospect_website, meeting_url, starts_at FROM bookings');
+    expect(rows.map((r) => ({ ...r }))).toEqual([
+      { prospect_email: 'ada@gmail.com', prospect_website: booking.website, meeting_url: booking.meetingUrl, starts_at: '2026-12-18T15:00:00.000Z' },
+    ]);
   });
 });
 

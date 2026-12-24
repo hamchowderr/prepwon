@@ -1,7 +1,7 @@
 import { createHonoServer } from '@mastra/deployer/server';
 import { describe, expect, it } from 'vitest';
 
-import { apiRoutes, BOOKINGS_SECRET_HEADER, createMastra, MASTRA_API_PREFIX } from '../src/app.ts';
+import { apiRoutes, createMastra, MASTRA_API_PREFIX } from '../src/app.ts';
 import { PUBLIC_URL, testServer, tick } from './helpers.ts';
 
 /** The real Mastra server app (Hono) with the routes, answered in process: no port is opened. */
@@ -39,24 +39,13 @@ describe('the Mastra server', () => {
     expect(session.user.email).toBe('rep@example.com');
   });
 
-  it('stores a booking with the right secret and refuses a wrong one', async () => {
+  it('takes no bookings from outside: they come from calendars', async () => {
     const { request, control } = await app();
     const org = await control.createOrg({ name: 'Org A' });
-    const secret = await control.setBookingsSecret(org.id);
-    const booking = {
-      prospectEmail: 'owner@example.com',
-      prospectName: 'Ada Lee',
-      website: 'https://example.com',
-      meetingUrl: 'https://meet.example.com/abc',
-      startAt: '2026-12-17T17:00:00Z',
-    };
-
-    expect((await request(`/orgs/${org.id}/bookings`, postJson(booking, { [BOOKINGS_SECRET_HEADER]: 'wrong' }))).status).toBe(401);
-    const res = await request(`/orgs/${org.id}/bookings`, postJson(booking, { [BOOKINGS_SECRET_HEADER]: secret }));
-    expect(res.status).toBe(201);
-    const { id } = (await res.json()) as { id: string };
-    const { rows } = await (await control.openOrgDb(org.id)).execute('SELECT id, prospect_email FROM bookings');
-    expect(rows.map((r) => ({ ...r }))).toEqual([{ id, prospect_email: 'owner@example.com' }]);
+    const booking = { prospectEmail: 'owner@example.com', prospectName: 'Ada Lee', website: 'https://example.com', meetingUrl: 'https://meet.example.com/abc', startAt: '2026-12-17T17:00:00Z' };
+    expect((await request(`/orgs/${org.id}/bookings`, postJson(booking, { 'x-hook-secret': 'any' }))).status).toBe(404);
+    expect((await request(`/orgs/${org.id}/booking-hook`, postJson({}))).status).toBe(404);
+    expect((await (await control.openOrgDb(org.id)).execute('SELECT id FROM bookings')).rows).toEqual([]);
   });
 
   it('serves nothing but the app\'s own routes and /health', async () => {

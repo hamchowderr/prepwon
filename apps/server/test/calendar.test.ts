@@ -3,7 +3,7 @@ import type { ControlDb } from '@prepwon/db';
 import { type RecallCalendar, type RecallCalendarEvent, signRecallWebhook } from '@prepwon/meetings';
 import { describe, expect, it } from 'vitest';
 
-import { BOOKINGS_SECRET_HEADER } from '../src/app.ts';
+import { insertBooking } from '../src/bookings/insert.ts';
 import { bookingChanges } from '../src/bookings/changes.ts';
 import { bookingRemoval } from '../src/bookings/remove.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
@@ -325,17 +325,12 @@ describe('calendar sync', () => {
     expect((await svc.sync(t.org.id, 'cal1')).scheduled).toBe(1);
     expect((await t.bots())[0]).toMatchObject({ status: 'scheduled', starts_at: '2026-12-18T16:00:00Z' });
 
-    // A meeting that came through the booking webhook already has its bot.
-    const secret = await t.server.control.setBookingsSecret(t.org.id);
-    const res = await t.server.handlers.bookings(
-      new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret },
-        body: JSON.stringify({ prospectEmail: 'ana@plumbing.test', prospectName: 'Ana', website: 'https://plumbing.test', meetingUrl: 'https://meet.google.com/ppp-qqqq-rrr', startAt: '2026-12-20T15:00:00Z' }),
-      }),
-      t.org.id,
-    );
-    const { id: bookingId } = (await res.json()) as { id: string };
+    // A meeting whose booking already has a bot gets no second one.
+    const bookingId = (await insertBooking(
+      t.db,
+      { prospectEmail: 'ana@plumbing.test', prospectName: 'Ana', website: 'https://plumbing.test', meetingUrl: 'https://meet.google.com/ppp-qqqq-rrr', startAt: '2026-12-20T15:00:00Z' },
+      'calendar:other-rep',
+    ))!;
     await t.db.execute({ sql: "INSERT INTO calls (id, booking_id, status, bot_id, created_at) VALUES ('c1', ?, 'scheduled', 'booking-bot', 'x')", args: [bookingId] });
     t.fake.setEvents([gEvent({ id: 'ev3', start_time: '2026-12-20T15:00:00Z', end_time: '2026-12-20T15:30:00Z', meeting_url: 'https://meet.google.com/ppp-qqqq-rrr' }, ['ana@plumbing.test'])]);
     expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ scheduled: 0, booked: 1 });
@@ -457,14 +452,14 @@ describe('calendar sync', () => {
     expect((await t.db.execute('SELECT email FROM not_sales_guests')).rows).toEqual([]);
   });
 
-  it('keeps a booking-tool call with guests from two companies a sales call, and hides it when the rep says no', async () => {
+  it('keeps a call that shares another booking a sales call when guests from two companies join, and hides it when the rep says no', async () => {
     const t = await setup();
     await t.connect();
     t.fake.setEvents([gEvent()]);
     const sync = () => t.webhook({ event: 'calendar.sync_events', data: { calendar_id: 'cal1' } });
     await sync();
-    // The booking tool's delivery takes over the calendar's booking; then a guest from another company joins.
-    await t.db.execute("UPDATE bookings SET booking_key = 'id:tool-1'");
+    // Another rep's calendar made the booking first; then a guest from another company joins.
+    await t.db.execute("UPDATE bookings SET booking_key = 'calendar:other-rep'");
     t.fake.setEvents([gEvent({}, ['owner@roofing.test', 'partner@other.test'])]);
     await sync();
     const booking = async () => (await t.db.execute('SELECT cancelled_at, hidden FROM bookings')).rows.map((b) => [b.cancelled_at === null, b.hidden]);
@@ -542,7 +537,7 @@ describe('calendar sync', () => {
     expect((await t.db.execute('SELECT prospect_website FROM bookings')).rows).toEqual([expect.objectContaining({ prospect_website: null })]);
   });
 
-  it('joins a calendar meeting to its webhook booking: one booking, one report', async () => {
+  it('joins a meeting to the booking another calendar made: one booking, one report', async () => {
     const t = await setup();
     await t.connect();
     const created: string[] = [];
@@ -554,29 +549,16 @@ describe('calendar sync', () => {
       bookings: { created: (_o, id) => void created.push(id), changed: () => {} },
       now: () => NOW,
     });
-    const secret = await t.server.control.setBookingsSecret(t.org.id);
-    const deliver = (body: unknown) =>
-      t.server.handlers.bookings(
-        new Request(`${PUBLIC_URL}/orgs/${t.org.id}/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', [BOOKINGS_SECRET_HEADER]: secret }, body: JSON.stringify(body) }),
-        t.org.id,
-      );
-    const form = { prospectEmail: 'owner@roofing.test', prospectName: 'Dana Ortiz', website: 'https://ridgeroofing.test', meetingUrl: 'https://meet.google.com/abc-defg-hij', startAt: '2026-12-18T15:00:00Z' };
-
-    // Webhook first (the usual order): the calendar event joins that booking.
-    const { id } = (await (await deliver(form)).json()) as { id: string };
+    const id = await insertBooking(
+      t.db,
+      { prospectEmail: 'owner@roofing.test', prospectName: 'Dana Ortiz', website: 'https://ridgeroofing.test', meetingUrl: 'https://meet.google.com/abc-defg-hij', startAt: '2026-12-18T15:00:00Z' },
+      'calendar:other-rep',
+    );
     t.fake.setEvents([gEvent()]);
     expect(await svc.sync(t.org.id, 'cal1')).toMatchObject({ created: 0 });
     expect((await t.db.execute('SELECT booking_id FROM calendar_bots')).rows[0]!.booking_id).toBe(id);
+    expect((await t.db.execute('SELECT id FROM bookings')).rows).toHaveLength(1);
     expect(created).toEqual([]);
-
-    // Calendar first: the webhook fills in the booking the invite made, and its report is made again from the form's website.
-    t.fake.setEvents([gEvent({ id: 'ev9', start_time: '2026-12-21T15:00:00Z', end_time: '2026-12-21T15:30:00Z', meeting_url: 'https://meet.google.com/kkk-llll-mmm' }, ['pat@hvac.test'])]);
-    await svc.sync(t.org.id, 'cal1');
-    const fromCalendar = created.at(-1)!;
-    const res = await deliver({ ...form, prospectEmail: 'Pat@hvac.test', prospectName: 'Pat Lee', website: 'https://coolair.test', meetingUrl: 'https://meet.google.com/kkk-llll-mmm', startAt: '2026-12-21T15:00:00Z' });
-    expect(await res.json()).toEqual({ id: fromCalendar, status: 'booked' });
-    const rows = (await t.db.execute("SELECT id, prospect_website FROM bookings WHERE prospect_email = 'pat@hvac.test'")).rows;
-    expect(rows).toEqual([expect.objectContaining({ id: fromCalendar, prospect_website: 'https://coolair.test' })]);
   });
 
   it('records a disconnect, ignores calendars it did not connect, and removes a calendar', async () => {
@@ -604,7 +586,7 @@ describe('calendar sync', () => {
   });
 });
 
-/** The calendar alone, with no booking tool connected: what a rep's booked calls become. */
+/** What a rep's booked calls become. */
 describe('bookings from the calendar alone', () => {
   /** An invite as FluentBooking and Cal.com write it, with the form's answers in the description. */
   const invite = (answers = '', email = 'dana.roofs@gmail.com') =>

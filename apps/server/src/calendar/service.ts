@@ -21,7 +21,7 @@ import {
 import { isPersonalEmail, readInvite } from '@prepwon/domain';
 import { siteHost } from '../site.ts';
 
-import { insertBooking } from '../bookings/intake.ts';
+import { insertBooking } from '../bookings/insert.ts';
 import type { UsageMeter } from '../usage/caps.ts';
 import type { Notify } from '../notices/store.ts';
 import type { CalendarAuth } from './oauth.ts';
@@ -89,7 +89,7 @@ export interface SyncResult {
   scheduled: number;
   removed: number;
   booked: number;
-  /** Bookings made from calendar events with no webhook booking. */
+  /** New bookings made from calendar events. */
   created: number;
   skipped: Record<string, number>;
 }
@@ -137,17 +137,17 @@ export function calendarService(deps: CalendarDeps) {
   /** Whether the meeting is on and has an outside guest, bot or not: these can be sales calls. */
   const happens = (d: Decision) => d.record || d.reason === 'no_link' || d.reason === 'not_sales';
 
-  /** What reps and booking tools said about a calendar's meetings. */
+  /** What is already known about a calendar's meetings. */
   interface Known {
     skips: Set<string>;
     marks: Map<string, { sales: boolean; bot: boolean }>;
-    /** Events whose booking came from a booking tool. */
-    toolBooked: Set<string>;
+    /** Events whose booking was not made from them: another rep's calendar made it. */
+    sharedBooking: Set<string>;
     notSalesGuests: Set<string>;
   }
 
   async function knownOf(db: Client, calendarId: string): Promise<Known> {
-    const [skips, marks, tool, guests] = await Promise.all([
+    const [skips, marks, shared, guests] = await Promise.all([
       skipsOf(db, calendarId),
       db.execute({ sql: 'SELECT event_id, sales, bot FROM calendar_marks WHERE calendar_id = ?', args: [calendarId] }),
       db.execute({
@@ -160,7 +160,7 @@ export function calendarService(deps: CalendarDeps) {
     return {
       skips,
       marks: new Map(marks.rows.map((r) => [String(r.event_id), { sales: Number(r.sales) === 1, bot: Number(r.bot) === 1 }])),
-      toolBooked: new Set(tool.rows.map((r) => String(r.event_id))),
+      sharedBooking: new Set(shared.rows.map((r) => String(r.event_id))),
       notSalesGuests: new Set(guests.rows.map((r) => String(r.email))),
     };
   }
@@ -171,11 +171,11 @@ export function calendarService(deps: CalendarDeps) {
     return looksLikeSalesCall(facts, externalGuests(facts, rule.internalDomains), isPersonalEmail);
   }
 
-  /** Whether a meeting is a sales call: the rep's mark, else a booking tool's booking, else the guess, unless a rep ruled its guests out. */
+  /** Whether a meeting is a sales call: the rep's mark, else yes when it shares another event's booking, else the guess, unless a rep ruled its guests out. */
   function salesCallOf(ev: RecallCalendarEvent, owner: string | null, rule: RecordRule, known: Known): boolean {
     const mark = known.marks.get(ev.id);
     if (mark) return mark.sales;
-    if (known.toolBooked.has(ev.id)) return true;
+    if (known.sharedBooking.has(ev.id)) return true;
     const guests = externalGuests(eventFacts(ev, owner), rule.internalDomains);
     if (guests.length > 0 && guests.every((g) => known.notSalesGuests.has(g.email))) return false;
     return guessOf(ev, owner, rule);
@@ -225,7 +225,7 @@ export function calendarService(deps: CalendarDeps) {
   }
 
   /**
-   * The booking this event is: a webhook booking from one of its guests at the
+   * The booking this event is: one another calendar made with one of its guests at the
    * same time (or for the same meeting), else a new booking made from the event.
    * The invite's own answers name the guest and their website; else the website
    * is the guest's email domain, or none for a personal email (the report then
@@ -306,7 +306,7 @@ export function calendarService(deps: CalendarDeps) {
       };
 
       const sales = happens(d) && salesCallOf(ev, owner, rule, known);
-      /** A booking that follows this event back on: made from it, or ruled out here before. One the booking tool cancelled stays cancelled. */
+      /** A booking that follows this event back on: made from it, or ruled out here before. One another event made stays as that event left it. */
       const comesBack = async (bookingId: string) =>
         !!(await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ? AND (booking_key = ? OR hidden IS NOT NULL)', args: [bookingId, `calendar:${ev.id}`] })).rows[0];
 
@@ -319,7 +319,7 @@ export function calendarService(deps: CalendarDeps) {
           result.removed++;
         }
         if (mine?.booking_id != null && CALLED_OFF.has(d.reason)) await cancelBooking(db, orgId, String(mine.booking_id));
-        // A skipped meeting keeps a booking that came from the booking tool; one made only from the event goes.
+        // A skipped meeting keeps a booking another event made; one made from this event goes.
         if (mine?.booking_id != null && d.reason === 'skipped') {
           const made = await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ? AND booking_key = ?', args: [String(mine.booking_id), `calendar:${ev.id}`] });
           if (made.rows[0]) await cancelBooking(db, orgId, String(mine.booking_id), 'skipped');
