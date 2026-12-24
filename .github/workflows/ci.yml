@@ -5,6 +5,10 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  # Skips onnxruntime-node's graphics card files: CI runs on the CPU, and npm ci
+  # fails when their download from nuget.org times out.
+  ONNXRUNTIME_NODE_INSTALL: skip
 jobs:
   check:
     runs-on: ubuntu-latest
