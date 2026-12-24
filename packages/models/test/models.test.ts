@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
-  DEFAULT_DECISION_MODEL_IDS,
   DEFAULT_MODEL_IDS,
-  resolveDecisionModel,
   providerModel,
   resolveModel,
   type ModelRole,
@@ -33,14 +31,14 @@ describe('resolveModel with USE_AIMOCK unset', () => {
   beforeEach(() => { delete process.env.USE_AIMOCK })
 
   it('routes the role default through the Vercel AI Gateway', () => {
-    const model = inspect('chat')
+    const model = inspect('summary')
     expect(model.provider).toBe('gateway')
-    expect(model.modelId).toBe(DEFAULT_MODEL_IDS.chat)
+    expect(model.modelId).toBe(DEFAULT_MODEL_IDS.summary)
     expect(model.config.baseURL).toMatch(/^https:\/\/ai-gateway\.vercel\.sh\//)
   })
 
   it('resolves to the same provider and model, metered', () => {
-    const model = resolveModel('chat', 'openai/gpt-4.1-mini') as unknown as ProviderModel
+    const model = resolveModel('summary', 'openai/gpt-4.1-mini') as unknown as ProviderModel
     expect(model.provider).toBe('gateway')
     expect(model.modelId).toBe('openai/gpt-4.1-mini')
   })
@@ -59,7 +57,7 @@ describe('resolveModel with USE_AIMOCK unset', () => {
 
   it('treats any USE_AIMOCK value other than "true" as off', () => {
     process.env.USE_AIMOCK = '1'
-    expect(inspect('chat').provider).toBe('gateway')
+    expect(inspect('summary').provider).toBe('gateway')
   })
 })
 
@@ -81,21 +79,7 @@ describe('resolveModel with USE_AIMOCK=true', () => {
 
   it('sends AIMOCK_MODEL for every role and ignores the override', () => {
     process.env.AIMOCK_MODEL = 'mock-model'
-    expect(inspect('planner').modelId).toBe('mock-model')
-    expect(inspect('chat', 'openai/gpt-4.1-mini').modelId).toBe('mock-model')
-  })
-})
-
-describe('resolveDecisionModel', () => {
-  it('returns the gateway decision model for the evidence role', () => {
-    const model = resolveDecisionModel('evidence') as unknown as ProviderModel
-    expect(model.provider).toBe('gateway')
-    expect(model.modelId).toBe(DEFAULT_DECISION_MODEL_IDS.evidence)
-    expect(DEFAULT_DECISION_MODEL_IDS.evidence).toBe('typesafe-ai/jev')
-  })
-
-  it('stays on the gateway with USE_AIMOCK=true, since AIMock serves no decision models', () => {
-    process.env.USE_AIMOCK = 'true'
-    expect((resolveDecisionModel('evidence') as unknown as ProviderModel).provider).toBe('gateway')
+    expect(inspect('audit').modelId).toBe('mock-model')
+    expect(inspect('summary', 'openai/gpt-4.1-mini').modelId).toBe('mock-model')
   })
 })

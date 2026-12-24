@@ -1,8 +1,8 @@
 /**
  * `firecrawlClient()`: the options it builds the SDK client with.
  *
- * `FIRECRAWL_API_URL` points the tools at another Firecrawl origin (a
- * self-hosted instance, or the stub the browser tests run against); unset, the
+ * `FIRECRAWL_API_URL` points the calls at another Firecrawl origin (a
+ * self-hosted instance); unset, the
  * SDK keeps its own default.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ vi.mock('firecrawl', () => ({
   },
 }));
 
-import { firecrawlClient } from '../../src/tools/firecrawl-client.ts';
+import { firecrawlClient } from '../src/firecrawl-client.ts';
 
 describe('firecrawlClient', () => {
   const original = process.env.FIRECRAWL_API_URL;
