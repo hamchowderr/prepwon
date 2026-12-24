@@ -161,16 +161,27 @@ test("a report lists its practice calls, and a review shows what was found and m
   await expect(numbers.getByText("“What does a typical sale come to?”")).toBeVisible();
   await expect(page.getByRole("region", { name: "Next Step" })).toContainText("Friday at ten works.");
   await expect(page.getByText("You spoke 58% of the words, and the owner 42%.")).toBeVisible();
-  const conversation = page.getByRole("region", { name: "The Full Conversation" });
+  // The review is one laptop screen. The words open beside it, from the start or at a quote.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), "review fits a laptop").toBeLessThanOrEqual(900);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/review-1440.png` });
+  const conversation = page.getByRole("dialog", { name: "The Full Conversation" });
+  await expect(conversation).toHaveCount(0);
+  await page.getByRole("button", { name: "Full Conversation" }).click();
   await expect(conversation.getByRole("listitem")).toHaveCount(6);
   await expect(conversation.getByRole("listitem").nth(1)).toHaveText("0:04You: Thanks for taking my call.");
-  await numbers.getByRole("link", { name: "Read It In The Call · 1:05" }).click();
-  await expect(page).toHaveURL(/#line-2$/);
-  await expect(conversation.locator(":target")).toContainText("How many calls come in each month?");
-  await expect(conversation.locator(":target")).toBeInViewport();
+  await expect(conversation.locator("[aria-current]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await numbers.getByRole("button", { name: "Read It In The Call · 1:05" }).click();
+  await expect(conversation.locator("[aria-current]")).toContainText("How many calls come in each month?");
+  await expect(conversation.locator("[aria-current]")).toBeInViewport();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/review-words.png` });
+  await page.keyboard.press("Escape");
+  await expect(conversation).toHaveCount(0);
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `review at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/review-${width}-full.png`, fullPage: true });
   }
 });
 
@@ -182,7 +193,8 @@ test("a failed review can be written again, and a short or silent call says so",
   await expect(page.getByText("It could not be started.")).toHaveCount(0);
   await page.goto(`${base()}/app/practice/bk1/pc-short`);
   await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "The Full Conversation" })).toContainText("Thanks for taking my call.");
+  await page.getByRole("button", { name: "Full Conversation" }).click();
+  await expect(page.getByRole("dialog", { name: "The Full Conversation" })).toContainText("Thanks for taking my call.");
   await page.goto(`${base()}/app/practice/bk1/pc-unheard`);
   await expect(page.getByRole("heading", { name: "You Were Not Heard" })).toBeVisible();
   await expect(page.getByText("Allow the microphone for this site")).toBeVisible();
@@ -315,7 +327,9 @@ test("a prospect's practice calls are on the Practice page too, by business", as
 test("a practice call plays back, from any line, and its sound can be deleted", async ({ page }) => {
   await seedPracticeCalls(await ready(page));
   await page.goto(`${base()}/app/practice/bk1/pc-ready`);
-  const talk = page.getByRole("region", { name: "The Full Conversation" });
+  const openWords = page.getByRole("button", { name: "Full Conversation" });
+  await openWords.click();
+  const talk = page.getByRole("dialog", { name: "The Full Conversation" });
   const sound = talk.getByLabel("The Call's Sound");
   await expect(sound).toBeVisible();
   await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.duration)).toBe(10);
@@ -341,10 +355,12 @@ test("a practice call plays back, from any line, and its sound can be deleted", 
   await expect(talk.getByText("Thanks for taking my call.")).toBeVisible();
 
   await page.goto(`${base()}/app/practice/bk1/pc-failed`);
+  await openWords.click();
   await expect(page.getByText("The sound of this call was not saved. Its words are below.")).toBeVisible();
   // A call from before sound was kept says nothing about it.
   await page.goto(`${base()}/app/practice/bk1/pc-short`);
-  await expect(page.getByRole("region", { name: "The Full Conversation" })).toBeVisible();
+  await openWords.click();
+  await expect(talk).toBeVisible();
   await expect(page.getByLabel("The Call's Sound")).toHaveCount(0);
 });
 
