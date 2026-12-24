@@ -105,15 +105,15 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await signIn(page, email);
   if (shots) await shot(page, `${shots}/setup.png`);
 
-  await expect(page.getByRole("heading", { name: "Your company" })).toBeVisible();
-  await expect(page.getByLabel("Your company's website")).toHaveValue("sample.example");
+  await expect(page.getByRole("heading", { name: "Your Company" })).toBeVisible();
+  await expect(page.getByText("Website: sample.example")).toBeVisible();
   await page.getByLabel("Company name").fill("");
-  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Enter your company's name.")).toBeVisible();
   await page.getByLabel("Company name").fill("Sample Company");
-  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
-  await page.getByRole("link", { name: "Skip For Now" }).click();
-  await page.waitForURL(`${base()}/app`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`${base()}/app/setup/services`);
+  await page.goto(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
   // The sidebar: inset (no border line down its edge), Settings only in the account menu.

@@ -30,25 +30,20 @@ test('a new user goes from sign-up to a first report', async ({ page }, info) =>
   await page.getByLabel('Company name').fill('My Agency');
   await page.getByLabel(/website/i).fill('myagency.test');
   await shot('2-company');
-  await page.getByRole('button', { name: 'Continue to Prepwon' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
 
   const sell = page.getByRole('form', { name: 'What you sell' });
   await expect(sell.getByLabel('What Your Company Does')).toHaveValue(/Builds automations/);
   await shot('3-services');
   await sell.getByRole('button', { name: 'Save And Add 4 Services' }).click();
 
-  await page.waitForURL(/\/app\/playbooks/);
-  await expect(page.getByText('Speed to Lead').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Add Industry', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Roofing' }).click();
-  await expect(page.getByRole('button', { name: 'Add Roofing' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.waitForURL(/\/app\/setup\/industries$/);
+  await page.getByRole('checkbox', { name: 'Roofing' }).check();
   await shot('4-industries');
+  await page.getByRole('button', { name: 'Save And Continue' }).click();
 
-  await page.goto('/app');
-  await expect(page.getByRole('heading', { name: 'Get Your First Report' })).toBeVisible();
-  await shot('5-home');
-  await page.goto('/app/calendar');
+  await page.waitForURL(/\/app\/setup\/calendar$/);
+  await shot('5-connect-calendar');
   await page.getByRole('button', { name: 'Connect Google Calendar' }).click();
   await expect(page.getByRole('heading', { name: 'Google Calendar Opens Here' })).toBeVisible();
   await shot('6-google');
@@ -56,6 +51,11 @@ test('a new user goes from sign-up to a first report', async ({ page }, info) =>
   await page.waitForURL(/\/app\/calendar/);
   await expect(page.getByText(/Bots? Scheduled/)).toBeVisible();
   await shot('7-calendar');
+
+  // What setup saved is in Playbooks.
+  await page.goto('/app/playbooks');
+  await expect(page.getByRole('list', { name: 'Your services' }).getByRole('button')).toHaveCount(4);
+  await expect(page.getByRole('list', { name: 'Your industries' }).getByRole('button')).toHaveText([/Roofing/]);
 
   // The coming calls' reports are written while they watch.
   await expect(async () => {

@@ -1,4 +1,5 @@
-import type { ControlDb, UserOrg } from "@prepwon/db";
+import type { BetaStore, ControlDb, orgLibrary, UserOrg } from "@prepwon/db";
+import { PLAYBOOK_TEMPLATES } from "@prepwon/domain";
 import { normalizeWebsite } from "../sign-in";
 
 /**
@@ -32,6 +33,19 @@ export async function currentOrg(control: ControlDb, userId: string, preferred?:
 
 export function pickOrg(orgs: UserOrg[], preferred?: string | null): UserOrg | null {
   return (preferred ? orgs.find((o) => o.id === preferred) : undefined) ?? orgs[0] ?? null;
+}
+
+/** The website this email gave when it joined the beta, or "": setup must not ask for it twice. */
+export async function signUpWebsite(beta: Pick<BetaStore, "get">, email: string): Promise<string> {
+  return normalizeWebsite((await beta.get(email))?.website ?? "");
+}
+
+/** Adds each picked industry's playbook, leaving out unknown ones and ones the company has. */
+export async function addPlaybooks(lib: Pick<ReturnType<typeof orgLibrary>, "playbooks" | "addPlaybook">, picked: string[]): Promise<void> {
+  const has = new Set((await lib.playbooks()).map((p) => p.templateId));
+  for (const templateId of new Set(picked)) {
+    if (!has.has(templateId) && PLAYBOOK_TEMPLATES.some((t) => t.id === templateId)) await lib.addPlaybook({ templateId });
+  }
 }
 
 export type SetupResult = { ok: true; org: UserOrg } | { ok: false; errors: SetupErrors };

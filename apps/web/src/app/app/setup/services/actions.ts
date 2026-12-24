@@ -13,10 +13,10 @@ export async function readWebsite(): Promise<ReadResult> {
   return readCompany(org.id, await cookie());
 }
 
-/** Opens the app once saved; otherwise says what went wrong. */
-export async function saveCompany(edit: CompanyEdit): Promise<string> {
+/** Goes on to `next` once saved; otherwise says what went wrong. */
+export async function saveCompany(edit: CompanyEdit, next: "industries" | "playbooks"): Promise<string> {
   const { org } = await requireOrg();
   const error = await approveCompany(org.id, await cookie(), edit);
   if (error) return error;
-  redirect("/app/playbooks");
+  redirect(next === "industries" ? "/app/setup/industries" : "/app/playbooks");
 }
