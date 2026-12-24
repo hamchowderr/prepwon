@@ -114,7 +114,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await page.keyboard.press("Escape");
   await expect(quote).toHaveAttribute("href", "https://ridgeroofing.example/contact#:~:text=Leave%20a%20message%20and,will%20call%20you%20back");
   await page.getByRole("tab", { name: "After The Call" }).click();
-  await expect(page.getByRole("form", { name: "Call Outcome" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Call Outcome", level: 2 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Questions To Ask" })).toHaveCount(0);
   await expect(page.locator("#main").getByText("Sample", { exact: true })).toHaveCount(0);
   // Upcoming calls live on Home and Calls, not in the sidebar.

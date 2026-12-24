@@ -23,14 +23,14 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // The cards beside each other share one top and one bottom, and their buttons one line.
   const box = async (l: Locator) => (await l.boundingBox())!;
   const cards = await Promise.all(["What Was Said On The Call", "Call Outcome", "Follow-Up Page"].map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
-  const buttons = await Promise.all(["Write The Notes And The Page", "Save Outcome", "Write The Follow-Up Page"].map((name) => box(page.getByRole("button", { name }))));
+  const buttons = await Promise.all(["Write The Notes And The Page", "Won", "Write The Follow-Up Page"].map((name) => box(page.getByRole("button", { name, exact: true }))));
   for (const row of [cards, buttons]) {
     expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
     expect(new Set(row.map((b) => Math.round(b.y + b.height))).size).toBe(1);
   }
   expect(new Set(cards.map((b) => Math.round(b.width))).size).toBe(1);
   expect(cards[0]!.width).toBeLessThanOrEqual(450);
-  expect(await width(page.getByRole("button", { name: "Save Outcome" }))).toBeLessThan(180);
+  expect(await width(page.getByRole("button", { name: "Won", exact: true }))).toBeLessThan(180);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
   // Written, the page is a short card like the ones beside it; what is on it is changed beside the page.
   await expect(page.getByRole("region", { name: "Services On The Page" }).getByRole("listitem")).toHaveText([/Missed-Call Text Back/]);

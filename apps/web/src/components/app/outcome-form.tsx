@@ -1,8 +1,9 @@
 "use client";
 
-import { type DealStage, STAGE_NAMES } from "@prepwon/domain";
+import { amountsText, type DealStage, type OutcomeFields, STAGE_NAMES } from "@prepwon/domain";
 import { useActionState, useId, useState } from "react";
-import { primaryAction } from "@/components/app/parts";
+import { primaryAction, secondaryAction } from "@/components/app/parts";
+import { SidePanel } from "@/components/app/side-panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Deal } from "@/lib/server/deals";
@@ -17,27 +18,117 @@ const CHOICES: DealStage[] = ["won", "lost", "open"];
 
 const REASON_LABEL: Record<DealStage, string> = { won: "What Closed It", lost: "Why They Said No", open: "" };
 
-/** The rep records how the call went: won, lost, or the next step. */
+const toFields = (deal: Deal | null): OutcomeFields => ({
+  stage: deal?.stage ?? "",
+  reason: deal?.reason ?? "",
+  nextStep: deal?.nextStep ?? "",
+  nextAt: deal?.nextAt ?? "",
+  value: deal?.value == null ? "" : String(deal.value),
+  monthly: deal?.monthly == null ? "" : String(deal.monthly),
+});
+
+/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. */
 export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal | null }) {
-  const id = useId();
-  const [state, action, pending] = useActionState<OutcomeState, FormData>(recordOutcome, {
-    errors: {},
-    saved: false,
-    fields: {
-      stage: deal?.stage ?? "",
-      reason: deal?.reason ?? "",
-      nextStep: deal?.nextStep ?? "",
-      nextAt: deal?.nextAt ?? "",
-      value: deal?.value === null || deal?.value === undefined ? "" : String(deal.value),
-      monthly: deal?.monthly === null || deal?.monthly === undefined ? "" : String(deal.monthly),
+  const [open, setOpen] = useState(false);
+  // Typed but not saved. Kept here, so closing the panel by mistake loses nothing.
+  const [typed, setTyped] = useState<OutcomeFields | null>(null);
+  const [state, action, pending] = useActionState<OutcomeState, FormData>(
+    async (prev, form) => {
+      const next = await recordOutcome(prev, form);
+      if (next.saved) {
+        setOpen(false);
+        setTyped(null);
+      }
+      return next;
     },
-  });
-  const [stage, setStage] = useState<string>(state.fields.stage);
-  const err = (k: keyof OutcomeState["errors"]) =>
-    state.errors[k] && <p className="m-0 text-sm font-semibold text-pw-warn">{state.errors[k]}</p>;
+    { errors: {}, saved: false, fields: toFields(deal) },
+  );
+  const fields = typed ?? toFields(deal);
+  const change = (to: Partial<OutcomeFields>) => setTyped({ ...fields, ...to });
 
   return (
-    <form action={action} noValidate aria-label="Call Outcome" className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
+    <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
+      {deal ? (
+        <Summary deal={deal} />
+      ) : (
+        <p className="m-0 text-sm text-pw-ink2">Pick how the call went, then add what decided it, the next step and what the deal is worth.</p>
+      )}
+      {typed && !open && <p className="m-0 text-sm font-semibold text-pw-warn">This outcome is not saved yet.</p>}
+      {state.saved && !typed && (
+        <p role="status" className="m-0 text-sm font-semibold text-pw-good">
+          Saved. It shows on the Deals screen.
+        </p>
+      )}
+      <div className="mt-auto flex flex-wrap gap-2">
+        {deal || typed ? (
+          <button type="button" onClick={() => setOpen(true)} className={cn(secondaryAction, "min-h-11")}>
+            {typed ? "Finish The Outcome" : "Change Outcome"}
+          </button>
+        ) : (
+          CHOICES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                change({ stage: s });
+                setOpen(true);
+              }}
+              className={cn(secondaryAction, "min-h-11")}
+            >
+              {STAGE_NAMES[s]}
+            </button>
+          ))
+        )}
+      </div>
+      <SidePanel title="Call Outcome" open={open} onOpenChange={setOpen}>
+        <Fields bookingId={bookingId} fields={fields} errors={state.errors} change={change} action={action} pending={pending} />
+      </SidePanel>
+    </div>
+  );
+}
+
+function Summary({ deal }: { deal: Deal }) {
+  const by = deal.nextAt && new Date(`${deal.nextAt}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const rows = [
+    [REASON_LABEL[deal.stage], deal.reason],
+    ["Next Step", deal.nextStep && by ? `${deal.nextStep} (by ${by})` : (deal.nextStep ?? (by && `By ${by}`))],
+    ["Deal Value", amountsText({ price: deal.value, monthly: deal.monthly }, "")],
+  ].filter(([, text]) => text);
+  return (
+    <dl className="m-0 flex flex-col gap-3 text-sm">
+      {rows.map(([label, text]) => (
+        <div key={label}>
+          <dt className="font-bold text-pw-ink">{label}</dt>
+          <dd className="m-0 line-clamp-3 break-words text-pw-ink2">{text}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The rep records how the call went: won, lost, or the next step. */
+function Fields({
+  bookingId,
+  fields,
+  errors,
+  change,
+  action,
+  pending,
+}: {
+  bookingId: string;
+  fields: OutcomeFields;
+  errors: OutcomeState["errors"];
+  change: (to: Partial<OutcomeFields>) => void;
+  action: (form: FormData) => void;
+  pending: boolean;
+}) {
+  const id = useId();
+  const stage = fields.stage;
+  const err = (k: keyof OutcomeState["errors"]) =>
+    errors[k] && <p className="m-0 text-sm font-semibold text-pw-warn">{errors[k]}</p>;
+
+  return (
+    <form action={action} noValidate aria-label="Call Outcome" className="flex flex-col gap-4">
       <input type="hidden" name="bookingId" value={bookingId} />
       {/* The choice travels in a hidden field: React resets a form's radios after each submit. */}
       <input type="hidden" name="stage" value={stage} />
@@ -52,7 +143,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
                 stage === s ? "border-pw-accent bg-pw-hl text-pw-ink" : "border-pw-ink3 text-pw-ink2",
               )}
             >
-              <input type="radio" name={`${id}-stage`} value={s} checked={stage === s} onChange={() => setStage(s)} className="sr-only" />
+              <input type="radio" name={`${id}-stage`} value={s} checked={stage === s} onChange={() => change({ stage: s })} className="sr-only" />
               {STAGE_NAMES[s]}
             </label>
           ))}
@@ -69,8 +160,9 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
             id={`${id}-reason`}
             name="reason"
             rows={3}
-            defaultValue={state.fields.reason}
-            aria-invalid={state.errors.reason ? true : undefined}
+            value={fields.reason}
+            onChange={(e) => change({ reason: e.target.value })}
+            aria-invalid={errors.reason ? true : undefined}
             className={cn(field, "w-full resize-y border py-2.5 text-left outline-none focus-visible:ring-[3px]")}
           />
           {err("reason")}
@@ -82,7 +174,8 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
           <Label htmlFor={`${id}-next`} className="text-sm font-bold text-pw-ink">
             Next Step
           </Label>
-          <Input id={`${id}-next`} name="nextStep" defaultValue={state.fields.nextStep} aria-invalid={state.errors.nextStep ? true : undefined} className={field} />
+          <Input id={`${id}-next`} name="nextStep" value={fields.nextStep}
+            onChange={(e) => change({ nextStep: e.target.value })} aria-invalid={errors.nextStep ? true : undefined} className={field} />
           {err("nextStep")}
         </div>
       )}
@@ -93,34 +186,32 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
             <Label htmlFor={`${id}-at`} className="text-sm font-bold text-pw-ink">
               By
             </Label>
-            <Input id={`${id}-at`} name="nextAt" type="date" defaultValue={state.fields.nextAt} aria-invalid={state.errors.nextAt ? true : undefined} className={field} />
+            <Input id={`${id}-at`} name="nextAt" type="date" value={fields.nextAt}
+            onChange={(e) => change({ nextAt: e.target.value })} aria-invalid={errors.nextAt ? true : undefined} className={field} />
             {err("nextAt")}
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={`${id}-value`} className="text-sm font-bold text-pw-ink">
               Deal Value
             </Label>
-            <Input id={`${id}-value`} name="value" inputMode="decimal" placeholder="4500" defaultValue={state.fields.value} aria-invalid={state.errors.value ? true : undefined} className={field} />
+            <Input id={`${id}-value`} name="value" inputMode="decimal" placeholder="4500" value={fields.value}
+            onChange={(e) => change({ value: e.target.value })} aria-invalid={errors.value ? true : undefined} className={field} />
             {err("value")}
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor={`${id}-monthly`} className="text-sm font-bold text-pw-ink">
               Monthly Value
             </Label>
-            <Input id={`${id}-monthly`} name="monthly" inputMode="decimal" placeholder="497" defaultValue={state.fields.monthly} aria-invalid={state.errors.monthly ? true : undefined} className={field} />
+            <Input id={`${id}-monthly`} name="monthly" inputMode="decimal" placeholder="497" value={fields.monthly}
+            onChange={(e) => change({ monthly: e.target.value })} aria-invalid={errors.monthly ? true : undefined} className={field} />
             {err("monthly")}
           </div>
         </div>
       )}
 
-      <button type="submit" disabled={pending || !stage} className={cn(primaryAction, "mt-auto min-h-11 self-start")}>
+      <button type="submit" disabled={pending || !stage} className={cn(primaryAction, "min-h-11 self-start")}>
         {pending ? "Saving…" : "Save Outcome"}
       </button>
-      {state.saved && (
-        <p role="status" className="m-0 text-sm font-semibold text-pw-good">
-          Saved. It shows on the Deals screen.
-        </p>
-      )}
     </form>
   );
 }

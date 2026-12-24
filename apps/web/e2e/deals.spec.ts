@@ -15,7 +15,7 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
 
   await page.goto(`${base()}/app/report/bk1`);
   const form = page.getByRole("form", { name: "Call Outcome" });
-  await form.getByText("Won", { exact: true }).click();
+  await page.getByRole("button", { name: "Won", exact: true }).click();
   await form.getByRole("button", { name: "Save Outcome" }).click();
   await expect(form.getByText("Say what closed it.")).toBeVisible();
 
@@ -23,7 +23,21 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
   await form.getByLabel("Deal Value").fill("$4,500");
   await form.getByLabel("Monthly Value").fill("497");
   await form.getByRole("button", { name: "Save Outcome" }).click();
-  await expect(form.getByRole("status")).toHaveText(/Saved/);
+  // Saved, the card is a summary, and the form is a press away.
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Saved. It shows on the Deals screen." })).toBeVisible();
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Call Outcome", level: 2 }) });
+  await expect(card).toContainText("They saw the missed calls during jobs.");
+  await expect(card).toContainText("$4,500 + $497/mo");
+  // Closing the panel by mistake loses nothing, and the card says so.
+  await card.getByRole("button", { name: "Change Outcome" }).click();
+  await form.getByRole("textbox", { name: "Next Step" }).fill("Send the first invoice");
+  await page.keyboard.press("Escape");
+  await expect(card).toContainText("This outcome is not saved yet.");
+  await card.getByRole("button", { name: "Finish The Outcome" }).click();
+  await expect(form.getByRole("textbox", { name: "Next Step" })).toHaveValue("Send the first invoice");
+  await form.getByRole("button", { name: "Save Outcome" }).click();
+  await expect(card).toContainText("Send the first invoice");
 
   await page.goto(`${base()}/app/deals`);
   await expect(page.getByText("Sample", { exact: true })).toHaveCount(0);
@@ -37,6 +51,7 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
   // Changing the outcome replaces it.
   await page.getByRole("link", { name: /Ridge Roofing Co/ }).click();
   await page.waitForURL(/\/app\/report\/bk1/);
+  await page.getByRole("button", { name: "Change Outcome" }).click();
   await expect(page.getByRole("form", { name: "Call Outcome" }).getByLabel("What Closed It")).toHaveValue("They saw the missed calls during jobs.");
 
   // Phones: nothing scrolls sideways.

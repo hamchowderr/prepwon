@@ -48,6 +48,8 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await deals.getByRole('link', { name: 'Previous Page' }).click();
     await page.getByRole('link', { name: /Gloss Garage Detailing/ }).first().click();
     await expect(page.getByText('Accepted').first()).toBeVisible();
+    // A closed deal has the most to show after its call, and still fits a laptop screen.
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'After The Call scrolls').toBeLessThanOrEqual(viewport.height);
     const prospectPage = await page.locator('a[href*="/f/"]').first().getAttribute('href');
     await check(prospectPage!, 'A Plan For Gloss Garage Detailing');
 
