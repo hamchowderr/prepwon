@@ -119,6 +119,17 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await expect(plain.getByText("50%").first()).toBeVisible();
   await expect(plain.getByText(/sit empty|a week/)).toHaveCount(0);
   await shot(plain, "plain-1440");
+
+  // The total sits in the middle of the space beside the services, its words centred, also when their descriptions run long.
+  const total = plain.getByTestId("plan-total");
+  await expect(total).toHaveCSS("text-align", "center");
+  const [card, list] = await total.evaluate((el) => {
+    const services = el.previousElementSibling as HTMLElement;
+    services.style.minHeight = "800px";
+    return [el, services].map((x) => x.getBoundingClientRect()).map((r) => ({ height: r.height, middle: r.top + r.height / 2 }));
+  });
+  expect(card!.height).toBeLessThan(list!.height);
+  expect(Math.abs(card!.middle - list!.middle)).toBeLessThan(2);
   await plain.context().close();
 });
 
