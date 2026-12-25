@@ -70,7 +70,11 @@ export function Choose({
           })}
         </ul>
       </div>
-      <div className="rounded-3xl bg-white p-7 shadow-[0_20px_50px_-30px_rgb(0_0_0/.5)] md:sticky md:top-6">
+      {/* Beside a short list it sits in the middle; beside a long one it stays at the top, where the first switches are. */}
+      <div
+        data-testid="plan-total"
+        className={`rounded-3xl bg-white p-7 text-center shadow-[0_20px_50px_-30px_rgb(0_0_0/.5)] md:sticky md:top-6 ${lines.length <= 4 ? "md:self-center" : ""}`}
+      >
         <span className="text-lg font-semibold">Total</span>
         {total === null && monthly === null && <strong className={big}>{on.length ? "On Request" : usd(0)}</strong>}
         {total !== null && (total > 0 || monthly === null) && (
