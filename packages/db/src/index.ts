@@ -28,7 +28,7 @@ export {
 export { type Invite, type Member, TeamError, teamStore } from './team.ts';
 export { type OrgPlaybook, type OrgService, orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 export { answerStore } from './answers.ts';
-export { lastCallFor } from './last-call.ts';
+export { lastCallFor, liveCallOf } from './last-call.ts';
 export { subAccountStore } from './sub-accounts.ts';
 export { fluentCrmStore } from './fluentcrm-connection.ts';
 export { contactStore, foundContacts, MAX_CONTACTS } from './contacts.ts';
