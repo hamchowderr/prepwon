@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { openControlDb } from "@prepwon/db";
 import type { Page } from "@playwright/test";
+import type { Trial } from "@prepwon/domain";
 
 export const base = () => process.env.BASE_URL!;
 
@@ -43,7 +44,7 @@ export async function signUp(page: Page, email: string, company: string) {
 }
 
 /** A past booking with a finished report and two priced services, as the server's booking workflow writes them. */
-export async function seedPastCall(company: string) {
+export async function seedPastCall(company: string, trial?: Trial) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -70,6 +71,11 @@ export async function seedPastCall(company: string) {
     };
     for (const [id, name, price] of [["sv1", "Missed-Call Text Back", 1500], ["sv2", "Review Requests", 900], ["sv3", "Online Booking", null]] as const)
       await db.execute({ sql: "INSERT INTO services (id, name, lever, does, price, created_at, updated_at) VALUES (?, ?, 'conv', 'Does it.', ?, ?, ?)", args: [id, name, price, startsAt, startsAt] });
+    if (trial)
+      await db.execute({
+        sql: "INSERT INTO services (id, name, lever, does, price, monthly, trial, created_at, updated_at) VALUES ('sv4', 'Voice Agent', 'conv', 'Does it.', 3000, 600, ?, ?, ?)",
+        args: [JSON.stringify(trial), startsAt, startsAt],
+      });
     await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify(report), startsAt, startsAt] });
   } finally {
     control.close();

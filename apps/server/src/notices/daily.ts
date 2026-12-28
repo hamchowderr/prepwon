@@ -24,7 +24,7 @@ interface DailyDeps {
 }
 
 /** Where a day starts and ends for the checks. */
-const DAILY_ZONE = 'America/Los_Angeles';
+export const DAILY_ZONE = 'America/Los_Angeles';
 
 const dayIn = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: DAILY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 
