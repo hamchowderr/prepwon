@@ -1,4 +1,4 @@
-import { filledMonthly, monthlyOf, type PriceLine, type ProspectBlocks, amountsText, totalOf, weekItAddsUp } from "@prepwon/domain";
+import { filledMonthly, monthlyOf, type PriceLine, type ProspectBlocks, amountsText, runningText, totalOf, weekItAddsUp } from "@prepwon/domain";
 import { CircleCheck } from "lucide-react";
 import { H, usd } from "@/components/plan/parts";
 import { Weeks } from "@/components/plan/weeks";
@@ -57,6 +57,7 @@ export function Choose({
                       <span className="text-xl font-bold tabular-nums">{amountsText(l, "Price On Request")}</span>
                     </span>
                     {l.does && <span className="mt-1 block text-muted-foreground">{l.does}</span>}
+                    {runningText(l) && <span className="mt-1 block text-muted-foreground">{runningText(l)}</span>}
                     {l.fixes && (
                       <span className="mt-2 flex items-start gap-2 font-medium">
                         <CircleCheck className="mt-0.5 size-5 flex-none text-brand-text" />

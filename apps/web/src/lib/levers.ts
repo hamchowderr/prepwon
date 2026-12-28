@@ -1,4 +1,4 @@
-import { BASE_INFO, type CapacityKey, type CapacityUnit, type FunnelKey, LEVER_INFO, type Lever, type NumberKey, percent, type SaidPeriod, type WorkKey, money } from "@prepwon/domain";
+import { BASE_INFO, type CapacityKey, type CapacityUnit, FUNNEL_STAGES, type FunnelKey, LEVER_INFO, type Lever, money, type NumberKey, percent, type SaidPeriod, type WorkKey, type WorksheetKey } from "@prepwon/domain";
 
 /** Lever names as the app shows them. */
 export const LEVER_NAMES: Record<Lever, string> = {
@@ -69,6 +69,9 @@ export const CATEGORY_COLORS: Record<Lever, { tag: string; text: string; fill: s
 export function categoryOf(key: NumberKey): Lever {
   return key === "existing" || key === "stay" ? "tx" : key;
 }
+
+/** The category of a worksheet's row: each stage an enquiry goes through is part of conversion. */
+export const rowCategory = (key: WorksheetKey): Lever => ((FUNNEL_STAGES as readonly string[]).includes(key) ? "conv" : categoryOf(key as NumberKey));
 
 const title = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 

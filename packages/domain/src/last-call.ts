@@ -51,8 +51,8 @@ export function settledProblems(report: Report, answered: Answered[]): string[] 
 }
 
 /** The report without the questions and numbers an earlier call already answered. */
-export function withoutAnswered(report: Report, last: Pick<LastCall, 'numbers' | 'answered' | 'settled'>): Report {
-  const known = new Set<string>(last.numbers.map((n) => n.key))
+export function withoutAnswered(report: Report, last: Pick<LastCall, 'numbers' | 'answered' | 'settled' | 'funnel'>): Report {
+  const known = new Set<string>([...last.numbers.map((n) => n.key), ...Object.keys(last.funnel ?? {})])
   const done = new Set(last.answered.map((a) => a.question))
   for (const p of report.problems ?? []) if (p.usual && last.settled.includes(p.usual)) done.add(p.ask)
   return {
@@ -62,7 +62,8 @@ export function withoutAnswered(report: Report, last: Pick<LastCall, 'numbers' |
     ...(report.whoElse && done.has(report.whoElse.ask) && { whoElse: null }),
     ...(report.openQuestions && { openQuestions: report.openQuestions.filter((q) => !done.has(q.question)) }),
     problems: (report.problems ?? []).filter((p) => !done.has(p.ask)),
-    numbersToAsk: (report.numbersToAsk ?? []).filter((n) => !known.has(n.lever) && !done.has(n.question)),
+    ...(report.worksheet && { worksheet: { ...report.worksheet, rows: report.worksheet.rows.filter((n) => !known.has(n.key) && !done.has(n.question)) } }),
+    ...(report.numbersToAsk && { numbersToAsk: report.numbersToAsk.filter((n) => !known.has(n.lever) && !done.has(n.question)) }),
   }
 }
 
