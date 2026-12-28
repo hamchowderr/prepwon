@@ -14,7 +14,7 @@ afterEach(() => {
   for (const s of opened.splice(0)) s.control.close();
 });
 
-/** A temporary folder, removed at the end of the run (temp-folder.ts in packages/db/test). */
+/** A temporary folder, removed at the end of the run (packages/db/test/global-setup.ts). */
 export function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'prepwon-server-'));
 }
