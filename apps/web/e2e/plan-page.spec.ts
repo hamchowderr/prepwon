@@ -266,6 +266,8 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await page.getByRole("button", { name: "Change The Page" }).click();
   await offer.click();
   await page.getByRole("button", { name: "Update The Page" }).click();
+  // The panel closes once the save is done; the prices beside it change before that.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("After The Call").getByText("$3,000 + $600/mo")).toBeVisible();
   await p.reload();
   await expect(p.getByText("It works when")).toHaveCount(0);
@@ -274,6 +276,7 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await page.getByRole("button", { name: "Change The Page" }).click();
   await offer.click();
   await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("After The Call").getByText("$200 For 14 Days")).toBeVisible();
   await p.reload();
   await p.getByLabel("Your Name").fill("Dana Ortiz");
