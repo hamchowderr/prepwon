@@ -210,7 +210,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       if (p.page !== 'published') await pages.opened(bookingId);
       if (p.page === 'accepted') {
         const kept = SERVICE_TEMPLATES.find((t) => t.id === p.bought)?.name;
-        await pages.accept(bookingId, b.person, kept ? services.filter((s) => s.name === kept).map((s) => s.id) : undefined);
+        await pages.accept(bookingId, b.person, { serviceIds: kept ? services.filter((s) => s.name === kept).map((s) => s.id) : undefined });
         // They accepted a few days after the call.
         const at = new Date(start + 3 * DAY).toISOString();
         await run('UPDATE follow_ups SET published_at = ?, accepted_at = ? WHERE booking_id = ?', [ended, at, bookingId]);
