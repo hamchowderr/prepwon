@@ -1,4 +1,5 @@
-import { type AuditFinding, type AuditInputs, type AuditPage, type AuditPeriod, auditInputProblem, type PageLook, weeksToCover, wonBack } from "@prepwon/domain";
+import { type AuditFinding, type AuditInputs, type AuditPage, type AuditPeriod, auditInputProblem, type ContactCounts, countContacts, type PageLook, weeksToCover, wonBack } from "@prepwon/domain";
+import Papa from "papaparse";
 
 /** A booking's lead leak audit as the API server returns it to the rep. */
 export type RepAudit = {
@@ -30,6 +31,7 @@ export type AuditForm = {
   quiet: string;
   rate: string;
   sale: string;
+  contacts: ContactCounts | null;
   serviceId: string | null;
   leakId: string | null;
   removed: string[];
@@ -37,7 +39,7 @@ export type AuditForm = {
 
 const text = (n: number | null | undefined) => (n == null ? "" : String(n));
 
-export function toAuditForm({ phone, quiet, rate, sale, serviceId, leakId, removed }: AuditInputs): AuditForm {
+export function toAuditForm({ phone, quiet, rate, sale, contacts, serviceId, leakId, removed }: AuditInputs): AuditForm {
   return {
     from: phone?.from ?? "none",
     agreed: phone?.agreed ?? false,
@@ -48,6 +50,7 @@ export function toAuditForm({ phone, quiet, rate, sale, serviceId, leakId, remov
     quiet: text(quiet),
     rate: text(rate === null ? null : Math.round(rate * 1000) / 10),
     sale: text(sale),
+    contacts,
     serviceId,
     leakId,
     removed,
@@ -74,6 +77,7 @@ export function fromAuditForm(f: AuditForm): { inputs: AuditInputs } | { problem
     quiet: read(f.quiet, "Quotes That Went Quiet", true),
     rate: rate === null ? null : rate / 100,
     sale: read(f.sale, "Average Sale", false),
+    contacts: f.contacts,
     serviceId: f.serviceId,
     leakId: f.leakId,
     removed: f.removed,
@@ -118,4 +122,10 @@ export function evenRows(n: number, most: 2 | 3): number[] {
   // The last two or four cards go two to a row when threes do not come out even.
   const paired = [0, 4, 2][n % 3]!;
   return Array.from({ length: n }, (_, i) => (i < n - paired ? 2 : 3));
+}
+
+/** Counts the owner's contact export in the browser: the file is not sent anywhere, and only its counts are kept. */
+export async function readContacts(file: File): Promise<{ counts: ContactCounts } | { error: string }> {
+  if (/\.(xlsx?|numbers)$/i.test(file.name)) return { error: "Save the list as a CSV file first." };
+  return countContacts(Papa.parse<Record<string, string>>(await file.text(), { header: true, skipEmptyLines: "greedy" }).data);
 }

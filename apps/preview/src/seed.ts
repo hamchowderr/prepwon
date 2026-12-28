@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { betaStore, orgLibrary } from '@prepwon/db';
-import { NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
@@ -14,6 +14,14 @@ import { type Business, BUSINESSES, emailOf, siteOf } from './businesses.ts';
 import type { ExampleAccounts } from './composio.ts';
 import { callScript } from './script.ts';
 import { callReader } from './writers.ts';
+
+/** What a contact export of this business would count to. */
+const exampleList = (b: Business): ContactCounts => ({
+  people: 1_840,
+  stages: { interested: 760, active: 410, past: 520, unsorted: 150 },
+  services: b.services.slice(0, 3).map((name, i) => ({ name, interested: 340 - i * 110, active: 190 - i * 50, past: 240 - i * 70, unsorted: 40 - i * 10 })),
+  oldLeads: 412, pastQuiet: 365, conflicts: 58, loneTags: 23, duplicates: 96, emailedNoSignup: 31,
+});
 
 /** Who the filled-in account signs in as. */
 export const EXAMPLE_USER = { name: 'Alex Morgan', email: 'alex@northline.example' };
@@ -158,7 +166,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       // The owner read their phone log out after the call.
       await audits.make(bookingId);
       const phone = { from: 'log', agreed: false, period: 'week', total: 64, missed: 9, slow: 6 } as const;
-      await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null });
+      await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null, contacts: exampleList(b) });
       await audits.publish(bookingId, await auditPageNow(control, db, orgId, bookingId, (await audits.read(bookingId))!));
       await pages.publish(bookingId);
       await pages.setPay(bookingId, { url: api.connectUrl('Stripe Checkout', '/'), source: 'rep', linkId: null, amount: null, monthly: null });
