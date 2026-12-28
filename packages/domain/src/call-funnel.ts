@@ -44,6 +44,9 @@ export function closeOfAll(f: SaidFunnel): number | undefined {
   return FUNNEL_STAGES.reduce((share, s) => share * (f[s]?.value ?? 1), 1)
 }
 
+/** The share they said gets through each stage, for weighing a fix that works on it. */
+export const saidStages = (f: SaidFunnel): Partial<Record<FunnelStage, number>> => Object.fromEntries(FUNNEL_STAGES.flatMap((s) => (f[s] ? [[s, f[s].value]] : [])))
+
 /** What to ask, in the order an enquiry travels. The days they are open matter only to a daily count. */
 export function funnelToAsk(f: SaidFunnel, saleSaid: boolean): (FunnelKey | 'enquiries' | 'sale')[] {
   const open: (FunnelKey | 'enquiries' | 'sale')[] = []
@@ -88,7 +91,7 @@ export type FunnelGap = {
 /** The gap and what part of it is worth, once they said their enquiries, how many they reach and how many buy. */
 export function funnelGap(f: SaidFunnel, sale: number | null): FunnelGap | null {
   if (!f.enquiries || !f.reached || !f.closed) return null
-  const rates = Object.fromEntries(FUNNEL_STAGES.flatMap((s) => (f[s] ? [[s, f[s].value]] : []))) as { closed: number }
+  const rates = { ...saidStages(f), closed: f.closed.value }
   const { stages } = funnel({ enquiries: { count: f.enquiries.value, per: f.enquiries.per }, workdaysPerWeek: daysOf(f), rates, sale: sale ?? 0 })
   // Who buys is the owner's own selling; the stages before it are what a system can fix.
   const worst = stages.filter((s) => s.stage !== 'closed').reduce((a, b) => (b.recovery.realistic.sales.year > a.recovery.realistic.sales.year ? b : a))

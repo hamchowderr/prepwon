@@ -1,6 +1,6 @@
 "use client";
 
-import { type BlockKey, type PricedService, amountsText, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { type BlockKey, type PriceLine, type PricedService, amountsText, lineText, trialText, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
@@ -14,7 +14,12 @@ import { cn } from "@/lib/utils";
 const field =
   "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
 
-type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null };
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; trialIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null };
+
+/** The list with `id` in it or not, the rest in place. */
+const withId = (ids: string[], id: string, on: boolean) => [...ids.filter((x) => x !== id), ...(on ? [id] : [])];
+
+const trialIds = (lines: PriceLine[]) => lines.flatMap((l) => (l.trial ? [l.serviceId] : []));
 
 function toDraft(f: FollowUp): Draft {
   const sections = Object.fromEntries(SECTION_KINDS.map((k) => [k, f.page.sections.find((s) => s.kind === k)?.body ?? ""])) as Record<SectionKind, string>;
@@ -23,6 +28,7 @@ function toDraft(f: FollowUp): Draft {
     intro: f.page.intro,
     sections,
     serviceIds: f.page.lines.map((l) => l.serviceId),
+    trialIds: trialIds(f.page.lines),
     payUrl: f.pay?.source === "rep" ? f.pay.url : "",
     hidden: f.page.hidden ?? [],
     email: f.email && { subject: f.email.subject, body: f.email.body },
@@ -64,7 +70,7 @@ function PriceList({ services }: { services: PricedService[] }) {
       {services.map((s) => (
         <li key={s.id} className="col-span-2 grid grid-cols-subgrid">
           <span className="text-pw-ink">{s.name}</span>
-          <span className="text-right text-pw-ink2 tabular-nums">{amountsText(s, "No Price Set")}</span>
+          <span className="text-right text-pw-ink2 tabular-nums">{lineText(s, "No Price Set")}</span>
         </li>
       ))}
     </ul>
@@ -107,6 +113,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
       intro: draft.intro,
       sections: SECTION_KINDS.map((kind) => ({ kind, body: draft.sections[kind] })).filter((s) => s.body.trim()),
       serviceIds: draft.serviceIds,
+      trialIds: draft.trialIds,
       payUrl: draft.payUrl.trim(),
       hidden: draft.hidden,
       ...(draft.email && { email: draft.email }),
@@ -129,7 +136,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
   const status = !f ? null : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.opens > 0 ? <Chip tone="good">Opened</Chip> : f.status === "published" ? <Chip tone="accent">Link Live</Chip> : <Chip>Draft</Chip>;
   const live = f?.status === "published";
   const unsaved = !!f && !!draft && JSON.stringify(draft) !== JSON.stringify(toDraft(f));
-  const chosen = draft ? services.filter((s) => draft.serviceIds.includes(s.id)) : [];
+  const chosen = draft ? services.filter((s) => draft.serviceIds.includes(s.id)).map((s) => (draft.trialIds.includes(s.id) ? s : { ...s, trial: null })) : [];
   const problem = error && <p className="m-0 w-full text-sm font-semibold text-pw-warn">{error}</p>;
   const saveButton = (onClick: () => unknown, label = live ? "Update The Page" : "Save Changes") => (
     <button type="button" onClick={onClick} disabled={busy !== null} className={secondaryAction}>
@@ -222,20 +229,38 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
                   <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Services And Prices</legend>
                   {services.length === 0 && <p className="m-0 text-sm text-pw-ink2">Add your services and prices on the Playbooks screen to list them here.</p>}
                   {services.map((s) => (
-                    <label key={s.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-pw-line py-1 first-of-type:border-t-0">
-                      <span className="flex min-w-0 items-center gap-3">
-                        <input
-                          type="checkbox"
-                          checked={draft.serviceIds.includes(s.id)}
-                          onChange={(e) =>
-                            setDraft({ ...draft, serviceIds: e.target.checked ? [...draft.serviceIds, s.id] : draft.serviceIds.filter((x) => x !== s.id) })
-                          }
-                          className="size-4 flex-none accent-[var(--pw-accent)]"
-                        />
-                        <span className="truncate text-sm text-pw-ink">{s.name}</span>
-                      </span>
-                      <span className="flex-none text-sm text-pw-ink2 tabular-nums">{amountsText(s, "No Price Set")}</span>
-                    </label>
+                    <div key={s.id} className="border-t border-pw-line first-of-type:border-t-0">
+                      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1">
+                        <span className="flex min-w-0 items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={draft.serviceIds.includes(s.id)}
+                            onChange={(e) =>
+                              setDraft({
+                                ...draft,
+                                serviceIds: withId(draft.serviceIds, s.id, e.target.checked),
+                                // Its trial comes with it; the switch below takes it off again.
+                                trialIds: withId(draft.trialIds, s.id, e.target.checked && !!s.trial),
+                              })
+                            }
+                            className="size-4 flex-none accent-[var(--pw-accent)]"
+                          />
+                          <span className="truncate text-sm text-pw-ink">{s.name}</span>
+                        </span>
+                        <span className="flex-none text-sm text-pw-ink2 tabular-nums">{amountsText(s, "No Price Set")}</span>
+                      </label>
+                      {s.trial && draft.serviceIds.includes(s.id) && (
+                        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 pb-1 pl-7 text-sm text-pw-ink">
+                          <span>Offer The Trial, {trialText(s.trial)}</span>
+                          <Switch
+                            checked={draft.trialIds.includes(s.id)}
+                            onCheckedChange={(on) => setDraft({ ...draft, trialIds: withId(draft.trialIds, s.id, on) })}
+                            aria-label={`Offer the trial of ${s.name}`}
+                            className="flex-none"
+                          />
+                        </label>
+                      )}
+                    </div>
                   ))}
                 </fieldset>
                 <div className="flex flex-col gap-1.5">

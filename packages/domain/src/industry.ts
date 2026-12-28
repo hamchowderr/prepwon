@@ -6,7 +6,7 @@
 import type { CapacityUnit } from './capacity.ts'
 import { type Comparison, comparisonsFor } from './comparisons.ts'
 import { INDUSTRY_TALK } from './industry-talk.ts'
-import type { FixStage, Lever, PlaybookValues } from './levers.ts'
+import type { Lever, PlaybookValues } from './levers.ts'
 import { matchPlaybook, PLAYBOOK_TEMPLATES } from './library.ts'
 import type { Problem, Report, ReportQuestion } from './report.ts'
 import { mixQuestion, pickVariant } from './variants.ts'
@@ -30,7 +30,7 @@ export type UsualProblem = {
   /** Unique within its industry. */
   id: string
   /** The part of the profit formula it affects. */
-  stage: Lever | FixStage
+  stage: Lever | 'stay'
   problem: string
   /** What on the website, reviews or job ads would point to it. Null when nothing can be seen from outside. */
   seen: string | null

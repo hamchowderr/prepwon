@@ -122,7 +122,7 @@ describe('library', () => {
   })
 
   it('marks the services that keep customers', () => {
-    expect(SERVICE_TEMPLATES.filter((s) => s.stage === 'stay').map((s) => s.id)).toEqual(['reactivation', 'rebooking'])
+    expect(SERVICE_TEMPLATES.filter((s) => s.stage === 'stay').map((s) => s.id)).toEqual(['rebooking'])
   })
 
   it('has whole template ids, sane numbers, and no prices', () => {

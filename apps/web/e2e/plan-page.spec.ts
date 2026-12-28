@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { STUB_TRIAL } from "./api-stub";
 import { base, seedPastCall, signUp, watch } from "./helpers";
 
 const shot = async (page: Page, name: string) => {
@@ -220,5 +221,55 @@ test("the Stripe link charges both prices, and the rep and the prospect see them
   await expect(p.getByText("$1,697")).toHaveCount(0);
   expect(await sideways(p)).toBeLessThanOrEqual(0);
   await shot(p, "pay-390");
+  await p.context().close();
+});
+
+test("a trial shows its length and terms, charges its own price, and can be taken off the page", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Trial Agency ${Date.now()}`;
+  await signUp(page, `trial-${Date.now()}@agency.example`, company);
+  await seedPastCall(company, STUB_TRIAL);
+  await page.goto(`${base()}/app/connections?open=stripe`);
+  await page.getByRole("button", { name: /Connect Stripe/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("checkbox", { name: "Voice Agent" }).check();
+  await page.getByRole("checkbox", { name: "Missed-Call Text Back" }).uncheck();
+  const offer = page.getByRole("switch", { name: "Offer the trial of Voice Agent" });
+  await expect(offer).toBeChecked();
+  await shot(page, "trial-rep");
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  await expect(page.getByLabel("After The Call").getByText("$200 For 14 Days")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+
+  const p = await visit(browser, link, 390);
+  await expect(p.getByText("$200 For 14 Days").first()).toBeVisible();
+  for (const words of ["Trial: 14 days from when you accept", "It works when: It answers nine calls in ten", "Afterwards: Keep it at the full price, or we switch it off", "Full price: $3,000 + $600/mo"])
+    await expect(p.getByText(words)).toBeVisible();
+  await expect(p.getByTestId("plan-total")).toContainText("Total$200With the trial price of Voice Agent");
+  expect(await sideways(p)).toBeLessThanOrEqual(0);
+  await shot(p, "trial-390");
+
+  // Sold in full instead, the page goes back to both prices.
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await offer.click();
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByLabel("After The Call").getByText("$3,000 + $600/mo")).toBeVisible();
+  await p.reload();
+  await expect(p.getByText("It works when")).toHaveCount(0);
+  await expect(p.getByTestId("plan-total")).toContainText("$3,000Once$600Every month");
+
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await offer.click();
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByLabel("After The Call").getByText("$200 For 14 Days")).toBeVisible();
+  await p.reload();
+  await p.getByLabel("Your Name").fill("Dana Ortiz");
+  await p.getByRole("button", { name: "Accept The Plan" }).click();
+  await expect(p.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://buy.stripe.example/200-0");
   await p.context().close();
 });

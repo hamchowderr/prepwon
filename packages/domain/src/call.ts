@@ -5,7 +5,7 @@
  * Browser-safe: no Node imports.
  */
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
-import { closeOfAll, FUNNEL_KEYS, type FunnelKey, funnelGap, funnelToAsk, restate, type SaidChecks, type SaidFunnel, type SaidPeriod, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, type SystemCheck, yearly } from './call-funnel.ts'
+import { closeOfAll, FUNNEL_KEYS, funnelGap, type FunnelKey, funnelToAsk, restate, type SaidChecks, type SaidFunnel, type SaidPeriod, saidStages, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, type SystemCheck, yearly } from './call-funnel.ts'
 import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
@@ -303,7 +303,7 @@ function pastCustomersOf(used: Partial<Values>, said: Partial<Values>, years: nu
 export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, years: number | null = null) {
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
-  const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
+  const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null, signals: saidStages(s.funnel ?? {}) }
   const work = workView(s.work ?? {})
   const workYear = work?.total?.cost.year ?? null
   // Before the five numbers are known, the fixes for manual work can still be weighed on its own cost.

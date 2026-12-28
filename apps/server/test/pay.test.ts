@@ -18,6 +18,13 @@ describe('pay links', () => {
     ]);
   });
 
+  it('charges a trial its own price once, and none of the service prices', () => {
+    const trial = { price: 200, days: 14, works: 'w', after: 'a' };
+    const item = { quantity: 1, price_data: { currency: 'usd', unit_amount: 20000, product_data: { name: 'Voice Agent, 14-day trial' } } };
+    expect(lineItems([{ serviceId: 'v', name: 'Voice Agent', price: 3000, monthly: 600, trial }])).toEqual([item]);
+    expect(lineItems([{ serviceId: 'v', name: 'Voice Agent', price: 3000, monthly: 600, trial: { ...trial, price: 0 } }])).toEqual([]);
+  });
+
   it("makes and switches off Stripe links with Composio's Stripe tools", async () => {
     const calls: [string, Record<string, unknown>][] = [];
     const maker = stripePayLinks({
