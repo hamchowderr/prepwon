@@ -10,12 +10,13 @@ import { join } from 'node:path';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import type { Crm } from '@prepwon/crm';
 import { RecallClient, signRecallWebhook } from '@prepwon/meetings';
+import type { transcribeAudio } from '@prepwon/models';
 import { describe, expect, it, vi } from 'vitest';
 
 import { afterCallEvents, type AfterCallEvents } from '../src/aftercall/events.ts';
 import { callNotesAgent, callNotesPrompt } from '../src/aftercall/notes.ts';
 import { type CallReader, callReviewAgent, callReviewPrompt } from '../src/aftercall/review.ts';
-import { createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
+import { NO_NEXT_STEP, createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
 import { createMastra } from '../src/app.ts';
 import { followUpAgent } from '../src/followup/draft.ts';
 import { followUpEmailAgent } from '../src/followup/email.ts';
@@ -64,7 +65,7 @@ function recordingCrm(fail = false) {
   return { crm, log };
 }
 
-async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noCrm?: boolean; emailFails?: boolean; callReader?: CallReader } = {}) {
+async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noCrm?: boolean; emailFails?: boolean; callReader?: CallReader; transcribe?: typeof transcribeAudio } = {}) {
   const dir = tempDir();
   const files = new LocalFilesystem({ basePath: join(dir, 'workspace') });
   const { recall, requests } = stubRecall(options);
@@ -82,6 +83,8 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
     startAfterCall: start,
     recallWebhookSecret: WHSEC,
     followUpFiles: files,
+    transcribe: options.transcribe,
+    usage: (control) => (usage = usageMeter({ control, defaults: { bot_minutes: 60, research_runs: null, model_tokens: null, practice_minutes: null } })),
     afterCall: (control) => {
       usage = usageMeter({ control, defaults: { bot_minutes: null, research_runs: null, model_tokens: null, practice_minutes: null } });
       const events = afterCallEvents({
@@ -160,9 +163,15 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
   const notices = async (who: { cookie: string }) =>
     ((await (await server.handlers.notices(new Request(`${PUBLIC_URL}/orgs/${org.id}/notices`, { headers: { cookie: who.cookie } }), org.id)).json()) as { notices: any[] }).notices;
   /** The rep types what was said, in the app. */
-  const type = async (text: unknown, bookingId = 'bk1', cookie = rep.cookie) => {
+  const type = async (text: unknown, bookingId = 'bk1', cookie = rep.cookie) => (await give({ text }, bookingId, cookie)).status;
+  /** The rep adds an audio file of the call. */
+  const addAudio = async (file: BodyInit, bookingId = 'bk1', cookie = rep.cookie) => {
+    const res = await server.handlers.callAudio(new Request(`${PUBLIC_URL}/orgs/${org.id}/bookings/${bookingId}/audio`, { method: 'POST', headers: { cookie }, body: file }), org.id, bookingId);
+    return { status: res.status, answer: (await res.json()) as { transcript?: string; message?: string } };
+  };
+  const give = async (body: unknown, bookingId = 'bk1', cookie = rep.cookie) => {
     const res = await server.handlers.typedNotes(
-      new Request(`${PUBLIC_URL}/orgs/${org.id}/bookings/${bookingId}/notes`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ text }) }),
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/bookings/${bookingId}/notes`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       org.id,
       bookingId,
     );
@@ -170,9 +179,9 @@ async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noC
       await Promise.all(pending.splice(0));
       await tick();
     }
-    return res.status;
+    return { status: res.status, message: ((await res.json()) as { message?: string }).message };
   };
-  return { server, org, db, rep, owner, webhook, type, notesRow, notices, requests, log, failures, files, usage: () => usage };
+  return { server, org, db, rep, owner, webhook, type, give, addAudio, notesRow, notices, requests, log, failures, files, usage: () => usage };
 }
 
 describe('notes after the call', () => {
@@ -196,6 +205,8 @@ describe('notes after the call', () => {
     const notes = JSON.parse(String(row.notes));
     expect(notes.goal).toBe('Book more roofing jobs without hiring another office person.');
     expect(notes.nextSteps[0]).toEqual({ step: 'Send the follow-up page with prices', owner: 'rep', when: 'today' });
+    expect(notes.decider).toBe('business partner');
+    expect(notes.example).toBe('Half our calls go to voicemail');
     expect(row.follow_up).toBe('drafted');
     expect(row.crm).toBe('written');
 
@@ -204,17 +215,20 @@ describe('notes after the call', () => {
     expect(row.review_status).toBe('ready');
     const review = JSON.parse(String(row.review));
     expect(review.problems).toMatchObject([{ lever: 'conv', text: 'Calls during jobs may go to voicemail.', found: { rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' } }]);
+    expect(review.example).toEqual({ rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' });
     expect(review.numbers.map((n: any) => n.found)).toEqual([null, null, null, null, null]);
     expect(review.repPercent).toBe(45);
 
     // The follow-up page is a draft with the org's own prices.
     const page = JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' })));
+    expect(page.blocks.example.quote).toBe('Half our calls go to voicemail');
     expect(page.lines).toMatchObject([{ serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 }]);
     const saved = (await t.db.execute("SELECT status, email_subject, email_body FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]!;
     expect(saved.status).toBe('draft');
     // The email waits beside the page, with the link it will have.
     expect(saved.email_subject).toBe('Every call answered, Dana');
     expect(saved.email_body).toContain(`https://app.prepwon.test/f/${t.org.id}/bk1?token=`);
+    expect(saved.email_body).toContain('You can share this page with your business partner.');
 
     // One meeting note on the prospect's contact.
     expect(t.log.map((l) => l.op)).toEqual(['ensureContact', 'addNote']);
@@ -222,11 +236,13 @@ describe('notes after the call', () => {
     const note = t.log[1]!.args[1] as { title: string; html: string; kind: string };
     expect(note.kind).toBe('meeting');
     expect(note.html).toContain('<li>Us: Send the follow-up page with prices (today)</li>');
+    expect(note.html).toContain('<strong>A time it happened:</strong> “Half our calls go to voicemail”');
+    expect(note.html).toContain('<strong>Also decides:</strong> business partner');
 
     // A booking's call has no single rep: every member sees the notice.
     for (const who of [t.rep, t.owner]) {
       expect((await t.notices(who)).map((x) => [x.kind, x.text, x.link])).toEqual([
-        ['notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1'],
+        ['notes_ready', `Notes from your call are ready, with a follow-up page draft and a note in your CRM.${NO_NEXT_STEP}`, '/app/report/bk1'],
       ]);
     }
 
@@ -234,6 +250,21 @@ describe('notes after the call', () => {
     expect(await t.webhook(transcriptDone)).toBe(202);
     expect(t.log).toHaveLength(2);
     expect(await t.notices(t.rep)).toHaveLength(1);
+  });
+
+  it('leaves the reminder out of the notice when a next step was agreed', async () => {
+    const agreed = async (before: (t: Awaited<ReturnType<typeof setup>>) => Promise<unknown>) => {
+      const t = await setup();
+      await before(t);
+      await t.webhook(recordingDone);
+      await t.webhook(transcriptDone);
+      return (await t.notices(t.rep))[0].text;
+    };
+    const live = (state: object) => (t: Awaited<ReturnType<typeof setup>>) =>
+      t.db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call-1', 'booking', ?, ?, ?)", args: [JSON.stringify(state), AT, AT] });
+    expect(await agreed(live({ nextStep: { quote: 'Thursday at two', at: 60 } }))).not.toContain('No next step');
+    expect(await agreed(live({ nextStep: null }))).toContain(NO_NEXT_STEP);
+    expect(await agreed((t) => t.db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('bk1', 'won', 'rep', ?, ?)", args: [AT, AT] }))).not.toContain('No next step');
   });
 
   it('tells the reps once when the notetaker joins the call', async () => {
@@ -291,7 +322,7 @@ describe('notes after the call', () => {
     const row = (await t.notesRow())!;
     expect([row.status, row.follow_up, row.crm]).toEqual(['ready', 'kept', 'failed']);
     expect(JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' }))).headline).toBe('Mine');
-    expect((await t.notices(t.rep))[0].text).toBe('Notes from your call are ready.');
+    expect((await t.notices(t.rep))[0].text).toBe(`Notes from your call are ready.${NO_NEXT_STEP}`);
   });
 
   it("tells only the calendar's rep about a calendar meeting's notes", async () => {
@@ -350,6 +381,70 @@ describe('notes after the call', () => {
     expect(await t.type('Half the calls go to voicemail.')).toBe(202);
     const row = (await t.notesRow())!;
     expect([row.status, row.error, row.follow_up]).toEqual(['ready', null, 'drafted']);
+  });
+
+  it('writes the notes, the review and the page from a pasted transcript, once', async () => {
+    const t = await setup();
+    const transcript = 'Sam Rivera  0:05\nThanks for your time, Dana.\nDana Owner  0:09\nHalf our calls go to voicemail.';
+    expect((await t.give({ transcript, reps: ['Sam Rivera'] })).status).toBe(202);
+    expect(t.failures).toEqual([]);
+    const row = (await t.notesRow('typed-bk1'))!;
+    expect([row.status, row.typed, row.follow_up, row.crm, row.review_status]).toEqual(['ready', null, 'drafted', 'written', 'ready']);
+    expect(row.transcript).toBe('Sam Rivera: Thanks for your time, Dana.\nDana Owner: Half our calls go to voicemail.');
+    expect(JSON.parse(String(row.notes)).goal).toBe('Book more roofing jobs without hiring another office person.');
+    expect(JSON.parse(String(row.review)).problems[0].found).toEqual({ rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' });
+    expect((await t.give({ transcript, reps: ['Sam Rivera'] })).status).toBe(409);
+  });
+
+  it('refuses a transcript with nobody named or one side missing, and saves nothing', async () => {
+    const t = await setup();
+    const transcript = 'Sam: Who answers?\nDana: Nobody.';
+    expect(await t.give({ transcript: 'we talked about phones', reps: ['Sam'] })).toEqual({ status: 400, message: 'Each turn needs the name of who spoke in front of it' });
+    expect(await t.give({ transcript, reps: [] })).toEqual({ status: 400, message: 'Pick which speaker is you' });
+    expect(await t.give({ transcript, reps: ['Someone Else'] })).toEqual({ status: 400, message: 'Pick which speaker is you' });
+    expect(await t.give({ transcript, reps: ['Sam', 'Dana'] })).toEqual({ status: 400, message: 'The transcript also needs what the other side said' });
+    expect(await t.notesRow('typed-bk1')).toBeUndefined();
+  });
+
+  it('takes an audio file: its transcript gives notes and a review, and its minutes count', async () => {
+    const turns = [{ speaker: 'Speaker 1', text: 'Thanks for your time, Dana.', at: 5 }, { speaker: 'Speaker 2', text: 'Half our calls go to voicemail.', at: 9 }];
+    const heard: number[] = [];
+    const t = await setup({ transcribe: async (audio) => (heard.push(audio.byteLength), { turns, seconds: 1_800 }) });
+    const { status, answer } = await t.addAudio('audio');
+    expect([status, heard]).toEqual([200, [5]]);
+    expect((await t.usage().used(t.org.id)).bot_minutes).toBe(30);
+    // Nothing is kept until the rep says which voice is theirs.
+    expect(await t.notesRow('typed-bk1')).toBeUndefined();
+    expect((await t.give({ transcript: answer.transcript, reps: ['Speaker 1'] })).status).toBe(202);
+    const row = (await t.notesRow('typed-bk1'))!;
+    expect([row.status, row.review_status]).toEqual(['ready', 'ready']);
+    expect(JSON.parse(String(row.lines))).toEqual([{ ...turns[0], rep: true }, { ...turns[1], rep: false }]);
+    // A call with notes takes no second file.
+    expect((await t.addAudio('audio')).status).toBe(409);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('says why a file cannot be read, and neither saves nor counts it', async () => {
+    let result: () => ReturnType<typeof transcribeAudio> = async () => Promise.reject(new Error('not audio'));
+    const t = await setup({ transcribe: () => result() });
+    expect((await t.addAudio('a picture')).answer.message).toBe('That file could not be read. Use an MP3, M4A, WAV or MP4 file of the call.');
+    expect(await t.addAudio('')).toMatchObject({ status: 400, answer: { message: 'That file could not be read. Use an MP3, M4A, WAV or MP4 file of the call.' } });
+    expect((await t.addAudio(new Uint8Array(60 * 1024 * 1024 + 1))).status).toBe(413);
+    expect((await t.usage().used(t.org.id)).bot_minutes).toBe(0);
+    result = async () => ({ turns: [], seconds: 0 });
+    expect((await t.addAudio('silence')).answer.message).toBe('Nobody was heard speaking in that recording.');
+    expect((await t.addAudio('x', 'nope')).status).toBe(404);
+    expect((await t.addAudio('x', 'bk1', '')).status).toBe(401);
+    expect(await t.notesRow('typed-bk1')).toBeUndefined();
+  });
+
+  it('reads no audio once the month\'s minutes are used, and no audio at all without a reader', async () => {
+    const transcribe = vi.fn<typeof transcribeAudio>();
+    const t = await setup({ transcribe });
+    await t.usage().add(t.org.id, 'bot_minutes', 60);
+    expect(await t.addAudio('x')).toMatchObject({ status: 409, answer: { message: 'Your company used its 60 notetaker minutes for this month. You can still paste a transcript.' } });
+    expect(transcribe).not.toHaveBeenCalled();
+    expect((await (await setup()).addAudio('x')).status).toBe(503);
   });
 
   it('refuses empty notes, an unknown call and someone signed out', async () => {

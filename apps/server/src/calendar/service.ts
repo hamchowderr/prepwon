@@ -305,6 +305,8 @@ export function calendarService(deps: CalendarDeps) {
         });
       };
 
+      if (mine && mine.ends_at !== ev.end_time) await set(String(mine.id), { ends_at: ev.end_time });
+
       const sales = happens(d) && salesCallOf(ev, owner, rule, known);
       /** A booking that follows this event back on: made from it, or ruled out here before. One another event made stays as that event left it. */
       const comesBack = async (bookingId: string) =>
@@ -337,10 +339,10 @@ export function calendarService(deps: CalendarDeps) {
               const at = now().toISOString();
               // The row ties the booking to this event and its rep; 'removed' means no bot.
               await db.execute({
-                sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, starts_at, booking_id, created_at, updated_at)
-                      VALUES (?, ?, ?, 'removed', ?, ?, ?, ?)
+                sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, starts_at, ends_at, booking_id, created_at, updated_at)
+                      VALUES (?, ?, ?, 'removed', ?, ?, ?, ?, ?)
                       ON CONFLICT (event_id) DO UPDATE SET booking_id = excluded.booking_id, starts_at = excluded.starts_at, updated_at = excluded.updated_at`,
-                args: [randomUUID(), ev.id, calendarId, ev.start_time, booking.id, at, at],
+                args: [randomUUID(), ev.id, calendarId, ev.start_time, ev.end_time, booking.id, at, at],
               });
               if (booking.created) result.created++;
             }
@@ -374,9 +376,9 @@ export function calendarService(deps: CalendarDeps) {
       if (!mine) {
         const at = now().toISOString();
         await db.execute({
-          sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, meeting_url, starts_at, created_at, updated_at)
-                VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`,
-          args: [id, ev.id, calendarId, meetingUrl, ev.start_time, at, at],
+          sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, meeting_url, starts_at, ends_at, created_at, updated_at)
+                VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+          args: [id, ev.id, calendarId, meetingUrl, ev.start_time, ev.end_time, at, at],
         });
       }
       const secret = randomBytes(24).toString('base64url');

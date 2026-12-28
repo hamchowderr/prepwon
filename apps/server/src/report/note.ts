@@ -1,4 +1,4 @@
-import { fmt, type LastCall, NUMBER_NAMES, pageLine } from '@prepwon/domain';
+import { basisText, fmt, type LastCall, NUMBER_NAMES, numberQuestions, pageLine, worthText, usualText, WORKSHEET_NAMES } from '@prepwon/domain';
 
 import type { Report } from './build.ts';
 
@@ -28,13 +28,26 @@ export function reportNote(report: Report, startAt: string, last: LastCall | nul
     parts.push('<p><strong>Questions to open with</strong></p>');
     parts.push(list(report.questions.map((q) => esc(q.ask))));
   } else if (report.askFirst) parts.push(`<p><strong>Ask first:</strong> ${esc(report.askFirst)}</p>`);
-  if (report.focus) parts.push(`<p><strong>Where to start:</strong> ${esc(report.focus.name)} (from the ${esc(report.focus.playbook)} playbook${report.variant ? `, ${esc(report.variant)}` : ''})</p>`);
+  if (report.whoElse) parts.push(`<p><strong>Ask before the next step:</strong> ${esc(report.whoElse.ask)}</p>`);
+  if (report.variant) parts.push(`<p><strong>Kind of business:</strong> ${esc(report.variant)}</p>`);
+  if (report.focus) {
+    const why = report.focus.from === 'problems' ? 'where the likely problems are' : 'usually the weakest part, on published numbers';
+    parts.push(`<p><strong>Where to look first:</strong> ${esc(report.focus.name)} (${why})</p>`);
+  }
   if (report.problems.length) {
     parts.push('<p><strong>Likely problems to confirm</strong></p>');
     parts.push(list(report.problems.map((p) => `${esc(p.problem)} Ask: ${esc(p.ask)}`)));
   }
-  if (report.numbersToAsk.length) parts.push('<p><strong>Numbers to ask for</strong></p>');
-  parts.push(list(report.numbersToAsk.map((n) => esc(n.question))));
+  const { worksheet } = report;
+  const worth = [
+    ['One enquiry', worksheet?.enquiryValue] as const,
+    [worksheet?.customerValue?.firstYear ? 'One customer in the first year' : 'One customer', worksheet?.customerValue] as const,
+  ].flatMap(([name, v]) => (v ? [`${name}: ${esc(worthText(v))} (${esc(basisText(v))})`] : []));
+  if (worth.length) parts.push('<p><strong>What they are usually worth, an estimate to confirm</strong></p>', list(worth));
+  const numbers = worksheet
+    ? worksheet.rows.map((n) => `<strong>${esc(WORKSHEET_NAMES[n.key])}:</strong> ${esc(n.question)}${n.usual ? ` Usual: ${esc(usualText(n)!)} (${esc(basisText(n.usual))})` : ''}`)
+    : numberQuestions(report).map(esc);
+  if (numbers.length) parts.push('<p><strong>Numbers to confirm</strong></p>', list(numbers));
   if (report.notFound.length) parts.push(`<p>Not found before the call: ${esc(report.notFound.join(', '))}.</p>`);
   return { title: 'Prepwon Report', html: parts.join('') };
 }

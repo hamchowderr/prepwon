@@ -1,6 +1,6 @@
 import type { Client } from '@libsql/client';
+import { liveCallOf, orgLibrary } from '@prepwon/db';
 import { type CallState, demoFor, type FollowUpPage, keepLines, type Report } from '@prepwon/domain';
-import { liveCallOf } from '@prepwon/db';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
@@ -76,6 +76,18 @@ const parse = <T>(v: unknown): T | null => {
 
 const pagePath = (orgId: string, bookingId: string) => `follow-ups/${orgId}/${bookingId}.json`;
 
+/** The rep whose calendar the call is on, or null when no one calendar holds it. */
+export async function callRep(db: Client, bookingId: string): Promise<string | null> {
+  const { rows } = await db.execute({
+    sql: 'SELECT DISTINCT c.user_id FROM calendar_bots b JOIN calendars c ON c.id = b.calendar_id WHERE b.booking_id = ?',
+    args: [bookingId],
+  });
+  return rows.length === 1 ? str(rows[0]!.user_id) : null;
+}
+
+/** The prospect as notices name them. The name is the booking's, never what a visitor typed. */
+export const prospectOf = ({ to: { name, company } }: Pick<FollowUpPage, 'to'>) => (company && company !== name ? `${name} at ${company}` : name);
+
 /** One org's follow-up pages: words in the workspace files, state and opens in the org's database. */
 export function followUpStore(db: Client, files: PageFiles, orgId: string, now: () => Date = () => new Date()) {
   async function read(bookingId: string): Promise<FollowUp | null> {
@@ -132,14 +144,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       const payload = parse<{ prospectName?: string }>(b.payload) ?? {};
       const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
       const approved = parse<{ summary?: string }>(profile?.approved);
-      const services = (await db.execute('SELECT id, name, does, price, monthly, template_id FROM services ORDER BY name')).rows.map((s) => ({
-        id: String(s.id),
-        name: String(s.name),
-        does: String(s.does),
-        price: typeof s.price === 'number' ? s.price : null,
-        monthly: typeof s.monthly === 'number' ? s.monthly : null,
-        demo: demoFor(str(s.template_id)),
-      }));
+      const services = (await orgLibrary(db).services()).map((s) => ({ ...s, demo: demoFor(s.templateId) }));
       const recorded = (
         await db.execute({ sql: 'SELECT transcript, typed, notes FROM call_notes WHERE booking_id = ? AND (transcript IS NOT NULL OR typed IS NOT NULL) ORDER BY created_at DESC LIMIT 1', args: [bookingId] })
       ).rows[0];
@@ -177,10 +182,13 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
     },
 
     /** The call and the rep's recorded outcome, for the follow-up email. */
-    async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null }> {
+    async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null; decider: string | null }> {
       const deal = (await db.execute({ sql: 'SELECT stage, next_step, next_at FROM deals WHERE booking_id = ?', args: [bookingId] })).rows[0];
+      const noted = (await db.execute({ sql: "SELECT notes FROM call_notes WHERE booking_id = ? ORDER BY updated_at DESC LIMIT 1", args: [bookingId] })).rows[0];
+      const heard = await liveCallOf(db, bookingId);
       return {
-        call: await liveCallOf(db, bookingId),
+        call: heard,
+        decider: parse<{ decider?: string | null }>(noted?.notes)?.decider ?? heard?.decider?.role ?? null,
         outcome: deal ? { stage: String(deal.stage), nextStep: str(deal.next_step), nextAt: str(deal.next_at) } : null,
       };
     },
@@ -208,14 +216,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       return Number(first?.id) === Number(r.lastInsertRowid);
     },
 
-    /** The rep whose calendar the call is on, or null when no one calendar holds it. */
-    async rep(bookingId: string): Promise<string | null> {
-      const { rows } = await db.execute({
-        sql: 'SELECT DISTINCT c.user_id FROM calendar_bots b JOIN calendars c ON c.id = b.calendar_id WHERE b.booking_id = ?',
-        args: [bookingId],
-      });
-      return rows.length === 1 ? str(rows[0]!.user_id) : null;
-    },
+    rep: (bookingId: string) => callRep(db, bookingId),
 
     /**
      * The prospect accepts: recorded once, and the deal becomes Won unless the
@@ -236,6 +237,12 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       if (kept && kept !== page) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
       const agreed = kept ?? page;
+      for (const { serviceId, name: service, trial } of agreed?.lines ?? [])
+        if (trial)
+          await db.execute({
+            sql: 'INSERT INTO trials (booking_id, service_id, service, who, days, ends_at) VALUES (?, ?, ?, ?, ?, ?)',
+            args: [bookingId, serviceId, service, prospectOf(agreed!), trial.days, new Date(Date.parse(at) + trial.days * 86_400_000).toISOString()],
+          });
       await db.execute({
         sql: `INSERT INTO deals (booking_id, stage, reason, value, monthly, playbook, lever, updated_by, created_at, updated_at)
               VALUES (?, 'won', ?, ?, ?, ?, ?, 'prospect', ?, ?)

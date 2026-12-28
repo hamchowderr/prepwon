@@ -12,6 +12,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
+import { endingTrials } from '../src/followup/trials.ts';
+import { runDailyChecks } from '../src/notices/daily.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
 import { lookStore } from '../src/company/look.ts';
 import { PUBLIC_URL, SECRET, signIn, testServer } from './helpers.ts';
@@ -117,6 +119,56 @@ describe('follow-up pages', () => {
     expect(((await (await page()).json()) as any).page).toMatchObject({ total: 1500, monthly: 596 });
     expect((await accept('Dana Owner', token, ['sv1'])).status).toBe(200);
     expect((await db.execute("SELECT value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ value: 1500, monthly: 497 });
+  });
+
+  const TRIAL = { price: 200, days: 14, works: 'It answers nine calls in ten', after: 'Full price, or we switch it off' };
+
+  it('charges a trial its own price, and each page may sell the service in full instead', async () => {
+    const made: unknown[] = [];
+    const { db, rep_, page, accept } = await setup(async () => ({
+      create: async (r) => ({ id: `p${made.push(r.lines.map((l) => l.trial?.price ?? l.price))}`, url: `https://buy.stripe.test/${made.length}` }),
+      deactivate: async () => undefined,
+    }));
+    await db.execute({ sql: "UPDATE services SET monthly = 600, trial = ? WHERE id = 'sv3'", args: [JSON.stringify(TRIAL)] });
+    await rep_('POST', '/draft');
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1', 'sv3'] };
+    const put = async (more: object) => ((await (await rep_('PUT', '', { ...edit, ...more })).json()) as any).followUp;
+    expect((await put({ trialIds: ['sv3'] })).page).toMatchObject({ total: 1700, lines: [{ serviceId: 'sv1' }, { serviceId: 'sv3', price: 3000, trial: TRIAL }] });
+    // Left out, the trial stays as it was.
+    expect((await put({})).page.total).toBe(1700);
+    await rep_('POST', '/publish');
+    expect(await (await page()).json()).toMatchObject({ page: { total: 1700 }, payUrl: 'https://buy.stripe.test/1', charge: { once: 1700, monthly: 0 } });
+    const full = await put({ trialIds: [] });
+    expect(full).toMatchObject({ page: { total: 4500, monthly: 600 }, pay: { amount: 4500, monthly: 600 } });
+    expect(full.page.lines[1]).not.toHaveProperty('trial');
+    await put({ trialIds: ['sv3'] });
+    await accept('Dana Owner');
+    expect((await db.execute("SELECT value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ value: 1700, monthly: null });
+    expect(made).toEqual([[1500, 200], [1500, 3000], [1500, 200]]);
+  });
+
+  it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {
+    const t = await setup();
+    await t.db.execute({ sql: "UPDATE services SET trial = ? WHERE id IN ('sv1', 'sv3')", args: [JSON.stringify(TRIAL)] });
+    await t.rep_('POST', '/draft');
+    await t.rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1', 'sv2', 'sv3'], trialIds: ['sv1', 'sv3'] });
+    await t.rep_('POST', '/publish');
+    await t.accept('<b>Dana</b>', undefined, ['sv2', 'sv3']);
+    const start = Date.parse(String((await t.db.execute('SELECT accepted_at FROM follow_ups')).rows[0]!.accepted_at));
+    const on = (days: number) => runDailyChecks({ control: t.server.control, notify: noticeStore(t.server.control).add, checks: [endingTrials], now: () => new Date(start + days * 86_400_000) });
+    expect(await on(10.9)).toBe(0);
+    expect(await on(11)).toBe(1);
+    expect(await on(12)).toBe(0);
+    const day = new Date(start + 14 * 86_400_000).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'long', day: 'numeric' });
+    const text = (ends: string) => `Dana Owner at Ridge Roofing Co: the 14-day trial of Voice Agent ${ends} on ${day}.`;
+    expect((await t.notices()).filter((n) => n[0] === 'trial_ending')).toEqual([['trial_ending', text('ends'), '/app/report/bk1', null]]);
+
+    await t.db.execute('DELETE FROM reminders_sent');
+    expect(await on(15)).toBe(1);
+    expect((await t.notices()).map((n) => n[1])).toContain(text('ended'));
+    await t.db.execute('DELETE FROM reminders_sent');
+    await t.db.execute("UPDATE deals SET stage = 'lost'");
+    expect(await on(15)).toBe(0);
   });
 
   it('tells the team once when the prospect first opens the page and once when they accept', async () => {

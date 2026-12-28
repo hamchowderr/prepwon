@@ -12,13 +12,14 @@ import { withoutAmounts } from './followup.ts'
 import { FUNNEL_STAGES } from './funnel.ts'
 import type { DemoKind } from './library.ts'
 
-export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'] as const
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'] as const
 export type BlockKey = (typeof BLOCK_KEYS)[number]
 
 export const BLOCK_NAMES: Record<BlockKey, string> = {
   goal: 'Their Goal',
   capacity: 'Their Room For More Work',
   leak: 'What Is In The Way',
+  example: 'A Time It Happened',
   waiting: 'What Waiting Costs',
   compare: 'How They Compare',
   tryIt: 'Try It As A Customer',
@@ -59,6 +60,8 @@ export type PageBlocks = {
   capacity?: Sourced & { room: number; empty: number; worth: number | null; unit: CapacityUnit }
   /** Where customers slip away. `count` is how many a week, when their room gives one to work it out from. */
   leak?: Sourced & { quote: string; share: number; what: string; count: number | null; unit: CapacityUnit | null }
+  /** One real time the problem happened, in their words. */
+  example?: Sourced & { quote: string }
   /** What the gap costs while nothing changes, from numbers they said. */
   waiting?: Sourced & WaitingCost
   compare?: (Sourced & { id: string; name: string; theirs: number; usual: number; top: number | null; better: Comparison['better']; standing: Standing; who: string; year: number })[]
@@ -88,6 +91,8 @@ export type BlockEvidence = {
   /** What the owner said, one entry a turn, with when (seconds into the recording) if known. */
   owner: { text: string; at: number | null }[]
   capacity: { sums: CapacitySums; worth: number | null; unit: CapacityUnit; quote: string; at: number } | null
+  /** The real example the call notes or the live call kept. */
+  example?: string | null
   /** Their enquiries and what a sale brings in, as heard on the call. */
   waiting: { funnel: SaidFunnel; sale: Said } | null
   /** What this business can be compared on. */
@@ -240,6 +245,9 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
     }
   }
 
+  const example = said(e.example ?? null)
+  // Their words already stand on the page when the leak quotes them.
+  if (example && !(out.leak && wasSaid(e.example!, [out.leak.quote]))) out.example = { quote: e.example!.trim(), source: example }
   const waiting = e.waiting && waitingFrom(e.waiting, said)
   if (waiting) out.waiting = waiting
 

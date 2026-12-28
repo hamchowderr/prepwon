@@ -152,4 +152,22 @@ describe('lead leak audits', () => {
     expect((await page('', null, 'wrong')).status).toBe(404);
     expect((await page('', null, followUpToken(SECRET, org.id, 'bk1'))).status).toBe(404);
   });
+
+  it('takes a contact list as counts only, and refuses anything about a person', async () => {
+    const { audit, db } = await setup();
+    const contacts = { people: 900, stages: { interested: 500, active: 100, past: 250, unsorted: 50 }, services: [{ name: 'Roof Repair', interested: 300, active: 60, past: 90, unsorted: 10 }], oldLeads: 212, pastQuiet: 1, conflicts: 14, loneTags: 1, duplicates: 0, emailedNoSignup: null };
+    await audit('POST', 'make');
+    const saved = await audit('PUT', undefined, inputs({ contacts }));
+    expect(saved.body.audit.page.list.people).toBe(900);
+    expect(saved.body.audit.findings.map((f: any) => f.id)).toContain('old-leads');
+    const refused = async (bad: object) => (await audit('PUT', undefined, inputs({ contacts: { ...contacts, ...bad } }))).status;
+    expect(await refused({ rows: [{ email: 'dana@ridge.example' }] })).toBe(400);
+    expect(await refused({ services: [{ ...contacts.services[0], name: 'dana@ridge.example' }] })).toBe(400);
+    expect(await refused({ services: [{ ...contacts.services[0], name: 'Dana 555 010 2030' }] })).toBe(400);
+    expect(await refused({ people: -1 })).toBe(400);
+    expect(String((await db.execute('SELECT inputs FROM audits')).rows[0]!.inputs)).not.toMatch(/dana|555/i);
+    // A web app from before lists existed sends none.
+    const { contacts: _, ...older } = NO_AUDIT_INPUTS;
+    expect((await audit('PUT', undefined, older)).status).toBe(200);
+  });
 });

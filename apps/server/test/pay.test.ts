@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cents, lineItems, payLinksFromComposio, stripePayLinks } from '../src/followup/pay.ts';
 
 const lines = [
-  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5, monthly: 497 },
+  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5, monthly: 497, runningNote: 'Texts, billed to you', runningLimit: 40 },
   { serviceId: 'sv2', name: 'Review Requests', price: null, monthly: 99 },
   { serviceId: 'sv3', name: 'Free Audit', price: 0 },
 ];
@@ -16,6 +16,13 @@ describe('pay links', () => {
       { quantity: 1, price_data: { currency: 'usd', unit_amount: 49700, product_data: { name: 'Missed-Call Text Back' }, recurring: { interval: 'month' } } },
       { quantity: 1, price_data: { currency: 'usd', unit_amount: 9900, product_data: { name: 'Review Requests' }, recurring: { interval: 'month' } } },
     ]);
+  });
+
+  it('charges a trial its own price once, and none of the service prices', () => {
+    const trial = { price: 200, days: 14, works: 'w', after: 'a' };
+    const item = { quantity: 1, price_data: { currency: 'usd', unit_amount: 20000, product_data: { name: 'Voice Agent, 14-day trial' } } };
+    expect(lineItems([{ serviceId: 'v', name: 'Voice Agent', price: 3000, monthly: 600, trial }])).toEqual([item]);
+    expect(lineItems([{ serviceId: 'v', name: 'Voice Agent', price: 3000, monthly: 600, trial: { ...trial, price: 0 } }])).toEqual([]);
   });
 
   it("makes and switches off Stripe links with Composio's Stripe tools", async () => {

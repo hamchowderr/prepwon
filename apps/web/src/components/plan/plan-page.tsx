@@ -27,7 +27,7 @@ const FIGURES = 48;
  * gave nothing for is not there.
  */
 export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
-  const { goal, capacity = null, leak, waiting, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, example, waiting, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
@@ -40,7 +40,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
   const chosen = page.lines.filter((l) => on.includes(l.serviceId));
   const chosenPrice = amountsText({ price: totalOf(chosen), monthly: monthlyOf(chosen) }, "");
 
-  const gapBand = Boolean(leak || words("gap"));
+  const gapBand = Boolean(leak || example || words("gap"));
   // Two tinted bands never touch, whichever of them are there.
   const tint = "bg-tint";
   const tryTint = people_ ? "" : tint;
@@ -114,6 +114,12 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
             )}
           </div>
           {words("gap") && <p className="mt-5 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("gap")}</p>}
+          {example && (
+            <blockquote className="mt-6 mb-0 max-w-3xl border-l-4 border-hot pl-4">
+              <p className="m-0 text-lg font-semibold break-words">“{example.quote}”</p>
+              <footer className="text-muted-foreground">You, telling us about one time it happened</footer>
+            </blockquote>
+          )}
           {leak?.count && leak.count <= FIGURES && capacity ? (
             <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
               <figure className="m-0">

@@ -3,7 +3,7 @@
  * the best tenth reach where the page says so. Each was read on its source page.
  * An industry with none gets no comparison. Browser-safe.
  */
-import type { FixStage, Lever } from './levers.ts'
+import type { Lever } from './levers.ts'
 
 export type Comparison = {
   /** Unique within its industry. */
@@ -11,7 +11,7 @@ export type Comparison = {
   /** What is measured, as a heading. */
   name: string
   /** The part of the profit formula it belongs to. */
-  stage: Lever | FixStage
+  stage: Lever | 'stay'
   /** What to listen for on the call, as a share from 0 to 1. */
   hear: string
   ask: string

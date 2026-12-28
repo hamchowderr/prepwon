@@ -9,7 +9,7 @@ const call = (transcript = lines): CallState => ({ ...newCall({ repName: 'Sam', 
 describe('a pushback on a live call', () => {
   it('shows the rep their words and one question back', () => {
     const s = applyExtraction(call(), heard({ kind: 'think', quote: 'let me think about it' }), 4)
-    expect(repView(s, [], null).pushback).toEqual({ kind: 'think', quote: 'let me think about it', at: 14, name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask })
+    expect(repView(s, [], null).pushback).toEqual({ kind: 'think', quote: 'let me think about it', at: 14, name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask, team: false })
   })
 
   it('is dropped when the owner did not say it, the rep did, or the kind is unknown', () => {
@@ -28,6 +28,9 @@ describe('a pushback on a live call', () => {
     const two = [{ kind: 'think', quote: 'a', at: 10 }, { kind: 'price', quote: 'b', at: 20 }] as const
     expect(openPushback([...two], 20 + PUSHBACK_SECONDS)?.kind).toBe('price')
     expect(openPushback([...two], 21 + PUSHBACK_SECONDS)).toBeNull()
+    // The org's own answer takes the place of the standard question, for that kind only.
+    expect(openPushback([...two], 21, { price: 'Shall we start smaller?' })).toMatchObject({ ask: 'Shall we start smaller?', team: true })
+    expect(openPushback([...two], 21, { think: 'About what?' })).toMatchObject({ ask: PUSHBACKS.price.ask, team: false })
   })
 
   it('opens a call saved before pushbacks were heard', () => {
