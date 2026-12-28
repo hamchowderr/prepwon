@@ -1,4 +1,4 @@
-import type { CallReview, PracticeQuote, PracticeReview } from "@prepwon/domain";
+import { type CallReview, type PracticeQuote, type PracticeReview, REAL_EXAMPLE } from "@prepwon/domain";
 import { LEVER_NAMES } from "./levers";
 import { NEXT_STEP_QUESTION } from "./practice";
 
@@ -24,6 +24,7 @@ export function callReviewRows(review: CallReview, practice: PracticeReview | nu
       practiced: practice?.problem.text === p.text ? !!practice.problem.found : null,
       found: p.found,
     })),
+    ...(review.example === undefined ? [] : [{ title: "A Real Example", text: null, question: REAL_EXAMPLE.ask, practiced: null, found: review.example }]),
     ...review.numbers.map((n) => ({
       title: LEVER_NAMES[n.lever],
       text: null,

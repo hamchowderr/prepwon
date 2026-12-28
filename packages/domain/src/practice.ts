@@ -328,6 +328,8 @@ export interface PracticeReview {
 
 /** What a reader of a real call's transcript found. `problem` is a position in the report's list of problems. */
 export interface CallFindings {
+  /** Where the rep asked for one real time a problem happened. */
+  example?: PracticeExchange | null
   numbers: ({ lever: Lever } & PracticeExchange)[]
   problems: ({ problem: number } & PracticeExchange)[]
   nextStep: PracticeExchange | null
@@ -335,7 +337,11 @@ export interface CallFindings {
 }
 
 /** A real call, checked for the same things as practice. The problems are the ones its report listed. */
-export type CallReview = Pick<PracticeReview, 'repPercent' | 'numbers' | 'nextStep' | 'pushbacks'> & { problems: PracticeReview['problem'][] }
+export type CallReview = Pick<PracticeReview, 'repPercent' | 'numbers' | 'nextStep' | 'pushbacks'> & {
+  problems: PracticeReview['problem'][]
+  /** Left out on calls reviewed before it was checked. */
+  example?: PracticeQuote | null
+}
 
 const words = (lines: Line[]) => lines.reduce((n, l) => n + l.text.split(/\s+/).filter(Boolean).length, 0)
 
@@ -374,6 +380,7 @@ export function practiceReview(owner: PracticeOwner, lines: Line[], findings: Pr
 export function callReview(problems: Report['problems'], lines: Line[], findings: CallFindings): CallReview {
   return {
     ...reviewed(lines, findings),
+    example: quoteOf(lines, findings.example),
     problems: problems.map((p, i) => ({ lever: p.lever, text: p.problem, question: p.ask || USUAL_PROBLEMS[p.lever].ask, found: quoteOf(lines, findings.problems.find((f) => f.problem === i)) })),
   }
 }

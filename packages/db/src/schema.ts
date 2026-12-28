@@ -552,4 +552,13 @@ export const ORG_MIGRATIONS: readonly string[] = [
     ends_at TEXT NOT NULL,
     PRIMARY KEY (booking_id, service_id)
   )`,
+  // When the event is booked to end, so the live screen knows the time is nearly over.
+  'ALTER TABLE calendar_bots ADD COLUMN ends_at TEXT',
+  // The company's own answer to each kind of pushback, copied from a reply on a call. No row: the standard question.
+  `CREATE TABLE team_answers (
+    kind TEXT PRIMARY KEY,
+    answer TEXT NOT NULL,
+    saved_by TEXT NOT NULL,
+    saved_at TEXT NOT NULL
+  )`,
 ];

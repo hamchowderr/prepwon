@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { LEVER_INFO, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, worksheet } from "@prepwon/domain";
+import { LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, WHO_ELSE, worksheet } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
+import { BETTER } from "./api-stub";
 import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "./helpers";
 
 /** Every field a report lists under The Business. */
@@ -322,6 +323,9 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await save({
     problems,
     questions: pickQuestions(roofing, problems as Parameters<typeof pickQuestions>[1]),
+    whoElse: WHO_ELSE,
+    better: BETTER,
+    pushbacks: likelyPushbacks([{ field: "tools_used", label: "Tools", value: ["Jobber", "Mailchimp"], source: null, quote: null }], roofing.talk.putsOff),
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
     numbersToAsk: undefined,
     worksheet: worksheet({ playbookId: "roofing", kind: null }),
@@ -331,11 +335,31 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   });
   await page.reload();
   await shoot("report-full");
+  await page.getByRole("button", { name: /^Likely Pushback/ }).click();
+  const likely = page.getByRole("dialog", { name: "Likely Pushback" }).getByRole("listitem");
+  await expect(likely).toHaveCount(3);
+  await expect(likely.nth(0)).toHaveText("Has A Cheaper WayThey already use Jobber and Mailchimp, and may expect a tool they have to do it.Ask early: “What have you already tried for this, and who set it up?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/likely-report.png`, animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The example to show on the call opens beside the page, as the prospect will see it.
+  await page.getByRole("button", { name: "See The Example To Show" }).click();
+  const example = page.getByRole("dialog", { name: "Example To Show" });
+  await expect(example.getByTestId("better-before")).toContainText("Leave a message and we will call you back within one business day");
+  await expect(example.getByTestId("better-after")).toContainText("Hi, this is Ridge Roofing Co. Sorry we missed your call.");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/better-report.png`, animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollHeight), "a full report's height at 1440px").toBeLessThanOrEqual(900);
+  // Who else decides is on the page, not behind the rest.
+  await questions.nth(3).getByRole("button").click();
+  await expect(questions.nth(3)).toContainText(WHO_ELSE.ask);
+  await expect(questions.nth(3)).toContainText("Who Decides");
+  await questions.nth(3).getByRole("button").click();
   const last = page.getByText("When enquiry number 8 comes in", { exact: false });
   await expect(last).toHaveCount(0);
-  await page.getByRole("button", { name: "5 More Questions" }).click();
+  await page.getByRole("button", { name: "6 More Questions" }).click();
   await expect(last).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(last).toHaveCount(0);

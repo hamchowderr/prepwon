@@ -145,6 +145,11 @@ function BookingPhone({ demo, business, onBook }: { demo: Extract<Demo, { kind: 
   );
 }
 
+/** One service's example on a phone. */
+export function DemoPhone({ demo, business, onBook = () => {} }: { demo: Demo; business: string; onBook?: OnBook }) {
+  return demo.kind === "text" ? <TextPhone demo={demo} business={business} onBook={onBook} /> : <BookingPhone demo={demo} business={business} onBook={onBook} />;
+}
+
 /** The owner tries a service as one of their customers. It all happens on this page: nothing is sent or booked. */
 export function TryIt({ demos, business }: { demos: Demo[]; business: string }) {
   const [at, setAt] = useState<string>(demos[0]!.kind);
@@ -187,11 +192,7 @@ export function TryIt({ demos, business }: { demos: Demo[]; business: string }) 
           </div>
         )}
       </div>
-      {demo.kind === "text" ? (
-        <TextPhone demo={demo} business={business} onBook={setSlot} />
-      ) : (
-        <BookingPhone demo={demo} business={business} onBook={setSlot} />
-      )}
+      <DemoPhone demo={demo} business={business} onBook={setSlot} />
     </div>
   );
 }

@@ -32,19 +32,39 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // Step one: the leads number arrives without a reload.
   await step();
   await expect(page.getByTestId("ask-next")).toContainText("what happens to that call?");
+  // "We miss a lot of calls" is a habit, so the last time it happened is asked for first.
+  await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Ask For A Real Example");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“When was the last time that happened? Walk me through it, step by step.”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-ask.png` });
   await expect(page.locator('[data-lever="leads"]').getByText("Said")).toBeVisible();
   await expect(page.locator('[data-lever="leads"] [data-testid="board-value"]')).toHaveText("600");
   await expect(page.getByText("Hire a second crew next spring")).toBeVisible();
   await expect(page.getByLabel("Transcript")).toContainText("About fifty a month");
 
-  // Step two: the gap is found and the fix that fits it ranks first.
+  // The gap is found and no price is named yet: a pushback the report expects is settled first.
+  await step();
+  await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
+  await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Before They Say It: Has A Cheaper Way");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“What have you already tried for this, and who set it up?”");
+  await expect(page.getByTestId("ask-next")).toContainText("They already use Jobber");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/likely-live.png` });
+
+  // Step two: the gap is measured and the fix that fits it ranks first.
   await step();
   await expect(page.getByTestId("gap")).toContainText("Gap Found · Conversion");
   await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
+  await expect(page.getByTestId("ask-next")).not.toContainText("Before They Say It");
   await expect(prospect.getByTestId("waiting")).toBeVisible();
+
+  // The fix is being picked and nobody said who else decides, so that question comes first.
+  const next = page.getByTestId("ask-next");
+  await expect(next).toContainText("Ask Next · Who Else Decides");
+  await expect(next.getByRole("heading")).toHaveText("“Besides you, who else has a say in a decision like this?”");
+  await expect(next).toContainText("After that “If every missed call got a text in a minute, how many would book?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/who-else-ask.png` });
 
   // Their funnel: said back in one line, and the gap worked out from it. 300 a year unreached, a fifth won back, a quarter buy.
   await expect(page.getByTestId("restate")).toContainText("So about 50 a month, you get back to about 50%, and about 25% of those buy?");
@@ -62,6 +82,8 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await step();
   await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
   await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
+  await expect(page.getByTestId("decider")).toHaveText("Who Else Decidesbrother “My brother decides with me”");
+  await expect(next).not.toContainText("who else has a say");
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
@@ -77,6 +99,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(ask).toContainText("Dana said: “Let me think about it”");
   await expect(ask.getByRole("heading")).toHaveText("“Of course. What do you want to think over: the price, the timing, or whether it will work for you?”");
   await expect(ask).toContainText("After that “Can we go through the plan on Thursday?”");
+  // With an answer of the team's own saved for that kind, it shows in place of the standard one.
+  const answer = (text: string | null) => fetch(`${process.env.PREPWON_E2E_API}/__answer`, { method: "POST", body: JSON.stringify(text ? { think: text } : {}) });
+  await answer("What part is still open for you?");
+  await expect(ask.getByRole("heading")).toHaveText("“What part is still open for you?”");
+  await expect(ask).toContainText("Your team's answer");
+  await answer(null);
+  await expect(ask).not.toContainText("Your team's answer");
 
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
@@ -88,7 +117,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
@@ -102,6 +131,42 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+
+  // The example goes up beside the numbers, or on its own, when the rep chooses. The prospect tries it.
+  await expect(prospect.getByTestId("better")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show Them The Example" }).click();
+  await expect(page.getByTestId("prospect-sees")).toHaveText("Dana sees: The example and the numbers they said");
+  await expect(prospect.getByRole("heading", { level: 2, name: "What Your Customer Could Get" })).toBeVisible();
+  await page.getByRole("button", { name: "Hide The Numbers" }).click();
+  await expect(prospect.getByTestId("said")).toHaveCount(0);
+  const better = prospect.getByTestId("better");
+  await expect(better.getByRole("heading", { level: 1 })).toHaveText("What Your Customer Could Get");
+  await expect(better).toContainText("Example");
+  await expect(better.getByTestId("better-before")).toHaveText("Today“Leave a message and we will call you back within one business day”From ridgeroofing.example");
+  await expect(better.getByTestId("better-after")).toContainText("With Missed-Call Text Back");
+  await expect(better.getByTestId("better-after")).toContainText("Hi, this is Ridge Roofing Co. Sorry we missed your call.");
+  await better.getByRole("button", { name: "Tuesday at 11:00 AM" }).click();
+  await expect(better.getByRole("status")).toHaveText("Thank you, that time is yours. See you then.");
+  await expect(better.getByRole("status")).toHaveCSS("opacity", "1");
+  await expect(better).not.toContainText(/[$€£]|price|estimate/i);
+  for (const width of [360, 390, 768, 1440]) {
+    await prospect.setViewportSize({ width, height: 900 });
+    expect(await prospect.evaluate(noSideScroll), `the example at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await prospect.screenshot({ path: `${process.env.SHOTS_DIR}/better-screen-${width}.png`, fullPage: true });
+  }
+  await expect(page.getByTestId("prospect-sees")).toHaveText("Dana sees: The example");
+  await page.getByRole("button", { name: "Hide The Example" }).click();
+  await expect(prospect.getByTestId("waiting")).toBeVisible();
+  await page.getByRole("button", { name: "Show Them The Numbers" }).click();
+  await expect(prospect.getByTestId("said")).toBeVisible();
+
+  // Step five: five minutes are left and no day is set.
+  await step();
+  await expect(ask).toContainText("Ask Next · No Next Step Yet");
+  await expect(ask.getByRole("heading")).toHaveText("“Before we finish, which day can we pick this up again?”");
+  await ask.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/no-next-step.png` });
+  expect(await prospect.locator("body").innerText()).not.toMatch(/Next Step|pick this up/);
   await page.getByRole("button", { name: "Hide The Numbers" }).click();
   await expect(prospect.getByTestId("waiting")).toBeVisible();
   expect(errors).toEqual([]);

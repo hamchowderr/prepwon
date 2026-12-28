@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -40,6 +40,28 @@ export const extractionSchema = z.object({
   pushbacks: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each time the PROSPECT held back from agreeing in the newest lines. Empty if they did not.'),
+  settled: z
+    .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
+    .describe('Each likely pushback listed as still to settle that the PROSPECT just answered about, without holding back. Empty if none, or if none are listed.'),
+  decider: z
+    .object({
+      role: z.string().nullable().describe('Who else has a say, as a role with no name, like "business partner" or "spouse". Null when the prospect says nobody else does'),
+      quote: z.string().describe("The prospect's exact words, copied from the transcript, short"),
+    })
+    .nullable()
+    .describe('Only when the PROSPECT says in the newest lines who else has a say in buying, or that nobody else does. Null otherwise.'),
+  problem: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT describes a problem only in general terms in the newest lines, like "we miss a lot of calls", without telling one time it happened. Null otherwise'),
+  example: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, one to three sentences, when the PROSPECT tells one real time a problem happened in the newest lines. Null otherwise'),
+  nextStep: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when both sides just agreed on something definite to do next with a day or a time. Null otherwise'),
   step: z
     .number()
     .int()
@@ -84,6 +106,12 @@ Rules:
 ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   Its quote must be the prospect's exact words, copied from the transcript. A plain question, a detail about the business, or asking
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
+- settled is for the likely pushbacks still to settle: the rep brought the subject up and the prospect answered. Its quote is the prospect's answer, word for word.
+- decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
+  Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
+- problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
+  The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
+- nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
@@ -113,7 +141,13 @@ export function promptFor(s: CallState, to: number): string {
     checks: Object.fromEntries(Object.entries(s.checks ?? {}).map(([k, v]) => [k, v.yes])),
     goal: s.goal,
     gap: s.gap,
+    decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
+    problem: s.problem?.quote ?? null,
+    example: s.example?.quote ?? null,
+    nextStep: s.nextStep?.quote ?? null,
   };
+  const settled = settledPushbacks(s);
+  const toSettle = (s.likely ?? []).filter((p) => !settled.has(p.kind)).map((p) => `${p.kind}: ${PUSHBACKS[p.kind].means}`);
   const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;
   const unit = s.unit ?? DEFAULT_UNIT;
   const earlier = s.transcript.slice(Math.max(0, s.extractedTo - 8), s.extractedTo);
@@ -122,6 +156,7 @@ export function promptFor(s: CallState, to: number): string {
     `Already known: ${JSON.stringify(known)}`,
     `Still to ask, in order: ${funnelToAsk(s.funnel ?? {}, !!s.said.sale).join(', ') || 'none'}`,
     `Count room and empty in: ${unit.many}, ${unit.per === 'week' ? 'for a week' : 'at one time'}`,
+    toSettle.length ? `Likely pushbacks still to settle:\n${toSettle.join('\n')}` : '',
     earlier.length ? `Earlier lines, for context only:\n${earlier.map(label).join('\n')}` : '',
     `Newest lines:\n${fresh.map(label).join('\n')}`,
   ]
