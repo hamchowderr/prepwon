@@ -6,6 +6,7 @@
 import { join } from 'node:path';
 
 import { LocalFilesystem } from '@mastra/core/workspace';
+import { type CallState, newCall } from '@prepwon/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { followUpToken } from '../src/followup/write-email.ts';
@@ -229,6 +230,30 @@ describe('follow-up pages', () => {
     await rep_('PUT', '', { ...edit, serviceIds: ['sv2'] });
     expect(((await (await page()).json()) as any).page.blocks.tryIt).toBeUndefined();
     expect(((await (await rep_('GET')).json()) as any).sources.map((s: any) => s.name)).not.toContain('Try It As A Customer');
+  });
+
+  it('shows what waiting costs from a calendar meeting, until the rep takes it off', async () => {
+    const { db, rep_, page } = await setup();
+    const at = '2026-12-17T11:00:00Z';
+    const text = 'About fifty a month. We get back to half, and one in four of those buys. A roof is twelve grand.';
+    const said = (value: number, quote: string) => ({ value, quote, at: 60 });
+    const funnel = { enquiries: { ...said(50, 'About fifty a month'), per: 'month' as const }, reached: said(0.5, 'We get back to half'), closed: said(0.25, 'one in four of those buys') };
+    const state: CallState = { ...newCall(), transcript: [{ speaker: 'Dana', text, at: 60, rep: false }], said: { sale: said(12000, 'A roof is twelve grand') }, funnel };
+    // A calendar event's bot keeps the call under its own id.
+    await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('cb1', 'e1', 'cal', 'scheduled', 'bk1', ?, ?)", args: [at, at] });
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('cb1', 'calendar', ?, ?, ?)", args: [JSON.stringify(state), at, at] });
+
+    const drafted = (await (await rep_('POST', '/draft')).json()) as any;
+    // 50 × 50% × 25% × $12,000 = $75,000 a month.
+    expect(drafted.followUp.page.blocks.waiting.amount).toEqual({ day: null, week: expect.closeTo(17307.69, 1), month: expect.closeTo(75000) });
+    expect(drafted.sources.find((s: any) => s.name === 'What Waiting Costs').sources[0]).toContain('Call 01:00: “About fifty a month”');
+
+    await rep_('POST', '/publish');
+    const seen = ((await (await page()).json()) as any).page.blocks.waiting;
+    expect(seen).toMatchObject({ stage: 'reached', enquiries: 50, sale: 12000 });
+    expect(seen.source).toBeUndefined();
+    await rep_('PUT', '', { headline: 'Every call answered', intro: '', sections: [], serviceIds: ['sv1'], hidden: ['waiting'] });
+    expect(((await (await page()).json()) as any).page.blocks.waiting).toBeUndefined();
   });
 
   it('shows the model what it may compare with, leave out and answer', async () => {

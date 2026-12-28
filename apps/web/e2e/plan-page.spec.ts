@@ -48,6 +48,10 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await expect(p.getByText("$5,850")).toBeVisible();
   await expect(p.getByText("week 2", { exact: true })).toBeVisible();
 
+  // Ten calls a day, half lost, one in four buys at $480: the sum is written out.
+  await expect(p.getByText("$13,000", { exact: true })).toBeVisible();
+  await expect(p.getByTestId("waiting-sum")).toHaveText(/10 enquiries a day.*50% never hear back.*25% would buy.*\$480 for each sale.*\$600 a day/);
+
   // What is paid once and what is paid every month are never one number.
   await expect(p.getByText("$2,400").first()).toBeVisible();
   await expect(p.getByText("$197/mo").first()).toBeVisible();
@@ -101,7 +105,7 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await phone.context().close();
 
   const still = await visit(browser, link, 390, true);
-  for (const name of ["What Is In The Way", "How You Compare", "Try It As Your Customer", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
+  for (const name of ["What Is In The Way", "What Waiting Costs", "How You Compare", "Try It As Your Customer", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
     const h = still.getByRole("heading", { name });
     await expect(h).toBeVisible();
     expect(await h.evaluate((e) => { let o = 1; for (let x: Element | null = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; })).toBe(1);
@@ -112,10 +116,12 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await page.getByRole("button", { name: "Change The Page" }).click();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await page.getByRole("switch", { name: "Their Room For More Work" }).click();
+  await page.getByRole("switch", { name: "What Waiting Costs" }).click();
   await page.getByRole("button", { name: "Update The Page" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const plain = await visit(browser, link, 1440);
   await expect(plain.getByRole("slider")).toHaveCount(0);
+  await expect(plain.getByRole("heading", { name: "What Waiting Costs" })).toHaveCount(0);
   await expect(plain.getByText("50%").first()).toBeVisible();
   await expect(plain.getByText(/sit empty|a week/)).toHaveCount(0);
   await shot(plain, "plain-1440");

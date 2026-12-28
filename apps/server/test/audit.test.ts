@@ -57,6 +57,13 @@ async function setup({ price = 1500 as number | null } = {}) {
 const inputs = (over: object) => ({ ...NO_AUDIT_INPUTS, ...over });
 
 describe('lead leak audits', () => {
+  it('hears a calendar meeting too, whose bot keeps the call under its own id', async () => {
+    const { db, audit } = await setup();
+    await db.execute("DELETE FROM calls WHERE booking_id = 'bk1'");
+    await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('c1', 'e1', 'cal', 'scheduled', 'bk1', ?, ?)", args: [AT, AT] });
+    expect((await audit('POST', 'make')).body.audit.heard.sale).toMatchObject({ value: 12000 });
+  });
+
   it('is made from the report and the call, and is the owner’s to open only once it is shared', async () => {
     const { org, audit, page, rep } = await setup();
     expect((await audit('GET')).body).toEqual({ audit: null, url: null });
