@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NUMBER_NAMES, pageLine, type Report, reportQuestions, sameWebsite, settledProblems, withoutAnswered } from '../src/index.ts'
+import { NUMBER_NAMES, pageLine, type Report, reportQuestions, sameWebsite, settledProblems, withoutAnswered, worksheet } from '../src/index.ts'
 
 const problem = (ask: string, usual?: string) => ({ lever: 'conv' as const, problem: 'p', quote: 'q', source: 'https://a.test', ask, basis: 'business' as const, ...(usual && { usual }) })
 const report = {
@@ -35,6 +35,12 @@ describe('the next report after an earlier call', () => {
     expect(left.openQuestions).toEqual([])
     expect(left.numbersToAsk).toEqual([])
     expect(left.problems).toHaveLength(2)
+  })
+
+  it('asks again for no number or funnel stage they gave on an earlier call', () => {
+    const said = (value: number) => ({ value, quote: 'q', at: 0 })
+    const { rows } = withoutAnswered({ ...report, worksheet: worksheet({ playbookId: 'roofing', kind: null }) }, { numbers: [{ key: 'sale', value: 9000, quote: 'nine' }], funnel: { reached: said(0.3), closed: said(0.2) }, answered: [], settled: [] }).worksheet!
+    expect(rows.map((r) => r.key)).toEqual(['leads', 'booked', 'showed', 'tx', 'stay', 'existing', 'margin'])
   })
 
   it('knows a usual problem it asked about in other words', () => {
