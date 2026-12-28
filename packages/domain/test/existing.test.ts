@@ -50,7 +50,7 @@ describe('a fix that keeps customers', () => {
   })
   it('is ranked by the value of the customers kept', () => {
     const offer = (id: string, fix: Pick<Offer, 'lever' | 'stage'>): Offer => ({ id, name: id, price: 100, ...fix, value: (v) => fixGain(v, fix) })
-    const offers = [offer('speed', { lever: 'conv' }), offer('rebooking', rebooking)]
+    const offers = [offer('speed', { lever: 'conv', stage: 'reached' }), offer('rebooking', rebooking)]
     const order = (said: Values) => rankOffers({ offers, said, estimates: five }).map((r) => r.offer.id)
     expect(order({ ...five, existing: 100, stay: 0.8 })).toEqual(['speed', 'rebooking'])
     expect(order({ ...five, existing: 2000, stay: 0.5 })).toEqual(['rebooking', 'speed'])

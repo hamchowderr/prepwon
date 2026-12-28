@@ -28,8 +28,11 @@ import {
   type Offer,
   type OptionKey,
   type PageLook,
+  parseTranscript,
   priceLines,
+  betterVersion,
   prospectView,
+  type TeamAnswers,
   repView,
   type Report,
   SECTION_HEADINGS,
@@ -47,13 +50,21 @@ import {
 /**
  * A stand-in for the API server's live call routes, built on the same domain
  * functions the server uses. It replays a recorded call one step at a time
- * (POST /__step) and checks what the web app forwards: the rep's session
+ * (POST /__step), takes the team's own answers (POST /__answer), and checks what the web app forwards: the rep's session
  * cookie on rep routes, the link's token on the prospect's. Follow-up pages
  * are kept in memory; the real server's writing and pricing are tested there.
  */
 const SITE_LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><circle cx="40" cy="40" r="28" fill="#fff"/><rect x="84" y="26" width="200" height="28" rx="6" fill="#fff"/></svg>').toString("base64")}`;
 export const FOLLOW_UP_TOKEN = "follow-up-token-for-tests";
 export const SCREEN_TOKEN = "screen-token-for-tests";
+
+/** The before and after the report of the live call prepared. */
+export const BETTER = betterVersion({
+  business: "Ridge Roofing Co",
+  lever: "conv",
+  problems: [{ lever: "conv", problem: "Calls during jobs may go to voicemail.", quote: "Leave a message and we will call you back within one business day", source: "https://ridgeroofing.example/contact", ask: "What happens to a call while you are on a roof?", basis: "business" }],
+  services: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500, templateId: "missed-call-text", does: "Texts anyone whose call was missed." }],
+});
 export const CALL_ID = "call1";
 
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
@@ -99,6 +110,7 @@ const REPLAY: Step[] = [
     lines: [
       { speaker: "Sam Rivera", text: "How many people reach out to you in a month?", rep: true },
       { speaker: "Dana Ortiz", text: "About fifty a month, so six hundred a year.", rep: false },
+      { speaker: "Dana Ortiz", text: "We miss a lot of calls.", rep: false },
     ],
     extraction: {
       numbers: [{ lever: "leads", value: 50, per: "month", quote: "About fifty a month" }],
@@ -107,8 +119,23 @@ const REPLAY: Step[] = [
       gap: null,
       moneyQuestion: null,
       pushbacks: [],
+      problem: "We miss a lot of calls",
       step: 2,
       askNext: { question: "When you're on a roof and the phone rings, what happens to that call?", reason: "She gets 600 enquiries a year; find where they slip.", alternates: ["Who answers the phone after five?"] },
+    },
+  },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.", rep: false }],
+    extraction: {
+      numbers: [],
+      checks: [],
+      goal: null,
+      gap: { lever: "conv", evidence: "Calls during jobs go to voicemail and few call back." },
+      moneyQuestion: null,
+      pushbacks: [],
+      example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else",
+      step: 2,
+      askNext: { question: "How many of those calls go to voicemail?", reason: "Put a number on the gap.", alternates: [] },
     },
   },
   {
@@ -138,7 +165,7 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. Two people spend ten hours a week each typing quotes, at thirty dollars an hour.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. Two people spend ten hours a week each typing quotes, at thirty dollars an hour. My brother decides with me.", rep: false }],
     extraction: {
       numbers: [
         { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
@@ -155,6 +182,7 @@ const REPLAY: Step[] = [
       gap: null,
       moneyQuestion: null,
       pushbacks: [],
+      decider: { role: "brother", quote: "My brother decides with me" },
       step: 3,
       askNext: { question: "What would it take to get the rest to renew?", reason: "She has a base of plans to keep.", alternates: [] },
     },
@@ -174,6 +202,10 @@ const REPLAY: Step[] = [
       step: 4,
       askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] },
     },
+  },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "I have to get back on the roof soon.", rep: false }],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 4, askNext: { question: "What would you want to see first?", reason: "Keep it going.", alternates: [] } },
   },
 ];
 
@@ -244,6 +276,7 @@ function draftPage(): FollowUpPage {
       goal: { quote: "I want both crews full by spring", source: "Call 03:12: “I want both crews full by spring”" },
       capacity: { room: 20, empty: 6, worth: 450, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 09:48: “six of the twenty sit open”" },
       leak: { quote: "half the people who call get voicemail", share: 0.5, what: "call while the crew is on a roof and never ring back", count: 7, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 11:02: “half the people who call get voicemail”" },
+      example: { quote: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else", source: "Call 11:20" },
       compare: [
         { id: "calls-booked", name: "Calls That Become Jobs", theirs: 0.3, usual: 0.42, top: null, better: "higher", standing: "behind", who: "Trade businesses using one job-management system", year: 2022, source: "Call 12:10" },
         { id: "rebooked", name: "Leave With The Next Visit Booked", theirs: 0.75, usual: 0.76, top: 0.92, better: "higher", standing: "usual", who: "Businesses using one booking system", year: 2026, source: "Call 13:40" },
@@ -280,10 +313,11 @@ const SUB_ACCOUNTS = [
 ];
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" } });
+  let answers: TeamAnswers = {};
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }], better: BETTER });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : 20, answers), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
@@ -393,10 +427,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       res.writeHead(200, { "content-type": "image/png" });
       return res.end(readFileSync(join(import.meta.dirname, "guest.png")));
     }
+    if (url.pathname === "/__answer") {
+      answers = JSON.parse(body) as TeamAnswers;
+      push();
+      return send(200, answers);
+    }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
-      const at = state.transcript.length * 5;
+      // The last lines come once the pushback's question has left the screen.
+      const at = state.transcript.length * 5 + (step === REPLAY.length ? 120 : 0);
       state = { ...state, transcript: [...state.transcript, ...s.lines.map((l, i) => ({ ...l, at: at + i * 5 }))] };
       state = applyExtraction(state, s.extraction, state.transcript.length);
       push();
@@ -717,7 +757,13 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(202, { status: "researching" });
     }
-    // Typed notes: the real server marks the call's notes as being written, then drafts the page from them.
+    // A recording's words. The file is read as text here: "noise" stands for one that is not audio.
+    if (req.method === "POST" && /^\/orgs\/[^/]+\/bookings\/[^/]+\/audio$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (body === "noise") return send(200, { error: "unreadable", message: "That file could not be read. Use an MP3, M4A, WAV or MP4 file of the call." });
+      return send(200, { transcript: "Speaker 1 0:00\nThanks for your time, Dana.\nSpeaker 2 0:04\nHalf our calls go to voicemail." });
+    }
+    // Typed notes or a transcript: the real server marks the call's notes as being written, then drafts the page from them.
     const typed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/notes$/);
     if (req.method === "POST" && typed) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -726,9 +772,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
       try {
         const at = new Date().toISOString();
+        const given = JSON.parse(body) as { text?: string; transcript?: string; reps?: string[] };
+        const lines = given.transcript ? parseTranscript(given.transcript).map((t) => ({ ...t, rep: given.reps!.includes(t.speaker) })) : null;
         await (await control.openOrgDb(org)).execute({
-          sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, typed, created_at, updated_at) VALUES (?, 'booking', ?, '', 'writing', ?, ?, ?)",
-          args: [`typed-${bookingId}`, bookingId, (JSON.parse(body) as { text: string }).text, at, at],
+          sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, typed, lines, created_at, updated_at) VALUES (?, 'booking', ?, '', 'writing', ?, ?, ?, ?)",
+          args: [`typed-${bookingId}`, bookingId, given.text ?? null, lines && JSON.stringify(lines), at, at],
         });
       } finally {
         control.close();
@@ -848,17 +896,17 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const { blocks, hidden, ...rest } = f.page;
       return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: (f.page.offered || f.page.second) && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
     }
-    const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
+    const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|better|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });
     const callId = m[2]!;
     const action = m[3]!;
-    const rep = action === "live" || action === "live/stream" || action === "math";
+    const rep = action === "live" || action === "live/stream" || action === "math" || action === "better";
     if (rep) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
     } else if (url.searchParams.get("token") !== SCREEN_TOKEN) return send(401, { error: "unauthorized" });
     if (callId !== CALL_ID) return send(404, { error: "not_found" });
-    if (action === "math") {
-      state = { ...state, showMath: (JSON.parse(body) as { show: boolean }).show };
+    if (action === "math" || action === "better") {
+      state = { ...state, [action === "math" ? "showMath" : "showBetter"]: (JSON.parse(body) as { show: boolean }).show };
       push();
       return send(200, prospectView(state));
     }

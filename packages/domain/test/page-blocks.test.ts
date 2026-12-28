@@ -83,6 +83,13 @@ describe('checkBlocks', () => {
     expect(checkBlocks(nothing, evidence({ capacity: null }))).toEqual({})
   })
 
+  it('puts a real example on the page only in the owner’s words, and not twice', () => {
+    const [said] = evidence().owner
+    expect(checkBlocks(nothing, evidence({ capacity: null, example: said!.text })).example).toEqual({ quote: said!.text, source: expect.stringContaining(said!.text) })
+    expect(checkBlocks(nothing, evidence({ capacity: null, example: 'Last Friday we lost a patient' }))).toEqual({})
+    expect(checkBlocks(all, evidence({ example: all.leak!.quote })).example).toBeUndefined()
+  })
+
   it('has no numbers part when no numbers were said', () => {
     const b = checkBlocks(all, evidence({ capacity: null }))
     expect(b.capacity).toBeUndefined()

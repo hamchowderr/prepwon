@@ -123,3 +123,51 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   await owner.close();
   expect(errors).toEqual([]);
 });
+
+test("the owner's contact list joins the audit as counts, and the file goes nowhere", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `List Agency ${Date.now()}`;
+  await signUp(page, `list-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Make The Audit" }).click();
+  await page.getByRole("button", { name: "Change The Audit" }).click();
+  const panel = page.getByRole("dialog", { name: "Change The Audit" });
+  const file = panel.getByLabel("Contact List File");
+  const list = panel.getByRole("region", { name: "The Owner's Contact List" });
+  await file.setInputFiles({ name: "contacts.csv", mimeType: "text/csv", buffer: Buffer.from("Company,City\nRidge,Boise") });
+  await expect(list.getByRole("alert")).toContainText("no email or phone column");
+
+  // 40 old leads, 12 active and 25 past customers over two services, and 6 nobody can sort.
+  const people = (n: number, tags: string) => Array.from({ length: n }, (_, i) => `Pat Doe${i},${tags.replace(/\W/g, "")}${i}@secret.example,555-01${10 + i}-0000,"${tags}",2025-01-15,2025-02-01`);
+  const csv = ["Name,Email,Phone,Tags,Created,Last Contacted", ...people(28, "Roof Repair - Interested"), ...people(12, "Gutters - Interested"), ...people(12, "Roof Repair - Active"), ...people(25, "Gutters - Past"), ...people(6, "Newsletter")].join("\n");
+  const sent: string[] = [];
+  page.on("request", (r) => sent.push(r.postData() ?? ""));
+  await file.setInputFiles({ name: "contacts.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(list.getByLabel("People Counted")).toHaveText("Interested40Active12Past25Unsorted6");
+  await list.scrollIntoViewIfNeeded();
+  await shot(page, "list-panel-1440");
+  await panel.getByRole("button", { name: "Save The Audit" }).click();
+  await expect(panel).toHaveCount(0);
+  expect(sent.join("\n")).toContain('"people":83');
+  expect(sent.join("\n")).not.toMatch(/Pat Doe|secret\.example|555-01/);
+
+  await page.getByRole("button", { name: "Share The Audit" }).click();
+  const link = (await page.getByRole("link", { name: "Open The Audit" }).getAttribute("href"))!;
+  const owner = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await owner.goto(link);
+  const who = owner.getByRole("region", { name: "Who Is In Your Contact List" });
+  await expect(who.getByText("83 people, counted from your export.")).toBeVisible();
+  await expect(who.getByRole("img", { name: "Roof Repair: 28 interested, 12 active, 0 past, 0 unsorted" })).toBeVisible();
+  const book = owner.getByRole("region", { name: "Booking The Job" });
+  await expect(book.getByText("40 people asked over 90 days ago, never bought and got no contact in the last 90 days.")).toBeVisible();
+  await expect(book.getByText("25 people stopped being a customer", { exact: false })).toBeVisible();
+  expect(await owner.content()).not.toMatch(/Pat Doe|secret\.example|555-01/);
+  for (const w of [360, 768, 1440]) {
+    await owner.setViewportSize({ width: w, height: 900 });
+    expect(await sideways(owner), `the list at ${w}px`).toBeLessThanOrEqual(0);
+    await who.scrollIntoViewIfNeeded();
+    if (process.env.SHOTS_DIR) await who.screenshot({ path: `${process.env.SHOTS_DIR}/audit-list-${w}.png` });
+  }
+});

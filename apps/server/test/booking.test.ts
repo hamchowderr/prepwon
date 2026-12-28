@@ -31,7 +31,6 @@ const PLAYBOOK: Playbook = {
   name: 'Residential Roofing',
   values: { leads: 1000, conv: 0.2, tx: 1, sale: 15000, margin: 0.3 },
   lifts: { leads: 0.1, conv: 0.25, tx: 0.05, sale: 0.05, margin: 0.05 },
-  source: 'Test benchmarks',
 };
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -137,7 +136,7 @@ describe('report to the CRM', () => {
     const bookingId = await t.post();
     expect(log.map((l) => l.op)).toEqual(['ensureContact', 'writeOwnFields', 'addNote']);
     expect(log[0]!.args).toEqual(['ada@gmail.com', 'Ada Lee', 'Example Roofing']);
-    expect(log[1]!.args).toEqual(['contact-1', { prepwon_report_status: 'Ready', prepwon_focus: 'Conversion', prepwon_likely_problems: expect.stringContaining('may') }]);
+    expect(log[1]!.args).toEqual(['contact-1', { prepwon_report_status: 'Ready', prepwon_focus: 'Getting Back To Enquiries', prepwon_likely_problems: expect.stringContaining('may') }]);
     const note = log[2]!.args[1] as { title: string; html: string; kind: string };
     expect(note).toMatchObject({ title: 'Prepwon Report', kind: 'note' });
     expect(note.html).toContain('Likely problems to confirm');
@@ -250,8 +249,12 @@ describe('booking workflow', () => {
     expect(content.questions!.slice(2, 4).map((q) => q.ask)).toEqual(content.problems.map((p) => p.ask));
     expect(content.problems.map((p) => p.problem)).not.toContain(content.questions![4]!.why);
     expect(content.talk!.words.length).toBeGreaterThanOrEqual(5);
-    expect(content.focus).toEqual({ lever: 'conv', name: 'Conversion', gain: 225000, playbook: 'Residential Roofing', source: 'Test benchmarks' });
-    expect(content.numbersToAsk.map((n) => n.lever)).toEqual(['leads', 'conv', 'tx', 'sale', 'margin', 'existing', 'stay']);
+    expect(content.focus).toEqual({ lever: 'conv', stage: 'reached', name: 'Getting Back To Enquiries', from: 'problems', playbook: 'Residential Roofing' });
+    expect(content.worksheet!.rows.map((n) => n.key)).toEqual(['leads', 'reached', 'booked', 'showed', 'closed', 'sale', 'tx', 'stay', 'existing', 'margin']);
+    // Its own numbers: 20% of enquiries buy at $15,000.
+    expect(content.worksheet).toMatchObject({ enquiryValue: { low: 3000, high: 3000, basis: 'playbook' }, customerValue: { low: 15000, basis: 'playbook', firstYear: true } });
+    expect(content).not.toHaveProperty('numbersToAsk');
+    expect(JSON.stringify(content)).not.toContain('"gain"');
     expect(JSON.stringify(content)).not.toMatch(/losing|\bbrief\b/i);
 
     const rows = await t.calls();
@@ -281,8 +284,8 @@ describe('booking workflow', () => {
     });
     const { content } = await t.report(await t.post());
     expect(kinds).toEqual([{ siteText: 'Office cleaning' }]);
-    expect(content).toMatchObject({ variant: 'Commercial Cleaning', askFirst: null, focus: { lever: 'conv', gain: null } });
-    expect(content.numbersToAsk.find((n) => n.lever === 'margin')!.usual).toBeNull();
+    expect(content).toMatchObject({ variant: 'Commercial Cleaning', askFirst: null, focus: { lever: 'conv', stage: 'reached' } });
+    expect(content.worksheet!.rows.find((n) => n.key === 'margin')!.usual).toBeNull();
   });
 
   it('saves an incomplete report with a note when research fails, and still schedules the bot', async () => {
@@ -427,10 +430,10 @@ describe('booking workflow', () => {
     expect(requests[0]!.body).toMatchObject({ meeting_url: 'https://meet.google.com/xyz-abcd-efg', join_at: '2026-12-19T16:58:00.000Z' });
   });
 
-  it('has no focus lever without a playbook for the industry', async () => {
+  it('starts where the problems are without a playbook for the industry', async () => {
     const t = await setup({ playbook: null });
     const { content } = await t.report(await t.post());
-    expect(content.focus).toBeNull();
+    expect(content.focus).toMatchObject({ stage: 'reached', from: 'problems', playbook: null });
     expect(content.problems).toHaveLength(2);
   });
 });
@@ -477,13 +480,13 @@ describe('report pieces', () => {
     const kept = verifyProblems(
       {
         problems: [
-          { lever: 'conv', problem: 'Replies may take 2 days.', quote: `“${quote}”`, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', usual: null },
-          { lever: 'leads', problem: 'Replies may be slow.', quote, source: 'https://www.example-roofing.com/contact', ask: 'Who replies?', usual: null },
-          { lever: 'sale', problem: 'Prices may be 30% low.', quote: 'Roof replacement, roof repair and gutter installation', source: 'https://www.example-roofing.com/', ask: 'How do you price?', usual: null },
-          { lever: 'tx', problem: 'Too short.', quote: 'Roof replacement', source: 'https://www.example-roofing.com/', ask: 'Why?', usual: null },
-          { lever: 'leads', problem: 'They may be losing 40 leads.', quote: 'Great roof but it took a week', source: 'https://reviews.example.org/example-roofing', ask: 'How many?', usual: null },
-          { lever: 'tx', problem: 'Repeat work may be low.', quote: 'Fill in the form for a free estimate', source: 'https://www.example-roofing.com/contact', ask: 'Do 2 in 10 customers come back?', usual: null },
-          { lever: 'leads', problem: 'Since 2009 they may rely on referrals.', quote: 'for Springfield homeowners since 2009', source: 'https://www.example-roofing.com/', ask: 'Where do new customers come from?', usual: null },
+          { lever: 'conv', stage: null, problem: 'Replies may take 2 days.', quote: `“${quote}”`, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', usual: null },
+          { lever: 'leads', stage: null, problem: 'Replies may be slow.', quote, source: 'https://www.example-roofing.com/contact', ask: 'Who replies?', usual: null },
+          { lever: 'sale', stage: null, problem: 'Prices may be 30% low.', quote: 'Roof replacement, roof repair and gutter installation', source: 'https://www.example-roofing.com/', ask: 'How do you price?', usual: null },
+          { lever: 'tx', stage: null, problem: 'Too short.', quote: 'Roof replacement', source: 'https://www.example-roofing.com/', ask: 'Why?', usual: null },
+          { lever: 'leads', stage: null, problem: 'They may be losing 40 leads.', quote: 'Great roof but it took a week', source: 'https://reviews.example.org/example-roofing', ask: 'How many?', usual: null },
+          { lever: 'tx', stage: null, problem: 'Repeat work may be low.', quote: 'Fill in the form for a free estimate', source: 'https://www.example-roofing.com/contact', ask: 'Do 2 in 10 customers come back?', usual: null },
+          { lever: 'leads', stage: null, problem: 'Since 2009 they may rely on referrals.', quote: 'for Springfield homeowners since 2009', source: 'https://www.example-roofing.com/', ask: 'Where do new customers come from?', usual: null },
         ],
       },
       recorded.enrichments,
@@ -491,7 +494,13 @@ describe('report pieces', () => {
     // Kept: the first (its number is in its quote) and the last. Dropped: a reused quote, the wrong page,
     // a quote under three words, a loss claim, and a number in the question that its quote lacks.
     expect(kept.map((p) => p.problem)).toEqual(['Replies may take 2 days.', 'Since 2009 they may rely on referrals.']);
-    expect(kept[0]).toEqual({ lever: 'conv', problem: 'Replies may take 2 days.', quote, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', basis: 'business' });
+    // The first finding and a service that answers it make the example to show on the call.
+    const service = { id: 's1', name: 'Speed to Lead', lever: 'conv' as const, price: 1500, templateId: 'speed-to-lead', does: 'Replies to every new enquiry.' };
+    const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: recorded, problems: kept, playbook: PLAYBOOK, services: [service], notes: [] });
+    expect(report.better).toMatchObject({ service: 'Speed to Lead', before: { quote, source: 'https://www.example-roofing.com/contact' }, after: { kind: 'text' } });
+    expect(JSON.stringify(report.better)).not.toContain('1500');
+    expect(buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: recorded, problems: kept, playbook: PLAYBOOK, notes: [] }).better).toBeNull();
+    expect(kept[0]).toEqual({ lever: 'conv', stage: null, problem: 'Replies may take 2 days.', quote, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', basis: 'business' });
   });
 
   it('gives the model the usual problems to look for, and never lists one the research does not back up', () => {
@@ -502,19 +511,23 @@ describe('report pieces', () => {
     expect(prompt).not.toContain('- open-quotes: ');
 
     const p = usual[0]!;
-    const claimed = [{ lever: 'tx' as const, problem: p.problem, quote: 'we are always hiring cleaners', source: 'https://b.co/', ask: p.ask, usual: p.id }];
+    const claimed = [{ lever: 'tx' as const, stage: null, problem: p.problem, quote: 'we are always hiring cleaners', source: 'https://b.co/', ask: p.ask, usual: p.id }];
     expect(verifyProblems({ problems: claimed }, recorded.enrichments, usual)).toEqual([]);
 
     const industry = matchIndustry('house cleaning');
     const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, industry, notes: [] });
     expect(report.problems).toEqual([]);
     expect(report.questions!.map((q) => q.from)).toEqual(['limit', 'usual', 'usual', 'usual', 'usual']);
+    expect(report.pushbacks).toContainEqual({ kind: 'cheaper', why: 'What puts owners in this industry off: Being told to replace their scheduling software.' });
   });
 
   it('builds a report with no research as empty and incomplete in its parts', () => {
     const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, notes: ['x'] });
     expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
     expect(report).not.toHaveProperty('questions');
+    // Every report asks who else has a say, whatever the research found.
+    expect(report.pushbacks).toHaveLength(3);
+    expect(report.whoElse?.ask).toBe('Besides you, who else has a say in a decision like this?');
   });
 
   it('estimates past customers from the years in business and the playbook, and leaves the estimate out without either', () => {
@@ -532,7 +545,7 @@ describe('report pieces', () => {
         playbook,
         notes: [],
       });
-    const roofing: Playbook = { name: 'Roofing', values: { leads: 600, conv: 0.2, tx: 1, sale: 9000, margin: 0.3 }, source: 'Published figures' };
+    const roofing: Playbook = { name: 'Roofing', values: { leads: 600, conv: 0.2, tx: 1, sale: 9000, margin: 0.3 } };
     const age = (r: Report) => r.facts.find((f) => f.field === 'years_in_business')!.value;
 
     // 14 years of 120 customers a year, and half that.
