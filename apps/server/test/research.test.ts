@@ -61,7 +61,11 @@ describe('report research', () => {
     expect(steps).toEqual(['read', 'answer', 'rankings']);
 
     expect(r.company).toEqual({ companyName: 'Example Roofing', domain: 'example-roofing.com', website: HOME, description: 'Roof repair and replacement in Springfield.', confidence: 0.8 });
-    expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'rating', 'reply_speed', 'map_pack']);
+    expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'years_in_business', 'rating', 'reply_speed', 'map_pack']);
+    // The page gives the start year; this run is on today's date.
+    const years = new Date().getUTCFullYear() - 2009;
+    expect(r.enrichments.years_in_business!.value).toEqual([`${years} years in business, since 2009 (example-roofing.com)`]);
+    expect(r.yearsInBusiness).toBe(years);
     // The site's own words travel with the research, to tell which kind of business it is.
     expect(r.siteText).toContain('Roof replacement, roof repair and gutter installation.');
     // A new site item found on the right page, and one not found with the model's question.

@@ -50,9 +50,18 @@
     "adstransparency-google-com ad-transparency/search_advertisers": { "advertisers": [] },
     "bbb-business-profiles-ratings-complaint businesses/search": {
       "results": [
-        { "name": "Example Roofing LLC", "rating": "A+", "accredited": true, "city": "Springfield", "state": "IL", "url": "https://www.bbb.org/us/il/springfield/profile/roofing-contractors/example-roofing-0001" },
+        { "bbb_id": "0001", "business_id": "90001", "name": "Example Roofing LLC", "rating": "A+", "accredited": true, "city": "Springfield", "state": "IL", "url": "https://www.bbb.org/us/il/springfield/profile/roofing-contractors/example-roofing-0001" },
         { "name": "Springfield Gutter Co", "rating": "B", "accredited": false, "city": "Springfield", "state": "IL", "url": "https://www.bbb.org/us/il/springfield/profile/gutters/springfield-gutter-0002" }
       ]
+    },
+    "bbb-business-profiles-ratings-complaint businesses/profile": {
+      "bbb_id": "0001",
+      "business_id": "90001",
+      "name": "Example Roofing LLC",
+      "profile_url": "https://www.bbb.org/us/il/springfield/profile/roofing-contractors/example-roofing-0001",
+      "website": "https://www.example-roofing.com/",
+      "dates": { "bbb_file_opened": "2014-03-02", "business_started": "2012-05-01", "business_started_locally": "2012-05-01", "incorporated": "2013-01-08", "new_owner": null },
+      "years_in_business": 14
     }
   },
   "search": [

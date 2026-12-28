@@ -91,6 +91,20 @@ export function customerValue({ sale, purchasesPerYear, years }: { sale: number;
   return sale * purchasesPerYear * years
 }
 
+/**
+ * How many customers a business has had, as a range: the years it has run times
+ * the customers it wins a year now, and half of that, because most businesses
+ * won fewer when they were younger. An estimate until the owner counts them.
+ * Null for a first year or with no customers a year.
+ */
+export function pastCustomers({ years, customersPerYear }: { years: number; customersPerYear: number }): { low: number; high: number } | null {
+  if (!(years > 0 && customersPerYear > 0)) return null
+  // Two digits: more would claim to know the list.
+  const about = (n: number) => Number(n.toPrecision(2))
+  const all = years * customersPerYear
+  return { low: about(all / 2), high: about(all) }
+}
+
 /** Share of a list that buys again: cold is old leads, warm is open quotes and past customers. */
 export const LIST_RATES = { cold: [0.002, 0.005, 0.01, 0.02], warm: [0.03, 0.06, 0.1] } as const
 export type ListType = keyof typeof LIST_RATES

@@ -54,6 +54,14 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     ask: 'Which areas do you serve?',
   },
   {
+    name: 'years_in_business',
+    displayName: 'Years In Business',
+    description: 'How long the business has run, from its BBB profile, its own pages or its oldest Google review',
+    type: 'array',
+    ask: 'How long have you been in business?',
+    measured: true,
+  },
+  {
     name: 'how_customers_buy',
     displayName: 'How Customers Buy',
     description:
