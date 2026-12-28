@@ -27,13 +27,13 @@ export function nextOffers(deps: LaterDeps): DailyCheck {
     if (!rows.length) return [];
     const services = (await db.execute('SELECT id, name, does, lever, price, monthly FROM services')).rows as unknown as (ServiceOption & { does: string })[];
     const store = followUpStore(db, deps.files, orgId);
-    /** Everything on the pages of every deal won with this person. */
+    /** Everything on the pages of every deal won with this person: both ways to start when they never picked one. */
     const boughtBy = async (id: string, email: unknown) => {
       const wins = await db.execute({
         sql: `SELECT b.id FROM bookings b JOIN deals d ON d.booking_id = b.id AND d.stage = 'won' WHERE b.id = ? OR lower(b.prospect_email) = lower(?)`,
         args: [id, typeof email === 'string' ? email : null],
       });
-      return (await Promise.all(wins.rows.map((w) => store.read(String(w.id))))).flatMap((f) => (f?.status === 'published' ? f.page.lines : []));
+      return (await Promise.all(wins.rows.map((w) => store.read(String(w.id))))).flatMap((f) => (f?.status === 'published' ? [...f.page.lines, ...(f.page.second?.lines ?? [])] : []));
     };
     const due = await Promise.all(
       rows.map(async (r) => {

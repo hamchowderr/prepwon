@@ -1,10 +1,11 @@
 "use client";
 
-import { type BlockKey, type PriceLine, type PricedService, amountsText, lineText, trialText, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { type BlockKey, type PriceLine, type PricedService, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
 import { LocalTime } from "@/components/app/local-time";
+import { OptionName, pickedFrom, PriceList, ServicePicker } from "@/components/app/follow-up-services";
 import { SidePanel } from "@/components/app/side-panel";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Switch } from "@/components/ui/switch";
@@ -14,10 +15,7 @@ import { cn } from "@/lib/utils";
 const field =
   "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
 
-type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; trialIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null };
-
-/** The list with `id` in it or not, the rest in place. */
-const withId = (ids: string[], id: string, on: boolean) => [...ids.filter((x) => x !== id), ...(on ? [id] : [])];
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; trialIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null; second: { names: [string, string]; serviceIds: string[]; trialIds: string[]; payUrl: string } | null };
 
 const trialIds = (lines: PriceLine[]) => lines.flatMap((l) => (l.trial ? [l.serviceId] : []));
 
@@ -29,6 +27,7 @@ function toDraft(f: FollowUp): Draft {
     sections,
     serviceIds: f.page.lines.map((l) => l.serviceId),
     trialIds: trialIds(f.page.lines),
+    second: f.page.second ? { names: f.page.second.names, serviceIds: f.page.second.lines.map((l) => l.serviceId), trialIds: trialIds(f.page.second.lines), payUrl: f.page.second.payUrl ?? "" } : null,
     payUrl: f.pay?.source === "rep" ? f.pay.url : "",
     hidden: f.page.hidden ?? [],
     email: f.email && { subject: f.email.subject, body: f.email.body },
@@ -60,20 +59,6 @@ function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) 
       </a>{" "}
       and Prepwon makes one for you.
     </p>
-  );
-}
-
-function PriceList({ services }: { services: PricedService[] }) {
-  if (services.length === 0) return <p className="m-0 mt-1 text-sm text-pw-ink2">None chosen.</p>;
-  return (
-    <ul className="m-0 mt-1 grid w-fit max-w-full list-none grid-cols-[minmax(0,auto)_auto] gap-x-6 gap-y-1 p-0 text-sm">
-      {services.map((s) => (
-        <li key={s.id} className="col-span-2 grid grid-cols-subgrid">
-          <span className="text-pw-ink">{s.name}</span>
-          <span className="text-right text-pw-ink2 tabular-nums">{lineText(s, "No Price Set")}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -115,6 +100,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
       serviceIds: draft.serviceIds,
       trialIds: draft.trialIds,
       payUrl: draft.payUrl.trim(),
+      second: draft.second && { ...draft.second, payUrl: draft.second.payUrl.trim() },
       hidden: draft.hidden,
       ...(draft.email && { email: draft.email }),
     };
@@ -136,7 +122,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
   const status = !f ? null : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.opens > 0 ? <Chip tone="good">Opened</Chip> : f.status === "published" ? <Chip tone="accent">Link Live</Chip> : <Chip>Draft</Chip>;
   const live = f?.status === "published";
   const unsaved = !!f && !!draft && JSON.stringify(draft) !== JSON.stringify(toDraft(f));
-  const chosen = draft ? services.filter((s) => draft.serviceIds.includes(s.id)).map((s) => (draft.trialIds.includes(s.id) ? s : { ...s, trial: null })) : [];
+  const setSecond = (change: Partial<NonNullable<Draft["second"]>>) => setDraft((d) => d && d.second && { ...d, second: { ...d.second, ...change } });
   const problem = error && <p className="m-0 w-full text-sm font-semibold text-pw-warn">{error}</p>;
   const saveButton = (onClick: () => unknown, label = live ? "Update The Page" : "Save Changes") => (
     <button type="button" onClick={onClick} disabled={busy !== null} className={secondaryAction}>
@@ -172,7 +158,8 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
             <p className="m-0 text-sm text-pw-ink2">
               {f.acceptedAt ? (
                 <>
-                  Accepted by {f.acceptedName} on <LocalTime iso={f.acceptedAt} />.
+                  Accepted by {f.acceptedName} on <LocalTime iso={f.acceptedAt} />
+                  {f.page.picked && `: ${f.page.picked}`}.
                 </>
               ) : f.opens > 0 && f.lastOpenedAt ? (
                 <>
@@ -188,7 +175,14 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
               <h3 id={`${id}-chosen`} className="m-0 text-sm font-bold text-pw-ink">
                 Services On The Page
               </h3>
-              <PriceList services={chosen} />
+              {draft.second && <p className="m-0 mt-1 text-sm font-semibold text-pw-ink2">{draft.second.names[0]}</p>}
+              <PriceList services={pickedFrom(services, draft)} />
+              {draft.second && (
+                <>
+                  <p className="m-0 mt-2 text-sm font-semibold text-pw-ink2">{draft.second.names[1]}</p>
+                  <PriceList services={pickedFrom(services, draft.second)} />
+                </>
+              )}
             </section>
             {/* Rows of two, or one of three where it fits; an odd last button takes the whole row, so none is left beside a gap. */}
             <div className={cn("mt-auto grid w-fit grid-cols-2 gap-2 [&>:last-child:nth-child(odd)]:col-span-2", !live && !unsaved && "@md:grid-cols-3 @md:[&>:last-child:nth-child(odd)]:col-span-1")}>
@@ -225,44 +219,10 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
                   </>
                 }
               >
-                <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-                  <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Services And Prices</legend>
-                  {services.length === 0 && <p className="m-0 text-sm text-pw-ink2">Add your services and prices on the Playbooks screen to list them here.</p>}
-                  {services.map((s) => (
-                    <div key={s.id} className="border-t border-pw-line first-of-type:border-t-0">
-                      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1">
-                        <span className="flex min-w-0 items-center gap-3">
-                          <input
-                            type="checkbox"
-                            checked={draft.serviceIds.includes(s.id)}
-                            onChange={(e) =>
-                              setDraft({
-                                ...draft,
-                                serviceIds: withId(draft.serviceIds, s.id, e.target.checked),
-                                // Its trial comes with it; the switch below takes it off again.
-                                trialIds: withId(draft.trialIds, s.id, e.target.checked && !!s.trial),
-                              })
-                            }
-                            className="size-4 flex-none accent-[var(--pw-accent)]"
-                          />
-                          <span className="truncate text-sm text-pw-ink">{s.name}</span>
-                        </span>
-                        <span className="flex-none text-sm text-pw-ink2 tabular-nums">{amountsText(s, "No Price Set")}</span>
-                      </label>
-                      {s.trial && draft.serviceIds.includes(s.id) && (
-                        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 pb-1 pl-7 text-sm text-pw-ink">
-                          <span>Offer The Trial, {trialText(s.trial)}</span>
-                          <Switch
-                            checked={draft.trialIds.includes(s.id)}
-                            onCheckedChange={(on) => setDraft({ ...draft, trialIds: withId(draft.trialIds, s.id, on) })}
-                            aria-label={`Offer the trial of ${s.name}`}
-                            className="flex-none"
-                          />
-                        </label>
-                      )}
-                    </div>
-                  ))}
-                </fieldset>
+                {draft.second && (
+                  <OptionName id={`${id}-first`} label="First Way To Start" value={draft.second.names[0]} onChange={(first) => setSecond({ names: [first, draft.second!.names[1]] })} />
+                )}
+                <ServicePicker legend="Services And Prices" services={services} value={draft} onChange={(picked) => setDraft({ ...draft, ...picked })} />
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor={`${id}-pay`} className="text-sm font-bold text-pw-ink">
                     {state?.stripe === "connected" ? "Your Own Pay Link (Optional)" : "Pay Link"}
@@ -278,6 +238,38 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
                     className={cn(field, "min-h-11")}
                   />
                 </div>
+                {draft.second ? (
+                  <section aria-label="Second Way To Start" className="flex flex-col gap-4 rounded-pw-10 border border-pw-line p-4">
+                    <OptionName id={`${id}-second`} label="Second Way To Start" value={draft.second.names[1]} onChange={(second) => setSecond({ names: [draft.second!.names[0], second] })} />
+                    <ServicePicker legend="Services And Prices" services={services} value={draft.second} onChange={setSecond} />
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor={`${id}-pay-second`} className="text-sm font-bold text-pw-ink">
+                        Pay Link For This One (Optional)
+                      </label>
+                      <input
+                        id={`${id}-pay-second`}
+                        type="url"
+                        inputMode="url"
+                        placeholder="https://"
+                        value={draft.second.payUrl}
+                        onChange={(e) => setSecond({ payUrl: e.target.value })}
+                        className={cn(field, "min-h-11")}
+                      />
+                      {state?.stripe === "connected" && <p className="m-0 text-sm text-pw-ink2">Left empty, Prepwon makes a Stripe pay link for the one they pick.</p>}
+                    </div>
+                    <button type="button" className={cn(secondaryAction, "self-start")} onClick={() => setDraft({ ...draft, second: null })}>
+                      Remove The Second Way
+                    </button>
+                  </section>
+                ) : (
+                  !f.acceptedAt &&
+                  f.page.blocks &&
+                  services.length > 1 && (
+                    <button type="button" className={cn(secondaryAction, "self-start")} onClick={() => setDraft({ ...draft, second: { names: ["Start Small", "Full Plan"], serviceIds: [], trialIds: [], payUrl: "" } })}>
+                      Add A Second Way To Start
+                    </button>
+                  )
+                )}
                 {/* Closed at first: most pages need only their services and pay link looked at. */}
                 <Accordion type="single" collapsible className="rounded-pw-10 border border-pw-line">
                   <AccordionItem value="edit">

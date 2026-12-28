@@ -28,13 +28,14 @@ async function setup() {
   const run = (now = NOW) => runDailyChecks({ control, notify: notices.add, checks: [nextOffers(deps)], now: () => now });
 
   /** A client whose first call confirmed missed calls and quiet quotes. */
-  const win = async (id: string, bought: Id[], { at = LONG_AGO, stage = 'won', email = `${id}@ridge.example`, confirmed = true, shared = true } = {}) => {
+  const win = async (id: string, bought: Id[], { at = LONG_AGO, stage = 'won', email = `${id}@ridge.example`, confirmed = true, shared = true, or = [] as Id[] } = {}) => {
     await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES (?, 'x', ?, ?, '2026-11-10T15:00:00Z')", args: [id, JSON.stringify({ prospectName: 'Dana Ortiz' }), email] });
     const found = confirmed ? { rep: 'What happens?', owner: 'It dies in my truck.' } : null;
     const review = { repPercent: 40, numbers: [], nextStep: null, pushbacks: [], problems: [{ lever: 'leads', text: 'Calls go unanswered.', question: 'q', found }, { lever: 'conv', text: 'Quotes go quiet.', question: 'q', found }, { lever: 'tx', text: 'Past customers are not called.', question: 'q', found: null }] };
     await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, user_id, bot_id, status, review, created_at, updated_at) VALUES (?, 'booking', ?, ?, 'bot', 'ready', ?, 'x', 'x')", args: [`n-${id}`, id, userId, JSON.stringify(review)] });
-    const lines = bought.map((b) => ({ serviceId: b, name: SERVICES.find((s) => s[0] === b)![1], price: 1 }));
-    await followUpStore(db, deps.files, org.id).save(id, { version: 1, headline: 'Plan', intro: '', sections: [], lines, total: 1, from: 'Acme Automation', to: { name: 'Dana Ortiz', company: 'Ridge Roofing Co' } });
+    const linesOf = (ids: Id[]) => ids.map((b) => ({ serviceId: b, name: SERVICES.find((s) => s[0] === b)![1], price: 1 }));
+    const second = or.length ? { second: { names: ['Start Small', 'Full Plan'] as [string, string], lines: linesOf(or), total: 1 } } : {};
+    await followUpStore(db, deps.files, org.id).save(id, { version: 1, headline: 'Plan', intro: '', sections: [], lines: linesOf(bought), total: 1, ...second, from: 'Acme Automation', to: { name: 'Dana Ortiz', company: 'Ridge Roofing Co' } });
     if (shared) await db.execute({ sql: "UPDATE follow_ups SET status = 'published', published_at = ? WHERE booking_id = ?", args: [at, id] });
     await db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", args: [id, stage, userId, at, at] });
   };
@@ -76,6 +77,13 @@ describe('the next offer', () => {
     await win('all', ['text', 'quotes']);
     await win('quiet', ['text'], { confirmed: false });
     expect(await run()).toBe(0);
+  });
+
+  it('never suggests what was in either way to start when the rep closed the deal without a pick', async () => {
+    const { run, win, offers } = await setup();
+    await win('bk1', ['text'], { or: ['text', 'quotes'] });
+    expect(await run()).toBe(0);
+    expect(await offers()).toEqual([]);
   });
 
   it('never suggests what the client bought in another deal', async () => {

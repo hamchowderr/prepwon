@@ -232,6 +232,56 @@ test("the Stripe link charges both prices, and the rep and the prospect see them
   await p.context().close();
 });
 
+test("with two ways to start, the prospect picks one and pays only for that", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Two Ways Agency ${Date.now()}`;
+  await signUp(page, `two-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/connections?open=stripe`);
+  await page.getByRole("button", { name: /Connect Stripe/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("button", { name: "Add A Second Way To Start" }).click();
+  const second = page.getByRole("region", { name: "Second Way To Start" });
+  await second.getByRole("checkbox", { name: "Missed-Call Text Back" }).check();
+  await second.getByRole("checkbox", { name: "Review Requests" }).check();
+  await second.scrollIntoViewIfNeeded();
+  await shot(page, "two-ways-rep");
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+
+  for (const width of [1280, 360]) {
+    const p = await visit(browser, link, width);
+    const small = p.getByRole("region", { name: "Start Small" });
+    const full = p.getByRole("region", { name: "Full Plan" });
+    await expect(small).toContainText("$1,500Once$197Every month");
+    await expect(full).toContainText("$2,400Once$197Every month");
+    await expect(p.getByText("Pick one of the two ways to start above.")).toBeVisible();
+    await p.getByLabel("Your Name").fill("Dana Ortiz");
+    await expect(p.getByRole("button", { name: "Accept The Plan" })).toBeDisabled();
+    expect(await sideways(p)).toBeLessThanOrEqual(0);
+    await full.scrollIntoViewIfNeeded();
+    await shot(p, `two-ways-${width}`);
+    if (width === 360) {
+      await full.getByRole("link", { name: "Start With This" }).click();
+      await expect(full.getByRole("link", { name: "You Picked This" })).toHaveCount(1);
+      await p.getByRole("button", { name: "Accept The Plan" }).click();
+      await expect(p.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://buy.stripe.example/2400-197");
+      await p.reload();
+      await expect(p.getByRole("region", { name: "Start Small" })).toHaveCount(0);
+      await expect(p.getByText("Full Plan").first()).toBeVisible();
+      await expect(p.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://buy.stripe.example/2400-197");
+    }
+    await p.context().close();
+  }
+  await page.reload();
+  await expect(page.getByLabel("After The Call").getByText("Full Plan")).toBeVisible();
+});
+
 test("a trial shows its length and terms, charges its own price, and can be taken off the page", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const company = `Trial Agency ${Date.now()}`;
