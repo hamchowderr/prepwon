@@ -24,6 +24,8 @@ export interface LiveContext {
   estimates: UsualValues | null;
   /** Minutes left of the booked time now; null when the calendar gave no end. */
   left: () => number | null;
+  /** Years in business, from the booking's report. */
+  years: number | null;
 }
 
 export interface LiveDeps {
@@ -235,20 +237,22 @@ export function liveCalls(deps: LiveDeps) {
     async context(orgId: string, callId: string, ref: LiveCallRef): Promise<LiveContext> {
       const endsAt = await endOf(orgId, callId, ref);
       const left = () => minutesLeft(endsAt, now());
-      if (!deps.findPlaybook) return { offers: [], estimates: null, left };
+      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null, left };
       let industry: string | null = null;
       let variant: string | null = null;
+      let years: number | null = null;
       if (ref.bookingId) {
         const report = await reportOf(orgId, ref.bookingId);
         industry = report?.industry ?? null;
         variant = report?.variant ?? null;
+        years = report?.yearsInBusiness ?? null;
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
       const offers: Offer[] = services.flatMap((sv) =>
         sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null, left };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, left };
     },
   };
 }
