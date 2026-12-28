@@ -524,4 +524,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     PRIMARY KEY (booking_id, kind)
   )`,
+  // The service a next offer is for.
+  'ALTER TABLE later_emails ADD COLUMN about TEXT',
 ];

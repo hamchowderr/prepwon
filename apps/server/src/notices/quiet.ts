@@ -1,8 +1,7 @@
-import type { Report } from '@prepwon/domain';
-
 import { draftLaterEmail, type LaterDeps } from '../followup/later.ts';
 import { followUpStore } from '../followup/store.ts';
 import type { DailyCheck } from './daily.ts';
+import { companyOf, holderOf } from './deal.ts';
 
 /** A page this many days old with no accept has gone quiet. */
 const PAGE_DAYS = 5;
@@ -29,9 +28,8 @@ export function quietDeals(deps: LaterDeps): DailyCheck {
         const id = String(r.id);
         const day = typeof r.next_at === 'string' ? r.next_at : null;
         const step = typeof r.next_step === 'string' ? r.next_step : null;
-        const company = (typeof r.report === 'string' && (JSON.parse(r.report) as Partial<Report>).company?.name) || (JSON.parse(String(r.payload)) as { prospectName?: string }).prospectName || String(r.prospect_email ?? 'A prospect');
-        const holder = typeof r.updated_by === 'string' && r.updated_by !== 'prospect' ? r.updated_by : null;
-        const userId = holder ?? (await followUpStore(db, deps.files, orgId).rep(id));
+        const company = companyOf(r);
+        const userId = await holderOf(r.updated_by, () => followUpStore(db, deps.files, orgId).rep(id));
         return {
           key: day ? `quiet:${id}:${day}` : `quiet:${id}:page`,
           userId,

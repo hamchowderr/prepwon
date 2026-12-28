@@ -14,7 +14,7 @@ import { pageLink, signerName } from './write-email.ts';
  * from their own mail. Prepwon does not send it. One is kept for each booking
  * and kind; a newer one replaces it.
  */
-export type LaterKind = 'quiet';
+type LaterKind = 'quiet' | 'next_offer';
 
 const laterEmailSchema = z.object({
   subject: z.string().describe('A short subject line about what they said, no more than 8 words'),
@@ -34,6 +34,9 @@ Rules:
 - Never promise a result or say what they will gain.
 - Never blame them for not answering, and never write "just checking in".
 - When the prompt gives a page link, put it exactly as ${LINK} on its own line. Never invent a URL.`;
+
+/** With services to pick from, the model says which one the email is about. */
+const offerEmailSchema = laterEmailSchema.extend({ service: z.number().int().describe('The number of the listed service that best solves the problem') });
 
 export const laterEmailAgent = new Agent({
   id: 'later-email',
@@ -67,6 +70,8 @@ export interface LaterDeps {
 
 export interface LaterEmail {
   kind: LaterKind;
+  /** Services the email may be about. The model picks the best fit; the first stands when it fails. */
+  services?: { name: string; does: string }[];
   /** What the email is for, told to the model. */
   task: string;
   /** What it says when the model cannot write one. */
@@ -76,23 +81,27 @@ export interface LaterEmail {
 }
 
 /** Drafts the email from the call and saves it. When the model fails or the org has no allowance left, a plain one is saved. */
-export async function draftLaterEmail({ control, files, emailAgent, secret, appUrl, metered = (_, fn) => fn() }: LaterDeps, db: Client, orgId: string, bookingId: string, { kind, task, plain, userId }: LaterEmail): Promise<void> {
+export async function draftLaterEmail({ control, files, emailAgent, secret, appUrl, metered = (_, fn) => fn() }: LaterDeps, db: Client, orgId: string, bookingId: string, { kind, services, task, plain, userId }: LaterEmail): Promise<void> {
   const store = followUpStore(db, files, orgId);
   const [input, f, org, signer] = await Promise.all([store.input(bookingId), store.read(bookingId), control.getOrg(orgId), signerName(control, userId)]);
   if (!input) throw new Error(`No booking ${bookingId}`);
   const agency = org?.name ?? '';
   const rep = signer ?? agency;
-  const url = f?.status === 'published' ? pageLink({ secret, appUrl }, orgId, bookingId) : null;
+  // A client already has the page; it lists what they bought.
+  const url = kind === 'quiet' && f?.status === 'published' ? pageLink({ secret, appUrl }, orgId, bookingId) : null;
   const first = firstName(input.prospect.name);
 
   const said = input.call?.transcript.length ? input.call.transcript.map((l) => `${l.rep ? 'Rep' : 'Owner'}: ${l.text}`).join('\n') : (input.transcript ?? input.typed);
-  const parts = [`Later email. Rep: ${fenced(rep)} at ${fenced(agency)}`, `Owner: ${fenced(input.prospect.name)} of ${fenced(input.prospect.company)}`, `Task: ${task}`, url ? `Page link: ${LINK}` : 'There is no page to link to.'];
+  const parts = [`Later email. Rep: ${fenced(rep)} at ${fenced(agency)}`, `Owner: ${fenced(input.prospect.name)} of ${fenced(input.prospect.company)}`, `Task: ${fenced(task)}`, url ? `Page link: ${LINK}` : 'There is no page to link to.'];
   if (input.notes) parts.push(`<notes>\n${fenced(JSON.stringify({ goal: input.notes.goal, problems: input.notes.problems, openQuestions: input.notes.openQuestions }))}\n</notes>`);
   if (said) parts.push(`<call>\n${fenced(said.slice(-12_000))}\n</call>`);
   if (f) parts.push(`<page>\n${f.page.sections.map((s) => `${s.heading}: ${fenced(s.body)}`).join('\n')}\n</page>`);
   if (f?.email) parts.push(`<last-email>\n${fenced(f.email.body)}\n</last-email>`);
 
-  const written = await metered(orgId, async () => laterEmailSchema.parse((await emailAgent.generate(parts.join('\n\n'), { structuredOutput: { schema: laterEmailSchema } })).object)).catch((error: unknown) => {
+  if (services) parts.push(`<services>\n${services.map((s, i) => `${i} ${fenced(s.name)}: ${fenced(s.does)}`).join('\n')}\n</services>`);
+
+  const schema = services ? offerEmailSchema : laterEmailSchema;
+  const written = await metered(orgId, async () => schema.parse((await emailAgent.generate(parts.join('\n\n'), { structuredOutput: { schema } })).object)).catch((error: unknown) => {
     console.warn(`[LATER EMAIL] plain draft for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
     return null;
   });
@@ -105,12 +114,13 @@ export async function draftLaterEmail({ control, files, emailAgent, secret, appU
   };
   // A greeting and a name are no email: so much was taken out that the plain one says more.
   const model = written && build(written.body);
-  const usable = model && model.join(' ').replace(LINK, '').split(/\s+/).length >= 15;
+  const picked = written && 'service' in written ? services?.[written.service as number] : undefined;
+  const usable = model && (!services || picked) && model.join(' ').replace(LINK, '').split(/\s+/).length >= 15;
   const paragraphs = usable ? model : build(`${plain.body}\n\n${rep}`);
   const subject = (usable && cleanEmail(written.subject.replace(/[\r\n]+/g, ' '))[0]?.slice(0, 120)) || plain.subject;
   await db.execute({
-    sql: `INSERT INTO later_emails (booking_id, kind, subject, body, created_at) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT (booking_id, kind) DO UPDATE SET subject = excluded.subject, body = excluded.body, created_at = excluded.created_at`,
-    args: [bookingId, kind, subject, paragraphs.join('\n\n').replaceAll(LINK, url ?? '').slice(0, 4000), new Date().toISOString()],
+    sql: `INSERT INTO later_emails (booking_id, kind, about, subject, body, created_at) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (booking_id, kind) DO UPDATE SET about = excluded.about, subject = excluded.subject, body = excluded.body, created_at = excluded.created_at`,
+    args: [bookingId, kind, (usable ? picked : services?.[0])?.name ?? null, subject, paragraphs.join('\n\n').replaceAll(LINK, url ?? '').slice(0, 4000), new Date().toISOString()],
   });
 }
