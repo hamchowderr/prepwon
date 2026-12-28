@@ -11,6 +11,8 @@ import {
   type AuditStage,
   amountsText,
   type PageLook,
+  PEOPLE_MEANS,
+  PEOPLE_STAGES,
   periodText,
   wonBack,
 } from "@prepwon/domain";
@@ -124,6 +126,63 @@ function Findings({ findings }: { findings: AuditFinding[] }) {
   });
 }
 
+const PEOPLE_LOOK = { interested: "bg-hot", active: "bg-brand", past: "bg-brand/45", unsorted: "bg-white border-2 border-dashed border-foreground/40" } as const;
+
+/** One bar of people by where they stand, as wide as its part of the largest one. */
+function PeopleBar({ stages, of, label, tall = false }: { stages: NonNullable<Page["list"]>["stages"]; of: number; label: string; tall?: boolean }) {
+  return (
+    <div role="img" aria-label={label} className={cn("flex w-full gap-1", tall ? "h-16 md:h-20" : "h-8")}>
+      {PEOPLE_STAGES.filter((s) => stages[s] > 0).map((s) => (
+        <span key={s} style={{ width: `${(stages[s] / of) * 100}%` }} className={cn("min-w-1 rounded-lg", PEOPLE_LOOK[s])} />
+      ))}
+    </div>
+  );
+}
+
+/** Who is in the owner's contact list: everyone in one bar, then each service. */
+function People({ list }: { list: NonNullable<Page["list"]> }) {
+  const all = PEOPLE_STAGES.map((s) => ({ s, n: list.stages[s] }));
+  const size = (x: NonNullable<Page["list"]>["stages"]) => PEOPLE_STAGES.reduce((n, s) => n + x[s], 0);
+  const most = Math.max(1, ...list.services.map(size));
+  const n = (x: number) => x.toLocaleString("en-US");
+  const words = (x: NonNullable<Page["list"]>["stages"]) => PEOPLE_STAGES.map((s) => `${n(x[s])} ${PEOPLE_MEANS[s].name.toLowerCase()}`).join(", ");
+  return (
+    <section aria-label="Who Is In Your Contact List">
+      <H>Who Is In Your Contact List</H>
+      <p className="mt-3 mb-6 text-lg text-muted-foreground">
+        {n(list.people)} {list.people === 1 ? "person" : "people"}, counted from your export.
+      </p>
+      <PeopleBar stages={list.stages} of={Math.max(1, list.people)} label={words(list.stages)} tall />
+      <dl className="mt-5 mb-0 grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-4">
+        {all.map(({ s, n: people }) => (
+          <div key={s} className="min-w-0">
+            <dt className="flex items-center gap-2 font-bold">
+              <span aria-hidden="true" className={cn("size-4 flex-none rounded", PEOPLE_LOOK[s])} />
+              {PEOPLE_MEANS[s].name}
+            </dt>
+            <dd className="m-0">
+              <strong className="block text-4xl leading-tight font-extrabold tracking-tight tabular-nums">{n(people)}</strong>
+              <span className="text-muted-foreground">{PEOPLE_MEANS[s].means}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {list.services.length > 0 && (
+        <ul aria-label="By Service" className="mt-8 mb-0 grid list-none grid-cols-1 gap-4 p-0">
+          {list.services.map((s) => (
+            <li key={s.name} className="grid min-w-0 gap-1.5 md:grid-cols-[14rem_1fr] md:items-center md:gap-6">
+              <span className="min-w-0 font-bold [overflow-wrap:anywhere]">
+                {s.name} <span className="font-normal text-muted-foreground tabular-nums">{n(size(s))}</span>
+              </span>
+              <PeopleBar stages={s} of={most} label={`${s.name}: ${words(s)}`} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** Every call in their log, the missed ones outlined and filled as the slider wins them back. */
 function CallsPicture({ calls, won }: { calls: AuditCalls; won: number }) {
   const { total, missed, period } = calls;
@@ -180,11 +239,11 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
   const stages = AUDIT_STAGES.map((stage) => ({ stage, name: AUDIT_STAGE_NAMES[stage], findings: page.findings.filter((f) => f.stage === stage) }));
   const shown = stages.filter((s) => s.findings.length > 0);
   const costs = page.findings.filter((f) => f.cost).length;
-  const { calls, compare, fix, fee } = page;
+  const { calls, compare, list, fix, fee } = page;
   const [won, setWon] = useState(() => (calls ? Math.max(1, Math.round(calls.missed * 0.3)) : 0));
   const covers = fixCovers(page, won);
   // Tinted and plain bands take turns, whichever of them are there.
-  const first = compare.length ? 1 : 0;
+  const first = (compare.length ? 1 : 0) + (list ? 1 : 0);
   const tint = (i: number) => (i % 2 ? "" : "bg-tint");
   return (
     <main id="main">
@@ -250,6 +309,12 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
             <H>How You Compare</H>
             <Scales rows={compare.map(fromAudit)} wide />
           </section>
+        </Band>
+      )}
+
+      {list && (
+        <Band className={tint(first - 1)}>
+          <People list={list} />
         </Band>
       )}
 

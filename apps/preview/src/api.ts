@@ -134,6 +134,11 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
         accounts.has(`${orgId}:payments`) ? { create: async ({ bookingId }) => ({ id: `pay-${bookingId}`, url: connectUrl('Stripe Checkout', `${publicUrl}/`) }), deactivate: async () => {} } : null,
       startAfterCall: afterCall,
       callReader,
+      // Any file added is "heard" as the first example business's call.
+      transcribe: async () => {
+        const [first, ...rest] = callScript(BUSINESSES[0]!, 'Speaker 1');
+        return { turns: [first!, ...rest].map((l) => ({ speaker: l.speaker === first!.speaker ? 'Speaker 1' : 'Speaker 2', text: l.text, at: l.at })), seconds: 1_800 };
+      },
       practice: VOICE,
       practiceReader: callReader,
       noticeChannels: (c) => exampleChannels(c, connectUrl, publicUrl),
