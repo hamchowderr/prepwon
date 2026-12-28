@@ -16,6 +16,7 @@ export const exchange = {
 export const numbersFound = z
   .array(z.object({ lever: z.enum(LEVERS), ...exchange }))
   .describe('Each of the five numbers the rep asked for: their question and the reply. Leave out a number the rep never asked for');
+export const exampleFound = z.object(exchange).nullable().describe('Where the rep asked for one real time a problem happened, like the last time, and the reply that tells it. Null if the rep never asked');
 export const nextStepFound = z.object(exchange).nullable().describe('Where both agreed on something definite to do next: one line from each. Null if they did not');
 export const pushbacksFound = z
   .array(

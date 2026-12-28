@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, WHO_ELSE } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -47,6 +47,14 @@ export const extractionSchema = z.object({
     })
     .nullable()
     .describe('Only when the PROSPECT says in the newest lines who else has a say in buying, or that nobody else does. Null otherwise.'),
+  problem: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT describes a problem only in general terms in the newest lines, like "we miss a lot of calls", without telling one time it happened. Null otherwise'),
+  example: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, one to three sentences, when the PROSPECT tells one real time a problem happened in the newest lines. Null otherwise'),
   nextStep: z
     .string()
     .nullable()
@@ -97,6 +105,8 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
 - decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
   Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
+- problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
+  The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
@@ -128,6 +138,8 @@ export function promptFor(s: CallState, to: number): string {
     goal: s.goal,
     gap: s.gap,
     decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
+    problem: s.problem?.quote ?? null,
+    example: s.example?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
   };
   const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;

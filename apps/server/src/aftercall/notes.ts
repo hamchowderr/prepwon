@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import type { Answered } from '@prepwon/domain';
+import { type Answered, wasSaid } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -25,14 +25,18 @@ export const callNotesSchema = z.object({
     .describe('The likely next steps, the most important first'),
   openQuestions: z.array(z.string()).max(5).describe('Questions the call left open, for the next conversation'),
   decider: z.string().nullable().describe('Who else has a say in buying, as the owner named them: their role, like "business partner", with no "my" or "her" and no name. Null if they named nobody'),
+  example: z
+    .string()
+    .nullable()
+    .describe('One real time a problem happened, as the owner told it: their exact words copied from the transcript, one to three sentences. Null if they told none, or if the notes were typed'),
   answered: z
     .array(z.object({ question: z.number().int().describe("The question's number in the list"), answer: z.string().describe("The owner's answer, one short line in their words") }))
     .max(30)
     .describe('The listed questions the owner answered. Empty if none, or if no questions are listed'),
 });
 
-/** The notes as saved: each answered question by its words. Older notes have no answers and no decider. */
-export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered' | 'decider'> & { answered?: Answered[]; decider?: string | null };
+/** The notes as saved: each answered question by its words. Older notes have no answers, no decider and no example. */
+export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered' | 'decider' | 'example'> & { answered?: Answered[]; decider?: string | null; example?: string | null };
 
 export const CALL_NOTES_INSTRUCTIONS = `You write a sales rep's notes after a call between an automation agency and a business owner.
 
@@ -45,6 +49,7 @@ Rules:
 - Typed notes are the rep's memory of a call nobody recorded. Tidy them; what they do not say stays unsaid.
 - A listed question counts as answered only when the owner's own words answer it, whoever raised it. A question that was only asked, or answered in part, is not.
 - decider is someone the owner says must agree or will be asked. Someone who only works there is not one.
+- example is one time it happened, not a habit, a share or a count. It is thrown away when the owner's lines do not hold it word for word.
 - Leave a list empty when the call gave nothing for it.`;
 
 export const callNotesAgent = new Agent({
@@ -63,6 +68,8 @@ export interface CallNotesInput {
   questions?: string[];
   /** "Name: words" lines, or what the rep typed when `typed` is set. */
   transcript: string;
+  /** The owner's own lines, which an example must come from. None for typed notes. */
+  owner?: string[];
   /** The rep typed this from memory: there was no recording. */
   typed?: boolean;
 }
@@ -84,10 +91,10 @@ export function callNotesPrompt(input: CallNotesInput): string {
 
 export async function writeCallNotes(agent: Pick<Agent, 'generate'>, input: CallNotesInput): Promise<CallNotes> {
   const result = await agent.generate(callNotesPrompt(input), { structuredOutput: { schema: callNotesSchema } });
-  const { answered, ...notes } = callNotesSchema.parse(result.object);
+  const { answered, example, ...notes } = callNotesSchema.parse(result.object);
   // The model names a question by number; one that is not on the list is dropped.
   const byText = new Map(answered.flatMap(({ question, answer }) => (input.questions?.[question - 1] ? [[input.questions[question - 1]!, answer] as const] : [])));
-  return { ...notes, answered: [...byText].map(([question, answer]) => ({ question, answer })) };
+  return { ...notes, example: example && wasSaid(example, input.owner ?? []) ? example.trim() : null, answered: [...byText].map(([question, answer]) => ({ question, answer })) };
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -99,6 +106,7 @@ export function callNotesNote(notes: CallNotes, repName: string | null): { title
   if (notes.goal) parts.push(`<p><strong>Goal:</strong> ${esc(notes.goal)}</p>`);
   if (notes.decider) parts.push(`<p><strong>Also decides:</strong> ${esc(notes.decider)}</p>`);
   if (notes.problems.length) parts.push('<p><strong>Problems they described</strong></p>', list(notes.problems));
+  if (notes.example) parts.push(`<p><strong>A time it happened:</strong> “${esc(notes.example)}”</p>`);
   if (notes.agreed.length) parts.push('<p><strong>Agreed</strong></p>', list(notes.agreed));
   if (notes.nextSteps.length) {
     parts.push('<p><strong>Next steps</strong></p>');

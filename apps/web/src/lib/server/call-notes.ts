@@ -25,6 +25,8 @@ export interface CallNotes {
     nextSteps: { step: string; owner: "rep" | "prospect"; when: string | null }[];
     openQuestions: string[];
     decider?: string | null;
+    /** One real time a problem happened, in the owner's words. */
+    example?: string | null;
   } | null;
   followUp: "drafted" | "kept" | "skipped" | "failed" | null;
   crm: "written" | "skipped" | "failed" | null;

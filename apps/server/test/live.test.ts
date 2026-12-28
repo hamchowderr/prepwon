@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PUSHBACKS, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
+import { PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -210,6 +210,21 @@ describe('live call replay', () => {
     expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"decider":"brother"');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/brother|say in a decision/);
+  });
+
+  it('asks for the last time a general problem happened, keeps the example, and never asks again', async () => {
+    const t = await setup();
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body;
+    };
+    expect((await part(REP('What goes wrong when the crews are out?', 1), PROSPECT('We miss a lot of calls.', 5))).askNow).toEqual(REAL_EXAMPLE);
+    const after = await part(REP('When was the last time that happened?', 9), PROSPECT('Last Tuesday a lady rang about a leak and booked someone else.', 13));
+    expect(after).toMatchObject({ askNow: null, example: { quote: 'Last Tuesday a lady rang about a leak and booked someone else' } });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"example":"Last Tuesday a lady');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|leak/);
   });
 
   it('asks for a day when five minutes are left and none is agreed', async () => {

@@ -30,7 +30,7 @@ function List({ title, items }: { title: string; items: string[] }) {
 export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to write to when the call ended with no next step. */ open: { name: string; email: string | null } | null }) {
   const s = STATUS[notes.status];
   const n = notes.notes;
-  const more = !!n && !!(n.goal || n.problems.length || n.agreed.length || n.openQuestions.length);
+  const more = !!n && !!(n.goal || n.problems.length || n.example || n.agreed.length || n.openQuestions.length);
   return (
     <Panel aria-labelledby="call-notes-title" className="flex min-w-0 flex-col">
       <PanelHead id="call-notes-title" title="Call Notes" aside={<Chip tone={s.tone}>{s.label}</Chip>} />
@@ -75,6 +75,12 @@ export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to w
                   </p>
                 )}
                 <List title="Problems They Described" items={n.problems} />
+                {n.example && (
+                  <div>
+                    <h3 className="m-0 mb-1 text-sm font-bold text-pw-ink">A Time It Happened</h3>
+                    <p className="m-0 text-sm break-words text-pw-ink2">“{n.example}”</p>
+                  </div>
+                )}
                 <List title="Agreed" items={n.agreed} />
                 <List title="Still Open" items={n.openQuestions} />
               </SidePanel>

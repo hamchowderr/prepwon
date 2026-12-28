@@ -162,7 +162,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion || v.decider) && (
+          {(v.goal || v.moneyQuestion || v.example || v.decider) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
@@ -178,6 +178,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
+                </div>
+              )}
+              {v.example && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="example">
+                  <p className={cn(label, "text-pw-ink2")}>A Time It Happened</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
                 </div>
               )}
               {v.decider && (

@@ -3,7 +3,7 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import { type ControlDb, endedOpen } from '@prepwon/db';
-import { markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
+import { type Line, markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
 import { readableTranscript, type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -121,7 +121,8 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     execute: async ({ inputData }) => {
       const { orgId, callId, bookingId } = inputData;
       const db = await deps.control.openOrgDb(orgId);
-      const saved = parse<CallNotes>((await db.execute({ sql: 'SELECT notes FROM call_notes WHERE id = ?', args: [callId] })).rows[0]?.notes);
+      const row = (await db.execute({ sql: 'SELECT notes, lines FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
+      const saved = parse<CallNotes>(row?.notes);
       if (saved) return { ...inputData, notes: saved };
       const b = bookingId
         ? (await db.execute({ sql: 'SELECT b.payload, r.content FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?', args: [bookingId] })).rows[0]
@@ -133,6 +134,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         reportProblems: report?.problems?.map((p) => p.problem) ?? [],
         questions: report ? [...reportQuestions(report), ...numberQuestions(report)] : [],
         transcript: inputData.transcript,
+        owner: inputData.typed ? [] : (parse<Line[]>(row?.lines) ?? []).filter((l) => !l.rep).map((l) => l.text),
         typed: inputData.typed,
       });
       await set(orgId, callId, { notes: JSON.stringify(written) });

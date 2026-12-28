@@ -2,11 +2,29 @@
   "fixtures": [
     {
       "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): When was the last time that happened?",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": \"Last Tuesday a lady rang about a leak and booked someone else\", \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"How many calls a week is that?\", \"reason\": \"Put a number on it.\", \"alternates\": []}}"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): What goes wrong when the crews are out?",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": \"We miss a lot of calls\", \"example\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"Who answers the phone after five?\", \"reason\": \"Find where they slip.\", \"alternates\": []}}"
+      }
+    },
+    {
+      "match": {
         "userMessage": "REP (Sam Rivera): Can I walk you through the plan on Thursday at two?",
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": \"Thursday at two works\", \"step\": 2, \"askNext\": {\"question\": \"What would that be worth?\", \"reason\": \"They picked it.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": \"Thursday at two works\", \"step\": 2, \"askNext\": {\"question\": \"What would that be worth?\", \"reason\": \"They picked it.\", \"alternates\": []}}"
       }
     },
     {
@@ -15,7 +33,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 3, \"askNext\": {\"question\": \"What would that be worth?\", \"reason\": \"They picked it.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 3, \"askNext\": {\"question\": \"What would that be worth?\", \"reason\": \"They picked it.\", \"alternates\": []}}"
       }
     },
     {
@@ -24,7 +42,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": {\"role\": \"brother\", \"quote\": \"My brother, he owns half of it\"}, \"nextStep\": null, \"step\": 3, \"askNext\": {\"question\": \"What would that be worth?\", \"reason\": \"They picked it.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": {\"role\": \"brother\", \"quote\": \"My brother, he owns half of it\"}, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 3, \"askNext\": {\"question\": \"What would that be worth?\", \"reason\": \"They picked it.\", \"alternates\": []}}"
       }
     },
     {
@@ -33,7 +51,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [{\"kind\": \"think\", \"quote\": \"let me think about it\"}, {\"kind\": \"price\", \"quote\": \"that is way too expensive\"}], \"decider\": null, \"nextStep\": null, \"step\": 4, \"askNext\": {\"question\": \"Can we go through the plan on Thursday?\", \"reason\": \"Agree what happens next.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [{\"kind\": \"think\", \"quote\": \"let me think about it\"}, {\"kind\": \"price\", \"quote\": \"that is way too expensive\"}], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 4, \"askNext\": {\"question\": \"Can we go through the plan on Thursday?\", \"reason\": \"Agree what happens next.\", \"alternates\": []}}"
       }
     },
     {
@@ -42,7 +60,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [], \"checks\": [], \"goal\": {\"amount\": 2000000, \"why\": \"to hire a second crew\"}, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 1, \"askNext\": {\"question\": \"Why does a second crew matter to you this year?\", \"reason\": \"The goal is in; hear the reason in their words.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [], \"checks\": [], \"goal\": {\"amount\": 2000000, \"why\": \"to hire a second crew\"}, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 1, \"askNext\": {\"question\": \"Why does a second crew matter to you this year?\", \"reason\": \"The goal is in; hear the reason in their words.\", \"alternates\": []}}"
       }
     },
     {
@@ -51,7 +69,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 60, \"per\": \"month\", \"quote\": \"around 60 calls a month\"}, {\"lever\": \"conv\", \"value\": 0.2, \"per\": null, \"quote\": \"maybe one in five turn into a job\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"What does a typical job come to?\", \"reason\": \"Average sale is the next number that matters.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 60, \"per\": \"month\", \"quote\": \"around 60 calls a month\"}, {\"lever\": \"conv\", \"value\": 0.2, \"per\": null, \"quote\": \"maybe one in five turn into a job\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"What does a typical job come to?\", \"reason\": \"Average sale is the next number that matters.\", \"alternates\": []}}"
       }
     },
     {
@@ -60,7 +78,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"sale\", \"value\": 6000, \"per\": null, \"quote\": \"around six grand a job\"}, {\"lever\": \"tx\", \"value\": 900, \"per\": null, \"quote\": \"rarely come back\"}, {\"lever\": \"margin\", \"value\": 0.25, \"per\": null, \"quote\": \"we keep about 25 cents on the dollar\"}], \"checks\": [], \"goal\": null, \"gap\": {\"lever\": \"conv\", \"evidence\": \"half the calls go to voicemail and nobody calls back\"}, \"moneyQuestion\": \"What would fixing that be worth to us?\", \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 3, \"askNext\": {\"question\": \"If every missed call got a reply within five minutes, how many more of those would turn into jobs?\", \"reason\": \"They named the gap; let them size it.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"sale\", \"value\": 6000, \"per\": null, \"quote\": \"around six grand a job\"}, {\"lever\": \"tx\", \"value\": 900, \"per\": null, \"quote\": \"rarely come back\"}, {\"lever\": \"margin\", \"value\": 0.25, \"per\": null, \"quote\": \"we keep about 25 cents on the dollar\"}], \"checks\": [], \"goal\": null, \"gap\": {\"lever\": \"conv\", \"evidence\": \"half the calls go to voicemail and nobody calls back\"}, \"moneyQuestion\": \"What would fixing that be worth to us?\", \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 3, \"askNext\": {\"question\": \"If every missed call got a reply within five minutes, how many more of those would turn into jobs?\", \"reason\": \"They named the gap; let them size it.\", \"alternates\": []}}"
       }
     },
     {
@@ -69,7 +87,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"existing\", \"value\": 400, \"per\": null, \"quote\": \"400 on a plan\"}, {\"lever\": \"leaveMonthly\", \"value\": 0.02, \"per\": null, \"quote\": \"we lose maybe 2% a month\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"What usually makes them leave?\", \"reason\": \"They live on plans; hear why some go.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"existing\", \"value\": 400, \"per\": null, \"quote\": \"400 on a plan\"}, {\"lever\": \"leaveMonthly\", \"value\": 0.02, \"per\": null, \"quote\": \"we lose maybe 2% a month\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"What usually makes them leave?\", \"reason\": \"They live on plans; hear why some go.\", \"alternates\": []}}"
       }
     },
     {
@@ -87,7 +105,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"room\", \"value\": 5, \"per\": null, \"quote\": \"five roofs a week\"}, {\"lever\": \"empty\", \"value\": 2, \"per\": null, \"quote\": \"two of those are open\"}, {\"lever\": \"worth\", \"value\": 9000, \"per\": null, \"quote\": \"nine grand each\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"What does one roof bring in?\", \"reason\": \"Their room is known; hear what one is worth.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"room\", \"value\": 5, \"per\": null, \"quote\": \"five roofs a week\"}, {\"lever\": \"empty\", \"value\": 2, \"per\": null, \"quote\": \"two of those are open\"}, {\"lever\": \"worth\", \"value\": 9000, \"per\": null, \"quote\": \"nine grand each\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"What does one roof bring in?\", \"reason\": \"Their room is known; hear what one is worth.\", \"alternates\": []}}"
       }
     },
     {
@@ -96,7 +114,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 10, \"per\": \"day\", \"quote\": \"ten calls a day\"}, {\"lever\": \"workdays\", \"value\": 6, \"per\": null, \"quote\": \"six days a week\"}, {\"lever\": \"reached\", \"value\": 0.3, \"per\": null, \"quote\": \"we get to maybe 30%\"}, {\"lever\": \"closed\", \"value\": 0.2, \"per\": null, \"quote\": \"close about one in five\"}, {\"lever\": \"sale\", \"value\": 20000, \"per\": null, \"quote\": \"a floor is about twenty grand\"}, {\"lever\": \"showed\", \"value\": 0.8, \"per\": null, \"quote\": \"eighty percent of them show\"}], \"checks\": [{\"check\": \"fast\", \"yes\": false, \"quote\": \"nobody answers after five\"}, {\"check\": \"logs\", \"yes\": true, \"quote\": \"it all goes in the CRM\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"Of the ones you get back to, how many book a visit?\", \"reason\": \"Follow the enquiry to the next stage.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 10, \"per\": \"day\", \"quote\": \"ten calls a day\"}, {\"lever\": \"workdays\", \"value\": 6, \"per\": null, \"quote\": \"six days a week\"}, {\"lever\": \"reached\", \"value\": 0.3, \"per\": null, \"quote\": \"we get to maybe 30%\"}, {\"lever\": \"closed\", \"value\": 0.2, \"per\": null, \"quote\": \"close about one in five\"}, {\"lever\": \"sale\", \"value\": 20000, \"per\": null, \"quote\": \"a floor is about twenty grand\"}, {\"lever\": \"showed\", \"value\": 0.8, \"per\": null, \"quote\": \"eighty percent of them show\"}], \"checks\": [{\"check\": \"fast\", \"yes\": false, \"quote\": \"nobody answers after five\"}, {\"check\": \"logs\", \"yes\": true, \"quote\": \"it all goes in the CRM\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"Of the ones you get back to, how many book a visit?\", \"reason\": \"Follow the enquiry to the next stage.\", \"alternates\": []}}"
       }
     },
     {
@@ -105,7 +123,7 @@
         "systemMessage": "You listen to a live sales call"
       },
       "response": {
-        "content": "{\"numbers\": [{\"lever\": \"people\", \"value\": 2, \"per\": null, \"quote\": \"Two people\"}, {\"lever\": \"hours\", \"value\": 10, \"per\": null, \"quote\": \"about ten hours a week each\"}, {\"lever\": \"hourly\", \"value\": 30, \"per\": null, \"quote\": \"about $30 an hour\"}, {\"lever\": \"tools\", \"value\": 200, \"per\": \"month\", \"quote\": \"two hundred a month on software\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"How often does a quote go out wrong and get redone?\", \"reason\": \"Time spent on mistakes is part of the cost.\", \"alternates\": []}}"
+        "content": "{\"numbers\": [{\"lever\": \"people\", \"value\": 2, \"per\": null, \"quote\": \"Two people\"}, {\"lever\": \"hours\", \"value\": 10, \"per\": null, \"quote\": \"about ten hours a week each\"}, {\"lever\": \"hourly\", \"value\": 30, \"per\": null, \"quote\": \"about $30 an hour\"}, {\"lever\": \"tools\", \"value\": 200, \"per\": \"month\", \"quote\": \"two hundred a month on software\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"problem\": null, \"example\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"How often does a quote go out wrong and get redone?\", \"reason\": \"Time spent on mistakes is part of the cost.\", \"alternates\": []}}"
       }
     }
   ]
