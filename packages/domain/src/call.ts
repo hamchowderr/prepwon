@@ -10,6 +10,7 @@ import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
+import { addWork, referencePrice, type SaidWork, WORK_KEYS, type WorkKey, workCost } from './work-cost.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
 export const CALL_STEPS = ['Goal', 'Why It Matters', 'Find The Gap', 'Pick The Fix', 'Next Step'] as const
@@ -39,6 +40,8 @@ export type CallState = {
   funnel?: SaidFunnel
   /** What an enquiry gets today, yes or no. */
   checks?: SaidChecks
+  /** The parts of what work done by hand costs them. */
+  work?: SaidWork
   goal: { amount: number | null; why: string | null } | null
   /** The weakest lever, once the prospect describes a concrete problem with it. */
   gap: { lever: Lever; evidence: string } | null
@@ -58,13 +61,13 @@ export type CallState = {
   error: string | null
 }
 
-/** What the model may report: the numbers, their room for more work, their funnel, or the share of customers leaving each month, which code turns into the yearly share who stay. */
-export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, ...FUNNEL_KEYS, 'leaveMonthly'] as const
+/** What the model may report: the numbers, their room for more work, their funnel, work done by hand, or the share of customers leaving each month, which code turns into the yearly share who stay. */
+export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, ...FUNNEL_KEYS, ...WORK_KEYS, 'leaveMonthly'] as const
 export type HeardKey = (typeof HEARD_KEYS)[number]
 
 /** What one pass of the model found in the newest lines. */
 export type Extraction = {
-  /** `per` is the period a lead count was said for; code turns it into a year. */
+  /** `per` is the period a lead count or the tools' cost was said for; code turns it into the others. */
   numbers: { lever: HeardKey; value: number; per?: SaidPeriod | null; quote: string }[]
   checks: { check: SystemCheck; yes: boolean; quote: string }[]
   goal: { amount: number | null; why: string | null } | null
@@ -85,6 +88,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     unit: input.unit ?? null,
     funnel: {},
     checks: {},
+    work: {},
     goal: null,
     gap: null,
     step: 0,
@@ -149,10 +153,17 @@ export const SAID_RANGE: Record<HeardKey, [number, number]> = {
   closed: [0.001, 1],
   contacts: [1, 10_000_000],
   urgency: [0, 10],
+  people: [1, 10_000],
+  hours: [0.1, 168],
+  teamHours: [0.1, 100_000],
+  hourly: [1, 10_000],
+  rework: [0, 100_000],
+  tools: [0, 10_000_000],
 }
 
 const isCapacity = (k: HeardKey): k is CapacityKey => (CAPACITY_KEYS as readonly string[]).includes(k)
 const isFunnel = (k: HeardKey): k is FunnelKey => (FUNNEL_KEYS as readonly string[]).includes(k)
+const isWork = (k: HeardKey): k is WorkKey => (WORK_KEYS as readonly string[]).includes(k)
 
 /** The state after one pass that read the lines up to `to`. */
 export function applyExtraction(s: CallState, x: Extraction, to: number): CallState {
@@ -161,6 +172,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
   const capacity = { ...s.capacity }
   const funnel = { ...s.funnel }
   const checks = { ...s.checks }
+  let work = { ...s.work }
   const theirs = s.transcript.slice(0, to).filter((l) => !l.rep).map((l) => l.text)
   // The days they are open come first, because a daily count needs them.
   for (const n of [...x.numbers].sort((a, b) => Number(b.lever === 'workdays') - Number(a.lever === 'workdays'))) {
@@ -174,6 +186,8 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
       if (wasSaid(n.quote, theirs)) capacity[n.lever] = { value, quote: n.quote, at }
     } else if (isFunnel(n.lever)) {
       if (wasSaid(n.quote, theirs)) funnel[n.lever] = { value, quote: n.quote, at }
+    } else if (isWork(n.lever)) {
+      if (wasSaid(n.quote, theirs)) work = addWork(work, n.lever, { value, quote: n.quote, at }, n.per)
     } else {
       said[n.lever] = { value, quote: n.quote, at }
       if (n.lever !== 'leads') continue
@@ -191,6 +205,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     capacity,
     funnel,
     checks,
+    work,
     goal,
     gap: x.gap && LEVERS.includes(x.gap.lever) ? x.gap : s.gap,
     // The conversation moves forward; a stray earlier step never sends it back.
@@ -240,6 +255,12 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
   return { repPercent: Math.round((rep / total) * 100), speakers: speakers.sort((a, b) => b.seconds - a.seconds) }
 }
 
+/** The parts of the manual work they said, in the order they add up, and the total once there is one. Null until one is said. */
+function workView(w: SaidWork) {
+  const parts = WORK_KEYS.flatMap((key) => (w[key] ? [{ key, value: w[key].value, per: w[key].per ?? null, quote: w[key].quote }] : []))
+  return parts.length ? { parts, total: workCost(w) } : null
+}
+
 const FUNNEL_ROWS = ['enquiries', 'workdays', ...FUNNEL_STAGES, 'contacts'] as const
 
 /** The rep's side of the funnel. Null until they said something about it. */
@@ -271,6 +292,10 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
+  const work = workView(s.work ?? {})
+  const workYear = work?.total?.cost.year ?? null
+  // Before the five numbers are known, the fixes for manual work can still be weighed on its own cost.
+  const ranked = input ? rankOffers({ ...input, work: workYear }) : workYear === null ? [] : rankOffers({ offers: offers.filter((o) => o.lever === 'margin'), said, estimates: {} as Values, leak: s.gap?.lever ?? null, work: workYear })
   const room = saidCapacity(s)
   const unit = s.unit ?? DEFAULT_UNIT
   const { extractedTo: _read, unit: _unit, pushbacks, ...rest } = s
@@ -281,9 +306,7 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
     /** What they just pushed back with, and the question to ask back. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0),
-    offers: input
-      ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } }))
-      : [],
+    offers: ranked.map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
     base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],
@@ -297,6 +320,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     checks: s.step >= 2 || Object.keys(s.checks ?? {}).length ? SYSTEM_CHECK_KEYS.map((key) => ({ key, ...SYSTEM_CHECKS[key], yes: s.checks?.[key]?.yes ?? null })) : [],
     /** How urgent fixing it is to them, out of 10. */
     urgency: s.funnel?.urgency?.value ?? null,
+    /** What work done by hand costs them, part by part, with a price to hold it against. Never estimated. */
+    work: work && { ...work, price: work.total && referencePrice(work.total) },
     estimated: !numbersSaid(said, used),
   }
 }
@@ -309,12 +334,15 @@ export function prospectView(s: CallState) {
   const f = s.funnel ?? {}
   // Their count as they gave it takes the place of the yearly one, which may rest on a usual working week.
   const { leads: _yearly, ...rest }: CallState['said'] = s.said
+  // The parts show only with the total they add up to.
+  const work = workView(s.work ?? {})
   const said: CallState['said'] = f.enquiries ? rest : s.said
   return {
     prospect: s.prospect,
     showMath: s.showMath,
     said: s.showMath ? said : {},
     funnel: s.showMath ? FUNNEL_ROWS.flatMap((key) => (f[key] ? [{ key, value: f[key].value, per: key === 'enquiries' ? f.enquiries!.per : null, quote: f[key].quote }] : [])) : [],
+    work: s.showMath && work?.total ? work : null,
     goal: s.showMath ? s.goal : null,
     gap: s.showMath ? s.gap : null,
   }
