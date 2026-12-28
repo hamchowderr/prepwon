@@ -1,14 +1,14 @@
 "use client";
 
-import { AUDIT_LABELS, AUDIT_PERIOD_NAMES, AUDIT_PERIODS, AUDIT_STAGE_NAMES, type AuditPeriod, amountsText, hasPrice, money, percent, type PricedService } from "@prepwon/domain";
-import { useId, useState } from "react";
+import { AUDIT_LABELS, AUDIT_PERIOD_NAMES, AUDIT_PERIODS, AUDIT_STAGE_NAMES, type AuditPeriod, amountsText, type ContactCounts, hasPrice, money, PEOPLE_MEANS, PEOPLE_STAGES, percent, type PricedService } from "@prepwon/domain";
+import { useId, useRef, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { SidePanel } from "@/components/app/side-panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { type AuditForm, fromAuditForm, type RepAudit, toAuditForm } from "@/lib/audit";
+import { type AuditForm, fromAuditForm, readContacts, type RepAudit, toAuditForm } from "@/lib/audit";
 import { cn } from "@/lib/utils";
 
 const field =
@@ -37,6 +37,64 @@ function Choice({ id, label, value, options, placeholder = "Choose One", onChang
         </SelectContent>
       </Select>
     </div>
+  );
+}
+
+/** The owner's contact export, counted here in the browser. Its counts become findings when the audit is saved. */
+function ContactList({ counts, change }: { counts: ContactCounts | null; change: (counts: ContactCounts | null) => void }) {
+  const id = useId();
+  const file = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = async (picked: File | undefined) => {
+    if (!picked) return;
+    const r = await readContacts(picked);
+    setError("error" in r ? r.error : null);
+    if ("counts" in r) change(r.counts);
+  };
+  return (
+    <section aria-labelledby={id} className="grid gap-3 border-t border-pw-line pt-4">
+      <h3 id={id} className="m-0 text-base font-extrabold text-pw-ink">
+        The Owner&apos;s Contact List
+      </h3>
+      <p className={note}>Ask for a CSV export of their contacts with tags, purchases and dates. It is counted on your computer and not kept. The page gets counts, never names.</p>
+      {counts && (
+        <dl aria-label="People Counted" className="m-0 grid grid-cols-2 gap-x-6 text-sm sm:grid-cols-4">
+          {PEOPLE_STAGES.map((s) => (
+            <div key={s} className="border-t border-pw-line py-2">
+              <dt className="text-pw-ink2">{PEOPLE_MEANS[s].name}</dt>
+              <dd className="m-0 text-lg font-extrabold text-pw-ink tabular-nums">{counts.stages[s].toLocaleString("en-US")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {error && (
+        <p role="alert" className="m-0 text-sm font-semibold text-pw-warn">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => file.current?.click()} className={secondaryAction}>
+          {counts ? "Count Another File" : "Choose A CSV File"}
+        </button>
+        {counts && (
+          <button type="button" onClick={() => change(null)} className={secondaryAction}>
+            Take It Off
+          </button>
+        )}
+      </div>
+      <input
+        ref={file}
+        type="file"
+        accept=".csv,text/csv"
+        aria-label="Contact List File"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          void read(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+    </section>
   );
 }
 
@@ -203,6 +261,8 @@ export function AuditPanel({ bookingId, initial, services }: { bookingId: string
                     {number("quiet", "Quotes That Went Quiet", "", "In one month.")}
                   </div>
                 </section>
+
+                <ContactList counts={form.contacts} change={(contacts) => change({ contacts })} />
 
                 <section aria-labelledby={`${id}-fix`} className="grid gap-4 border-t border-pw-line pt-4">
                   <h3 id={`${id}-fix`} className="m-0 text-base font-extrabold text-pw-ink">

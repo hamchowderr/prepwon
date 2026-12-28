@@ -39,7 +39,7 @@ export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to w
           <>
             <Refresh seconds={5} />
             <p className="m-0 text-sm text-pw-ink2">
-              {notes.typed ? "Prepwon is writing the notes and the page for your prospect from what you typed." : "The recording is being turned into notes."} They show here when they are ready.
+              {notes.typed ? "Prepwon is writing the notes and the page for your prospect from what you typed." : `The ${!notes.recorded && notes.lines.length ? "transcript" : "recording"} is being turned into notes.`} They show here when they are ready.
             </p>
           </>
         ) : null}
