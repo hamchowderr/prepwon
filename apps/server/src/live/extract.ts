@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, WHO_ELSE } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -36,6 +36,13 @@ export const extractionSchema = z.object({
   pushbacks: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each time the PROSPECT held back from agreeing in the newest lines. Empty if they did not.'),
+  decider: z
+    .object({
+      role: z.string().nullable().describe('Who else has a say, as a role with no name, like "business partner" or "spouse". Null when the prospect says nobody else does'),
+      quote: z.string().describe("The prospect's exact words, copied from the transcript, short"),
+    })
+    .nullable()
+    .describe('Only when the PROSPECT says in the newest lines who else has a say in buying, or that nobody else does. Null otherwise.'),
   step: z
     .number()
     .int()
@@ -73,6 +80,8 @@ Rules:
 ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   Its quote must be the prospect's exact words, copied from the transcript. A plain question, a detail about the business, or asking
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
+- decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
+  Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
 - The next question fills the most important gap for the current step. Before all five numbers are in, ask for the
   missing one that matters most. When customers keep buying (members, patients, tenants, plans, regular visits), also ask
   how many customers they have today and how many stay each year. Skip both when customers buy once.
@@ -94,6 +103,7 @@ export function promptFor(s: CallState, to: number): string {
     numbers: Object.fromEntries(Object.entries({ ...s.said, ...s.capacity }).map(([k, v]) => [k, v.value])),
     goal: s.goal,
     gap: s.gap,
+    decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
   };
   const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;
   const unit = s.unit ?? DEFAULT_UNIT;

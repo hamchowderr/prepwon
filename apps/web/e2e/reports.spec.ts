@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions } from "@prepwon/domain";
+import { BASE_INFO, LEVER_INFO, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions, WHO_ELSE } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "./helpers";
 
@@ -297,6 +297,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await save({
     problems,
     questions: pickQuestions(roofing, problems as Parameters<typeof pickQuestions>[1]),
+    whoElse: WHO_ELSE,
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
     numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], usual: null })),
     facts: FIELDS.map((field, i) => ({ field, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
@@ -307,9 +308,14 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await shoot("report-full");
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollHeight), "a full report's height at 1440px").toBeLessThanOrEqual(900);
+  // Who else decides is on the page, not behind the rest.
+  await questions.nth(3).getByRole("button").click();
+  await expect(questions.nth(3)).toContainText(WHO_ELSE.ask);
+  await expect(questions.nth(3)).toContainText("Who Decides");
+  await questions.nth(3).getByRole("button").click();
   const last = page.getByText("When enquiry number 8 comes in", { exact: false });
   await expect(last).toHaveCount(0);
-  await page.getByRole("button", { name: "5 More Questions" }).click();
+  await page.getByRole("button", { name: "6 More Questions" }).click();
   await expect(last).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(last).toHaveCount(0);

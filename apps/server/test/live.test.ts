@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PUSHBACKS } from '@prepwon/domain';
+import { PUSHBACKS, WHO_ELSE } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -184,6 +184,31 @@ describe('live call replay', () => {
     const { status, body } = await t.screen();
     expect(status).toBe(200);
     expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
+  });
+
+  it('suggests asking who else decides, keeps the answer, and never suggests it again', async () => {
+    const t = await setup();
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body;
+    };
+    expect((await part(REP('So fixing the missed calls comes first?', 1), PROSPECT('Yes, that one.', 5))).askNow).toEqual(WHO_ELSE);
+    const after = await part(REP('Besides you, who else has a say in a decision like this?', 9), PROSPECT('My brother, he owns half of it.', 13));
+    expect(after).toMatchObject({ askNow: null, decider: { role: 'brother', quote: 'My brother, he owns half of it' } });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"decider":"brother"');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/brother|say in a decision/);
+  });
+
+  it('knows who else decides from an earlier call', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
+    await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
+    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }] });
+    await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('call0', 'booking', 'bk0', 'bot-0', 'ready', ?, 'x', 'x')", args: [notes] });
+    expect((await t.view(t.rep)).body.decider).toEqual({ role: null, quote: 'Just me', at: 0 });
   });
 
   it('starts a second call with the numbers from the first, so they are not asked again', async () => {

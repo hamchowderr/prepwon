@@ -46,11 +46,20 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
+  // The fix is being picked and nobody said who else decides, so that question comes first.
+  const next = page.getByTestId("ask-next");
+  await expect(next).toContainText("Ask Next · Who Else Decides");
+  await expect(next.getByRole("heading")).toHaveText("“Besides you, who else has a say in a decision like this?”");
+  await expect(next).toContainText("After that “If every missed call got a text in a minute, how many would book?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/who-else-ask.png` });
+
   // Step three: the customers they already have show as their own rows.
   await expect(page.getByTestId("base")).toHaveCount(0);
   await step();
   await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
   await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
+  await expect(page.getByTestId("decider")).toHaveText("Who Else Decidesbrother “My brother decides with me”");
+  await expect(next).not.toContainText("who else has a say");
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
@@ -72,7 +81,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think", "brother", "Decides"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

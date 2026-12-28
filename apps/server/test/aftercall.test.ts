@@ -196,6 +196,7 @@ describe('notes after the call', () => {
     const notes = JSON.parse(String(row.notes));
     expect(notes.goal).toBe('Book more roofing jobs without hiring another office person.');
     expect(notes.nextSteps[0]).toEqual({ step: 'Send the follow-up page with prices', owner: 'rep', when: 'today' });
+    expect(notes.decider).toBe('business partner');
     expect(row.follow_up).toBe('drafted');
     expect(row.crm).toBe('written');
 
@@ -215,6 +216,7 @@ describe('notes after the call', () => {
     // The email waits beside the page, with the link it will have.
     expect(saved.email_subject).toBe('Every call answered, Dana');
     expect(saved.email_body).toContain(`https://app.prepwon.test/f/${t.org.id}/bk1?token=`);
+    expect(saved.email_body).toContain('You can share this page with your business partner.');
 
     // One meeting note on the prospect's contact.
     expect(t.log.map((l) => l.op)).toEqual(['ensureContact', 'addNote']);
@@ -222,6 +224,7 @@ describe('notes after the call', () => {
     const note = t.log[1]!.args[1] as { title: string; html: string; kind: string };
     expect(note.kind).toBe('meeting');
     expect(note.html).toContain('<li>Us: Send the follow-up page with prices (today)</li>');
+    expect(note.html).toContain('<strong>Also decides:</strong> business partner');
 
     // A booking's call has no single rep: every member sees the notice.
     for (const who of [t.rep, t.owner]) {

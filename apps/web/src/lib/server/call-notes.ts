@@ -24,6 +24,7 @@ export interface CallNotes {
     agreed: string[];
     nextSteps: { step: string; owner: "rep" | "prospect"; when: string | null }[];
     openQuestions: string[];
+    decider?: string | null;
   } | null;
   followUp: "drafted" | "kept" | "skipped" | "failed" | null;
   crm: "written" | "skipped" | "failed" | null;

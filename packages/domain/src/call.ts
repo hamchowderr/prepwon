@@ -8,6 +8,7 @@ import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAU
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
+import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
 export const CALL_STEPS = ['Goal', 'Why It Matters', 'Find The Gap', 'Pick The Fix', 'Next Step'] as const
@@ -42,6 +43,8 @@ export type CallState = {
   moneyQuestion: { text: string; at: number } | null
   /** Each time they held back instead of saying yes, oldest first. Calls saved before these were heard have none. */
   pushbacks?: Pushback[]
+  /** Who else has a say, once the prospect said. Calls saved before it was heard have none. */
+  decider?: Decider | null
   talk: Talk
   /** Recording-relative time of the newest speech event; closes open turns. */
   talkAt: number
@@ -63,6 +66,7 @@ export type Extraction = {
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
   pushbacks: HeardPushback[]
+  decider?: HeardDecider | null
   step: number
   askNext: { question: string; reason: string; alternates: string[] }
 }
@@ -81,6 +85,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     askNext: null,
     moneyQuestion: null,
     pushbacks: [],
+    decider: null,
     talk: {},
     talkAt: 0,
     showMath: false,
@@ -164,6 +169,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     askNext: x.askNext,
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
     pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
+    decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
   }
@@ -203,6 +209,12 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
   return { repPercent: Math.round((rep / total) * 100), speakers: speakers.sort((a, b) => b.seconds - a.seconds) }
 }
 
+/** The fixed question to ask now in place of the model's, or null. */
+export function askNow(s: CallState): { name: string; ask: string; why: string } | null {
+  const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
+  return !known && s.step >= CALL_STEPS.indexOf('Pick The Fix') ? WHO_ELSE : null
+}
+
 /**
  * What the rep sees: the transcript's last lines, what was said, the next
  * question, talk time, and the org's offers ranked on the numbers. Until all five
@@ -223,6 +235,7 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
     /** What they just pushed back with, and the question to ask back. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0),
+    askNow: askNow(s),
     offers: input
       ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } }))
       : [],

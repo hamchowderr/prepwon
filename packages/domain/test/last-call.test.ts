@@ -37,6 +37,14 @@ describe('the next report after an earlier call', () => {
     expect(left.problems).toHaveLength(2)
   })
 
+  it('asks who else decides until an earlier call answered it', () => {
+    const asks = { ...report, whoElse: { ask: 'Who else has a say?', why: '' } }
+    expect(reportQuestions(asks)).toContain('Who else has a say?')
+    const left = (question: string) => withoutAnswered(asks, { numbers: [], answered: [{ question, answer: 'My brother' }], settled: [] }).whoElse
+    expect(left('Who else has a say?')).toBeNull()
+    expect(left('Crews or calls?')).toEqual(asks.whoElse)
+  })
+
   it('knows a usual problem it asked about in other words', () => {
     const settled = settledProblems(report, [{ question: 'Who answers during jobs?', answer: 'Nobody' }])
     expect(settled).toEqual(['missed-calls'])

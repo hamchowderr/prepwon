@@ -1,4 +1,4 @@
-import { type Extraction, type FoundPushback, LEVERS, type Lever, type Line, NUMBER_QUESTIONS, PUSHBACK_KINDS, type PushbackKind, PUSHBACKS } from '@prepwon/domain';
+import { type Extraction, type FoundPushback, LEVERS, type Lever, type Line, NUMBER_QUESTIONS, PUSHBACK_KINDS, type PushbackKind, PUSHBACKS, WHO_ELSE } from '@prepwon/domain';
 
 import type { Business } from './businesses.ts';
 
@@ -9,6 +9,7 @@ import type { Business } from './businesses.ts';
  */
 const OPENING = 'What made you want to talk about this now?';
 const SO_WHAT = 'So if that one thing were fixed, would the rest get easier?';
+const PARTNER = 'My business partner. We decide on spending together.';
 const NEXT_STEP = 'Can I walk you through a plan with prices on Thursday at two?';
 
 export function callScript(b: Pick<Business, 'person' | 'goal' | 'problems' | 'said'>, rep: string, pushback: PushbackKind = 'think'): Line[] {
@@ -23,6 +24,8 @@ export function callScript(b: Pick<Business, 'person' | 'goal' | 'problems' | 's
     [false, SO_WHAT],
     [true, 'It would change my week. What would something like that be worth to me?'],
     [false, 'I can put a price beside each part, so you choose what goes first.'],
+    [false, WHO_ELSE.ask],
+    [true, PARTNER],
     [true, PUSHBACKS[pushback].says],
     [false, PUSHBACKS[pushback].ask],
     [true, 'I have paid for things that never got used, so I want to be sure of this one.'],
@@ -86,6 +89,7 @@ export function readLines(b: Business, lines: Line[], from: number, to: number):
       const kind = l.rep ? undefined : pushbackIn(l.text);
       return kind ? [{ kind, quote: l.text }] : [];
     }),
+    decider: heard(PARTNER) ? { role: 'business partner', quote: 'My business partner' } : null,
     step,
     askNext: { question: open[0] ?? NEXT_STEP, reason: open.length ? 'You do not have this number yet.' : 'You have what you need. Agree the next step.', alternates: open.slice(1, 3) },
   };

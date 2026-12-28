@@ -46,7 +46,14 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
         {!notes.review?.content && <RealCallPlayer />}
         {n && (
           <>
-            <p className="m-0 text-sm text-pw-ink">{n.summary}</p>
+            <p className="m-0 text-sm text-pw-ink">
+              {n.summary}{" "}
+              {n.decider && (
+                <span className="text-pw-ink2">
+                  <strong className="text-pw-ink">Also Decides:</strong> {n.decider}
+                </span>
+              )}
+            </p>
             <List title="Next Steps" items={n.nextSteps.map((x) => `${x.owner === "rep" ? "You" : "Them"}: ${x.step}${x.when ? ` (${x.when})` : ""}`)} />
           </>
         )}

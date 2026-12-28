@@ -70,5 +70,6 @@ describe('reportNote', () => {
     const { html } = reportNote({ ...report, askFirst: report.questions![0]!.ask }, '2026-12-18T17:00:00Z');
     expect(html).toContain('<p><strong>Questions to open with</strong></p><ul><li>How does your work split between home cleaning and commercial cleaning?</li><li>If ten good customers called today');
     expect(html.split('How does your work split')).toHaveLength(2);
+    expect(html).toContain('<strong>Ask before the next step:</strong> Besides you, who else has a say');
   });
 });

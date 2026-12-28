@@ -24,14 +24,15 @@ export const callNotesSchema = z.object({
     .max(5)
     .describe('The likely next steps, the most important first'),
   openQuestions: z.array(z.string()).max(5).describe('Questions the call left open, for the next conversation'),
+  decider: z.string().nullable().describe('Who else has a say in buying, as the owner named them: their role, like "business partner", with no "my" or "her" and no name. Null if they named nobody'),
   answered: z
     .array(z.object({ question: z.number().int().describe("The question's number in the list"), answer: z.string().describe("The owner's answer, one short line in their words") }))
     .max(30)
     .describe('The listed questions the owner answered. Empty if none, or if no questions are listed'),
 });
 
-/** The notes as saved: each answered question by its words. Notes from before answers were kept have none. */
-export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered'> & { answered?: Answered[] };
+/** The notes as saved: each answered question by its words. Older notes have no answers and no decider. */
+export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered' | 'decider'> & { answered?: Answered[]; decider?: string | null };
 
 export const CALL_NOTES_INSTRUCTIONS = `You write a sales rep's notes after a call between an automation agency and a business owner.
 
@@ -43,6 +44,7 @@ Rules:
 - Next steps are concrete actions with who does them. Put a time only if it was said.
 - Typed notes are the rep's memory of a call nobody recorded. Tidy them; what they do not say stays unsaid.
 - A listed question counts as answered only when the owner's own words answer it, whoever raised it. A question that was only asked, or answered in part, is not.
+- decider is someone the owner says must agree or will be asked. Someone who only works there is not one.
 - Leave a list empty when the call gave nothing for it.`;
 
 export const callNotesAgent = new Agent({
@@ -95,6 +97,7 @@ const list = (items: string[]) => (items.length ? `<ul>${items.map((i) => `<li>$
 export function callNotesNote(notes: CallNotes, repName: string | null): { title: string; html: string } {
   const parts = [`<p>${esc(notes.summary)}</p>`];
   if (notes.goal) parts.push(`<p><strong>Goal:</strong> ${esc(notes.goal)}</p>`);
+  if (notes.decider) parts.push(`<p><strong>Also decides:</strong> ${esc(notes.decider)}</p>`);
   if (notes.problems.length) parts.push('<p><strong>Problems they described</strong></p>', list(notes.problems));
   if (notes.agreed.length) parts.push('<p><strong>Agreed</strong></p>', list(notes.agreed));
   if (notes.nextSteps.length) {

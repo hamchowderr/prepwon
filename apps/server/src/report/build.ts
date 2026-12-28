@@ -1,4 +1,4 @@
-import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type NumberKey, type Problem, publishedValues, hasFive, type IndustryMatch, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever } from '@prepwon/domain';
+import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type NumberKey, type Problem, publishedValues, hasFive, type IndustryMatch, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever, WHO_ELSE } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -100,6 +100,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     focus,
     variant: playbook?.variant ?? null,
     askFirst: playbook?.askFirst ?? null,
+    whoElse: { ask: WHO_ELSE.ask, why: WHO_ELSE.why },
     ...(industry && { questions: pickQuestions(industry, sorted), talk: { words: industry.talk.words, putsOff: industry.talk.putsOff } }),
     fixes: focusLever
       ? services.filter((x) => x.lever === focusLever).sort((a, b) => startsAt(a) - startsAt(b) || a.name.localeCompare(b.name))

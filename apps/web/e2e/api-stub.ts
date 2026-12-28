@@ -115,7 +115,7 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. My brother decides with me.", rep: false }],
     extraction: {
       numbers: [
         { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
@@ -128,6 +128,7 @@ const REPLAY: Step[] = [
       gap: null,
       moneyQuestion: null,
       pushbacks: [],
+      decider: { role: "brother", quote: "My brother decides with me" },
       step: 3,
       askNext: { question: "What would it take to get the rest to renew?", reason: "She has a base of plans to keep.", alternates: [] },
     },

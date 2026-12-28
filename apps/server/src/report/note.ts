@@ -28,6 +28,7 @@ export function reportNote(report: Report, startAt: string, last: LastCall | nul
     parts.push('<p><strong>Questions to open with</strong></p>');
     parts.push(list(report.questions.map((q) => esc(q.ask))));
   } else if (report.askFirst) parts.push(`<p><strong>Ask first:</strong> ${esc(report.askFirst)}</p>`);
+  if (report.whoElse) parts.push(`<p><strong>Ask before the next step:</strong> ${esc(report.whoElse.ask)}</p>`);
   if (report.focus) parts.push(`<p><strong>Where to start:</strong> ${esc(report.focus.name)} (from the ${esc(report.focus.playbook)} playbook${report.variant ? `, ${esc(report.variant)}` : ''})</p>`);
   if (report.problems.length) {
     parts.push('<p><strong>Likely problems to confirm</strong></p>');
