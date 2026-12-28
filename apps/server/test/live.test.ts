@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
+import { HALF_TIME, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -305,6 +305,22 @@ describe('live call replay', () => {
     const { body } = await t.view(t.rep);
     expect(body.nextStep).toEqual({ quote: 'Thursday at two works', at: 13 });
     expect(body.askNow).not.toEqual(SET_A_DAY);
+  });
+
+  it('says so when half the booked time is gone and no fix is picked', async () => {
+    let now = new Date('2026-12-17T10:16:00Z');
+    const t = await setup({ now: () => now });
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await t.post('call1', PROSPECT('That sounds about right.', 5));
+    // An end without a start gives no length.
+    await db.execute("UPDATE calendar_bots SET booking_id = 'bk1', ends_at = '2026-12-17T10:30:00Z' WHERE id = 'cb1'");
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
+    await db.execute("UPDATE calendar_bots SET starts_at = '2026-12-17T10:00:00Z' WHERE id = 'cb1'");
+    expect((await t.view(t.rep)).body.askNow.name).toBe(HALF_TIME);
+    now = new Date('2026-12-17T10:14:00Z');
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
+    now = new Date('2026-12-17T10:21:00Z');
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
   });
 
   it('knows who else decides from an earlier call', async () => {
