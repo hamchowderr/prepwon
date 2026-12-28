@@ -41,6 +41,16 @@ export async function setServiceTerm(form: FormData): Promise<void> {
   done();
 }
 
+/** Sets a service's paid trial. Every field is needed, so half a trial is never offered. */
+export async function saveTrial(form: FormData): Promise<void> {
+  const lib = await ownerLibrary();
+  const typed = (name: string) => String(form.get(name) ?? "");
+  const patch = servicePatch.safeParse({ trial: form.has("remove") ? null : { price: Number(typed("price").replace(/[$,\s]/g, "") || NaN), days: Number(typed("days")), works: typed("works"), after: typed("after") } });
+  if (!lib || !patch.success) return;
+  await lib.updateService(typed("service"), patch.data);
+  done();
+}
+
 export async function removeService(form: FormData): Promise<void> {
   const lib = await ownerLibrary();
   if (!lib) return;

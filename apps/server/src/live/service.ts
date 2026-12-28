@@ -1,8 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
-import { isRep, minutesLeft, WHO_ELSE } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesLeft, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values, WHO_ELSE } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import type { FindPlaybook, Report } from '../report/build.ts';
@@ -253,8 +252,9 @@ export function liveCalls(deps: LiveDeps) {
         years = report?.yearsInBusiness ?? null;
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
+      const numbers = playbook?.templateId ? funnelNumbersFor(playbook.templateId, playbook.kind ?? null) : null;
       const offers: Offer[] = services.flatMap((sv) =>
-        sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
+        sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values, said) => fixGain(v, sv, { said, numbers, years, lift: playbook?.lifts?.[sv.lever] }) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
       return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, left };

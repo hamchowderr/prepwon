@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, runningText, withoutAmounts } from '../src/index.ts'
+import { chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, lineText, runningText, trialText, withoutAmounts } from '../src/index.ts'
 
 const services = [
   { id: 's1', name: 'Missed-Call Text Back', price: 1500 },
@@ -44,6 +44,32 @@ describe('running costs', () => {
     expect(runningText(texts)).toBe('Running costs: Texts, billed to you by the phone company. Up to $40 a month. Not part of this price.')
     expect(runningText({ runningNote: 'None!' })).toBe('Running costs: None! Not part of this price.')
     expect(runningText({ runningLimit: 0 })).toBe('Running costs: Up to $0 a month. Not part of this price.')
+  })
+})
+
+describe('a paid trial', () => {
+  const trial = { price: 200, days: 14, works: 'It answers nine calls in ten', after: 'We keep it on at the full price, or switch it off' }
+  const list = [{ id: 'v', name: 'Voice Agent', price: 3000, monthly: 600, trial }, { id: 'r', name: 'Review Requests', price: 900, monthly: 120, trial: null }]
+
+  it('is what is paid now, in place of both prices', () => {
+    const page = priceLines(['v', 'r'], list)
+    expect(page).toMatchObject({ total: 1100, monthly: 120 })
+    expect(page.lines[0]).toMatchObject({ price: 3000, monthly: 600, trial })
+    expect(page.lines[1]).not.toHaveProperty('trial')
+    expect(priceLines(['v'], list)).not.toHaveProperty('monthly')
+  })
+
+  it('is left out when the rep sells the service at its full price', () => {
+    expect(priceLines(['v', 'r'], list, { trialIds: [] })).toMatchObject({ total: 3900, monthly: 720 })
+    expect(priceLines(['v'], list, { trialIds: [] }).lines[0]).not.toHaveProperty('trial')
+  })
+
+  it('reads as its price and length', () => {
+    expect(trialText(trial)).toBe('$200 For 14 Days')
+    expect(trialText({ price: 0, days: 1 })).toBe('Free For 1 Day')
+    expect(lineText(list[0]!, '-')).toBe('$200 For 14 Days')
+    expect(lineText(list[1]!, '-')).toBe('$900 + $120/mo')
+    expect(lineText({ price: null }, 'Price On Request')).toBe('Price On Request')
   })
 })
 

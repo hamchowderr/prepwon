@@ -135,6 +135,17 @@ describe('library routes', () => {
     expect((await patch({ runningNote: 'x'.repeat(161) })).status).toBe(400);
   });
 
+  it('keeps a whole paid trial or none', async () => {
+    const t = await setup();
+    const trial = { price: 200, days: 14, works: 'It answers nine calls in ten', after: 'Full price, or we switch it off' };
+    const made = (await t.call(t.owner, 'POST', 'services', { templateId: 'voice-agent', price: 3000, trial })).body as OrgService;
+    expect(made.trial).toEqual(trial);
+    const patch = (body: object) => t.call(t.owner, 'PATCH', 'services', body, made.id);
+    expect((await patch({ price: 2500 })).body).toMatchObject({ price: 2500, trial });
+    for (const wrong of [{ works: ' ' }, { days: 0 }, { days: 1.5 }, { price: -1 }, { after: undefined }]) expect((await patch({ trial: { ...trial, ...wrong } })).status).toBe(400);
+    expect((await patch({ trial: null })).body).toMatchObject({ price: 2500, trial: null });
+  });
+
   it('keeps each org to its own library', async () => {
     const t = await setup();
     const other = await t.server.control.createOrg({ name: 'Other' });
@@ -162,14 +173,17 @@ describe('the report uses the org library', () => {
     const first = await report();
     // No problem was found, so it starts where the industry is usually weakest.
     expect(first.focus).toEqual({ lever: 'conv', stage: 'reached', name: 'Getting Back To Enquiries', from: 'usual', playbook: 'Roofing' });
-    // Only fixes that work there, cheapest first.
+    // Only fixes that work there, the one on that stage first, whatever it costs.
     expect(first.fixes.map((f) => [f.name, f.price])).toEqual([
-      ['Quote Follow-Up', 900],
       ['Speed to Lead', 2000],
+      ['Quote Follow-Up', 900],
     ]);
 
-    await t.call(t.owner, 'PATCH', 'services', { price: 400 }, speed.id);
-    expect((await report()).fixes.map((f) => f.name)).toEqual(['Speed to Lead', 'Quote Follow-Up']);
+    await t.call(t.owner, 'PATCH', 'services', { price: 9000 }, speed.id);
+    expect((await report()).fixes.map((f) => [f.name, f.price])).toEqual([
+      ['Speed to Lead', 9000],
+      ['Quote Follow-Up', 900],
+    ]);
   });
 
   it('takes the numbers of the kind of business the site shows, or asks for the mix first', async () => {
