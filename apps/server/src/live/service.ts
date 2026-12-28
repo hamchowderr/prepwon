@@ -100,7 +100,7 @@ export function liveCalls(deps: LiveDeps) {
     let prospect: string | null = null;
     let unit: CapacityUnit | null = null;
     const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
-    const likely = bookingId ? (await reportOf(orgId, bookingId))?.pushbacks : undefined;
+    const report = bookingId ? await reportOf(orgId, bookingId) : null;
     if (ref.userId) {
       const u = (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [ref.userId] })).rows[0];
       repName = (u?.name as string | undefined) || null;
@@ -109,7 +109,7 @@ export function liveCalls(deps: LiveDeps) {
       const db = await deps.control.openOrgDb(orgId);
       const b = (await db.execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [ref.bookingId] })).rows[0];
       prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
-      const match = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null);
+      const match = matchIndustry(report?.industry ?? null);
       unit = match && unitOf(match);
     }
     // What they said on an earlier call still counts, so the coach does not ask for it again.
@@ -117,7 +117,7 @@ export function liveCalls(deps: LiveDeps) {
     const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
     const told = last?.answered.find((a) => a.question === WHO_ELSE.ask)?.answer;
     const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
-    return { ...newCall({ repName, prospect, unit, likely }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
@@ -213,6 +213,10 @@ export function liveCalls(deps: LiveDeps) {
 
     showMath(orgId: string, callId: string, ref: LiveCallRef, show: boolean): Promise<CallState> {
       return update(orgId, callId, ref, (cur) => ({ ...cur, showMath: show }));
+    },
+
+    showBetter(orgId: string, callId: string, ref: LiveCallRef, show: boolean): Promise<CallState> {
+      return update(orgId, callId, ref, (cur) => ({ ...cur, showBetter: show }));
     },
 
     /** Runs the pending model pass now instead of after the quiet moment, and waits for it. */

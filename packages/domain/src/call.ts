@@ -4,6 +4,7 @@
  * kept, what the rep sees, and what the prospect's screen may show.
  * Browser-safe: no Node imports.
  */
+import type { Better } from './better.ts'
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
 import { closeOfAll, FUNNEL_KEYS, funnelGap, type FunnelKey, funnelToAsk, restate, type SaidChecks, type SaidFunnel, type SaidPeriod, saidStages, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, type SystemCheck, yearly } from './call-funnel.ts'
 import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
@@ -70,6 +71,9 @@ export type CallState = {
   talkAt: number
   /** Whether the rep shows the numbers on the prospect's screen. */
   showMath: boolean
+  /** The report's before and after, and whether the rep shows it. Calls saved before these were kept have neither. */
+  better?: Better | null
+  showBetter?: boolean
   /** Lines the model has read; later lines wait for the next pass. */
   extractedTo: number
   error: string | null
@@ -101,7 +105,7 @@ export type Extraction = {
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[] } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
@@ -127,6 +131,8 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     talk: {},
     talkAt: 0,
     showMath: false,
+    better: input.better ?? null,
+    showBetter: false,
     extractedTo: 0,
     error: null,
   }
@@ -374,7 +380,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
 
 /**
  * The prospect's screen: only what they said themselves, and only while the rep
- * shows the math. Never estimates, offers, prices, coaching or the transcript.
+ * shows the math, and the before and after while the rep shows that. Never
+ * estimates, offers, prices, coaching or the transcript.
  */
 export function prospectView(s: CallState) {
   const f = s.funnel ?? {}
@@ -391,5 +398,6 @@ export function prospectView(s: CallState) {
     work: s.showMath && work?.total ? work : null,
     goal: s.showMath ? s.goal : null,
     gap: s.showMath ? s.gap : null,
+    better: (s.showBetter && s.better) || null,
   }
 }

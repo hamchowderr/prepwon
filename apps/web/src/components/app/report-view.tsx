@@ -1,6 +1,7 @@
 import { amountsText, basisText, type Estimate, fmt, type LastCall, type Lever, likelyIn, rangeText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow, worthText } from "@prepwon/domain";
-import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Search, Star, Wrench } from "lucide-react";
+import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Search, Sparkles, Star, Wrench } from "lucide-react";
 import Link from "next/link";
+import { BetterVersion } from "@/components/better-version";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
 import { LastCallDetails } from "@/components/app/last-call";
@@ -293,6 +294,12 @@ function ReportBody({ report, missed, last }: { report: Report; missed: Practice
             </li>
           ))}
         </ul>
+      </PartTile>
+    ),
+    // With a place to start, it sits beside the services that work on it.
+    report.better && !report.focus && (
+      <PartTile key="better" icon={Sparkles} badge="bg-rose-500/15 text-rose-800 dark:text-rose-300" title="Example To Show" line={report.better.service}>
+        <ExampleToShow better={report.better} />
       </PartTile>
     ),
     missed && (
@@ -640,6 +647,16 @@ function Facts({ facts, className }: { facts: Report["facts"]; className?: strin
   );
 }
 
+/** What the prospect sees when the rep shows it, to look at before the call. */
+function ExampleToShow({ better }: { better: NonNullable<Report["better"]> }) {
+  return (
+    <>
+      <p className="m-0 text-sm text-pw-ink2">On the call, Show Them The Example puts this on their screen.</p>
+      <BetterVersion better={better} heading="h3" />
+    </>
+  );
+}
+
 /** Why the report starts there. */
 function startReason({ focus, problems }: Report): string {
   if (focus?.from === "problems") return `${problems.length === 1 ? "The likely problem points" : "The likely problems point"} here. Confirm it before you talk about a fix.`;
@@ -702,6 +719,23 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
               </li>
             ))}
           </ul>
+        )}
+        {report.better && (
+          <SidePanel
+            title={
+              <IconTitle icon={Sparkles} badge="bg-rose-500/15 text-rose-800 dark:text-rose-300">
+                Example To Show
+              </IconTitle>
+            }
+            trigger={
+              <button type="button" className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-sm font-bold underline">
+                See The Example To Show
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            }
+          >
+            <ExampleToShow better={report.better} />
+          </SidePanel>
         )}
       </div>
     </section>
