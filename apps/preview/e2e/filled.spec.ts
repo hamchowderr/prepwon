@@ -114,13 +114,13 @@ for (const width of [1440, 390, 360])
     await page.getByRole('button', { name: /notice/i }).first().click();
     await page.getByText('Verde Hair Studio has gone quiet.').click();
     await page.waitForURL(/\/app\/report\//);
-    await expect(page.getByText('This deal has gone quiet.')).toBeVisible();
+    await expect(page.getByText('This Deal Has Gone Quiet')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Real Call Review' }).or(page.getByRole('heading', { name: 'Call Outcome' })).first()).toBeVisible();
     const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await fits();
     if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/quiet-card-${width}.png`, animations: 'disabled' });
-    await page.getByRole('button', { name: 'Read The New Email' }).click();
+    await page.getByRole('button', { name: /Read The New Email/ }).click();
     const panel = page.getByRole('dialog', { name: 'New Email' });
     await panel.getByLabel('Subject').fill('About that empty chair');
     await expect(panel.getByRole('textbox', { name: 'Email' })).toHaveValue(/We do not have a list to call/);
