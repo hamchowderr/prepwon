@@ -106,11 +106,16 @@ export function researchOf(b: Business): ReportResearch {
   const town = b.place.split(',')[0]!.toLowerCase();
   const ranked = b.services.slice(0, -1);
   const ranks = `${ranked.length} of ${b.services.length} services rank`;
+  const years = 6 + ((nth * 5) % 23);
+  const spot = (i: number) => 2 + ((nth + i * 6) % 24);
+  const mapLine = (i: number) => (spot(i) > 20 ? 'not in the top 20' : `position ${spot(i)}${spot(i) <= 3 ? ' (in the map pack)' : ''}`);
+  const packed = `In the map pack (the top 3 on Maps) for ${b.services.filter((_, i) => spot(i) <= 3).length} of ${b.services.length} services in ${b.place}. An estimate: Google changes the order by where the searcher stands`;
   const enrichments = {
     company_description: found(b.about, '/about', b.about),
     industry: found(b.industry, '/', b.about),
     services: found(b.services, '/services', b.services.join(', ')),
     location: found(b.place, '/contact', `Based in ${b.place}`),
+    years_in_business: found([`${years} years in business, since ${2026 - years} (${b.id}.example)`], '/about', `Family run since ${2026 - years}`),
     how_customers_buy: found(b.buying, main!.page, main!.quote),
     clear_next_step: found('One button on the home page', second!.page, second!.quote),
     rating: found(b.rating, '/reviews', b.rating),
@@ -133,12 +138,18 @@ export function researchOf(b: Business): ReportResearch {
       '/services',
       ranks,
     ),
+    map_pack: found(
+      [packed, ...b.services.map((s, i) => `${s}: ${mapLine(i)}`)],
+      '/services',
+      packed,
+    ),
     lead_tracking: found('Google Analytics on the site; no call or form tracking seen', '/', 'Google Analytics'),
     reviews_on_site: found('Three quotes on the home page', '/', 'What our customers say'),
   };
   return {
     company: { companyName: b.company, domain: `${b.id}.example`, description: b.about },
     enrichments,
+    yearsInBusiness: years,
     unknown: [{ field: 'reply_speed', reason: 'When a form comes in, who sees it and how fast do they reply?', checked: 'The contact page and the home page' }],
     siteText: `${b.industry} ${b.about} ${b.services.join(' ')}`,
   } as unknown as ReportResearch;
