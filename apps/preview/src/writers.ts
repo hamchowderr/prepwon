@@ -2,10 +2,10 @@ import type { Agent } from '@mastra/core/agent';
 import { LINK } from '@prepwon/server/src/followup/email.ts';
 import type { FollowUpAnswer } from '@prepwon/server/src/followup/draft.ts';
 import type { ReportResearch } from '@prepwon/server/src/report/checklist.ts';
-import { SERVICE_TEMPLATES } from '@prepwon/domain';
+import { REAL_EXAMPLE, SERVICE_TEMPLATES } from '@prepwon/domain';
 
 import { type Business, BUSINESSES, businessIn, siteOf } from './businesses.ts';
-import { findExchanges } from './script.ts';
+import { findExchanges, LAST_TIME } from './script.ts';
 
 /**
  * Stand-ins for the models. Each gets the real prompt and answers in the real
@@ -33,7 +33,7 @@ export const callReader = writer((prompt) => {
     const e = found.ask(p.ask);
     return e ? [{ problem, ...e }] : [];
   });
-  return { numbers: found.numbers, problems, problem: found.problem, nextStep: found.nextStep, pushbacks: found.pushbacks };
+  return { numbers: found.numbers, problems, problem: found.problem, example: found.ask(REAL_EXAMPLE.ask), nextStep: found.nextStep, pushbacks: found.pushbacks };
 });
 
 export const notesWriter = writer((prompt) => {
@@ -50,6 +50,8 @@ export const notesWriter = writer((prompt) => {
       { step: `Give access to ${b.tools[0]}`, owner: 'prospect', when: null },
     ],
     openQuestions: ['Who on the team would use this every day?', 'When is the slowest week to switch it on?'],
+    decider: 'business partner',
+    example: LAST_TIME,
     answered: [...prompt.matchAll(/^(\d+)[.:)]? (.+)$/gm)].flatMap((m) => {
       const p = b.problems.find((x) => m[2]!.includes(x.ask));
       return p ? [{ question: Number(m[1]), answer: p.answer }] : [];
