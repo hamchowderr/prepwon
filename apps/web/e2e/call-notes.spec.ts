@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
+import { expectPanelsClosed, recordPanels } from "./panel-record";
 
 test("notes written after a call show on its report, and the notice links there", async ({ page }) => {
   test.setTimeout(90_000);
+  await recordPanels(page);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -38,7 +40,7 @@ test("notes written after a call show on its report, and the notice links there"
   await notes.getByRole("button", { name: "Read All Notes" }).click();
   await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog"), "Escape closes the notes").toHaveCount(0);
+  await expectPanelsClosed(page, "Escape closes the notes");
   await expect(page).toHaveURL(/\/app\/report\/bk1/);
   await review.getByRole("button", { name: "Read What Was Said" }).click();
   const said = page.getByRole("dialog", { name: "What Was Said" });
