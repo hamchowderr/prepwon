@@ -3,6 +3,7 @@
  * mean. The questions are fixed text: a model only says which kind it heard and
  * the owner's words. Browser-safe: no Node imports.
  */
+import type { TeamAnswers } from './answers.ts'
 import { wasSaid } from './capacity.ts'
 import type { Line } from './call.ts'
 import { WHO_ELSE } from './who-else.ts'
@@ -122,12 +123,13 @@ export function addPushbacks(have: Pushback[], heard: HeardPushback[], lines: Li
 /** How long the rep's screen keeps a pushback up, in seconds of the call. */
 export const PUSHBACK_SECONDS = 90
 
-/** The pushback to answer now, with the question to ask back. Null once the call has moved on. */
-export function openPushback(pushbacks: Pushback[], now: number) {
+/** The pushback to answer now, with the org's own answer when it saved one, else the question to ask back. Null once the call has moved on. */
+export function openPushback(pushbacks: Pushback[], now: number, answers: TeamAnswers = {}) {
   const last = pushbacks.at(-1)
   if (!last || now - last.at > PUSHBACK_SECONDS) return null
   const { name, ask } = PUSHBACKS[last.kind]
-  return { ...last, name, ask }
+  const team = answers[last.kind]
+  return { ...last, name, ask: team ?? ask, team: !!team }
 }
 
 /** Where a reader of a finished call found one: the owner's line, and the rep's reply when there was one. */

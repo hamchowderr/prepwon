@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedPastCall, signUp } from "./helpers";
+import { base, seedPastCall, seedPushbacks, signUp } from "./helpers";
 
 test("a call's outcome saved on its report shows on the Deals screen with its playbook", async ({ page }) => {
   test.setTimeout(90_000);
@@ -65,5 +65,57 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
       if (shots) await page.screenshot({ path: `${shots}/${path.split("/")[2]}-${width}.png`, fullPage: true });
     }
   }
+  expect(errors).toEqual([]);
+});
+
+test("pushbacks from every call come together by kind, and a reply that worked becomes the team's answer", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const company = `Answers Agency ${Date.now()}`;
+  await signUp(page, `answers-${Date.now()}@agency.example`, company);
+  await page.goto(`${base()}/app/deals`);
+  await page.getByRole("link", { name: "Answers That Worked" }).click();
+  await expect(page.getByText("No Pushbacks Yet")).toBeVisible();
+
+  await seedPastCall(company);
+  await seedPushbacks(company);
+  await page.reload();
+  const kinds = page.getByRole("list", { name: "Pushbacks" }).getByRole("link");
+  await expect(kinds).toHaveText(["Worried About The PriceHeard 4 times · 1 won", "Wants An EmailHeard 1 time · 0 won"]);
+  // The won deal's reply comes first, and the lost one's is a page away.
+  const replies = page.getByRole("list", { name: "Replies" }).getByRole("listitem");
+  await expect(replies).toHaveCount(3);
+  await expect(replies.first()).toContainText("Robin Example");
+  await expect(replies.first()).toContainText("Won");
+  await expect(replies.first()).toContainText("Rep: “What if we start with the missed calls and add the rest once it pays?”");
+  await expect(replies.filter({ hasText: "Sam Example" })).toContainText("No reply to it.");
+  await expect(replies.filter({ hasText: "Sam Example" }).getByRole("button")).toHaveCount(0);
+  await page.getByRole("link", { name: "Next Page" }).click();
+  await expect(replies).toHaveCount(1);
+  await expect(replies.first()).toContainText("Ridge Roofing Co");
+  await page.getByRole("link", { name: "Previous Page" }).click();
+
+  const inUse = page.getByTestId("in-use");
+  await expect(inUse).toContainText("Standard Question");
+  await expect(replies).toHaveCount(3);
+  await replies.first().getByRole("button", { name: "Save As Our Answer" }).click();
+  await expect(inUse).toContainText("Your Team's Answer“What if we start with the missed calls and add the rest once it pays?”");
+  await expect(replies.first()).toContainText("Your Team's Answer");
+  await expect(kinds.first()).toContainText("Your answer saved");
+
+  for (const width of [1440, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+    if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/answers-${width}.png`, fullPage: true });
+  }
+  await kinds.nth(1).click();
+  await expect(replies).toHaveCount(1);
+  await expect(replies.first()).toContainText("What should it cover?");
+  await expect(page.getByRole("heading", { name: "Wants An Email" })).toBeInViewport();
+  await kinds.nth(0).click();
+  await inUse.getByRole("button", { name: "Use The Standard Question" }).click();
+  await expect(inUse).toContainText("What would it need to bring in each month");
   expect(errors).toEqual([]);
 });

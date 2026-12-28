@@ -82,6 +82,34 @@ export async function seedPastCall(company: string, trial?: Trial) {
   }
 }
 
+/** Reviewed calls that met pushbacks: bk1 and three more about the price, one of them won, and one that wanted an email. */
+export async function seedPushbacks(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const price = (rep: string | null) => ({ kind: "price", line: 4, owner: "That is a lot of money for us right now.", rep });
+    const calls = [
+      ["bk1", "Dana Ortiz", [price("It is worth it, trust me.")], "lost"],
+      ["pb2", "Robin Example", [price("What if we start with the missed calls and add the rest once it pays?")], "won"],
+      ["pb3", "Sam Example", [price(null), { kind: "email", line: 9, owner: "Just send me an email.", rep: "What should it cover?" }], null],
+      ["pb4", "Lee Example", [price("What did you expect it to cost?")], "open"],
+    ] as const;
+    for (const [i, [id, name, pushbacks, stage]] of calls.entries()) {
+      const at = new Date(Date.now() - (i + 3) * 60 * 60 * 1000).toISOString();
+      await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING", args: [id, at, JSON.stringify({ prospectName: name }), `${id}@owner.example`, at] });
+      await db.execute({
+        sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at, review_status, review, reviewed_at) VALUES (?, 'booking', ?, 'bot', 'ready', ?, ?, 'ready', ?, ?)",
+        args: [`note-${id}`, id, at, at, JSON.stringify({ repPercent: 40, numbers: [], problems: [], nextStep: null, pushbacks }), at],
+      });
+      if (stage) await db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES (?, ?, 'u1', ?, ?)", args: [id, stage, at, at] });
+    }
+  } finally {
+    control.close();
+  }
+}
+
 /** A second call booked with bk1's prospect, with its report; bk1's page was sent and opened twice, and its live call heard two numbers. */
 export async function seedSecondCall(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;

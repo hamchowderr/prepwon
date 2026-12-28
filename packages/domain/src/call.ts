@@ -13,6 +13,7 @@ import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
+import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 import { addWork, referencePrice, type SaidWork, WORK_KEYS, type WorkKey, workCost } from './work-cost.ts'
@@ -339,7 +340,7 @@ function pastCustomersOf(used: Partial<Values>, said: Partial<Values>, years: nu
  * numbers). While a number is neither said nor published there are none.
  * `years` is how long the business has run, from its report.
  */
-export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, years: number | null = null, left: number | null = null) {
+export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, years: number | null = null, left: number | null = null, answers: TeamAnswers = {}) {
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null, signals: saidStages(s.funnel ?? {}) }
@@ -355,8 +356,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     steps: CALL_STEPS,
     transcript: s.transcript.slice(-30),
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
-    /** What they just pushed back with, and the question to ask back. */
-    pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0),
+    /** What they just pushed back with, and what to say back: the org's own answer, or the fixed question. */
+    pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0, answers),
     askNow: askNow(s, left),
     offers: ranked.map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
