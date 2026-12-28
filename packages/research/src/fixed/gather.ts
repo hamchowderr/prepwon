@@ -9,8 +9,10 @@
  * quoted from them can be checked word for word.
  */
 import { googleAds } from './google-ads.ts';
+import type { Place } from './map-pack.ts';
 import { checkSite, type Measured } from './site-check.ts';
 import type { Page, Sources } from './sources.ts';
+import { type BbbProfile, startYear } from './start-year.ts';
 
 export type DocKind = 'site' | 'listing' | 'reviews' | 'trend' | 'tech' | 'ads' | 'bbb' | 'jobs' | 'directory' | 'search';
 
@@ -29,9 +31,13 @@ export interface Gathered {
   name: string;
   /** "City, ST" from the Maps listing, or null when no listing was found. */
   location: string | null;
+  /** The Maps listing's ids and coordinates, when one was found. */
+  place?: Place;
   docs: Doc[];
   /** Facts measured in code, such as the link and speed checks, that no model fills in. */
   measured: Measured[];
+  /** Years in business, or null when no start year was found. */
+  yearsInBusiness?: number | null;
   /** What was checked and came back empty or failed, in plain words. */
   checked: string[];
   /** Web searches already spent (the directory search). */
@@ -45,6 +51,7 @@ export interface GatherOptions {
   maxPages?: number;
   /** Characters kept per page. */
   pageChars?: number;
+  now?: () => Date;
 }
 
 /** Pages that say what a business sells, how to buy and who it is, in reading order. */
@@ -106,6 +113,9 @@ interface Listing {
   rating?: number | null;
   review_count?: number | null;
   feature_id?: string;
+  place_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   maps_url?: string;
   business_status?: string;
   name_match?: string;
@@ -115,6 +125,7 @@ interface Listing {
 interface Review {
   rating?: number;
   relative_time?: string;
+  published_at_ms?: number | null;
   text?: string | null;
   owner_response?: string | { text?: string } | null;
   /** Photos the customer added to the review. */
@@ -215,9 +226,27 @@ export function recordText(record: Record<string, unknown>): string {
 const urlIn = (r: Record<string, unknown>) =>
   ['url', 'profile_url', 'source_url', 'maps_url'].map((k) => r[k]).find((v): v is string => typeof v === 'string' && /^https?:\/\//.test(v));
 
+const BBB = 'bbb-business-profiles-ratings-complaint';
+
+/**
+ * The BBB profile, with its start date, of the first search row that is this
+ * business: a shared name is not enough, so its website must be this one, or,
+ * when it lists none, its city.
+ */
+async function bbbProfile(rows: Record<string, unknown>[], { domain, location }: { domain: string; location: string | null }, read: (options: Record<string, unknown>) => Promise<unknown>): Promise<BbbProfile | null> {
+  const inTown = (r: Record<string, unknown>) => !!location && `${r.city}, ${r.state}`.toLowerCase() === location.toLowerCase();
+  // Rows in the business's own city first; one read, as each costs a call.
+  const row = [...rows].sort((a, b) => Number(inTown(b)) - Number(inTown(a))).find((r) => r.bbb_id && r.business_id);
+  if (!row) return null;
+  const profile = (await read({ bbb_id: row.bbb_id, business_id: row.business_id })) as BbbProfile | null;
+  if (!profile) return null;
+  if (!profile.website) return inTown(row) ? profile : null;
+  return URL.canParse(profile.website) && hostOf(profile.website) === domain ? profile : null;
+}
+
 /** Runs every fixed step for one business. Nothing here throws: a failed step is noted in `checked`. */
 export async function gather(website: string, sources: Sources, options: GatherOptions = {}): Promise<Gathered> {
-  const { maxPages = 8, pageChars = 6000, directoriesFor } = options;
+  const { maxPages = 8, pageChars = 6000, directoriesFor, now = () => new Date() } = options;
   const domain = hostOf(website);
   const docs: Doc[] = [];
   const checked: string[] = [];
@@ -243,18 +272,26 @@ export async function gather(website: string, sources: Sources, options: GatherO
 
   // 2. The Maps listing, its reviews and its monthly rating trend.
   let location: string | null = null;
+  let place: Place | undefined;
+  let listingUrl: string | null = null;
+  /** Every review the listing has, or none when there are more than one read brings. */
+  let allReviews: Review[] = [];
   const found = await attempt('Maps listing', () => sources.run('firecrawl-maps', 'businesses/search', { query: name === domain ? domain : name, limit: 10 }));
   const listing = found ? pickListing(recordsOf(found) as Listing[], domain) : null;
   if (listing?.feature_id) {
     name = listing.name ?? name;
     location = listingLocation(listing);
+    place = { featureId: listing.feature_id, placeId: listing.place_id ?? null, latitude: listing.latitude ?? null, longitude: listing.longitude ?? null, location };
     const url = listing.maps_url ?? `https://www.google.com/maps/search/${encodeURIComponent(name)}`;
+    listingUrl = url;
     docs.push({ kind: 'listing', url, title: `${name} on Maps`, text: listingText(listing) });
     const [reviews, trend] = await Promise.all([
       attempt('Maps reviews', () => sources.run('firecrawl-maps', 'businesses/reviews', { feature_id: listing.feature_id, count: 60, sort: 'newest' })),
       attempt('Rating trend', () => sources.run('firecrawl-maps', 'businesses/rating_trend', { feature_id: listing.feature_id })),
     ]);
-    const reviewList = (reviews as { reviews?: Review[] } | null)?.reviews ?? [];
+    const read = reviews as { reviews?: Review[]; has_more?: boolean } | null;
+    const reviewList = read?.reviews ?? [];
+    if (read?.has_more === false) allReviews = reviewList;
     if (reviewList.length) docs.push({ kind: 'reviews', url, title: `Reviews of ${name}`, text: reviewsText(reviewList) });
     else if (reviews) checked.push('Maps reviews: none with text');
     const t = trend as Trend | null;
@@ -262,26 +299,31 @@ export async function gather(website: string, sources: Sources, options: GatherO
   } else if (found) checked.push('Maps listing: no listing links to this website');
 
   // 3. Tools on the site, Google ads, BBB profile and job posts.
-  const records = async (what: string, kind: DocKind, provider: string, capability: string, opts: Record<string, unknown>, mine: (r: Record<string, unknown>) => boolean, fallbackUrl: string) => {
+  const records = async (what: string, kind: DocKind, provider: string, capability: string, opts: Record<string, unknown>, mine: (r: Record<string, unknown>) => boolean, fallbackUrl: string): Promise<Record<string, unknown>[]> => {
     const data = await attempt(what, () => sources.run(provider, capability, opts));
-    if (data == null) return;
+    if (data == null) return [];
     const rows = recordsOf(data).filter(mine).slice(0, 15);
     if (rows.length === 0) {
       checked.push(`${what}: none found`);
-      return;
+      return [];
     }
     docs.push({ kind, url: urlIn(rows[0]!) ?? fallbackUrl, title: what, text: rows.map(recordText).join('\n').slice(0, pageChars) });
+    return rows;
   };
   const named = (r: Record<string, unknown>) => sameName(String(r.name ?? r.bbb_name ?? r.display_name ?? r.legal_name ?? r.employer ?? r.company ?? ''), name);
   const mentions = (r: Record<string, unknown>) => norm(JSON.stringify(r)).includes(norm(name));
-  const [ads] = await Promise.all([
+  const [ads, , bbbRows] = await Promise.all([
     googleAds(domain, name, sources, (advertiser) => sameName(advertiser, name)),
     records('Tools on the website', 'tech', 'predictleads', 'companies/technology-detections', { company_id_or_domain: domain, limit: 100 }, () => true, `https://${domain}`),
-    records('BBB profile', 'bbb', 'bbb-business-profiles-ratings-complaint', 'businesses/search', { query: name, ...(location && { location }) }, named, 'https://www.bbb.org/'),
+    records('BBB profile', 'bbb', BBB, 'businesses/search', { query: name, ...(location && { location }) }, named, 'https://www.bbb.org/'),
     records('Job posts', 'jobs', 'indeed-com', 'jobs/search', { query: name, ...(location && { location }), limit: 20 }, mentions, 'https://www.indeed.com/'),
   ]);
   docs.push(...ads.docs);
   checked.push(...ads.checked);
+
+  const bbb = await bbbProfile(bbbRows, { domain, location }, (opts) => attempt('BBB start date', () => sources.run(BBB, 'businesses/profile', opts)));
+  const start = startYear({ name, domain, pages, bbb, reviews: allReviews, listingUrl, now: now() });
+  checked.push(...start.checked);
 
   // 4. The industry's directories, searched from the business's city.
   let searches = 0;
@@ -298,5 +340,5 @@ export async function gather(website: string, sources: Sources, options: GatherO
   docs.push(...site.docs);
   checked.push(...site.checked);
 
-  return { website, domain, name, location, docs, measured: [...site.measured, ...ads.measured], checked, searches };
+  return { website, domain, name, location, ...(place && { place }), docs, measured: [...start.measured ? [start.measured] : [], ...site.measured, ...ads.measured], yearsInBusiness: start.years, checked, searches };
 }
