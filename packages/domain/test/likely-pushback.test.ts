@@ -41,7 +41,7 @@ describe('settling one early on a live call', () => {
     { speaker: 'Dana', text: 'My nephew set up an app and nobody opened it.', at: 9, rep: false },
   ]
   const likely = [{ kind: 'cheaper' as const, why: 'They already use Jobber.' }, { kind: 'trust' as const, why: 'Common here.' }]
-  const heard = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 2, askNext: { question: 'How many a week?', reason: '', alternates: [] }, ...over })
+  const heard = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 2, askNext: { question: 'How many a week?', reason: '', alternates: [] }, ...over })
   const gap = { lever: 'conv' as const, evidence: 'Calls ring out.' }
   const call = (over: Partial<CallState> = {}): CallState => ({ ...newCall({ repName: 'Sam', prospect: 'Dana', likely }), transcript: lines, showMath: true, ...over })
   const ask = (s: CallState) => repView(s, [], null).askNow

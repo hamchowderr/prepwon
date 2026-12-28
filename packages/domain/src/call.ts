@@ -6,7 +6,8 @@
  */
 import type { Better } from './better.ts'
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
-import { pastCustomers } from './funnel.ts'
+import { closeOfAll, FUNNEL_KEYS, type FunnelKey, funnelGap, funnelToAsk, restate, type SaidChecks, type SaidFunnel, type SaidPeriod, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, type SystemCheck, yearly } from './call-funnel.ts'
+import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
@@ -39,6 +40,10 @@ export type CallState = {
   capacity?: Partial<Record<CapacityKey, Said>>
   /** What the prospect's industry counts its room in; null when the industry is not known. */
   unit?: CapacityUnit | null
+  /** Their enquiries and what becomes of them, as they said it. Calls saved before it was heard have neither this nor `checks`. */
+  funnel?: SaidFunnel
+  /** What an enquiry gets today, yes or no. */
+  checks?: SaidChecks
   goal: { amount: number | null; why: string | null } | null
   /** The weakest lever, once the prospect describes a concrete problem with it. */
   gap: { lever: Lever; evidence: string } | null
@@ -71,13 +76,15 @@ export type CallState = {
   error: string | null
 }
 
-/** What the model may report: the numbers, their room for more work, or the share of customers leaving each month, which code turns into the yearly share who stay. */
-export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, 'leaveMonthly'] as const
+/** What the model may report: the numbers, their room for more work, their funnel, or the share of customers leaving each month, which code turns into the yearly share who stay. */
+export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, ...FUNNEL_KEYS, 'leaveMonthly'] as const
 export type HeardKey = (typeof HEARD_KEYS)[number]
 
 /** What one pass of the model found in the newest lines. */
 export type Extraction = {
-  numbers: { lever: HeardKey; value: number; quote: string }[]
+  /** `per` is the period a lead count was said for; code turns it into a year. */
+  numbers: { lever: HeardKey; value: number; per?: SaidPeriod | null; quote: string }[]
+  checks: { check: SystemCheck; yes: boolean; quote: string }[]
   goal: { amount: number | null; why: string | null } | null
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
@@ -103,6 +110,8 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     said: {},
     capacity: {},
     unit: input.unit ?? null,
+    funnel: {},
+    checks: {},
     goal: null,
     gap: null,
     step: 0,
@@ -168,31 +177,55 @@ export const SAID_RANGE: Record<HeardKey, [number, number]> = {
   empty: [0, 1_000_000],
   worth: [1, 10_000_000],
   leaveMonthly: [0, 1],
+  workdays: [1, 7],
+  reached: [0, 1],
+  booked: [0, 1],
+  showed: [0, 1],
+  closed: [0.001, 1],
+  contacts: [1, 10_000_000],
+  urgency: [0, 10],
 }
 
 const isCapacity = (k: HeardKey): k is CapacityKey => (CAPACITY_KEYS as readonly string[]).includes(k)
+const isFunnel = (k: HeardKey): k is FunnelKey => (FUNNEL_KEYS as readonly string[]).includes(k)
 
 /** The state after one pass that read the lines up to `to`. */
 export function applyExtraction(s: CallState, x: Extraction, to: number): CallState {
   const at = s.transcript[to - 1]?.at ?? 0
   const said = { ...s.said }
   const capacity = { ...s.capacity }
+  const funnel = { ...s.funnel }
+  const checks = { ...s.checks }
   const theirs = s.transcript.slice(0, to).filter((l) => !l.rep).map((l) => l.text)
-  for (const n of x.numbers) {
+  // The days they are open come first, because a daily count needs them.
+  for (const n of [...x.numbers].sort((a, b) => Number(b.lever === 'workdays') - Number(a.lever === 'workdays'))) {
     if (!HEARD_KEYS.includes(n.lever)) continue
     const [lo, hi] = SAID_RANGE[n.lever]
-    if (!(n.value >= lo && n.value <= hi)) continue
+    const value = n.lever === 'leads' && n.per ? yearly(n.value, n.per, funnel) : n.value
+    if (!(value >= lo && value <= hi)) continue
     if (n.lever === 'leaveMonthly') said.stay = { value: stayFromMonthlyLoss(n.value), quote: n.quote, at }
     // These go on a page the prospect reads, so their quote must be in the transcript.
     else if (isCapacity(n.lever)) {
-      if (wasSaid(n.quote, theirs)) capacity[n.lever] = { value: n.value, quote: n.quote, at }
-    } else said[n.lever] = { value: n.value, quote: n.quote, at }
+      if (wasSaid(n.quote, theirs)) capacity[n.lever] = { value, quote: n.quote, at }
+    } else if (isFunnel(n.lever)) {
+      if (wasSaid(n.quote, theirs)) funnel[n.lever] = { value, quote: n.quote, at }
+    } else {
+      said[n.lever] = { value, quote: n.quote, at }
+      if (n.lever !== 'leads') continue
+      if (n.per && wasSaid(n.quote, theirs)) funnel.enquiries = { value: n.value, per: n.per, quote: n.quote, at }
+      else delete funnel.enquiries
+    }
   }
+  // A daily count heard before their working days is worked out again on them.
+  if (said.leads && funnel.enquiries) said.leads = { ...said.leads, value: yearly(funnel.enquiries.value, funnel.enquiries.per, funnel) }
+  for (const c of x.checks) if (SYSTEM_CHECK_KEYS.includes(c.check) && wasSaid(c.quote, theirs)) checks[c.check] = { yes: c.yes, quote: c.quote, at }
   const goal = x.goal && (x.goal.amount || x.goal.why) ? { amount: x.goal.amount ?? s.goal?.amount ?? null, why: x.goal.why ?? s.goal?.why ?? null } : s.goal
   return {
     ...s,
     said,
     capacity,
+    funnel,
+    checks,
     goal,
     gap: x.gap && LEVERS.includes(x.gap.lever) ? x.gap : s.gap,
     // The conversation moves forward; a stray earlier step never sends it back.
@@ -213,6 +246,9 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
 export function saidValues(s: CallState): Partial<Values> {
   const out: Partial<Values> = {}
   for (const l of NUMBER_KEYS) if (s.said[l]) out[l] = s.said[l]!.value
+  // Their stages multiply out to the same share, so it is not asked again.
+  out.conv ??= closeOfAll(s.funnel ?? {})
+  if (out.conv === undefined) delete out.conv
   return out
 }
 
@@ -255,6 +291,21 @@ export function askNow(s: CallState, left: number | null = null): { name: string
   return s.gap && !s.moneyQuestion && s.step < CALL_STEPS.indexOf('Next Step') ? settleEarly(s) : null
 }
 
+const FUNNEL_ROWS = ['enquiries', 'workdays', ...FUNNEL_STAGES, 'contacts'] as const
+
+/** The rep's side of the funnel. Null until they said something about it. */
+function funnelView(f: SaidFunnel, sale: number | null) {
+  if (!Object.keys(f).length) return null
+  const [next] = funnelToAsk(f, sale !== null)
+  // The days count only for a daily figure, and old contacts only once they come up.
+  const rows = FUNNEL_ROWS.filter((k) => f[k] || (k === 'workdays' ? next === 'workdays' : k !== 'contacts'))
+  return {
+    rows: rows.map((key) => ({ key, value: f[key]?.value ?? null, per: key === 'enquiries' ? (f.enquiries?.per ?? null) : null })),
+    restate: restate(f),
+    gap: funnelGap(f, sale),
+  }
+}
+
 function pastCustomersOf(used: Partial<Values>, said: Partial<Values>, years: number | null) {
   const range = years === null ? null : pastCustomers({ years, customersPerYear: (used.leads ?? 0) * (used.conv ?? 0) })
   return range && { ...range, years: years!, said: said.leads !== undefined && said.conv !== undefined }
@@ -292,6 +343,12 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     pastCustomers: pastCustomersOf(used, said, years),
     /** Their room for more work: shown once the industry is known or one is said. Never estimated. */
     capacity: s.unit || Object.keys(room).length ? { unit, rows: CAPACITY_KEYS.map((key) => ({ key, value: room[key] ?? null })), sums: capacitySums(room, unit) } : null,
+    /** Their enquiries stage by stage, their numbers to say back, and what the gap is worth. Never estimated. */
+    funnel: funnelView(s.funnel ?? {}, said.sale ?? null),
+    /** What an enquiry gets today. Shown once the call is at the gap, or one is answered. */
+    checks: s.step >= 2 || Object.keys(s.checks ?? {}).length ? SYSTEM_CHECK_KEYS.map((key) => ({ key, ...SYSTEM_CHECKS[key], yes: s.checks?.[key]?.yes ?? null })) : [],
+    /** How urgent fixing it is to them, out of 10. */
+    urgency: s.funnel?.urgency?.value ?? null,
     estimated: !numbersSaid(said, used),
   }
 }
@@ -302,10 +359,15 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
  * estimates, offers, prices, coaching or the transcript.
  */
 export function prospectView(s: CallState) {
+  const f = s.funnel ?? {}
+  // Their count as they gave it takes the place of the yearly one, which may rest on a usual working week.
+  const { leads: _yearly, ...rest }: CallState['said'] = s.said
+  const said: CallState['said'] = f.enquiries ? rest : s.said
   return {
     prospect: s.prospect,
     showMath: s.showMath,
-    said: s.showMath ? s.said : {},
+    said: s.showMath ? said : {},
+    funnel: s.showMath ? FUNNEL_ROWS.flatMap((key) => (f[key] ? [{ key, value: f[key].value, per: key === 'enquiries' ? f.enquiries!.per : null, quote: f[key].quote }] : [])) : [],
     goal: s.showMath ? s.goal : null,
     gap: s.showMath ? s.gap : null,
     better: (s.showBetter && s.better) || null,
