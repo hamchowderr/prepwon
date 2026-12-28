@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@libsql/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
+import { removeDir } from '../../../packages/db/test/remove-dir.ts';
 import { openApi, type PreviewApi } from '../src/api.ts';
 import { exampleAccounts } from '../src/composio.ts';
 import { fillExample } from '../src/seed.ts';
@@ -32,9 +33,9 @@ beforeAll(async () => {
   }, { timeout: 30_000, interval: 200 });
 });
 
-afterAll(() => {
+afterAll(async () => {
   api.control.close();
-  rmSync(dataDir, { recursive: true, force: true });
+  await removeDir(dataDir);
 });
 
 it('knows a person by the cookie the web app gave them, though the preview is on https', async () => {

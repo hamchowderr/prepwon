@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { betaStore, openControlDb } from '@prepwon/db';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { removeDir } from '../../../packages/db/test/remove-dir.ts';
 import type { PreviewApi } from '../src/api.ts';
 import { previewApp } from '../src/app.ts';
 import { composioRoutes, exampleAccounts } from '../src/composio.ts';
@@ -34,10 +35,10 @@ beforeAll(async () => {
   webUrl = `http://127.0.0.1:${(web.address() as { port: number }).port}`;
 });
 
-afterAll(() => {
+afterAll(async () => {
   web.close();
   control.close();
-  rmSync(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 describe('the proxy', () => {

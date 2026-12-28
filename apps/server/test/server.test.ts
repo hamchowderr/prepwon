@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { BETA_WAITLIST } from '@prepwon/auth';
 import { betaStore } from '@prepwon/db';
 
+import { removeDir } from '../../../packages/db/test/remove-dir.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../src/server.ts';
-import { PUBLIC_URL, removeDir, SECRET, testServer, tick } from './helpers.ts';
+import { PUBLIC_URL, SECRET, testServer, tick } from './helpers.ts';
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   new Request(`${PUBLIC_URL}${path}`, {
