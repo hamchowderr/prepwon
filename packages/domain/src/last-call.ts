@@ -3,6 +3,7 @@
  * report: it opens with this, and asks nothing the owner already answered.
  * Browser-safe: no Node imports.
  */
+import type { SaidFunnel } from './call-funnel.ts'
 import { BASE_INFO, LEVER_INFO, NUMBER_KEYS, type NumberKey } from './levers.ts'
 import type { Report } from './report.ts'
 
@@ -18,6 +19,8 @@ export type LastCall = {
   open: string[]
   /** The numbers they gave on any earlier call, the newest of each. */
   numbers: { key: NumberKey; value: number; quote: string; /** When that call was. */ on: string }[]
+  /** Their funnel from any earlier call, the newest of each part. Left out when none was said. */
+  funnel?: SaidFunnel
   /** The report questions they answered on any earlier call. */
   answered: Answered[]
   /** Usual problems those questions were about, by id, because the next report may word the question differently. */

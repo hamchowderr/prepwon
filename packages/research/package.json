@@ -8,11 +8,13 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "funnel-numbers": "node src/funnel-numbers-cli.ts"
   },
   "dependencies": {
     "@googleapis/pagespeedonline": "^10.0.1",
     "@prepwon/crm": "*",
+    "@prepwon/domain": "*",
     "firecrawl": "^4.60.0"
   }
 }
