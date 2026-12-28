@@ -123,6 +123,18 @@ describe('library routes', () => {
     expect((await find(t.org.id, null)).services.map((s) => [s.name, s.price, s.monthly])).toEqual([['Both', 1500, null], ['Monthly', null, 297], ['Once', 900, null]]);
   });
 
+  it('keeps what a service costs to run, and clears it with an empty box', async () => {
+    const t = await setup();
+    const made = (await t.call(t.owner, 'POST', 'services', { templateId: 'missed-call-text', price: 1200 })).body as OrgService;
+    expect(made).toMatchObject({ runningNote: null, runningLimit: null });
+    const patch = (body: object) => t.call(t.owner, 'PATCH', 'services', body, made.id);
+    expect((await patch({ runningNote: '  Texts, billed to you ', runningLimit: 40 })).body).toMatchObject({ price: 1200, runningNote: 'Texts, billed to you', runningLimit: 40 });
+    expect((await patch({ monthly: 150 })).body).toMatchObject({ monthly: 150, runningNote: 'Texts, billed to you', runningLimit: 40 });
+    expect((await patch({ runningNote: ' ' })).body).toMatchObject({ runningNote: null, runningLimit: 40 });
+    expect((await patch({ runningLimit: -1 })).status).toBe(400);
+    expect((await patch({ runningNote: 'x'.repeat(161) })).status).toBe(400);
+  });
+
   it('keeps each org to its own library', async () => {
     const t = await setup();
     const other = await t.server.control.createOrg({ name: 'Other' });

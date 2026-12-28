@@ -279,7 +279,15 @@ test("a rep practices with a prospect on the calendar", async ({ page }) => {
     await expect(pages.getByText("1 to 6 of 15")).toBeVisible();
     // Where the industries start, from the top of the page.
     const below = () => page.getByRole("group", { name: "Any Industry" }).evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
-    const before = await below();
+    // The page settles one frame after the window changes size, so read it once it has stopped moving.
+    let before = NaN;
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await below();
+        return before === last;
+      })
+      .toBe(true);
     await expect(pages.getByRole("button", { name: "Previous Calls" })).toBeDisabled();
     await pages.getByRole("button", { name: "Next Calls" }).click();
     await expect(next.getByRole("radio")).toHaveCount(6);

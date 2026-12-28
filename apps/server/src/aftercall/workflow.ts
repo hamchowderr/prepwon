@@ -16,7 +16,7 @@ import { type CallReader, reviewCall } from './review.ts';
 
 export interface AfterCallDeps {
   control: ControlDb;
-  /** Reads recordings' transcripts; without it only calls the rep typed notes for can run. */
+  /** Reads recordings' transcripts; without it only calls whose words the rep gave can run. */
   recall?: RecallClient;
   notesWriter: Pick<Agent, 'generate'>;
   callReader: CallReader;
@@ -61,7 +61,7 @@ export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report
 
 /**
  * After the call: read the transcript Recall made from the recording, or what
- * the rep typed when there is none, write the rep's notes, draft the follow-up
+ * the rep typed or pasted when there is none, write the rep's notes, draft the follow-up
  * page from them, add the notes to the connected CRM, check a recorded call the
  * way practice is checked and tell the rep. Each step retries alone; a
  * follow-up, CRM or review failure keeps the notes.
@@ -95,9 +95,9 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       const row = (await db.execute({ sql: 'SELECT * FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
       const who = { orgId, callId, bookingId: (row?.booking_id as string | null) ?? null, userId: (row?.user_id as string | null) ?? null };
       if (typeof row?.typed === 'string') return { ...who, transcript: row.typed, typed: true };
-      if (!row?.transcript_id || !deps.recall) throw new Error(`No transcript for call ${callId}`);
-      let transcript = typeof row.transcript === 'string' ? row.transcript : '';
+      let transcript = typeof row?.transcript === 'string' ? row.transcript : '';
       if (!transcript) {
+        if (!row?.transcript_id || !deps.recall) throw new Error(`No transcript for call ${callId}`);
         const t = await deps.recall.getTranscript(String(row.transcript_id));
         const url = t.data?.download_url;
         if (!url) throw new Error('The transcript has no download link yet');
