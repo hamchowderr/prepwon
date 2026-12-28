@@ -50,7 +50,10 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
       db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [id] }),
     ]);
     const notes = parse<Notes>(noted.rows[0]?.notes);
-    const said = parse<CallState>(live.rows[0]?.state)?.said ?? {};
+    const call = parse<CallState>(live.rows[0]?.state);
+    const said = call?.said ?? {};
+    // How urgent it was belongs to that call.
+    const { urgency: _then, ...funnel } = call?.funnel ?? {};
     const page = followUp.rows[0];
     const numbers = NUMBER_KEYS.flatMap((key) => (said[key] ? [{ key, value: said[key].value, quote: said[key].quote }] : []));
     // A meeting nobody joined says nothing about the next one.
@@ -69,6 +72,7 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
     };
     const have = last;
     have.numbers.push(...numbers.filter((n) => !have.numbers.some((x) => x.key === n.key)));
+    if (Object.keys(funnel).length) have.funnel = { ...funnel, ...have.funnel };
     const answered = notes?.answered ?? [];
     have.answered.push(...answered.filter((a) => !have.answered.some((x) => x.question === a.question)));
     const report = parse<Report>(saved.rows[0]?.content);

@@ -94,7 +94,8 @@ const REPLAY: Step[] = [
       { speaker: "Dana Ortiz", text: "We miss a lot of calls.", rep: false },
     ],
     extraction: {
-      numbers: [{ lever: "leads", value: 600, quote: "About fifty a month, so six hundred a year." }],
+      numbers: [{ lever: "leads", value: 50, per: "month", quote: "About fifty a month" }],
+      checks: [],
       goal: { amount: 250000, why: "Hire a second crew next spring" },
       gap: null,
       moneyQuestion: null,
@@ -108,6 +109,7 @@ const REPLAY: Step[] = [
     lines: [{ speaker: "Dana Ortiz", text: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.", rep: false }],
     extraction: {
       numbers: [],
+      checks: [],
       goal: null,
       gap: { lever: "conv", evidence: "Calls during jobs go to voicemail and few call back." },
       moneyQuestion: null,
@@ -118,9 +120,23 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "Honestly most go to voicemail, and maybe one in ten of those call back.", rep: false }],
+    lines: [
+      { speaker: "Dana Ortiz", text: "Honestly most go to voicemail, and maybe one in ten of those call back.", rep: false },
+      { speaker: "Dana Ortiz", text: "We get back to about half, and one in four of those buys. A roof is about twelve grand. Nothing texts them, but they all go in our CRM. Fixing it is an eight.", rep: false },
+    ],
     extraction: {
-      numbers: [{ lever: "conv", value: 0.15, quote: "we close maybe fifteen percent" }],
+      numbers: [
+        { lever: "conv", value: 0.15, quote: "we close maybe fifteen percent" },
+        { lever: "reached", value: 0.5, quote: "We get back to about half" },
+        { lever: "closed", value: 0.25, quote: "one in four of those buys" },
+        { lever: "showed", value: 0.8, quote: "eighty percent of them show" },
+        { lever: "sale", value: 12000, quote: "A roof is about twelve grand" },
+        { lever: "urgency", value: 8, quote: "Fixing it is an eight" },
+      ],
+      checks: [
+        { check: "fast", yes: false, quote: "Nothing texts them" },
+        { check: "logs", yes: true, quote: "they all go in our CRM" },
+      ],
       goal: null,
       gap: { lever: "conv", evidence: "Calls during jobs go to voicemail and few call back." },
       moneyQuestion: "What would fixing that be worth?",
@@ -139,6 +155,7 @@ const REPLAY: Step[] = [
         { lever: "empty", value: 2, quote: "two of those are open" },
         { lever: "worth", value: 9000, quote: "A roof is about nine grand" },
       ],
+      checks: [],
       goal: null,
       gap: null,
       moneyQuestion: null,
@@ -155,6 +172,7 @@ const REPLAY: Step[] = [
     ],
     extraction: {
       numbers: [],
+      checks: [],
       goal: null,
       gap: null,
       moneyQuestion: null,
@@ -165,7 +183,7 @@ const REPLAY: Step[] = [
   },
   {
     lines: [{ speaker: "Dana Ortiz", text: "I have to get back on the roof soon.", rep: false }],
-    extraction: { numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 4, askNext: { question: "What would you want to see first?", reason: "Keep it going.", alternates: [] } },
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 4, askNext: { question: "What would you want to see first?", reason: "Keep it going.", alternates: [] } },
   },
 ];
 

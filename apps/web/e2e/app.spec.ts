@@ -8,6 +8,7 @@ const APP_PAGES: { path: string; heading: RegExp; real?: boolean }[] = [
   { path: "/app/calls", heading: /Bright Smile Ortho/ },
   { path: "/app/report", heading: /Ridge Flooring/ },
   { path: "/app/deals", heading: /^Deals$/ },
+  { path: "/app/first-clients", heading: /^Find Your First Client$/ },
   { path: "/app/calendar", heading: /^Calendar$/ },
   { path: "/app/playbooks", heading: /^Playbooks$/ },
   { path: "/app/connections", heading: /^Connections$/ },
