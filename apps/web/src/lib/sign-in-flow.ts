@@ -7,9 +7,23 @@ export function isEmail(value: string): boolean {
   return EMAIL.test(value);
 }
 
-/** Where a fresh sign-in goes: setup with the website from /start, or the app. */
-export function afterSignInPath(website: string): string {
-  if (!website) return "/app";
+/**
+ * An app page to open after sign-in, or "" when the address is not one. The addresses
+ * other tools send people back to (/app/connections/…) hold one-time codes, so they are not kept.
+ */
+export function appPage(path: string): string {
+  return /^\/app\/(?!setup|connections\/)[\w-]+([/?]|$)/.test(path) && !path.includes("\\") ? path : "";
+}
+
+/** The sign-in page's address for a signed-out visitor to `path`, which sign-in opens afterwards. */
+export function signInPath(path: string): string {
+  const next = appPage(path);
+  return next ? `/sign-in?${new URLSearchParams({ next })}` : "/sign-in";
+}
+
+/** Where a fresh sign-in goes: setup with the website from /start, the page they asked for, or the app. */
+export function afterSignInPath(website: string, next = ""): string {
+  if (!website) return appPage(next) || "/app";
   return `/app/setup?${new URLSearchParams({ website }).toString()}`;
 }
 

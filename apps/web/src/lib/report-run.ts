@@ -3,7 +3,7 @@ import type { ReportStep } from "@prepwon/domain";
 const STEPS: { id: ReportStep; label: string }[] = [
   { id: "read", label: "Reading Their Website And Google" },
   { id: "answer", label: "Finding The Answers" },
-  { id: "rankings", label: "Checking Search Rankings" },
+  { id: "rankings", label: "Checking Google And Maps Rankings" },
   { id: "problems", label: "Writing The Questions" },
 ];
 

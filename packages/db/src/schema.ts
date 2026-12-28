@@ -510,6 +510,28 @@ export const ORG_MIGRATIONS: readonly string[] = [
     days INTEGER NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // The people a member knows, to find a first client through. Each member sees only their own, and nobody here is researched.
+  `CREATE TABLE contacts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    email TEXT,
+    phone TEXT,
+    link TEXT,
+    closeness TEXT CHECK (closeness IN ('close', 'know', 'while')),
+    written_at TEXT,
+    followed_up_at TEXT,
+    replied_at TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  'CREATE INDEX contacts_user ON contacts (user_id)',
+  // What a member says about their work, and the drafts they changed: { close?, know?, while?, follow? }.
+  `CREATE TABLE contact_messages (
+    user_id TEXT PRIMARY KEY,
+    about TEXT NOT NULL CHECK (json_valid(about)),
+    drafts TEXT NOT NULL CHECK (json_valid(drafts)),
+    updated_at TEXT NOT NULL
+  )`,
   // What the daily check has told reps, by what each notice was about, so none is sent twice.
   `CREATE TABLE reminders_sent (
     key TEXT PRIMARY KEY,
