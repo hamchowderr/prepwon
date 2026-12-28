@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, cpSync, existsSync, mkdtempSync, openSync } from "node:fs";
+import { closeSync, cpSync, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { removeDir } from "../../../packages/db/test/remove-dir.ts";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { startApiStub } from "./api-stub";
 
 const APP = join(import.meta.dirname, "..");
@@ -32,6 +33,25 @@ async function waitForServer(url: string, timeoutMs: number): Promise<void> {
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error(`Server at ${url} did not start within ${timeoutMs} ms`);
+}
+
+/**
+ * Deletes the run's data folder. The API stand-in opened databases in this process, and libsql
+ * 0.5.29 keeps a closed database's file open until garbage collection (tursodatabase/libsql-js#228),
+ * which Windows will not delete. So each try collects garbage first.
+ */
+async function removeData(dir: string): Promise<void> {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as () => void;
+  for (let left = 200; ; left--) {
+    gc();
+    await new Promise((r) => setTimeout(r, 10));
+    try {
+      return rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      if (left === 0) throw error;
+    }
+  }
 }
 
 export default async function globalSetup() {
@@ -104,6 +124,6 @@ export default async function globalSetup() {
   }
   return async () => {
     await stop();
-    if (!process.env.E2E_KEEP_DATA) await removeDir(data);
+    if (!process.env.E2E_KEEP_DATA) await removeData(data);
   };
 }

@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import { afterEach } from 'vitest';
 
-import { removeDir } from '../../../packages/db/test/remove-dir.ts';
 import { openServer, type Server, type ServerExtras } from '../src/server.ts';
 
 export const SECRET = 'test-secret-that-is-at-least-32-characters-long';
@@ -15,11 +14,9 @@ afterEach(() => {
   for (const s of opened.splice(0)) s.control.close();
 });
 
-/** A temporary folder, removed after the test. */
+/** A temporary folder, removed at the end of the run (temp-folder.ts in packages/db/test). */
 export function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'prepwon-server-'));
-  afterEach(() => removeDir(dir));
-  return dir;
+  return mkdtempSync(join(tmpdir(), 'prepwon-server-'));
 }
 
 /** A server on temp files, with every sign-in code captured instead of sent. */

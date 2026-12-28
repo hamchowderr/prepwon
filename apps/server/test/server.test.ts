@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { BETA_WAITLIST } from '@prepwon/auth';
 import { betaStore } from '@prepwon/db';
 
-import { removeDir } from '../../../packages/db/test/remove-dir.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../src/server.ts';
 import { PUBLIC_URL, SECRET, testServer, tick } from './helpers.ts';
 
@@ -61,10 +60,7 @@ describe('closed beta sign-in', () => {
         sent.push({ email, code });
       },
     );
-    return { ...server, sent, done: async () => {
-        server.control.close();
-        await removeDir(dir);
-      } };
+    return { ...server, sent, done: () => server.control.close() };
   }
 
   it('sends no code to a stranger, and one to an admin or an approved email', async () => {
@@ -154,7 +150,6 @@ describe('openMastraStore', () => {
       expect((await stat(file)).isFile()).toBe(true);
     } finally {
       await storage?.close();
-      await removeDir(root);
     }
   });
 });

@@ -7,7 +7,6 @@ import { betaStore, openControlDb } from '@prepwon/db';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { removeDir } from '../../../packages/db/test/remove-dir.ts';
 import type { PreviewApi } from '../src/api.ts';
 import { previewApp } from '../src/app.ts';
 import { composioRoutes, exampleAccounts } from '../src/composio.ts';
@@ -35,10 +34,9 @@ beforeAll(async () => {
   webUrl = `http://127.0.0.1:${(web.address() as { port: number }).port}`;
 });
 
-afterAll(async () => {
+afterAll(() => {
   web.close();
   control.close();
-  await removeDir(dir);
 });
 
 describe('the proxy', () => {
