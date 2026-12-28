@@ -1,5 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
-import { type Line, matchPlaybook, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
+import { type Line, matchPlaybook, MIN_REVIEW_SECONDS, PLAYBOOK_TEMPLATES, practiceProgress, type PracticeProgress, type PracticeReview, PROGRESS_CALLS } from "@prepwon/domain";
+import type { SoundState } from "@/components/app/call-player";
 import { type PracticeMisses, practiceMisses } from "@/lib/practice";
 import { forward } from "./api";
 
@@ -8,17 +9,18 @@ type Env = Record<string, string | undefined>;
 /** `ready`: a practice call can start. `waiting`: the report is not made yet. `off`: practice calls are not set up. */
 export type PracticeState = "ready" | "waiting" | "off";
 
-/** Asks the API server whether a rep can practice this booking's call, or an industry's with a null booking. */
+/** Asks the API server whether a rep can practice this booking's call, or an industry's with a null booking, and whether calls keep their sound. */
 export async function practiceState(
   orgId: string,
   bookingId: string | null,
   cookie: string | null,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
-): Promise<PracticeState> {
+): Promise<{ state: PracticeState; audio: boolean }> {
   const res = await forward(`/orgs/${orgId}${bookingId === null ? "" : `/bookings/${encodeURIComponent(bookingId)}`}/practice`, { cookie }, env, fetcher);
-  if (!res.ok) return "off";
-  return ((await res.json()) as { ready: boolean }).ready ? "ready" : "waiting";
+  if (!res.ok) return { state: "off", audio: false };
+  const { ready, audio } = (await res.json()) as { ready: boolean; audio?: boolean };
+  return { state: ready ? "ready" : "waiting", audio: audio === true };
 }
 
 type Db = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
@@ -31,15 +33,16 @@ export interface Viewer {
 
 /**
  * `arriving`: the call ended (or is still going) and its words are not in yet.
+ * `short`: under a minute. `unheard`: long enough, but nothing the rep said came through.
  * `lost`: they never came. `stuck` reviews count as `failed`, so they can be run again.
  */
-export type ReviewState = "arriving" | "lost" | "writing" | "ready" | "failed" | "short";
+export type ReviewState = "arriving" | "lost" | "writing" | "ready" | "failed" | "short" | "unheard";
 
 export interface PracticeCall {
   id: string;
   bookingId: string | null;
   /** Who the owner was; null parts on a call saved without them. */
-  owner: { name: string | null; industry: string | null; manner: string | null };
+  owner: { name: string | null; business: string | null; industry: string | null; manner: string | null };
   userId: string;
   startedAt: string;
   seconds: number | null;
@@ -60,11 +63,13 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
   const saved = r.review_status as "writing" | "ready" | "failed" | "short" | null;
   let state: ReviewState;
   if (saved === "writing") state = since(r.reviewed_at) > STUCK_MS ? "failed" : "writing";
+  // The server gives both the one status.
+  else if (saved === "short" && typeof r.seconds === "number" && r.seconds >= MIN_REVIEW_SECONDS) state = "unheard";
   else state = saved ?? (since(r.started_at ?? r.created_at) > LOST_MS ? "lost" : "arriving");
   return {
     id: String(r.id),
     bookingId: r.booking_id === null ? null : String(r.booking_id),
-    owner: { name: text(r.owner_name), industry: text(r.owner_industry), manner: text(r.owner_manner) },
+    owner: { name: text(r.owner_name), business: text(r.owner_business), industry: text(r.owner_industry), manner: text(r.owner_manner) },
     userId: String(r.user_id),
     startedAt: String(r.started_at ?? r.created_at),
     seconds: typeof r.seconds === "number" ? r.seconds : null,
@@ -74,19 +79,19 @@ function toPracticeCall(r: Record<string, unknown>, now: number): PracticeCall {
 }
 
 const COLUMNS =
-  "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
+  "id, booking_id, user_id, seconds, created_at, started_at, review_status, review, reviewed_at, json_extract(owner, '$.name') AS owner_name, json_extract(owner, '$.business') AS owner_business, json_extract(owner, '$.industry') AS owner_industry, json_extract(owner, '$.manner') AS owner_manner";
 
-/** One practice call the viewer may see, with everything said on it, or null. */
-export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[] }) | null> {
-  const r = (await db.execute({ sql: `SELECT ${COLUMNS}, transcript FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
-  return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]) } : null;
+/** One practice call the viewer may see, with everything said on it and where its sound stands, or null. */
+export async function practiceCall(db: Db, id: string, viewer: Viewer, now = Date.now()): Promise<(PracticeCall & { lines: Line[]; sound: SoundState | null }) | null> {
+  const r = (await db.execute({ sql: `SELECT ${COLUMNS}, transcript, audio_status FROM practice_calls WHERE id = ? AND (? OR user_id = ?)`, args: [id, viewer.owner, viewer.userId] })).rows[0];
+  return r ? { ...toPracticeCall(r, now), lines: r.transcript === null ? [] : (JSON.parse(String(r.transcript)) as Line[]), sound: r.audio_status as SoundState | null } : null;
 }
 
-/** A booking's practice calls that connected, newest first. A null booking gives the calls made from an industry. */
+/** Practice calls that connected, newest first: one booking's, or every one with no booking given. */
 export async function practiceCalls(db: Db, bookingId: string | null, viewer: Viewer, now = Date.now()): Promise<PracticeCall[]> {
   const { rows } = await db.execute({
-    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE booking_id IS ? AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC`,
-    args: [bookingId, viewer.owner, viewer.userId],
+    sql: `SELECT ${COLUMNS} FROM practice_calls WHERE (? IS NULL OR booking_id = ?) AND status != 'waiting' AND (? OR user_id = ?) ORDER BY started_at DESC`,
+    args: [bookingId, bookingId, viewer.owner, viewer.userId],
   });
   return rows.map((r) => toPracticeCall(r, now));
 }

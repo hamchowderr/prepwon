@@ -22,6 +22,8 @@ export interface ServerConfig {
   adminEmails: Set<string>;
   /** The marketing site, e.g. https://prepwon.com: waitlist share links point at its /start page. */
   siteURL: string;
+  /** Sign-in codes one email may be sent in an hour; unset, the auth package's own limit. */
+  codesPerHour?: number;
 }
 
 /** A fixed secret for local development only; production refuses to start without its own. */
@@ -48,7 +50,14 @@ export function readConfig(env: Env = process.env): ServerConfig {
     signUps: env.PREPWON_SIGN_UPS === "open" ? "open" : "waitlist",
     adminEmails: adminEmailsFromEnv(env),
     siteURL: (env.PREPWON_SITE_URL || "https://prepwon.com").replace(/\/+$/, ""),
+    codesPerHour: positiveInt(env.PREPWON_CODES_PER_HOUR),
   };
+}
+
+/** A whole number above zero, or undefined for anything else. */
+function positiveInt(value: string | undefined): number | undefined {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
 /** True when the URL's host is this machine (localhost, 127.x, ::1). */

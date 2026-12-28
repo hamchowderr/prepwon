@@ -1,7 +1,10 @@
 import { randomInt } from 'node:crypto';
 
-/** Added to the end of every page: the preview's own bar (`pages.ts`). */
-export const BAR = '<script src="/preview/bar.js" async></script>';
+/** Added to the end of every page: the preview's own bar (`pages.ts`), with the one-time code the page's policy asks of a script. */
+export function bar(policy: string | null): string {
+  const code = policy?.match(/'nonce-([\w+/=-]+)'/)?.[1];
+  return `<script src="/preview/bar.js" async${code ? ` nonce="${code}"` : ''}></script>`;
+}
 
 /** Hop-by-hop and forwarding headers the app must not see: it believes it runs on this machine. */
 const DROP = ['host', 'connection', 'accept-encoding', 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-real-ip'];
@@ -58,5 +61,5 @@ export async function passOn(request: Request, target: string, publicUrl: string
   const type = out.get('content-type') ?? '';
   if (!res.body || !TEXT.test(type)) return new Response(res.body, { status: res.status, headers: out });
   out.delete('content-length');
-  return new Response(res.body.pipeThrough(swapText(target, publicUrl, type.startsWith('text/html') && request.method === 'GET' ? BAR : '')), { status: res.status, headers: out });
+  return new Response(res.body.pipeThrough(swapText(target, publicUrl, type.startsWith('text/html') && request.method === 'GET' ? bar(out.get('content-security-policy')) : '')), { status: res.status, headers: out });
 }

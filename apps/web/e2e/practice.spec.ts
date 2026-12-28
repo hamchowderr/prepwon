@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedBooking, seedPracticeCalls, seedProgress, signUp } from "./helpers";
+import { base, seedBooking, seedPracticeCalls, seedProgress, seedProspects, signUp, watch } from "./helpers";
 
+const fitsWindow = () => document.documentElement.scrollHeight <= window.innerHeight;
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 async function ready(page: Page, name = "Practice Agency") {
@@ -11,13 +12,15 @@ async function ready(page: Page, name = "Practice Agency") {
 }
 
 test("a rep practices a booked call from its report", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
   await ready(page);
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("link", { name: "Practice This Call" }).click();
   await expect(page.getByRole("heading", { name: "Dana Ortiz" })).toBeVisible();
 
   // The notice comes before the call, and the report's questions sit beside it.
-  await expect(page.getByText("You talk to an AI playing the owner. What you both say is saved as text, with no audio")).toBeVisible();
+  await expect(page.getByText("You talk to an AI playing the owner. The sound and the words are saved")).toBeVisible();
   await expect(page.getByText("When you are on a roof and the phone rings, what happens to that call?")).toBeVisible();
   await expect(page.getByText("About how many enquiries do you get in a month?")).toBeVisible();
 
@@ -53,6 +56,7 @@ test("a rep practices a booked call from its report", async ({ page }) => {
 
   await page.getByRole("button", { name: "Practice Again" }).click();
   await expect(page.getByRole("status")).toHaveText("On The Call");
+  expect(errors).toEqual([]);
 });
 
 test("the microphone a rep picks is used on the next call", async ({ page }) => {
@@ -127,26 +131,29 @@ test("a report lists its practice calls, and a review shows what was found and m
   await seedPracticeCalls(await ready(page, "Reviewed Agency"));
   await page.goto(`${base()}/app/report/bk1`);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-missed.png`, fullPage: true });
-  const missed = page.getByRole("region", { name: "Missed In Practice" });
+  await page.getByRole("button", { name: /^Missed In Practice/ }).click();
+  const missed = page.getByRole("dialog", { name: "Missed In Practice" });
   await expect(missed.getByText("From your last practice of this call")).toBeVisible();
   await expect(missed.getByRole("listitem")).toHaveCount(5);
   await expect(missed.getByRole("listitem").first()).toHaveText("Their Problem“When you are on a roof and the phone rings, what happens to that call?”");
   await expect(missed).not.toContainText("How many enquiries");
+  await page.keyboard.press("Escape");
   // The missed question and the missed numbers carry the mark too, with the missed number moved above the one that was found.
   await expect(page.getByRole("region", { name: "Questions To Ask" }).getByText("Missed In Practice")).toHaveCount(1);
   const toAsk = page.getByRole("region", { name: "Numbers To Ask For" }).getByRole("listitem");
-  await expect(toAsk.filter({ hasText: "Missed In Practice" })).toHaveCount(1);
-  await expect(toAsk.first()).toContainText("Average SaleMissed In Practice");
+  await expect(toAsk.filter({ hasText: "Missed" })).toHaveCount(1);
+  await expect(toAsk.first()).toContainText("Average SaleMissed");
   await expect(toAsk.nth(1)).toContainText("Leads");
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `report at ${width}px`).toBe(true);
   }
-  const list = page.getByRole("region", { name: "Practice Calls" });
-  await expect(list.getByRole("listitem")).toHaveCount(3);
-  await expect(list.getByRole("listitem").first()).toContainText("1 Of 5 Numbers");
-  await expect(list.getByText("Problem Missed")).toBeVisible();
-  await list.getByRole("link").first().click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const list = page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem");
+  await expect(list).toHaveCount(4);
+  await expect(list.first()).toContainText("1 Of 5 Numbers");
+  await expect(list.nth(2)).toContainText("Too Short");
+  await list.first().click();
   await page.waitForURL(/\/app\/practice\/bk1\/pc-ready$/);
 
   await expect(page.getByText("Calls during jobs may go to voicemail.")).toBeVisible();
@@ -157,20 +164,35 @@ test("a report lists its practice calls, and a review shows what was found and m
   await expect(numbers.getByText("“What does a typical sale come to?”")).toBeVisible();
   await expect(page.getByRole("region", { name: "Next Step" })).toContainText("Friday at ten works.");
   await expect(page.getByText("You spoke 58% of the words, and the owner 42%.")).toBeVisible();
-  const conversation = page.getByRole("region", { name: "The Full Conversation" });
+  const pushed = page.getByRole("region", { name: "When They Pushed Back" });
+  await expect(pushed).toContainText("Owner: “Can you just send me an email?”");
+  await expect(pushed).toContainText("You: “What should it cover?”");
+  await expect(pushed).toContainText("Ask back: “Happy to. What should it cover so it helps you decide?”");
+  // The review is one laptop screen. The words open beside it, from the start or at a quote.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), "review fits a laptop").toBeLessThanOrEqual(900);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/review-1440.png` });
+  const conversation = page.getByRole("dialog", { name: "The Full Conversation" });
+  await expect(conversation).toHaveCount(0);
+  await page.getByRole("button", { name: "Full Conversation" }).click();
   await expect(conversation.getByRole("listitem")).toHaveCount(6);
   await expect(conversation.getByRole("listitem").nth(1)).toHaveText("0:04You: Thanks for taking my call.");
-  await numbers.getByRole("link", { name: "Read It In The Call · 1:05" }).click();
-  await expect(page).toHaveURL(/#line-2$/);
-  await expect(conversation.locator(":target")).toContainText("How many calls come in each month?");
-  await expect(conversation.locator(":target")).toBeInViewport();
+  await expect(conversation.locator("[aria-current]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await numbers.getByRole("button", { name: "Read It In The Call · 1:05" }).click();
+  await expect(conversation.locator("[aria-current]")).toContainText("How many calls come in each month?");
+  await expect(conversation.locator("[aria-current]")).toBeInViewport();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/review-words.png` });
+  await page.keyboard.press("Escape");
+  await expect(conversation).toHaveCount(0);
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `review at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/review-${width}-full.png`, fullPage: true });
   }
 });
 
-test("a failed review can be written again, and a short call says so", async ({ page }) => {
+test("a failed review can be written again, and a short or silent call says so", async ({ page }) => {
   await seedPracticeCalls(await ready(page, "Unlucky Agency"));
   await page.goto(`${base()}/app/practice/bk1/pc-failed`);
   await expect(page.getByRole("heading", { name: "The Review Was Not Written" })).toBeVisible();
@@ -178,7 +200,11 @@ test("a failed review can be written again, and a short call says so", async ({ 
   await expect(page.getByText("It could not be started.")).toHaveCount(0);
   await page.goto(`${base()}/app/practice/bk1/pc-short`);
   await expect(page.getByRole("heading", { name: "Too Short To Review" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "The Full Conversation" })).toContainText("Thanks for taking my call.");
+  await page.getByRole("button", { name: "Full Conversation" }).click();
+  await expect(page.getByRole("dialog", { name: "The Full Conversation" })).toContainText("Thanks for taking my call.");
+  await page.goto(`${base()}/app/practice/bk1/pc-unheard`);
+  await expect(page.getByRole("heading", { name: "You Were Not Heard" })).toBeVisible();
+  await expect(page.getByText("Allow the microphone for this site")).toBeVisible();
   expect((await page.goto(`${base()}/app/practice/bk1/pc-none`))?.status()).toBe(404);
 });
 
@@ -216,6 +242,135 @@ test("a rep practices with an owner from any industry", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Dental", exact: true })).toBeVisible();
 });
 
+test("a rep practices with a prospect on the calendar", async ({ page }) => {
+  const company = await ready(page);
+  await seedProspects(company, 14);
+  await page.goto(`${base()}/app/practice`);
+  const next = page.getByRole("group", { name: "Your Next Calls" });
+  // The next call is picked, and a prospect with no report yet is not offered.
+  await expect(next.getByRole("radio")).toHaveCount(6);
+  await expect(next.getByRole("radio", { name: /^Ridge Roofing Co/ })).toBeChecked();
+  const card = page.getByRole("region", { name: "Ridge Roofing Co" });
+  await expect(card.getByText("Prepwon plays Dana Ortiz")).toBeVisible();
+  // The person's own picture, on their tile and beside the start; someone without one shows initials.
+  await expect(next.getByText("Ridge Roofing Co").locator("xpath=ancestor::label").locator("[data-slot=avatar-image]")).toBeVisible();
+  await expect(card.locator("[data-slot=avatar-image]")).toBeVisible();
+  await expect(next.getByText("Prospect 1 Dental Care").locator("xpath=ancestor::label").locator("[data-slot=avatar-fallback]")).toHaveText("P1");
+  await expect(page.getByRole("radiogroup", { name: "Owner's Mood" })).toHaveCount(0);
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `prospects at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/prospects-${width}.png`, fullPage: true });
+  }
+  // Everything on one laptop screen. On a phone the start stays in view, at the top of the page and at its end.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await page.evaluate(fitsWindow), "page fits a laptop").toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/phone.png` });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // Fifteen prospects, six at a time. Turning the page moves nothing below it, and the pick stays.
+  const pages = page.getByRole("navigation", { name: "Your Next Calls Pages" });
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(pages.getByText("1 to 6 of 15")).toBeVisible();
+    // Where the industries start, from the top of the page.
+    const below = () => page.getByRole("group", { name: "Any Industry" }).evaluate((e) => Math.round(e.getBoundingClientRect().top + window.scrollY));
+    const before = await below();
+    await expect(pages.getByRole("button", { name: "Previous Calls" })).toBeDisabled();
+    await pages.getByRole("button", { name: "Next Calls" }).click();
+    await expect(next.getByRole("radio")).toHaveCount(6);
+    expect(await below()).toBe(before);
+    await pages.getByRole("button", { name: "Next Calls" }).click();
+    await expect(pages.getByText("13 to 15 of 15")).toBeVisible();
+    await expect(next.getByRole("radio")).toHaveCount(3);
+    await expect(pages.getByRole("button", { name: "Next Calls" })).toBeDisabled();
+    expect(await below()).toBe(before);
+    if (shots) await page.screenshot({ path: `${shots}/prospects-last-${width}.png`, fullPage: true });
+    await expect(card.getByRole("heading", { name: "Ridge Roofing Co" })).toBeVisible();
+    await pages.getByRole("button", { name: "Previous Calls" }).click();
+    await pages.getByRole("button", { name: "Previous Calls" }).click();
+  }
+  await expect(page.getByText("Prospect 15")).toHaveCount(0);
+  // Typing finds a prospect on a later page, by business or by person, and industries too.
+  const search = page.getByRole("searchbox", { name: "Search Prospects And Industries" });
+  const anyIndustry = page.getByRole("group", { name: "Any Industry" });
+  await search.fill("prospect 14");
+  await expect(next.getByRole("radio")).toHaveCount(1);
+  await expect(pages).toHaveCount(0);
+  await expect(anyIndustry).toHaveCount(0);
+  if (shots) await page.screenshot({ path: `${shots}/prospects-search.png`, fullPage: true });
+  await next.getByText("Prospect 14").click();
+  await expect(page.getByRole("region", { name: "Prospect 14 Dental Care" })).toBeVisible();
+  await search.fill("dana");
+  await expect(next.getByRole("radio", { name: /^Ridge Roofing Co/ })).toHaveCount(1);
+  await search.fill("dental");
+  await expect(pages.getByText("1 to 6 of 14")).toBeVisible();
+  await expect(anyIndustry.getByRole("radio")).toHaveCount(1);
+  if (shots) await page.screenshot({ path: `${shots}/prospects-search-both.png`, fullPage: true });
+  await search.fill("zzz");
+  await expect(page.getByText("Nothing matches “zzz”.")).toBeVisible();
+  await search.fill("");
+  // An industry still has its moods.
+  await page.getByRole("group", { name: "Any Industry" }).getByText("Trucking").click();
+  await expect(page.getByRole("radiogroup", { name: "Owner's Mood" })).toBeVisible();
+  await next.getByText("Ridge Roofing Co").click();
+  await page.getByRole("button", { name: "Start The Call" }).click();
+  await page.waitForURL(/\/app\/practice\/bk1$/);
+  await expect(page.getByRole("status")).toHaveText("On The Call");
+});
+
+test("a prospect's practice calls are on the Practice page too, by business", async ({ page }) => {
+  await seedPracticeCalls(await ready(page));
+  await page.goto(`${base()}/app/practice`);
+  await page.getByRole("button", { name: "Practice Calls" }).click();
+  const list = page.getByRole("dialog", { name: "Practice Calls" });
+  await expect(list.getByRole("link").first()).toHaveAttribute("href", /\/app\/practice\/bk1\/pc-/);
+});
+
+test("a practice call plays back, from any line, and its sound can be deleted", async ({ page }) => {
+  await seedPracticeCalls(await ready(page));
+  await page.goto(`${base()}/app/practice/bk1/pc-ready`);
+  const openWords = page.getByRole("button", { name: "Full Conversation" });
+  await openWords.click();
+  const talk = page.getByRole("dialog", { name: "The Full Conversation" });
+  const sound = talk.getByLabel("The Call's Sound");
+  await expect(sound).toBeVisible();
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.duration)).toBe(10);
+  // The recording began two seconds into the call, so the line at 0:04 is two seconds in.
+  await talk.getByRole("button", { name: "Play From 0:04" }).click();
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(2);
+  expect(await sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeLessThan(5);
+  await sound.evaluate((a: HTMLAudioElement) => a.pause());
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `sound at ${width}px`).toBe(true);
+    // Sized to a player, not to the panel.
+    expect((await sound.boundingBox())!.width).toBeLessThanOrEqual(384);
+    if (shots) await page.screenshot({ path: `${shots}/sound-${width}.png`, fullPage: true });
+  }
+  await talk.getByRole("button", { name: "Delete Sound" }).click();
+  await talk.getByRole("button", { name: "Keep It" }).click();
+  await talk.getByRole("button", { name: "Delete Sound" }).click();
+  await talk.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(talk.getByRole("status")).toContainText("The sound of this call was deleted.");
+  await expect(sound).toHaveCount(0);
+  await expect(talk.getByText("Thanks for taking my call.")).toBeVisible();
+
+  await page.goto(`${base()}/app/practice/bk1/pc-failed`);
+  await openWords.click();
+  await expect(page.getByText("The sound of this call was not saved. Its words are below.")).toBeVisible();
+  // A call from before sound was kept says nothing about it.
+  await page.goto(`${base()}/app/practice/bk1/pc-short`);
+  await openWords.click();
+  await expect(talk).toBeVisible();
+  await expect(page.getByLabel("The Call's Sound")).toHaveCount(0);
+});
+
 test("Surprise Me calls one of the industries", async ({ page }) => {
   await ready(page);
   await page.goto(`${base()}/app/practice`);
@@ -234,10 +389,11 @@ test("an address with an industry we do not have goes to the picker", async ({ p
 test("past calls with no booking are listed, reviewed and practiced again", async ({ page }) => {
   await seedPracticeCalls(await ready(page, "Regular Agency"), null);
   await page.goto(`${base()}/app/practice`);
-  await expect(page.getByRole("radio", { name: /^Dental/ })).toBeChecked();
+  await page.getByText("Dental", { exact: true }).first().click();
   await expect(page.getByText("Best: 1 Of 5")).toHaveCount(1);
-  const list = page.getByRole("region", { name: "Practice Calls" });
-  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("button", { name: "Practice Calls" }).click();
+  const list = page.getByRole("dialog", { name: "Practice Calls" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
   await expect(list.getByRole("listitem").first()).toContainText("Dental");
   await list.getByRole("link").first().click();
   await page.waitForURL(/\/app\/practice\/industry\/pc-ready$/);
@@ -252,48 +408,75 @@ test("past calls with no booking are listed, reviewed and practiced again", asyn
   expect((await page.goto(`${base()}/app/practice/bk1/pc-ready`))?.status()).toBe(404);
 });
 
-test("the Practice page asks for more calls first, then shows what is missed most, for the team too", async ({ page }) => {
+test("progress opens beside the Practice page: more calls first, then what is missed most, for the team too", async ({ page }) => {
   const company = await ready(page, "Progress Agency");
   await page.goto(`${base()}/app/practice`);
-  const mine = page.getByRole("region", { name: "Your Progress" });
-  await expect(mine.getByText("Finish 3 more reviewed calls to see which number you miss most.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Team Progress" })).toHaveCount(0);
+  // Nothing to open before the first call.
+  await expect(page.getByRole("button", { name: "Start The Call" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Progress", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Practice Calls" })).toHaveCount(0);
 
   await seedProgress(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
+  expect(await page.evaluate(fitsWindow), "page fits a laptop").toBe(true);
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Progress" });
+  const mine = panel.getByRole("region", { name: "Your Progress" });
   await expect(mine.getByText("Last 4 Reviewed Calls")).toBeVisible();
   await expect(mine.getByRole("listitem")).toHaveCount(7);
   await expect(mine.getByRole("listitem").filter({ hasText: "Most Missed" })).toContainText("1 of 4");
   await expect(mine.getByText("“Out of every $100 from a sale", { exact: false })).toBeVisible();
-  const team = page.getByRole("region", { name: "Team Progress" });
+  const team = panel.getByRole("region", { name: "Team Progress" });
   await expect(team.getByRole("heading", { name: "Sam Rivera" })).toBeVisible();
   await expect(team.getByText("Last 2 Reviewed Calls")).toBeVisible();
   await expect(team.getByText("Most Missed")).toHaveCount(0);
-  // Six calls: five on the first page, and the oldest on the next, without leaving the list.
-  const list = page.getByRole("region", { name: "Practice Calls" });
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `progress at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/progress-${width}.png` });
+  }
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  // Six calls: five on the first page, and the oldest on the next, without closing the list.
+  await page.getByRole("button", { name: "Practice Calls" }).click();
+  const list = page.getByRole("dialog", { name: "Practice Calls" });
   await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(list.getByText("1 to 5 of 6")).toBeVisible();
   await expect(list.getByRole("link", { name: "Previous Page" })).toHaveCount(0);
   await list.getByRole("link", { name: "Next Page" }).click();
   await expect(list.getByText("6 to 6 of 6")).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await list.getByRole("link", { name: "Previous Page" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(5);
-  const shots = process.env.SHOTS_DIR;
-  for (const width of [360, 768, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(noSideScroll), `progress at ${width}px`).toBe(true);
-    if (shots) await page.screenshot({ path: `${shots}/progress-${width}.png`, fullPage: true });
-  }
+  if (shots) await page.screenshot({ path: `${shots}/practice-calls.png` });
 });
 
-test("paging a report's practice calls stays on the report", async ({ page }) => {
-  const company = await ready(page, "Paging Agency");
+test("a report's header stays short, with past practice calls behind More", async ({ page }) => {
+  const company = await ready(page, "Many Calls Agency");
   await seedProgress(company, "bk1");
   await page.goto(`${base()}/app/report/bk1`);
-  const list = page.getByRole("region", { name: "Practice Calls" });
-  await list.getByRole("link", { name: "Next Page" }).click();
-  await expect(list.getByText("6 to 6 of 6")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Report", exact: true })).toHaveAttribute("aria-selected", "true");
+  const main = page.locator("#main");
+  await expect(page.getByRole("region", { name: "Practice Calls" })).toHaveCount(0);
+  await expect(main.getByText("Report Ready")).toHaveCount(0);
+  const more = page.getByRole("button", { name: "More", exact: true });
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-header-${width}.png` });
+    // One row of buttons, on a phone too.
+    expect((await more.boundingBox())!.y).toBe((await main.getByRole("link", { name: "Open Live Call" }).boundingBox())!.y);
+    await more.click();
+    // The newest five, then the Practice page for the rest.
+    await expect(page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem")).toHaveCount(6);
+    expect(await page.evaluate(noSideScroll), `menu at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.waitForTimeout(300);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-menu-${width}.png` });
+    await page.keyboard.press("Escape");
+  }
+  await more.click();
+  await page.getByRole("menuitem", { name: "All Practice Calls" }).click();
+  await page.waitForURL(`${base()}/app/practice?calls=1`);
+  await expect(page.getByRole("dialog", { name: "Practice Calls" }).getByRole("listitem")).toHaveCount(5);
 });

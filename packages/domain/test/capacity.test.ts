@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyExtraction, type CallState, capacitySums, type CapacityUnit, type Extraction, newCall, prospectView, repView, saidCapacity, wasSaid } from '../src/index.ts'
 
 const cleaning: CapacityUnit = { one: 'cleaning', many: 'cleanings', per: 'week' }
-const heard = (numbers: Extraction['numbers']): Extraction => ({ numbers, goal: null, gap: null, moneyQuestion: null, step: 0, askNext: { question: 'Next?', reason: 'Why', alternates: [] } })
+const heard = (numbers: Extraction['numbers']): Extraction => ({ numbers, goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 0, askNext: { question: 'Next?', reason: 'Why', alternates: [] } })
 const call = (...texts: [string, boolean][]): CallState => ({
   ...newCall({ prospect: 'Dana', unit: cleaning }),
   transcript: texts.map(([text, rep], i) => ({ speaker: rep ? 'Sam' : 'Dana', text, at: i * 10, rep })),

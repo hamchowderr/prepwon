@@ -19,6 +19,7 @@ const TEXT: Record<ChatPlatform, { does: string; send: string; open: string }> =
     send: "Open the Prepwon bot in Telegram and press Start. If it asks, send it this code:",
     open: "Open Telegram",
   },
+  discord: { does: "Sends your notices to you in Discord as direct messages: a bot joined, notes are ready, a calendar needs attention.", send: "", open: "Open Discord" },
 };
 
 /** One chat app the signed-in person gets their notices in. The app keeps every notice; the chat app gets a copy. */

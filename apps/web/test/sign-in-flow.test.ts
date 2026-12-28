@@ -21,6 +21,7 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage({ code: "INVALID_OTP" })).toMatch(/isn't right/);
     expect(signInErrorMessage({ code: "OTP_EXPIRED" })).toMatch(/expired/);
     expect(signInErrorMessage({ code: "TOO_MANY_ATTEMPTS" })).toMatch(/Send a new code/);
+    expect(signInErrorMessage({ code: "TOO_MANY_CODES", status: 429 })).toMatch(/several codes.*in an hour/);
     expect(signInErrorMessage({ code: "NOT_SET_UP" })).toMatch(/not set up/);
     expect(signInErrorMessage({ status: 429 })).toMatch(/Wait a minute/);
     expect(signInErrorMessage({ status: 500 })).toMatch(/Try again in a minute/);

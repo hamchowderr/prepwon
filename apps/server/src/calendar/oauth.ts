@@ -26,6 +26,10 @@ export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/calendar.events.r
 export const MICROSOFT_SCOPES = ['offline_access', 'openid', 'email', 'Calendars.Read'];
 
 export const CALENDAR_CALLBACK_PATH = '/calendar/oauth/callback';
+/** Where the web app hands the provider's answer back, with the signed-in person's session. */
+export const CALENDAR_FINISH_PATH = '/calendar/oauth/finish';
+/** The web app's page the callback goes on to. */
+export const CALENDAR_FINISH_PAGE = '/app/calendar/finish';
 
 export function calendarAuth(apps: { google?: OAuthApp; microsoft?: OAuthApp & { tenant?: string } }, publicUrl: string): CalendarAuth {
   const redirect = `${publicUrl}${CALENDAR_CALLBACK_PATH}`;

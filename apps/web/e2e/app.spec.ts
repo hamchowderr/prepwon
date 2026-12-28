@@ -105,15 +105,15 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   await signIn(page, email);
   if (shots) await shot(page, `${shots}/setup.png`);
 
-  await expect(page.getByRole("heading", { name: "Your company" })).toBeVisible();
-  await expect(page.getByLabel("Your company's website")).toHaveValue("sample.example");
+  await expect(page.getByRole("heading", { name: "Confirm Your Company" })).toBeVisible();
+  await expect(page.getByText("Website: sample.example")).toBeVisible();
   await page.getByLabel("Company name").fill("");
-  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Enter your company's name.")).toBeVisible();
   await page.getByLabel("Company name").fill("Sample Company");
-  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
-  await page.getByRole("link", { name: "Skip For Now" }).click();
-  await page.waitForURL(`${base()}/app`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`${base()}/app/setup/services`);
+  await page.goto(`${base()}/app`);
   await expect(page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first()).toContainText("Sample Company");
 
   // The sidebar: inset (no border line down its edge), Settings only in the account menu.
@@ -144,8 +144,9 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   // Connections: every tool this server can connect, grouped, each with its state and its own page.
   await page.goto(`${base()}/app/connections`);
   const cards = (group: string) => page.getByRole("region", { name: new RegExp(`^${group}`) }).getByRole("link");
-  for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 3], ["Channels", 3]] as const) await expect(cards(group)).toHaveCount(count);
-  await expect(page.locator("main")).not.toContainText(/Coming Next|Not set up|own calendar|Booking Tool|Calendly/);
+  for (const [group, count] of [["Calendar", 2], ["Payments", 1], ["CRM", 4], ["Channels", 4]] as const) await expect(cards(group)).toHaveCount(count);
+  await expect(cards("CRM")).toHaveText([/^FluentCRM/, /^GoHighLevel/, /^HubSpot/, /^Salesforce/]);
+  await expect(page.locator("main")).not.toContainText(/Not set up|own calendar|Booking Tool|Calendly/);
   // Every tool shows its logo, an SVG wherever the maker publishes one.
   for (const img of await page.locator("main img, #main img").all()) {
     expect(await img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), (await img.getAttribute("src")) ?? "logo").toBe(true);
@@ -161,7 +162,7 @@ test("sign in, set up the company, open every app page, sign out", async ({ page
   for (let i = 1; i < edges.length; i++) expect(edges[i]!.y).toBeGreaterThanOrEqual(edges[i - 1]!.y + edges[i - 1]!.height);
   // Every card is the same size: one alone in its group never stretches across the page.
   const widths = await page.locator('main [role="listitem"], #main [role="listitem"]').evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().width)));
-  expect(widths).toHaveLength(9);
+  expect(widths).toHaveLength(11);
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
   expect(widths[0]).toBeLessThan(400);
   if (shots) await shot(page, `${shots}/connections-1440.png`);

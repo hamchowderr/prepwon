@@ -20,6 +20,7 @@ import {
 } from "@/lib/sign-in-flow";
 import { WaitlistPlace } from "./waitlist-place";
 import { normalizeEmail } from "@/lib/sign-in";
+import { creditFriend } from "@/lib/share";
 
 type Step = "email" | "code" | "waitlist" | "joined";
 
@@ -98,6 +99,8 @@ export function SignInForm({
       setError(signInErrorMessage(failed));
       return;
     }
+    // Before setup makes their company: after that they no longer count as new.
+    await creditFriend(referral);
     router.replace(afterSignInPath(website));
     router.refresh();
   }

@@ -11,7 +11,7 @@ import { AgentSessionProvider } from "@/components/agents-ui/agent-session-provi
 import { AgentTrackControl } from "@/components/agents-ui/agent-track-control";
 import { StartAudioButton } from "@/components/agents-ui/start-audio-button";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
-import { clock } from "@/lib/practice";
+import { clock, practiceNotice } from "@/lib/practice";
 import { startNow } from "@/lib/practice-start";
 import { useVoiceCall, type VoiceRoom } from "@/lib/voice-call";
 
@@ -24,6 +24,7 @@ const NOT_CONNECTED = "The call did not connect. Check your internet connection,
 
 /** The rep's screen for a practice call: the AI owner on one side, questions to ask on the other. */
 export function PracticeRoom({
+  audio,
   start: { url, body: choice },
   back,
   reviews,
@@ -31,6 +32,8 @@ export function PracticeRoom({
   business: expectedBusiness,
   questions,
 }: {
+  /** The server keeps a call's sound too. */
+  audio: boolean;
   /** Where a call is started, and what is sent there. */
   start: { url: string; body?: unknown };
   back: { href: string; label: string };
@@ -99,7 +102,7 @@ export function PracticeRoom({
                 </p>
               ) : (
                 <p className="m-0 max-w-md text-[0.9375rem] text-pw-ink2">
-                  You talk to an AI playing the owner. What you both say is saved as text, with no audio, and the call ends at 15 minutes.
+                  {practiceNotice(audio)}
                 </p>
               )}
               {phase.at === "before" && phase.problem && (

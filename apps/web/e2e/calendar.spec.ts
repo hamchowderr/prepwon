@@ -25,10 +25,11 @@ test("a rep connects a calendar, sees its meetings, and disconnects it", async (
   await expect(page.getByText("1 Bot Scheduled")).toBeVisible();
 
   // Agenda lists every coming meeting; clicking one opens what happens to it and its actions.
+  // A meeting that runs past midnight is listed on both days, so the first is opened.
   const open = async (title: string) => {
     await cal.getByRole("button", { name: /^(Week|Day|Agenda)$/ }).click();
     await page.getByRole("menuitem", { name: /^Agenda/ }).click();
-    await cal.getByRole("button", { name: new RegExp(`^${title}, `) }).click();
+    await cal.getByRole("button", { name: new RegExp(`^${title}, `) }).first().click();
     return page.getByRole("dialog", { name: "Event details" });
   };
   let details = await open("Intro call · Ridge Roofing");

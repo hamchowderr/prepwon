@@ -19,7 +19,8 @@ const FIT: Record<RepView["offers"][number]["fit"], { text: string; tone: "good"
 };
 
 /**
- * The rep's screen during a call: the next question first, then the five
+ * The rep's screen during a call: the next question first (or, when the owner
+ * just pushed back, the question that finds out what they mean), then the five
  * numbers as the prospect says them, the fixes they point to, and the transcript.
  * Updates arrive as the API server hears the call.
  */
@@ -97,8 +98,20 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "text-[#fdcc5c]")}>Ask Next</p>
-            {v.askNext ? (
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : "Ask Next"}</p>
+            {v.pushback ? (
+              <>
+                <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
+                  {prospectFirst} said: “{v.pushback.quote}”
+                </p>
+                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">“{v.pushback.ask}”</h1>
+                {v.askNext && (
+                  <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
+                    <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
+                  </p>
+                )}
+              </>
+            ) : v.askNext ? (
               <>
                 <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">
                   “{v.askNext.question}”

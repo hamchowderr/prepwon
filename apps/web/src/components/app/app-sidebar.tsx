@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronsUpDown, ListChecks, LogOut, Palette, Settings } from "lucide-react";
+import { Check, ChevronsUpDown, ListChecks, LogOut, Palette, Settings, UserPlus } from "lucide-react";
 import { useAppearance } from "@/components/app/appearance";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -27,6 +27,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { authClient } from "@/lib/auth-client";
+import { InviteFriends } from "./invite-friends";
 import { activeNav, initials, NAV } from "./nav";
 
 export interface ShellUser {
@@ -63,6 +64,7 @@ export function AppSidebar({
   const { isMobile, setOpenMobile } = useSidebar();
   const { appearance, setCustomizing } = useAppearance();
   const [signingOut, setSigningOut] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [switching, startSwitch] = useTransition();
 
   function openOrg(id: string) {
@@ -93,130 +95,142 @@ export function AppSidebar({
   }
 
   return (
-    <Sidebar variant={appearance.sidebarVariant} collapsible={appearance.sidebarCollapsible} aria-label="App">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            {orgs.length > 1 ? (
+    <>
+      <Sidebar variant={appearance.sidebarVariant} collapsible={appearance.sidebarCollapsible} aria-label="App">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              {orgs.length > 1 ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <SidebarMenuButton
+                      size="lg"
+                      tooltip={org.name}
+                      aria-label="Switch company"
+                      disabled={switching}
+                      className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                    >
+                      {orgBadge}
+                      <ChevronsUpDown className="ml-auto size-4" />
+                    </SidebarMenuButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="min-w-56 rounded-lg" side={isMobile ? "bottom" : "right"} align="start" sideOffset={4}>
+                    <DropdownMenuLabel className="text-xs text-pw-ink3">Your Companies</DropdownMenuLabel>
+                    {orgs.map((o) => (
+                      <DropdownMenuItem key={o.id} onSelect={() => o.id !== org.id && openOrg(o.id)}>
+                        <span className="grid min-w-0 flex-1 leading-tight">
+                          <span className="truncate text-sm font-semibold">{o.name}</span>
+                          <span className="truncate text-xs text-pw-ink3">{roleLabel(o.role)}</span>
+                        </span>
+                        {o.id === org.id && <Check aria-label="Open now" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <SidebarMenuButton size="lg" asChild tooltip={org.name}>
+                  <Link href="/app">{orgBadge}</Link>
+                </SidebarMenuButton>
+              )}
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarMenu>
+              {NAV.map((item) => (
+                <SidebarMenuItem key={item.href}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={active?.href === item.href}
+                    tooltip={item.title}
+                    className="h-9 text-[0.9375rem] data-[active=true]:font-bold"
+                  >
+                    <Link href={item.href} aria-current={active?.href === item.href ? "page" : undefined}>
+                      <item.icon />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <SidebarMenuButton
                     size="lg"
-                    tooltip={org.name}
-                    aria-label="Switch company"
-                    disabled={switching}
+                    aria-label="Your account"
                     className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                   >
-                    {orgBadge}
+                    <span className="flex size-8 flex-none items-center justify-center rounded-full bg-pw-panel text-xs font-bold text-pw-ink">
+                      {initials(user.name || user.email)}
+                    </span>
+                    <span className="grid flex-1 text-left leading-tight">
+                      <span className="truncate text-sm font-semibold text-pw-ink">{user.name || user.email}</span>
+                      {user.name && <span className="truncate text-xs text-pw-ink3">{user.email}</span>}
+                    </span>
                     <ChevronsUpDown className="ml-auto size-4" />
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="min-w-56 rounded-lg" side={isMobile ? "bottom" : "right"} align="start" sideOffset={4}>
-                  <DropdownMenuLabel className="text-xs text-pw-ink3">Your Companies</DropdownMenuLabel>
-                  {orgs.map((o) => (
-                    <DropdownMenuItem key={o.id} onSelect={() => o.id !== org.id && openOrg(o.id)}>
-                      <span className="grid min-w-0 flex-1 leading-tight">
-                        <span className="truncate text-sm font-semibold">{o.name}</span>
-                        <span className="truncate text-xs text-pw-ink3">{roleLabel(o.role)}</span>
-                      </span>
-                      {o.id === org.id && <Check aria-label="Open now" />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <SidebarMenuButton size="lg" asChild tooltip={org.name}>
-                <Link href="/app">{orgBadge}</Link>
-              </SidebarMenuButton>
-            )}
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            {NAV.map((item) => (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={active?.href === item.href}
-                  tooltip={item.title}
-                  className="h-9 text-[0.9375rem] data-[active=true]:font-bold"
+                <DropdownMenuContent
+                  className="min-w-56 rounded-lg"
+                  side={isMobile ? "bottom" : "right"}
+                  align="end"
+                  sideOffset={4}
                 >
-                  <Link href={item.href} aria-current={active?.href === item.href ? "page" : undefined}>
-                    <item.icon />
-                    <span>{item.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  size="lg"
-                  aria-label="Your account"
-                  className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-                >
-                  <span className="flex size-8 flex-none items-center justify-center rounded-full bg-pw-panel text-xs font-bold text-pw-ink">
-                    {initials(user.name || user.email)}
-                  </span>
-                  <span className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-semibold text-pw-ink">{user.name || user.email}</span>
-                    {user.name && <span className="truncate text-xs text-pw-ink3">{user.email}</span>}
-                  </span>
-                  <ChevronsUpDown className="ml-auto size-4" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="min-w-56 rounded-lg"
-                side={isMobile ? "bottom" : "right"}
-                align="end"
-                sideOffset={4}
-              >
-                <DropdownMenuLabel className="font-normal">
-                  <span className="block truncate text-sm font-semibold">{user.name || "Signed in as"}</span>
-                  <span className="block truncate text-xs text-pw-ink3">{user.email}</span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/app/settings">
-                    <Settings />
-                    Settings
-                  </Link>
-                </DropdownMenuItem>
-                {admin && (
+                  <DropdownMenuLabel className="font-normal">
+                    <span className="block truncate text-sm font-semibold">{user.name || "Signed in as"}</span>
+                    <span className="block truncate text-xs text-pw-ink3">{user.email}</span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link href="/app/admin/beta">
-                      <ListChecks />
-                      Beta Waitlist
+                    <Link href="/app/settings">
+                      <Settings />
+                      Settings
                     </Link>
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  onSelect={() => {
-                    setOpenMobile(false);
-                    setCustomizing(true);
-                  }}
-                >
-                  <Palette />
-                  Customize
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={signingOut} onSelect={() => void signOut()}>
-                  <LogOut />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setOpenMobile(false);
+                      setInviting(true);
+                    }}
+                  >
+                    <UserPlus />
+                    Invite Friends
+                  </DropdownMenuItem>
+                  {admin && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/app/admin/beta">
+                        <ListChecks />
+                        Beta Waitlist
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setOpenMobile(false);
+                      setCustomizing(true);
+                    }}
+                  >
+                    <Palette />
+                    Customize
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={signingOut} onSelect={() => void signOut()}>
+                    <LogOut />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <InviteFriends open={inviting} onOpenChange={setInviting} />
+    </>
   );
 }

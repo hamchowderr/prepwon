@@ -276,6 +276,16 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
       { id: 'delivery-quality', stage: 'stay', problem: 'Delivery orders can arrive cold, late or incomplete.', seen: 'Delivery complaints in reviews', ask: 'What do unhappy guests complain about most, and is it different for delivery?', kinds: ['meals'] },
       { id: 'repeat-training', stage: 'margin', problem: 'The same training can be repeated for people who leave within weeks.', seen: 'The same job ad always open', ask: 'When a new person starts, who trains them, and how many hours does it take?' },
       { id: 'owner-dependent', stage: 'margin', problem: 'Ordering, books and the line can all depend on the owner.', seen: 'The owner answers every review', ask: 'If you were away for three weeks, what would stop working?' },
+      {
+        id: 'rush-phone', stage: 'conv', problem: 'Phone orders can pull staff off the floor at the busiest hour, so calls go unanswered.', seen: 'A phone number as the only way to order; reviews that mention nobody picking up', ask: 'What happens when the phone rings at your busiest hour?', kinds: ['meals'],
+        scene: {
+          wants: "We're busy, but I'd like more orders coming in.",
+          day: 'You run a small takeout restaurant. In the dinner rush, whoever is closest stops serving to take a phone order, and one order ties them up for a good while. Many calls just ring out. You stopped putting the phone number on your flyers because of it.',
+          tried: 'You tried an automated phone line. Callers hung up on it and orders fell, so you switched it off.',
+          putsOff: 'being offered an AI phone line before the rep has asked how the last one went',
+          numbers: { counts: 'People who call or go online to order', leads: 9600, conv: 0.7, tx: 10, sale: 38, margin: null },
+        },
+      },
     ],
     words: [
       { word: 'Prime cost', means: 'Food and drink cost plus labor, as a share of sales' },
@@ -441,7 +451,15 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
       { id: 'no-next-visit', stage: 'stay', problem: 'Clients can check out without being asked about the next visit.', seen: null, ask: 'What happens at checkout? Does everyone get asked about the next visit?', kinds: ['hair', 'barber', 'nails', 'spa'] },
       { id: 'quiet-regulars', stage: 'stay', problem: 'A regular can stop coming and nobody reaches out.', seen: null, ask: "What do you do when a regular hasn't been in for three months?", kinds: ['hair', 'barber', 'nails', 'spa'] },
       { id: 'staff-leave', stage: 'stay', problem: 'Clients can follow a team member who leaves.', seen: 'Repeated job ads; reviews that ask where someone went', ask: 'If your busiest person left tomorrow, what would happen to their clients?' },
-      { id: 'no-shows', stage: 'conv', problem: 'No-shows and late cancellations can leave a chair empty.', seen: 'No cancellation rule on the booking page', ask: 'How do no-shows and late cancellations work here?' },
+      {
+        id: 'no-shows', stage: 'conv', problem: 'No-shows and late cancellations can leave a chair empty.', seen: 'No cancellation rule on the booking page', ask: 'How do no-shows and late cancellations work here?',
+        scene: {
+          wants: "I'm hoping you can bring me more new clients.",
+          day: 'You run a nail salon. Every week some clients cancel the same day or never arrive, and the technician sits with nobody in the chair. Online booking asks for no card, so there is no fee. Most of the ones who do not turn up are new.',
+          tried: 'You have thought about asking for a deposit, but you worry it will scare off your regulars.',
+          putsOff: 'a strict fee for everyone, including long-time clients',
+        },
+      },
       { id: 'empty-chairs', stage: 'leads', problem: 'A rented chair or suite can sit empty between renters.', seen: 'Chair or suite rental ads', ask: 'How long does a chair or suite stay empty between renters?', kinds: ['rental'] },
       { id: 'pay-share', stage: 'margin', problem: 'Commission can rise with every sale, so growth leaves little more behind.', seen: 'A job ad that states the rate', ask: 'How do you pay the team, and roughly what share of sales does it take?', kinds: ['hair', 'barber', 'nails', 'spa'] },
     ],
@@ -494,6 +512,16 @@ export const INDUSTRY_TALK: Record<string, IndustryTalk> = {
       { id: 'missed-calls', stage: 'conv', problem: 'Booked calls can end with nobody turning up.', seen: 'No reminder or booking page', ask: 'Of ten people who book a call, how many turn up?', kinds: ['course'] },
       { id: 'one-order', stage: 'tx', problem: 'Customers can order once and not return.', seen: 'No subscription, refill, bundle or loyalty offer', ask: 'How many customers order a second time?', kinds: ['store'] },
       { id: 'sold-out', stage: 'sale', problem: 'The best products can be out of stock.', seen: 'Sold-out labels on best-selling products', ask: 'What is out of stock now, and when does it come back?', kinds: ['store'] },
+      {
+        id: 'left-carts', stage: 'conv', problem: 'Shoppers can fill a cart and leave without paying, and nobody asks why.', seen: 'Shipping cost shown only at the last step', ask: 'Of the people who put something in the cart last month, how many paid?', kinds: ['store'],
+        scene: {
+          wants: 'Our emails do great, so I think we just need more subscribers.',
+          day: 'You run an online store. Plenty of people open your emails, but few click through. Of those who put something in the cart, most leave before they pay. Shipping is only shown at the last step, and nobody has looked into why people leave.',
+          tried: 'You gave a discount code to everyone on the list. A few people used it, and then it went quiet again.',
+          putsOff: 'advice to spend more on ads',
+          numbers: { counts: 'People who put something in the cart', leads: 7200, conv: 0.4, tx: 1.4, sale: 64, margin: 0.45 },
+        },
+      },
     ],
     words: [
       { word: 'Retainer', means: 'A fixed monthly fee' },

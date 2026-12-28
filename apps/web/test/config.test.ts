@@ -42,6 +42,11 @@ describe("readConfig", () => {
     expect(readConfig({ PREPWON_SITE_URL: "https://site.example.com/" }).siteURL).toBe("https://site.example.com");
   });
 
+  it("reads the sign-in code limit, ignoring anything but a whole number above zero", () => {
+    expect(readConfig({ PREPWON_CODES_PER_HOUR: "50" }).codesPerHour).toBe(50);
+    for (const bad of [undefined, "", "0", "-1", "many"]) expect(readConfig({ PREPWON_CODES_PER_HOUR: bad }).codesPerHour).toBeUndefined();
+  });
+
   it("prefers BETTER_AUTH_URL over PUBLIC_URL", () => {
     const config = readConfig({ BETTER_AUTH_URL: "https://a.example.com", PUBLIC_URL: "https://b.example.com" });
     expect(config.baseURL).toBe("https://a.example.com");

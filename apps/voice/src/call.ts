@@ -1,4 +1,4 @@
-import type { JobContext, voice } from '@livekit/agents';
+import type { inference, JobContext, voice } from '@livekit/agents';
 import { voice as lk } from '@livekit/agents';
 import { Agent } from '@mastra/core/agent';
 import { MAX_PRACTICE_SECONDS, type PracticeTranscript } from '@prepwon/domain';
@@ -6,6 +6,7 @@ import { resolveModel } from '@prepwon/models';
 import { type CreateLiveKitWorkerOptions, runEndCall } from '@mastra/livekit/worker';
 
 import type { PracticeApi } from './api.ts';
+import { EXPRESSIVE, ownerVoice, withDelivery } from './voice.ts';
 
 /** What the owner says when the time is up. */
 export const TIME_UP = 'I have to run to my next job. Thanks for the call.';
@@ -32,13 +33,14 @@ export function spokenLines(session: History, startedAt: number): PracticeTransc
 
 interface Call {
   opening: string;
+  speech: inference.TTS<string>;
   startedAt: number;
   session?: voice.AgentSession;
   endReason: string | null;
 }
 
 /** The parts of the voice worker that make a session a practice call: who to play, the time limit and the finished transcript. */
-export function practiceCall(api: PracticeApi, { maxSeconds = MAX_PRACTICE_SECONDS, now = Date.now } = {}) {
+export function practiceCall(api: PracticeApi, { maxSeconds = MAX_PRACTICE_SECONDS, now = Date.now, speak = ownerVoice } = {}) {
   const calls = new WeakMap<JobContext, Call>();
   const log = { warn: (message: string, ...args: unknown[]) => console.warn(`[PRACTICE] ${message}`, ...args) };
   const roomOf = (ctx: JobContext) => ctx.job.room?.name ?? '';
@@ -49,9 +51,10 @@ export function practiceCall(api: PracticeApi, { maxSeconds = MAX_PRACTICE_SECON
       // Off whatever the LiveKit project's setting is: it would keep a copy of the call's audio and words in LiveKit Cloud.
       ctx.job.enableRecording = false;
       try {
-        const { prompt, opening } = await api.begin(roomOf(ctx));
-        calls.set(ctx, { opening, startedAt: now(), endReason: null });
-        return new Agent({ id: 'practice-owner', name: 'Practice owner', instructions: prompt, model: () => resolveModel('practice') });
+        const { prompt, opening, voice } = await api.begin(roomOf(ctx));
+        const speech = speak(voice);
+        calls.set(ctx, { opening, speech, startedAt: now(), endReason: null });
+        return new Agent({ id: 'practice-owner', name: 'Practice owner', instructions: withDelivery(prompt, speech), model: () => resolveModel('practice') });
       } catch (error) {
         // Nobody will speak in this room, so the rep is not left waiting in it.
         await closeRoom(ctx);
@@ -59,7 +62,10 @@ export function practiceCall(api: PracticeApi, { maxSeconds = MAX_PRACTICE_SECON
       }
     },
 
-    configuration: { greeting: { text: ({ ctx }) => calls.get(ctx)?.opening } },
+    configuration: { greeting: { text: ({ ctx }) => calls.get(ctx)?.opening }, tts: ({ ctx }) => calls.get(ctx)?.speech },
+    sessionOptions: { expressive: EXPRESSIVE },
+    // The reply is written while the rep finishes the sentence, so the owner answers sooner.
+    turnHandling: { preemptiveGeneration: { enabled: true } },
 
     onSessionStart({ session, ctx }) {
       const call = calls.get(ctx)!;

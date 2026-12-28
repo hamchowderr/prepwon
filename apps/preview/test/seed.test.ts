@@ -13,6 +13,8 @@ const dataDir = mkdtempSync(join(tmpdir(), 'prepwon-preview-'));
 let api: PreviewApi;
 let db: Client;
 let orgId: string;
+// The cookie of the session the first test opens.
+const signed = encodeURIComponent(`token-1.${createHmac('sha256', 'x'.repeat(32)).update('token-1').digest('base64')}`);
 
 const rows = async (sql: string) => (await db.execute(sql)).rows.map((r) => ({ ...r }) as Record<string, unknown>);
 
@@ -42,10 +44,22 @@ it('knows a person by the cookie the web app gave them, though the preview is on
     sql: 'INSERT INTO auth_session (id, token, userId, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
     args: ['s1', 'token-1', user, new Date(Date.now() + 86_400_000).toISOString(), now, now],
   });
-  const signed = encodeURIComponent(`token-1.${createHmac('sha256', 'x'.repeat(32)).update('token-1').digest('base64')}`);
   const calendars = (cookie: string) => api.app.request(`/orgs/${orgId}/calendars`, { headers: { cookie } });
   expect((await calendars(`better-auth.session_token=${signed}`)).status).toBe(200);
   expect((await calendars('better-auth.session_token=token-1.wrong')).status).toBe(401);
+});
+
+it('shares a lead leak audit wherever a follow-up page went out', async () => {
+  const [n] = await rows('SELECT (SELECT COUNT(*) FROM follow_ups WHERE published_at IS NOT NULL) AS pages, (SELECT COUNT(*) FROM audits WHERE published_at IS NOT NULL) AS audits');
+  expect(n!.audits).toBe(n!.pages);
+  for (const { live } of await rows('SELECT live FROM audits')) expect(JSON.parse(String(live))).toMatchObject({ fee: { amount: 500, days: 30 }, fix: { name: expect.any(String) } });
+});
+
+it('connects Discord through the preview’s own page', async () => {
+  const discord = await api.app.request(`/orgs/${orgId}/notice-channels/discord/connect`, { method: 'POST', headers: { cookie: `better-auth.session_token=${signed}` } });
+  expect(discord.status).toBe(200);
+  expect(await discord.text()).toContain('tool=Discord');
+  expect(await rows("SELECT destination FROM notice_channels WHERE platform = 'discord'")).toEqual([{ destination: 'example-discord' }]);
 });
 
 it('gives every call a report whose problems and industry were found', async () => {
@@ -57,7 +71,7 @@ it('gives every call a report whose problems and industry were found', async () 
 it('fills the Deals page with open, won and lost calls and one still to record', async () => {
   const stages = Object.fromEntries((await rows('SELECT stage, COUNT(*) AS n FROM deals GROUP BY stage')).map((r) => [r.stage, r.n]));
   expect(stages).toEqual({ open: 3, won: 4, lost: 2 });
-  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND b.starts_at < datetime('now', '-1 hour')")).toHaveLength(1);
+  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND datetime(b.starts_at) < datetime('now', '-1 hour')")).toHaveLength(1);
 });
 
 it('writes notes, a review and a follow-up page for the recorded calls', async () => {
@@ -78,7 +92,7 @@ it('takes the coming calls from the calendar, and only the sales calls', async (
   const [calendar] = await api.calendars.list(orgId, null);
   const events = await api.calendars.upcoming(orgId, calendar!);
   expect(events.length).toBeGreaterThan(10);
-  const coming = await rows("SELECT payload, cancelled_at FROM bookings WHERE starts_at > datetime('now')");
+  const coming = await rows("SELECT payload, cancelled_at FROM bookings WHERE datetime(starts_at) > datetime('now')");
   expect(coming.filter((b) => !b.cancelled_at).length).toBeGreaterThanOrEqual(4);
   expect(coming.filter((b) => b.cancelled_at)).toHaveLength(1);
 });

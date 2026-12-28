@@ -1,7 +1,7 @@
 import type { DealStage, Lever } from "@prepwon/domain";
 
 /** Problems a card shows in full; the rest are behind its Problems item. */
-export const CARD_PROBLEMS = 3;
+export const CARD_PROBLEMS = 2;
 
 /** What a call's card shows besides its name, time and bot. A count or state is left off the card when there is none. */
 export interface CallFacts {

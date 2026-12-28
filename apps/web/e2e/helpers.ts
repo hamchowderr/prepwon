@@ -6,6 +6,14 @@ import type { Page } from "@playwright/test";
 
 export const base = () => process.env.BASE_URL!;
 
+/** Keeps every error a page throws and every script or other part its policy refuses. */
+export function watch(page: Page, errors: string[]) {
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && m.text().includes("Content Security Policy")) errors.push(m.text());
+  });
+}
+
 export async function codeFor(email: string): Promise<string> {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
@@ -29,9 +37,9 @@ export async function signUp(page: Page, email: string, company: string) {
   await page.getByLabel("Sign-in code").fill(await codeFor(email));
   await page.waitForURL(/\/app\/setup/);
   await page.getByLabel("Company name").fill(company);
-  await page.getByRole("button", { name: "Continue to Prepwon" }).click();
-  await page.getByRole("link", { name: "Skip For Now" }).click();
-  await page.waitForURL(`${base()}/app`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`${base()}/app/setup/services`);
+  await page.goto(`${base()}/app`);
 }
 
 /** A past booking with a finished report and two priced services, as the server's booking workflow writes them. */
@@ -124,8 +132,8 @@ export async function finishTypedNotes(company: string) {
   }
 }
 
-/** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. */
-export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready") {
+/** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. `recorded`: Recall still has the call. */
+export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready", recorded = false) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -155,10 +163,15 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
         ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
       ],
       nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
+      pushbacks: [{ kind: "decider", line: 1, owner: "I would have to ask my brother, he owns half of it.", rep: null }],
     };
+    const lines = [
+      { speaker: "Rep", rep: true, text: "How many calls do you get in a month?", at: 4 },
+      { speaker: "Dana Ortiz", rep: false, text: "Eighty or so in the busy season.", at: 6 },
+    ];
     await db.execute({
-      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at, review_status, review, reviewed_at) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?, ?, ?, ?)",
-      args: [JSON.stringify(notes), at, at, reviewStatus, reviewStatus === "ready" ? JSON.stringify(review) : null, at],
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at, review_status, review, reviewed_at, recording_id, lines) VALUES ('call-1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?, ?, ?, ?, ?, ?)",
+      args: [JSON.stringify(notes), at, at, reviewStatus, reviewStatus === "ready" ? JSON.stringify(review) : null, at, recorded ? "rec-1" : null, recorded ? JSON.stringify(lines) : null],
     });
     await db.execute({
       sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES ('n1', NULL, 'notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1', ?)",
@@ -277,6 +290,33 @@ export async function seedManyCalls(company: string, count: number) {
         sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES (?, ?, ?, ?, '', 'https://meet.google.com/abc-defg-hij', ?)",
         args: [`many${i}`, new Date().toISOString(), JSON.stringify({ prospectName: `Prospect ${i}` }), `owner@prospect${i}.example`, new Date(Date.now() + (72 + i) * 3_600_000).toISOString()],
       });
+  } finally {
+    control.close();
+  }
+}
+
+/** `count` upcoming calls after `seedBooking`'s, each with a finished report, and one more still being researched. */
+export async function seedProspects(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const at = new Date().toISOString();
+    const report = JSON.parse(String((await db.execute("SELECT content FROM reports WHERE booking_id = 'bk1'")).rows[0]!.content));
+    for (let i = 1; i <= count + 1; i++) {
+      const name = `Prospect ${i}`;
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, starts_at) VALUES (?, ?, ?, ?, '', ?)",
+        args: [`pr${i}`, at, JSON.stringify({ prospectName: name }), `owner@prospect${i}.example`, new Date(Date.now() + (24 + i) * 3_600_000).toISOString()],
+      });
+      const done = i <= count;
+      const content = { ...report, prospect: { ...report.prospect, name }, company: { ...report.company, name: `${name} Dental Care` }, industry: "Dental" };
+      await db.execute({
+        sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        args: [`rep-pr${i}`, `pr${i}`, done ? "ready" : "researching", done ? JSON.stringify(content) : null, at, at],
+      });
+    }
   } finally {
     control.close();
   }
@@ -506,7 +546,7 @@ export async function moveCall(company: string, minutes: number) {
   }
 }
 
-/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short. */
+/** Practice calls the owner made for bk1, or with no booking from the dental industry: one reviewed, one whose review failed, one too short, one where the rep was not heard. */
 export async function seedPracticeCalls(company: string, bookingId: string | null = "bk1") {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
@@ -527,6 +567,7 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
       ],
       problem: { lever: "conv", text: "Calls during jobs may go to voicemail.", question: "When you are on a roof and the phone rings, what happens to that call?", found: null },
       nextStep: { rep: "Shall I call you Friday at ten?", owner: "Friday at ten works." },
+      pushbacks: [{ kind: "email", line: 3, owner: "Can you just send me an email?", rep: "What should it cover?" }],
     };
     const said = (rep: boolean, text: string, at: number) => ({ speaker: rep ? "You" : "Robin Example", text, at, rep });
     const transcript = JSON.stringify([
@@ -538,15 +579,16 @@ export async function seedPracticeCalls(company: string, bookingId: string | nul
       said(false, "Friday at ten works.", 344),
     ]);
     const calls = [
-      ["pc-ready", 372, "ready", JSON.stringify(review)],
-      ["pc-failed", 240, "failed", null],
-      ["pc-short", 21, "short", null],
+      ["pc-ready", 372, "ready", JSON.stringify(review), "recording"],
+      ["pc-failed", 240, "failed", null, "recording"],
+      ["pc-short", 21, "short", null, null],
+      ["pc-unheard", 182, "short", null, null],
     ] as const;
-    for (const [i, [id, seconds, status, content]] of calls.entries()) {
+    for (const [i, [id, seconds, status, content, sound]] of calls.entries()) {
       const at = new Date(Date.now() - (i + 1) * 60 * 60 * 1000).toISOString();
       await db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, transcript, seconds, created_at, started_at, ended_at, review_status, review, reviewed_at, audio_status) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        args: [id, bookingId, userId, bookingId ? "{}" : JSON.stringify({ name: "Robin Example", industry: "Dental", manner: "burned" }), transcript, seconds, at, at, at, status, content, at, sound],
       });
     }
   } finally {
@@ -567,6 +609,24 @@ export async function seedCalendar(company: string) {
       sql: "INSERT INTO calendars (id, user_id, platform, email, status, created_at, updated_at) VALUES ('cal-1', 'rep', 'google_calendar', 'rep@agency.example', 'connected', ?, ?)",
       args: [at, at],
     });
+  } finally {
+    control.close();
+  }
+}
+
+/** Notices for the whole company, one a minute, the first the newest. */
+export async function seedNotices(company: string, count: number) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    for (let i = 1; i <= count; i++) {
+      await db.execute({
+        sql: "INSERT INTO notices (id, user_id, kind, text, link, created_at) VALUES (?, NULL, 'page_opened', ?, '/app/report/bk1', ?)",
+        args: [`seen-${i}`, `Prospect ${i} opened their follow-up page.`, new Date(Date.now() - i * 60_000).toISOString()],
+      });
+    }
   } finally {
     control.close();
   }

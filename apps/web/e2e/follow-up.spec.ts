@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
-import { base, seedPastCall, signUp } from "./helpers";
+import { base, seedPastCall, signUp, watch } from "./helpers";
 
 test("the rep writes, edits and sends the follow-up page; the prospect opens and accepts it", async ({ page, context }) => {
   test.setTimeout(90_000);
@@ -20,18 +20,30 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `After The Call at ${w}px`).toBeLessThanOrEqual(w);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/after-call-${w}.png`, fullPage: true });
   }
-  // The cards beside each other share one top and one bottom, and their buttons one line.
+  // Four cards, two by two: the ones beside each other share one top and one bottom, and their buttons one line.
   const box = async (l: Locator) => (await l.boundingBox())!;
-  const cards = await Promise.all(["What Was Said On The Call", "Call Outcome", "Follow-Up Page"].map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
-  const buttons = await Promise.all(["Write The Notes And The Page", "Save Outcome", "Write The Follow-Up Page"].map((name) => box(page.getByRole("button", { name }))));
-  for (const row of [cards, buttons]) {
+  const CARDS = ["What Was Said On The Call", "Call Outcome", "Follow-Up Page", "Lead Leak Audit"];
+  const boxes = () => Promise.all(CARDS.map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
+  const cards = await boxes();
+  const buttons = await Promise.all(["Write The Notes And The Page", "Won", "Write The Follow-Up Page", "Make The Audit"].map((name) => box(page.getByRole("button", { name, exact: true }))));
+  for (const row of [cards.slice(0, 2), cards.slice(2), buttons.slice(0, 2), buttons.slice(2)]) {
     expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
     expect(new Set(row.map((b) => Math.round(b.y + b.height))).size).toBe(1);
   }
   expect(new Set(cards.map((b) => Math.round(b.width))).size).toBe(1);
-  expect(cards[0]!.width).toBeLessThanOrEqual(450);
-  expect(await width(page.getByRole("button", { name: "Save Outcome" }))).toBeLessThan(180);
+  expect(cards[2]!.y).toBeGreaterThan(cards[0]!.y + cards[0]!.height);
+  expect(cards[0]!.width).toBeLessThanOrEqual(560);
+  expect(await width(page.getByRole("button", { name: "Won", exact: true }))).toBeLessThan(180);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  // Written, the page is a short card like the ones beside it; what is on it is changed beside the page.
+  await expect(page.getByRole("region", { name: "Services On The Page" }).getByRole("listitem")).toHaveText([/Missed-Call Text Back/]);
+  await expect(page.getByLabel("Pay Link")).toHaveCount(0);
+  await expect(page.getByLabel("Subject")).toHaveCount(0);
+  const written = await boxes();
+  for (const row of [written.slice(0, 2), written.slice(2)]) expect(new Set(row.map((b) => `${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}`)).size).toBe(1);
+  const change = page.getByRole("dialog", { name: "Change The Page" });
+  const openChange = () => page.getByRole("button", { name: "Change The Page" }).click();
+  await openChange();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await expect(page.getByLabel("Headline")).toHaveValue("Every call answered, even on a roof");
   await expect(page.getByLabel("Missed-Call Text Back")).toBeChecked();
@@ -42,8 +54,11 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   await expect(page.getByText("Call 03:12: “I want both crews full by spring”")).toBeVisible();
   await page.getByRole("switch", { name: "What You Left Out" }).click();
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+  await expect(change).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Services On The Page" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
   await page.reload();
+  await openChange();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await expect(page.getByRole("switch", { name: "What You Left Out" })).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "Their Goal" })).toBeChecked();
@@ -51,16 +66,22 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // Stripe is not connected: the rep pastes their own pay link.
   await expect(page.getByRole("link", { name: "connect Stripe" })).toHaveAttribute("href", "/app/connections?open=stripe");
   await page.getByLabel("Pay Link").fill("http://pay.example.com/acme");
+  await page.keyboard.press("Escape");
+  // What was typed is kept, and the card says it is not saved yet.
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-unsaved.png`, animations: "disabled" });
   // The email waits with the page, and one press approves both.
+  await page.getByRole("button", { name: "Read The Email" }).click();
   await expect(page.getByLabel("Subject")).toHaveValue("Every call answered, even on a roof, Dana");
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue(/^Hi Dana,[\s\S]*\/f\/[^/]+\/bk1\?token=/);
   await expect(page.getByText("To dana@ridgeroofing.example")).toBeVisible();
   await page.getByLabel("Subject").fill("Your plan, Dana");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-email.png` });
+  await page.keyboard.press("Escape");
   // Until then only the rep can see the page.
   const preview = await page.getByRole("link", { name: "See The Page" }).getAttribute("href");
   expect((await page.request.get(preview!)).status()).toBe(200);
   expect((await page.request.get(preview!, { headers: { cookie: "" } })).status()).toBe(404);
-  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-approve.png`, fullPage: true });
   const opened: string[] = [];
   const cdp = await context.newCDPSession(page);
@@ -68,7 +89,10 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   cdp.on("Page.frameRequestedNavigation", (e) => opened.push(e.url));
   await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("The pay link must start with https://")).toBeVisible();
+  await openChange();
+  await expect(change.getByText("The pay link must start with https://")).toBeVisible();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
+  await page.keyboard.press("Escape");
   expect(opened).toEqual([]);
   await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
@@ -77,7 +101,9 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // Nothing was sent by prepwon, so nothing says so.
   await expect(page.getByText("Link Live", { exact: true })).toBeVisible();
   await expect(page.getByText("Sent", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Read The Email" }).click();
   await expect(page.getByRole("link", { name: "Open In Email" })).toHaveAttribute("href", mailto);
+  await page.keyboard.press("Escape");
   const link = await page.getByRole("link", { name: "Open The Page" }).getAttribute("href");
   expect(link).toMatch(/\/f\/[^/]+\/bk1\?token=/);
 
@@ -93,6 +119,7 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   // The prospect: no sign-in, the rep's prices, and an accept.
   const prospect = await context.browser()!.newPage();
   await prospect.setViewportSize({ width: 390, height: 844 });
+  watch(prospect, errors);
   await prospect.goto(link!);
   await expect(prospect.getByRole("heading", { level: 1 })).toHaveText("Every call answered");
   await expect(prospect.getByText("$2,400").first()).toBeVisible();

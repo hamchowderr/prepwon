@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { CALL_ID, SCREEN_TOKEN } from "./api-stub";
-import { base, seedLiveCalls, signUp } from "./helpers";
+import { base, seedLiveCalls, signUp, watch } from "./helpers";
 
 const step = async () => {
   const res = await fetch(`${process.env.PREPWON_E2E_API}/__step`, { method: "POST" });
@@ -12,7 +12,7 @@ const noSideScroll = () => document.documentElement.scrollWidth <= window.innerW
 test("a recorded call replays through the rep's screen and the prospect sees only what they said", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  watch(page, errors);
   await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
 
   await page.goto(`${base()}/app/live/${CALL_ID}`);
@@ -25,6 +25,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   const screenUrl = await page.getByRole("link", { name: "Preview Their Screen" }).getAttribute("href");
   expect(screenUrl).toBe(`${base()}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}`);
   const prospect = await (await browser.newContext()).newPage();
+  watch(prospect, errors);
   await prospect.goto(screenUrl!);
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
@@ -55,6 +56,14 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
+  // Step four: they push back, and the one question to ask back takes the place of the next one.
+  await step();
+  const ask = page.getByTestId("ask-next");
+  await expect(ask).toContainText("They Pushed Back · Wants To Think About It");
+  await expect(ask).toContainText("Dana said: “Let me think about it”");
+  await expect(ask.getByRole("heading")).toHaveText("“Of course. What do you want to think over: the price, the timing, or whether it will work for you?”");
+  await expect(ask).toContainText("After that “Can we go through the plan on Thursday?”");
+
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
   await expect(page.getByRole("button", { name: "Hide The Numbers" })).toHaveAttribute("aria-pressed", "true");
@@ -63,7 +72,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
@@ -102,7 +111,7 @@ test("two calls live at once both show, and each opens its own room", async ({ p
 
   await seedLiveCalls(company, CALL_ID);
   await page.reload();
-  const rows = page.getByRole("list", { name: "Live calls" }).getByRole("link");
+  const rows = page.getByRole("list", { name: "Live Calls" }).getByRole("link");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("Dana Ortiz");
   await expect(rows.nth(0)).toContainText("Live · 12 Min");
@@ -116,9 +125,17 @@ test("two calls live at once both show, and each opens its own room", async ({ p
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `live list at ${width}px`).toBe(true);
+    // No card is wider than the list, however long the rep's address is.
+    const spill = await page.getByRole("list", { name: "Live Calls" }).evaluate((ul) => ul.scrollWidth - ul.clientWidth);
+    expect(spill, `cards past the list at ${width}px`).toBeLessThanOrEqual(0);
     const shots = process.env.SHOTS_DIR;
     if (shots && (width === 390 || width === 1440)) await page.screenshot({ path: `${shots}/live-calls-${width}.png`, fullPage: true });
   }
+
+  // Cards as big as what is in them, side by side and level, never one row across the page.
+  const [first, second] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!];
+  expect(first.width).toBeLessThan(480);
+  expect([second.y, second.height]).toEqual([first.y, first.height]);
 
   await rows.nth(0).click();
   await expect(page).toHaveURL(`${base()}/app/live/${CALL_ID}`);

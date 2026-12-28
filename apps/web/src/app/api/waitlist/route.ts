@@ -1,8 +1,11 @@
 import { BetaError } from "@prepwon/db";
 import { readConfig } from "@/lib/server/config";
+import { joinLimit } from "@/lib/server/join-limit";
 import { services } from "@/lib/server/services";
 
 export const dynamic = "force-dynamic";
+
+const limit = joinLimit();
 
 /**
  * Puts an email on the closed beta's waitlist, from the sign-in page after it
@@ -13,6 +16,7 @@ export const dynamic = "force-dynamic";
  * how many friends joined with their link, and the link to share.
  */
 export async function POST(request: Request): Promise<Response> {
+  if (!(await limit.allows(request))) return Response.json({ error: "Too many sign-ups came from your network. Try again in an hour." }, { status: 429 });
   let body: { email?: unknown; website?: unknown; company?: unknown; ref?: unknown; builds?: unknown; calls?: unknown; crm?: unknown };
   try {
     body = (await request.json()) as typeof body;

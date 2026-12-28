@@ -125,20 +125,6 @@ export const LEVERS: Lever[] = [
   },
 ];
 
-export const CALL_STEPS = [
-  { step: "Objective", ask: "What would make next year a great year for the business?" },
-  { step: "Why it matters", ask: "What changes for you if you hit that number?" },
-  { step: "Find the leak", ask: "When you are on a job and the phone rings, what happens to that call?" },
-  {
-    step: "Solution",
-    ask: "If every missed call got a text back in a minute, how many more estimates would you book?",
-  },
-  {
-    step: "Offer",
-    ask: "Would it help if we set that up this week and you saw the first booked estimates by Friday?",
-  },
-];
-
 export interface Service {
   name: string;
   does: string;

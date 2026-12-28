@@ -23,13 +23,13 @@ function reviewed(found: string[], { problem = false, nextStep = false } = {}): 
 
 describe("practice calls in the web app", () => {
   it("asks the server whether a call can start", async () => {
-    const ready = answers(200, { ready: true });
-    expect(await practiceState("org_1", "bk1", "c=1", env, ready)).toBe("ready");
+    const ready = answers(200, { ready: true, audio: true });
+    expect(await practiceState("org_1", "bk1", "c=1", env, ready)).toEqual({ state: "ready", audio: true });
     expect(String(ready.mock.calls[0]![0])).toBe("https://api.test/orgs/org_1/bookings/bk1/practice");
-    expect(await practiceState("org_1", "bk1", null, env, answers(200, { ready: false }))).toBe("waiting");
-    expect(await practiceState("org_1", "bk1", null, env, answers(503, {}))).toBe("off");
-    expect(await practiceState("org_1", "bk1", null, {})).toBe("off");
-    expect(await practiceState("org_1", null, "c=1", env, ready)).toBe("ready");
+    expect(await practiceState("org_1", "bk1", null, env, answers(200, { ready: false }))).toEqual({ state: "waiting", audio: false });
+    expect(await practiceState("org_1", "bk1", null, env, answers(503, {}))).toEqual({ state: "off", audio: false });
+    expect(await practiceState("org_1", "bk1", null, {})).toEqual({ state: "off", audio: false });
+    expect(await practiceState("org_1", null, "c=1", env, ready)).toEqual({ state: "ready", audio: true });
     expect(String(ready.mock.calls[1]![0])).toBe("https://api.test/orgs/org_1/practice");
   });
 
@@ -111,10 +111,10 @@ describe("past practice calls", () => {
     await control.migrate();
     const db = await control.openOrgDb((await control.createOrg({ name: "Acme Automation" })).id);
     await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload) VALUES ('bk1', ?, '{}')", args: [ago(600)] });
-    const add = (id: string, userId: string, startedAgo: number | null, reviewStatus: string | null, reviewedAgo = 0) =>
+    const add = (id: string, userId: string, startedAgo: number | null, reviewStatus: string | null, reviewedAgo = 0, seconds: number | null = null) =>
       db.execute({
-        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review, reviewed_at) VALUES (?, 'bk1', ?, ?, '{}', ?, ?, ?, ?, ?)",
-        args: [id, userId, startedAgo === null ? "waiting" : reviewStatus ? "done" : "live", ago(startedAgo ?? 1), startedAgo === null ? null : ago(startedAgo), reviewStatus, reviewStatus === "ready" ? '{"repPercent":50}' : null, reviewStatus && ago(reviewedAgo)],
+        sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at, review_status, review, reviewed_at, seconds) VALUES (?, 'bk1', ?, ?, '{}', ?, ?, ?, ?, ?, ?)",
+        args: [id, userId, startedAgo === null ? "waiting" : reviewStatus ? "done" : "live", ago(startedAgo ?? 1), startedAgo === null ? null : ago(startedAgo), reviewStatus, reviewStatus === "ready" ? '{"repPercent":50}' : null, reviewStatus && ago(reviewedAgo), seconds],
       });
     return { db, add };
   }
@@ -193,16 +193,19 @@ describe("past practice calls", () => {
     expect(all.get("other")).toMatchObject({ calls: 1, weakest: null });
   });
 
-  it("keeps calls made from an industry apart from a booking's, with who the owner was", async () => {
+  it("lists every call with who the owner was, or one booking's", async () => {
     const { db, add } = await orgDb();
     await add("booked", "rep", 50, "ready");
     await db.execute({
       sql: "INSERT INTO practice_calls (id, booking_id, user_id, status, owner, created_at, started_at) VALUES ('open', NULL, 'rep', 'live', ?, ?, ?)",
-      args: [JSON.stringify({ name: "Avery Example", industry: "Roofing", manner: "busy" }), ago(5), ago(5)],
+      args: [JSON.stringify({ name: "Avery Example", business: "Example Roofing", industry: "Roofing", manner: "busy" }), ago(5), ago(5)],
     });
     const viewer = { userId: "rep", owner: false };
-    expect((await practiceCalls(db, null, viewer, NOW)).map((c) => [c.id, c.bookingId, c.owner])).toEqual([["open", null, { name: "Avery Example", industry: "Roofing", manner: "busy" }]]);
-    expect((await practiceCalls(db, "bk1", viewer, NOW)).map((c) => [c.id, c.owner])).toEqual([["booked", { name: null, industry: null, manner: null }]]);
+    expect((await practiceCalls(db, null, viewer, NOW)).map((c) => [c.id, c.bookingId, c.owner])).toEqual([
+      ["open", null, { name: "Avery Example", business: "Example Roofing", industry: "Roofing", manner: "busy" }],
+      ["booked", "bk1", { name: null, business: null, industry: null, manner: null }],
+    ]);
+    expect((await practiceCalls(db, "bk1", viewer, NOW)).map((c) => [c.id, c.owner])).toEqual([["booked", { name: null, business: null, industry: null, manner: null }]]);
   });
 
   it("says where each review stands", async () => {
@@ -213,7 +216,8 @@ describe("past practice calls", () => {
     await add("stuck", "rep", 5, "writing", 3);
     await add("failed", "rep", 5, "failed");
     await add("short", "rep", 5, "short");
+    await add("silent", "rep", 6, "short", 0, 182);
     const states = Object.fromEntries((await practiceCalls(db, "bk1", { userId: "rep", owner: false }, NOW)).map((c) => [c.id, c.state]));
-    expect(states).toEqual({ live: "arriving", lost: "lost", writing: "writing", stuck: "failed", failed: "failed", short: "short" });
+    expect(states).toEqual({ live: "arriving", lost: "lost", writing: "writing", stuck: "failed", failed: "failed", short: "short", silent: "unheard" });
   });
 });

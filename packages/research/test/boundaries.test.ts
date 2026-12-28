@@ -1,5 +1,5 @@
 /**
- * The engine is a package of its own: it imports no web framework and no run
+ * The research is a package of its own: it imports no web framework and no run
  * history database. Checked on every import in `src/` and on the package's
  * declared dependencies.
  */

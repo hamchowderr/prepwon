@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
 
-test("notes written after a call show on its report, and the notice links there from Home", async ({ page }) => {
+test("notes written after a call show on its report, and the notice links there", async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -13,8 +13,8 @@ test("notes written after a call show on its report, and the notice links there 
   await seedPracticeCalls(company);
 
   await page.goto(`${base()}/app`);
-  const notices = page.getByRole("region", { name: "Notices" });
-  await notices.getByRole("link", { name: /Notes from your call are ready/ }).click();
+  await page.getByRole("button", { name: "Notices, 1 new" }).click();
+  await page.getByRole("dialog", { name: "Notices" }).getByRole("link", { name: /Notes from your call are ready/ }).click();
   await page.waitForURL(/\/app\/report\/bk1/);
 
   const notes = page.getByRole("region", { name: "Call Notes" });
@@ -26,13 +26,23 @@ test("notes written after a call show on its report, and the notice links there 
   // The same things practice looks for, with both results side by side.
   const review = page.getByRole("region", { name: "Real Call Review" });
   await expect(review.getByText("3 of 5 numbers · Rep spoke 41% of the words")).toBeVisible();
-  // The review is the longest part, so it spans the page instead of leaving a column empty beside it.
-  const [outcomeBox, notesBox, reviewBox] = await Promise.all(
-    [page.getByRole("heading", { name: "Call Outcome" }), page.getByRole("heading", { name: "Call Notes" }), review].map((l) => l.boundingBox()),
-  );
-  expect(reviewBox!.x).toBeLessThan(outcomeBox!.x);
-  expect(reviewBox!.x + reviewBox!.width).toBeGreaterThan(notesBox!.x);
-  const row = (name: string) => review.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await expect(review.getByText("1 Pushback", { exact: true })).toBeVisible();
+  // The four parts are short cards, two by two: each row starts and ends together.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const cards = await Promise.all(["Call Outcome", "Follow-Up Page", "Call Notes", "Real Call Review"].map(async (title) => (await page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }).boundingBox())!));
+  for (const [left, right] of [[cards[0]!, cards[1]!], [cards[2]!, cards[3]!]] as const) {
+    expect(Math.round(left.y)).toBe(Math.round(right.y));
+    expect(Math.round(left.height)).toBe(Math.round(right.height));
+    expect(Math.round(left.width)).toBe(Math.round(right.width));
+  }
+  await notes.getByRole("button", { name: "Read All Notes" }).click();
+  await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog"), "Escape closes the notes").toHaveCount(0);
+  await expect(page).toHaveURL(/\/app\/report\/bk1/);
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  const said = page.getByRole("dialog", { name: "What Was Said" });
+  const row = (name: string) => said.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const problem = row("Problem · Conversion");
   await expect(problem.getByLabel("Missed in practice")).toBeVisible();
   await expect(problem.getByLabel("Found on the real call")).toBeVisible();
@@ -40,6 +50,7 @@ test("notes written after a call show on its report, and the notice links there 
   await expect(row("Problem · Average Sale").getByLabel("Not covered in practice")).toBeVisible();
   await expect(row("Repeat Purchases").getByText("“How many times does a customer buy from you in a year?”")).toBeVisible();
   await expect(row("Next Step").getByLabel("Found in practice")).toBeVisible();
+  await expect(row("Someone Else Decides")).toContainText("Owner: “I would have to ask my brother, he owns half of it.”Rep: No reply to it.Ask back:");
 
   const shots = process.env.SHOTS_DIR;
   for (const width of [1440, 768, 360]) {
@@ -90,4 +101,52 @@ test("a real call's failed review can be written again, and says so when it cann
   await review.getByRole("button", { name: "Write The Review Again" }).click();
   // The test's API server has no such call to write.
   await expect(review.getByText("The review could not be started again.", { exact: false })).toBeVisible();
+});
+
+test("a recorded call plays from its report, and from a quote's moment", async ({ page }) => {
+  const company = `Recorded Agency ${Date.now()}`;
+  await signUp(page, `recorded-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company, "ready", true);
+  await page.goto(`${base()}/app/report/bk1`);
+  const review = page.getByRole("region", { name: "Real Call Review" });
+  const said = page.getByRole("dialog", { name: "What Was Said" });
+  const sound = page.getByLabel("The Call's Sound");
+  await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
+  await expect(sound).toHaveCount(0);
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  // The player moves beside the quotes. Only a quote whose line is known has a moment.
+  await expect(page.getByRole("button", { name: "Play The Call" })).toHaveCount(1);
+  await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(2);
+  await said.getByRole("button", { name: "Hear It · 0:04" }).click();
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(4);
+  await sound.evaluate((a: HTMLAudioElement) => a.pause());
+  await page.keyboard.press("Escape");
+  await expect(said).toHaveCount(0);
+  await expect(sound).toHaveCount(1);
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `recording at ${width}px`).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/recording-${width}.png`, fullPage: true });
+    // Sized to what it says, not to the page.
+    expect((await review.boundingBox())!.width).toBeLessThanOrEqual(768);
+  }
+  await review.getByRole("button", { name: "Delete Sound" }).click();
+  await review.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(review.getByText("The recording was deleted.")).toBeVisible();
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  await expect(said.getByText("The recording was deleted.")).toBeVisible();
+  await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(0);
+});
+
+test("a call with no recording shows no player", async ({ page }) => {
+  const company = `Unrecorded Agency ${Date.now()}`;
+  await signUp(page, `unrecorded-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Read What Was Said" }).click();
+  await expect(page.getByRole("dialog", { name: "What Was Said" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Play The Call|Hear It)/ })).toHaveCount(0);
 });

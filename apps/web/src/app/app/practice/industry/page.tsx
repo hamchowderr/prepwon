@@ -18,9 +18,11 @@ export default async function PracticeIndustryPage({ searchParams }: { searchPar
   const choice = practiceChoice(industry, mood);
   if (!choice) redirect("/app/practice");
   const back = { href: "/app/practice", label: "Back To Practice" };
-  if ((await practiceState(org.id, null, (await headers()).get("cookie"))) !== "ready") return <PracticeClosed back={back} />;
+  const { state, audio } = await practiceState(org.id, null, (await headers()).get("cookie"));
+  if (state !== "ready") return <PracticeClosed back={back} />;
   return (
     <PracticeRoom
+      audio={audio}
       start={{ url: "/api/practice", body: { industry: choice.industry.id, manner: choice.manner.id } }}
       back={back}
       reviews="/app/practice/industry"

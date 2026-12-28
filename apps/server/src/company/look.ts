@@ -1,9 +1,7 @@
-import type { LookupAddress } from 'node:dns';
-import { lookup } from 'node:dns';
-import { get, type RequestOptions } from 'node:https';
-import { BlockList, isIP } from 'node:net';
+import { get } from 'node:https';
 
 import type { Client } from '@libsql/client';
+import { isPublicUrl, publicLookup } from '@prepwon/crm';
 import { type PageLook, toHex } from '@prepwon/domain';
 import { firecrawlClient, withFirecrawlRetry } from '@prepwon/research';
 import { z } from 'zod';
@@ -95,34 +93,10 @@ export function firecrawlBrandReader(): BrandReader {
   };
 }
 
-const inside = new BlockList();
-for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]] as const)
-  inside.addSubnet(net, bits, 'ipv4');
-for (const [net, bits] of [['::', 96], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) inside.addSubnet(net, bits, 'ipv6');
-
-/** Whether an address is on the open internet, not this machine or its network. */
-export const isPublicAddress = (address: string): boolean => {
-  const family = isIP(address);
-  // An IPv4 address written as IPv6 has no place in a public record.
-  return family !== 0 && !/^::ffff:/i.test(address) && !inside.check(address, family === 6 ? 'ipv6' : 'ipv4');
-};
-
-/** Name lookup that refuses names pointing inside our own network, so a website cannot aim this server at itself. */
-const publicLookup: NonNullable<RequestOptions['lookup']> = (hostname, options, done) => {
-  lookup(hostname, { ...options, all: true }, (error, found: LookupAddress[]) => {
-    const first = found?.[0];
-    if (error || !first) return done(error ?? new Error(`No address for ${hostname}`), '', 0);
-    if (!found.every((a) => isPublicAddress(a.address))) return done(new Error(`${hostname} is not a public address`), '', 0);
-    if (options.all) return done(null, found);
-    done(null, first.address, first.family);
-  });
-};
-
 /** Downloads one picture over https, up to 1 MB, following at most two redirects. */
 export function fetchPicture(address: string, hops = 2): Promise<string | null> {
   const url = new URL(address);
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (url.protocol !== 'https:' || (isIP(host) && !isPublicAddress(host))) return Promise.resolve(null);
+  if (!isPublicUrl(url)) return Promise.resolve(null);
   return new Promise((resolve, reject) => {
     const req = get(url, { lookup: publicLookup, signal: AbortSignal.timeout(10_000), headers: { accept: 'image/*' } }, (res) => {
       const status = res.statusCode ?? 0;

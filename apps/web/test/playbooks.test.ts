@@ -1,7 +1,7 @@
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from "@prepwon/domain";
 import { describe, expect, it } from "vitest";
 import { CATEGORY_COLORS, CATEGORY_ORDER, categoryOf } from "@/lib/levers";
-import { byCategory, fillLastRow, kindsLine, libraryLeft, priceLabel, usualNumbers } from "@/lib/playbooks";
+import { byCategory, byName, fillLastRow, kindsLine, library, priceLabel, usualNumbers } from "@/lib/playbooks";
 
 describe("playbooks page helpers", () => {
   it("shows a price or asks for one", () => {
@@ -32,6 +32,12 @@ describe("playbooks page helpers", () => {
     expect([categoryOf("existing"), categoryOf("stay"), categoryOf("conv")]).toEqual(["tx", "tx", "conv"]);
   });
 
+  it("orders industries by name without changing the list given", () => {
+    const given = [{ name: "Roofing" }, { name: "Dental Practice" }];
+    expect(byName(given).map((p) => p.name)).toEqual(["Dental Practice", "Roofing"]);
+    expect(given[0]!.name).toBe("Roofing");
+  });
+
   it("fills the last row of the industries grid", () => {
     expect(fillLastRow(0, 21)).toBe("");
     expect(fillLastRow(20, 21)).toBe("col-span-2 sm:col-span-4");
@@ -44,14 +50,12 @@ describe("playbooks page helpers", () => {
     expect(kindsLine([{ name: "Home Cleaning" }, { name: "Commercial Cleaning" }])).toBe("Covers Home Cleaning, Commercial Cleaning");
   });
 
-  it("leaves out what the org already added, own items included", () => {
-    const left = libraryLeft(
-      [{ templateId: "speed-to-lead" }, { templateId: null }],
-      [{ templateId: "roofing" }],
-    );
-    expect(left.services).toHaveLength(SERVICE_TEMPLATES.length - 1);
-    expect(left.services.some((t) => t.id === "speed-to-lead")).toBe(false);
-    expect(left.playbooks).toHaveLength(PLAYBOOK_TEMPLATES.length - 1);
-    expect(left.playbooks[0]!.id).toBe(PLAYBOOK_TEMPLATES.find((t) => t.id !== "roofing")!.id);
+  it("lists the whole library and marks what the org already has, own items ignored", () => {
+    const all = library([{ templateId: "speed-to-lead" }, { templateId: null }], [{ templateId: "roofing" }]);
+    expect(all.services).toHaveLength(SERVICE_TEMPLATES.length);
+    expect(all.services.filter((t) => t.added).map((t) => t.id)).toEqual(["speed-to-lead"]);
+    expect(all.playbooks).toHaveLength(PLAYBOOK_TEMPLATES.length);
+    expect(all.playbooks.filter((t) => t.added).map((t) => t.id)).toEqual(["roofing"]);
+    expect(all.playbooks[0]!.name).toBe("Car Detailing");
   });
 });

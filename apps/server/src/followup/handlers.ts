@@ -45,7 +45,7 @@ export type StripeState = 'unavailable' | 'not-connected' | 'connected';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-function sameToken(given: string, expected: string): boolean {
+export function sameToken(given: string, expected: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(new Uint8Array(a), new Uint8Array(b));

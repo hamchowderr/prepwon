@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fixGain, applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, markSides, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
 
 const ask = { question: 'Next?', reason: 'Why', alternates: [] }
-const x = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, step: 0, askNext: ask, ...over })
+const x = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 0, askNext: ask, ...over })
 const withLines = (n: number): CallState => ({
   ...newCall({ repName: 'Sam Rivera', prospect: 'Dana' }),
   transcript: Array.from({ length: n }, (_, i) => ({ speaker: 'Dana', text: `line ${i}`, at: i * 10, rep: false })),

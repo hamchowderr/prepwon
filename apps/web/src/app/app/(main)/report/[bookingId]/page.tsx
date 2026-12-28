@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AuditPanel } from "@/components/app/audit-panel";
 import { CallNotesPanel } from "@/components/app/call-notes";
 import { CallReviewPanel } from "@/components/app/call-review";
-import { LastCallPanel } from "@/components/app/last-call";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { OutcomeForm } from "@/components/app/outcome-form";
-import { runReportAgain } from "./actions";
 import { WebsiteForm } from "./website-form";
-import { Chip, pageFrame, Panel, PanelHead, secondaryAction } from "@/components/app/parts";
-import { PracticeCallsPanel } from "@/components/app/practice-review";
-import { ReportVersions } from "@/components/app/report-versions";
+import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
+import { pastPractice } from "@/components/app/practice-review";
+import { RealCallSound } from "@/components/app/real-call-sound";
+import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
 import { TypedNotesForm } from "@/components/app/typed-notes-form";
 import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
+import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
@@ -37,10 +38,10 @@ export default async function BookingReportPage({
   searchParams,
 }: {
   params: Promise<{ bookingId: string }>;
-  searchParams: Promise<{ rerun?: string; calls?: string }>;
+  searchParams: Promise<{ rerun?: string }>;
 }) {
   const { bookingId } = await params;
-  const { rerun, calls } = await searchParams;
+  const { rerun } = await searchParams;
   const { user, org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -61,11 +62,13 @@ export default async function BookingReportPage({
     monthly: typeof r.monthly === "number" ? r.monthly : null,
   }));
   const cookie = (await headers()).get("cookie");
-  const [res, practice] = await Promise.all([
+  const [res, auditRes, practice] = await Promise.all([
     forward(`/orgs/${org.id}/follow-ups/${bookingId}`, { cookie }),
+    forward(`/orgs/${org.id}/audits/${bookingId}`, { cookie }),
     practiceState(org.id, bookingId, cookie),
   ]);
   const followUp = res.ok ? ((await res.json()) as RepFollowUp) : null;
+  const audit = auditRes.ok ? ((await auditRes.json()) as RepAudit) : null;
   const outcome = (
     <Panel className="flex flex-col">
       <PanelHead
@@ -75,62 +78,47 @@ export default async function BookingReportPage({
       <OutcomeForm bookingId={bookingId} deal={deal} />
     </Panel>
   );
-  // An owner sees the whole company's practice calls, so each one says whose it is.
+  // An owner sees the whole company's practice calls, so another person's says whose it is.
   const names = practiced.some((c) => c.userId !== user.id)
-    ? Object.fromEntries((await teamView(control, org.id)).members.map((m) => [m.userId, m.name || m.email]))
+    ? Object.fromEntries((await teamView(control, org.id)).members.filter((m) => m.userId !== user.id).map((m) => [m.userId, m.name || m.email]))
     : {};
-  const practicePanel = practiced.length > 0 ? <PracticeCallsPanel calls={practiced} names={names} query={{ calls }} /> : null;
   // A report missing sources (a source was busy, or the research failed) can be made again before the call.
-  const actions =
-    (call.report?.status !== "researching" || call.report.stalled) && !call.cancelledAt ? (
-      <>
-        {versions.length > 1 && <ReportVersions bookingId={bookingId} versions={versions} />}
-        <form action={runReportAgain}>
-          <input type="hidden" name="bookingId" value={bookingId} />
-          <button type="submit" className={secondaryAction}>
-            Run Report Again
-          </button>
-        </form>
-        {rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
-      </>
-    ) : null;
+  const canRerun = (call.report?.status !== "researching" || !!call.report.stalled) && !call.cancelledAt;
+  const actions = (
+    <>
+      <ReportMenu bookingId={bookingId} canRerun={canRerun} versions={canRerun && versions.length > 1 ? versions : []} {...pastPractice(practiced, names)} />
+      {canRerun && rerun === "failed" && <p className="m-0 w-full text-sm text-pw-ink2">The report could not be started again. Try again in a moment.</p>}
+    </>
+  );
   // With no recording to write from, the rep's own words are what the notes and the page come from.
   const askForNotes = notes ? notes.status === "failed" : noRecordingComing(call);
   const writing = notes?.status === "writing" && !followUp?.followUp;
   const hasFollowUp = res.status !== 503 && !writing;
-  // Until the follow-up page is written every card is short: they sit in one row at one height, with the notes under them.
-  // A written page is long, so it gets the right column. It is written in the browser, so CSS tells the two apart, and the
-  // order in the page never changes, so saving the outcome keeps what the rep is typing in the follow-up.
-  const cards = 1 + (askForNotes ? 1 : 0) + (hasFollowUp ? 1 : 0);
-  const row = { 1: "max-w-[28rem]", 2: "max-lg:max-w-[28rem] lg:not-has-[[data-written]]:grid-cols-[repeat(2,minmax(0,28rem))]", 3: "max-xl:not-has-[[data-written]]:max-w-[28rem] xl:not-has-[[data-written]]:grid-cols-3" }[cards];
+  // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two, five as three over two.
+  const cards = [askForNotes, true, hasFollowUp, audit, notes, notes?.review].filter(Boolean).length;
+  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2 @[62rem]:grid-cols-6 @[62rem]:*:col-span-2 @[62rem]:*:nth-[n+4]:col-span-3"][Math.min(cards, 5)];
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
   const afterCall = (
-    <div className="flex flex-col gap-4">
-      <div className={cn("group/after grid gap-4 lg:has-[[data-written]]:grid-cols-2 lg:has-[[data-written]]:grid-rows-[auto_1fr] has-[[data-written]]:items-start", row)}>
-        <div className="contents min-w-0 flex-col gap-4 group-has-[[data-written]]/after:flex">
+    <RealCallSound address={notes?.recorded ? `/api/calls/${encodeURIComponent(bookingId)}/recording` : null} mayDelete={org.role === "owner"}>
+      <div className="@container">
+        <div className={cn("grid gap-4", row)}>
           {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
           {outcome}
-        </div>
-        {notes && (
-          <div className="order-last col-span-full min-w-0 group-has-[[data-written]]/after:order-none group-has-[[data-written]]/after:col-span-1">
-            <CallNotesPanel notes={notes} />
-          </div>
-        )}
-        {hasFollowUp && (
-          <div className="grid min-w-0 lg:group-has-[[data-written]]/after:col-start-2 lg:group-has-[[data-written]]/after:row-span-2 lg:group-has-[[data-written]]/after:row-start-1">
+          {hasFollowUp && (
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
-          </div>
-        )}
+          )}
+          {audit && <AuditPanel bookingId={bookingId} initial={audit} services={orgServices} />}
+          {notes && <CallNotesPanel notes={notes} />}
+          {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
+        </div>
       </div>
-      {/* Full width: it is the longest part, and beside the others it would leave their column empty. */}
-      {notes?.review && <CallReviewPanel review={notes.review} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
-    </div>
+    </RealCallSound>
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} lastCall={last && <LastCallPanel last={last} />} practice={practice === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} practiceCalls={practicePanel} afterCall={afterCall} />
+      <ReportView call={shown} last={last} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} afterCall={afterCall} />
     </div>
   );
 }

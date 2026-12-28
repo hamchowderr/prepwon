@@ -163,4 +163,3 @@ export function teamStore(client: Client, now: () => Date = () => new Date()) {
   };
 }
 
-export type TeamStore = ReturnType<typeof teamStore>;

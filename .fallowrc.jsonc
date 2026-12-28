@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  // Mastra's build starts here, so no import names it.
+  "entry": ["apps/server/src/mastra/index.ts"],
+  // An export only its own file reads is not dead code.
+  "ignoreExportsUsedInFile": true,
+  // A package's index is read by our own apps only, so an export none of them reads is dead.
+  "includeEntryExports": true,
+  "ignoreExports": [
+    // Read by their runners: vitest and the LiveKit worker.
+    { "file": "{apps,packages}/*/test/global-setup.ts", "exports": ["default"] },
+    { "file": "apps/voice/src/worker.ts", "exports": ["default"] },
+    // Copied from component registries: kept whole, spare parts included, so they can be copied again.
+    { "file": "apps/web/src/components/{ui,agents-ui}/**", "exports": ["*"] },
+    { "file": "apps/web/src/components/{calendar-types,calendar-header,event-detail-parts,scheduling-provider,week-view-types}.{ts,tsx}", "exports": ["*"] },
+    { "file": "apps/web/src/hooks/use-timezone-label.ts", "exports": ["*"] },
+    { "file": "apps/web/src/lib/{availability,event-utils,people,recurrence}.ts", "exports": ["*"] }
+  ],
+  // Next.js serves one handler as both GET and POST.
+  "rules": { "duplicate-export-alias": "off" }
+}

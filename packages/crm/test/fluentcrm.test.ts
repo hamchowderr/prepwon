@@ -83,14 +83,26 @@ describe('FluentCRM adapter', () => {
     expect(existing.calls).toHaveLength(1);
   });
 
-  it("writes Prepwon's own fields", async () => {
-    const { crm: c, calls } = crm({ 'PUT /subscribers/42': { message: 'updated' } });
-    await c.writeOwnFields('42', { prepwon_score: '80', prepwon_brief_url: 'https://app.example.com/b/1' });
-    expect(calls[0]).toMatchObject({
-      method: 'PUT',
-      path: '/subscribers/42',
-      body: { custom_values: { prepwon_score: '80', prepwon_brief_url: 'https://app.example.com/b/1' } },
-    });
+  it("writes Prepwon's own fields, adding the missing ones beside those already there", async () => {
+    const industry = { type: 'text', label: 'Industry', slug: 'industry', group: 'Default' };
+    const score = { type: 'text', label: 'Score', slug: 'prepwon_score' };
+    const routes: Record<string, unknown> = { 'PUT /subscribers/42': { message: 'updated' }, 'PUT /custom-fields/contacts': {}, 'GET /custom-fields/contacts': { fields: [industry, score] } };
+    const { crm: c, calls } = crm(routes);
+    await c.writeOwnFields('42', { prepwon_score: '80' });
+    expect(calls.map((x) => x.method + ' ' + x.path)).toEqual(['GET /custom-fields/contacts', 'PUT /subscribers/42']);
+    expect(calls[1]!.body).toEqual({ custom_values: { prepwon_score: '80' } });
+
+    // FluentCRM saves the whole list at once; one that comes back short stops the write.
+    await expect(c.writeOwnFields('42', { prepwon_focus: 'Leads' })).rejects.toThrow('did not keep');
+    const added = { type: 'textarea', label: 'Prepwon Focus', slug: 'prepwon_focus', group: 'Prepwon' };
+    expect(calls.find((x) => x.method === 'PUT' && x.path.startsWith('/custom'))!.body).toEqual({ fields: [industry, score, added] });
+    expect(calls.filter((x) => x.path === '/subscribers/42')).toHaveLength(1);
+  });
+
+  it('never saves a field list it could not read', async () => {
+    const { crm: c, calls } = crm({ 'GET /custom-fields/contacts': { message: 'busy' }, 'PUT /custom-fields/contacts': {} });
+    await expect(c.writeOwnFields('42', { prepwon_focus: 'Leads' })).rejects.toThrow('did not list');
+    expect(calls).toHaveLength(1);
   });
 
   it('refuses to write any field that is not Prepwon’s, and sends nothing', async () => {

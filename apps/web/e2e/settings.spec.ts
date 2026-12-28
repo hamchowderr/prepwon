@@ -117,12 +117,15 @@ test("the tabs and options fit a small phone in every font", async ({ page }) =>
   await signUp(page, `wide-${stamp}@agency.example`, `Wide Agency ${stamp}`);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`${base()}/app/settings?tab=appearance`);
+  // While the page streams in, it holds a hidden second copy of the tabs, which would be measured too.
+  await expect(page.locator('[role="tablist"]')).toHaveCount(1);
   await page.getByRole("radiogroup", { name: "Scale" }).getByRole("radio", { name: "LG" }).click();
   for (const font of await page.getByRole("radiogroup", { name: "Font", exact: true }).getByRole("radio").all()) {
     await font.click();
     await page.evaluate(() => document.fonts.ready);
     const name = await font.textContent();
-    expect(await cramped(page), `no room in ${name}`).toEqual([]);
+    // The tabs ease to the larger size, so this waits for them to settle.
+    await expect.poll(() => cramped(page), { message: `no room in ${name}`, timeout: 2000 }).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `runs past the side in ${name}`).toBeLessThanOrEqual(0);
   }
 });

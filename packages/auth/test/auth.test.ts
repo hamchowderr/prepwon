@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { type AuthOptions, BETA_WAITLIST, createAuth, migrateAuth, signedInUser } from '../src/index.ts';
+import { type AuthOptions, BETA_WAITLIST, CODES_PER_HOUR, createAuth, migrateAuth, signedInUser, TOO_MANY_CODES } from '../src/index.ts';
 
 const SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const BASE_URL = 'http://localhost:3000';
@@ -97,6 +97,66 @@ describe('email code sign-in', () => {
     expect(() =>
       createAuth({ database: new DatabaseSync(':memory:'), secret: 'short', baseURL: BASE_URL, sendCode: async () => {} }),
     ).toThrow(/32 characters/);
+  });
+});
+
+describe('sign-in code limit', () => {
+  const ask = async (auth: ReturnType<typeof createAuth>, email: string) => {
+    const res = await auth.handler(
+      new Request(`${BASE_URL}/api/auth/email-otp/send-verification-otp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE_URL },
+        body: JSON.stringify({ email, type: 'sign-in' }),
+      }),
+    );
+    await tick();
+    return res;
+  };
+
+  it('stops after five codes in an hour to one email, however it is typed, and leaves others alone', async () => {
+    const { auth, sent } = await setup();
+    for (let i = 0; i < CODES_PER_HOUR; i++) {
+      expect((await ask(auth, i % 2 ? 'Rep@Example.com' : 'rep@example.com')).status).toBe(200);
+    }
+    const res = await ask(auth, 'REP@example.com');
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: TOO_MANY_CODES });
+    expect(sent).toHaveLength(CODES_PER_HOUR);
+
+    expect((await ask(auth, 'other@example.com')).status).toBe(200);
+  });
+
+  it('takes another number of codes an hour', async () => {
+    const { auth } = await setup({ codesPerHour: 1 });
+    expect((await ask(auth, 'rep@example.com')).status).toBe(200);
+    expect((await ask(auth, 'rep@example.com')).status).toBe(429);
+  });
+
+  it('keeps the newest code working after the limit', async () => {
+    const { auth, sent } = await setup();
+    for (let i = 0; i <= CODES_PER_HOUR; i++) await ask(auth, 'rep@example.com');
+    const res = await auth.api.signInEmailOTP({ body: { email: 'rep@example.com', otp: sent.at(-1)!.code }, asResponse: true });
+    expect(res.status).toBe(200);
+  });
+
+  it('allows codes again after an hour', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { auth } = await setup();
+      for (let i = 0; i < CODES_PER_HOUR; i++) await ask(auth, 'rep@example.com');
+      expect((await ask(auth, 'rep@example.com')).status).toBe(429);
+      vi.setSystemTime(Date.now() + 3601 * 1000);
+      expect((await ask(auth, 'rep@example.com')).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps sending a refused new email to the waitlist, not to the limit', async () => {
+    const { auth } = await setup({ canSignIn: async () => false });
+    for (let i = 0; i <= CODES_PER_HOUR; i++) {
+      expect(await (await ask(auth, 'new@example.com')).json()).toMatchObject({ code: BETA_WAITLIST });
+    }
   });
 });
 

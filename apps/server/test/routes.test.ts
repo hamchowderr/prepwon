@@ -10,16 +10,16 @@ describe('apiRoutes', () => {
         seen.push(`auth ${req.url}`);
         return new Response(null, { status: 204 });
       },
-      bookings: async (_req, orgId) => {
-        seen.push(`bookings ${orgId}`);
-        return new Response(null, { status: 201 });
-      },
       library: async (_req, orgId, kind, itemId) => {
         seen.push(`library ${orgId} ${kind} ${itemId ?? '-'}`);
         return new Response(null, { status: 200 });
       },
       company: async (_req, orgId, action) => {
         seen.push(`company ${orgId} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      companyResearch: async () => {
+        seen.push('company research');
         return new Response(null, { status: 200 });
       },
       calendars: async (_req, orgId, calendarId, action, eventId) => {
@@ -29,6 +29,10 @@ describe('apiRoutes', () => {
       calendarCallback: async () => {
         seen.push('calendar callback');
         return new Response(null, { status: 302 });
+      },
+      calendarFinish: async () => {
+        seen.push('calendar finish');
+        return new Response(null, { status: 200 });
       },
       recallWebhook: async () => {
         seen.push('recall webhook');
@@ -52,6 +56,14 @@ describe('apiRoutes', () => {
       },
       followUp: async (_req, orgId, bookingId, action) => {
         seen.push(`follow-up ${orgId} ${bookingId} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      audit: async (_req, orgId, bookingId, action) => {
+        seen.push(`audit ${orgId} ${bookingId} ${action ?? '-'}`);
+        return new Response(null, { status: 200 });
+      },
+      auditPublic: async (_req, orgId, bookingId) => {
+        seen.push(`audit page ${orgId} ${bookingId}`);
         return new Response(null, { status: 200 });
       },
       rerunReport: async (_req, orgId, bookingId) => {
@@ -78,6 +90,14 @@ describe('apiRoutes', () => {
         seen.push(`practice industry ${orgId}`);
         return new Response(null, { status: 201 });
       },
+      callRecording: async (req, orgId, bookingId) => {
+        seen.push(`recording ${req.method} ${orgId} ${bookingId}`);
+        return new Response(null, { status: 200 });
+      },
+      practiceAudio: async (req, orgId, practiceId) => {
+        seen.push(`practice audio ${req.method} ${orgId} ${practiceId}`);
+        return new Response(null, { status: 200 });
+      },
       rerunPracticeReview: async (_req, orgId, practiceId) => {
         seen.push(`practice review ${orgId} ${practiceId}`);
         return new Response(null, { status: 202 });
@@ -90,17 +110,17 @@ describe('apiRoutes', () => {
         seen.push('practice finish');
         return new Response(null, { status: 200 });
       },
-      bookingHook: async (_req, orgId) => {
-        seen.push(`booking hook ${orgId}`);
-        return new Response(null, { status: 200 });
-      },
       noticeChannels: async (_req, orgId, platform, action) => {
         seen.push(`notice channels ${orgId} ${platform ?? '-'} ${action ?? '-'}`);
         return new Response(null, { status: 200 });
       },
-      slackCallback: async () => {
-        seen.push('slack callback');
+      noticeCallback: async (_req, platform) => {
+        seen.push(`${platform} callback`);
         return new Response(null, { status: 302 });
+      },
+      noticeFinish: async (_req, platform) => {
+        seen.push(`${platform} finish`);
+        return new Response(null, { status: 200 });
       },
       noticeWebhook: async (_req, platform) => {
         seen.push(`notice webhook ${platform}`);
@@ -126,7 +146,6 @@ describe('apiRoutes', () => {
     });
     expect(routes.map((r) => [r.method, r.path, r.requiresAuth])).toEqual([
       ['ALL', '/api/auth/*', false],
-      ['POST', '/orgs/:orgId/bookings', false],
       ['GET', '/orgs/:orgId/library', false],
       ['ALL', '/orgs/:orgId/playbooks', false],
       ['ALL', '/orgs/:orgId/playbooks/:itemId', false],
@@ -158,13 +177,14 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/follow-ups/:bookingId/email', false],
       ['GET', '/follow-up/:orgId/:bookingId', false],
       ['POST', '/follow-up/:orgId/:bookingId/accept', false],
-      ['ALL', '/orgs/:orgId/booking-hook', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/report', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/notes', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/bot', false],
       ['ALL', '/orgs/:orgId/bookings/:bookingId/practice', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/call-review', false],
+      ['ALL', '/orgs/:orgId/bookings/:bookingId/recording', false],
       ['ALL', '/orgs/:orgId/practice', false],
+      ['ALL', '/orgs/:orgId/practice/:practiceId/audio', false],
       ['POST', '/orgs/:orgId/practice/:practiceId/review', false],
       ['POST', '/practice/voice/begin', false],
       ['POST', '/practice/voice/finish', false],
@@ -174,9 +194,20 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/notice-channels/:platform/connect', false],
       ['GET', '/orgs/:orgId/usage', false],
       ['GET', '/notices/slack/callback', false],
+      ['GET', '/notices/discord/callback', false],
       ['POST', '/notices/teams/webhook', false],
       ['POST', '/notices/telegram/webhook', false],
       ['POST', '/orgs/:orgId/bookings/remove', false],
+      ['GET', '/company/research', false],
+      ['POST', '/company/research', false],
+      ['ALL', '/orgs/:orgId/company/audit-fee', false],
+      ['ALL', '/orgs/:orgId/audits/:bookingId', false],
+      ['POST', '/orgs/:orgId/audits/:bookingId/make', false],
+      ['POST', '/orgs/:orgId/audits/:bookingId/publish', false],
+      ['GET', '/audit/:orgId/:bookingId', false],
+      ['POST', '/calendar/oauth/finish', false],
+      ['POST', '/notices/slack/finish', false],
+      ['POST', '/notices/discord/finish', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -186,37 +217,37 @@ describe('apiRoutes', () => {
       return route.handler;
     };
     await handlerOf(routes[0]!)(context() as never, (async () => {}) as never);
-    await handlerOf(routes[1]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[6]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[7]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[11]!)(context({ orgId: 'o1', calendarId: 'c1' }) as never, (async () => {}) as never);
-    for (const i of [12, 13, 14]) await handlerOf(routes[i]!)(context({ orgId: 'o1', calendarId: 'c1', eventId: 'e1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[5]!)(context({ orgId: 'o1', itemId: 's1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[6]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[10]!)(context({ orgId: 'o1', calendarId: 'c1' }) as never, (async () => {}) as never);
+    for (const i of [11, 12, 13]) await handlerOf(routes[i]!)(context({ orgId: 'o1', calendarId: 'c1', eventId: 'e1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[14]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[15]!)(context() as never, (async () => {}) as never);
-    await handlerOf(routes[16]!)(context() as never, (async () => {}) as never);
-    for (const i of [18, 19, 20]) await handlerOf(routes[i]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [21, 22, 23, 24, 25, 26]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
-    for (const i of [27, 28, 29, 30, 31, 32]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[33]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [17, 18, 19]) await handlerOf(routes[i]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [20, 21, 22, 23, 24, 25]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
+    for (const i of [26, 27, 28, 29, 30, 31]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[32]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[33]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[34]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[35]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[36]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[37]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[38]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[39]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[38]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[39]!)(context({ orgId: 'o1', practiceId: 'p1' }) as never, (async () => {}) as never);
     await handlerOf(routes[40]!)(context({ orgId: 'o1', practiceId: 'p1' }) as never, (async () => {}) as never);
     await handlerOf(routes[43]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[44]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     for (const i of [45, 46]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[47]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[51]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[52]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [55, 56, 57, 58, 59]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [41, 42, 48, 49, 50]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [41, 42, 48, 49, 50, 51, 53, 60, 61, 62]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
     expect(seen).toEqual([
       'auth http://localhost/api/auth/get-session',
-      'bookings o1',
       'library o1 services s1',
       'company o1 -',
       'calendars o1 c1 events',
@@ -240,13 +271,14 @@ describe('apiRoutes', () => {
       'follow-up o1 b1 email',
       'follow-up page o1 b1 false',
       'follow-up page o1 b1 true',
-      'booking hook o1',
       'rerun report o1 b1',
       'typed notes o1 b1',
       'add bot o1 b1',
       'practice o1 b1',
       'call review o1 b1',
+      'recording GET o1 b1',
       'practice industry o1',
+      'practice audio GET o1 p1',
       'practice review o1 p1',
       'notices o1',
       'notice channels o1 - -',
@@ -254,11 +286,21 @@ describe('apiRoutes', () => {
       'notice channels o1 slack connect',
       'usage o1',
       'remove calls o1',
+      'company o1 audit-fee',
+      'audit o1 b1 -',
+      'audit o1 b1 make',
+      'audit o1 b1 publish',
+      'audit page o1 b1',
       'practice begin',
       'practice finish',
       'slack callback',
+      'discord callback',
       'notice webhook teams',
       'notice webhook telegram',
+      'company research',
+      'calendar finish',
+      'slack finish',
+      'discord finish',
     ]);
   });
 });

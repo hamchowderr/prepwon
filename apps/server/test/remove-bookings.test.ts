@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { bookingBot } from '../src/bookings/bot.ts';
-import { applyIntake, insertBooking } from '../src/bookings/intake.ts';
+import { insertBooking } from '../src/bookings/insert.ts';
 import { PUBLIC_URL, signIn, testServer } from './helpers.ts';
 
 const HOUR = 60 * 60_000;
@@ -54,17 +54,6 @@ describe('removing calls', () => {
     expect(await bot.first(t.org.id, t.ids.next)).toMatchObject({ status: 'no_bot', note: 'The call was removed.' });
     await t.send({ ids: [t.ids.next], undo: true });
     expect(t.changes).toEqual([[t.ids.next, 'cancelled'], [t.ids.next, 'moved']]);
-  });
-
-  it('stays removed when the booking tool then moves or cancels it', async () => {
-    const t = await setup();
-    await t.send({ ids: [t.ids.next] });
-    const hooks = { created: () => {}, changed: () => {} };
-    const moved = await applyIntake(t.db, { event: 'moved', booking: { ...booking(at(50)), bookingId: 'next' }, replaces: null, toolBookingId: null }, hooks);
-    expect(moved).toMatchObject({ status: 'moved', bookingId: t.ids.next });
-    expect((await t.hidden()).next).toBe('removed');
-    await applyIntake(t.db, { event: 'cancelled-unread', toolBookingId: 'next' }, hooks);
-    expect((await t.hidden()).next).toBe('removed');
   });
 
   it('refuses strangers, unknown calls and an empty list, and then removes nothing', async () => {

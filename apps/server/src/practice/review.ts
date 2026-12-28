@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { LEVERS, type Line, type PracticeFindings, type PracticeOwner } from '@prepwon/domain';
+import { LEVERS, type Line, type PracticeFindings, type PracticeOwner, PUSHBACK_KINDS, PUSHBACKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -17,11 +17,21 @@ export const numbersFound = z
   .array(z.object({ lever: z.enum(LEVERS), ...exchange }))
   .describe('Each of the five numbers the rep asked for: their question and the reply. Leave out a number the rep never asked for');
 export const nextStepFound = z.object(exchange).nullable().describe('Where both agreed on something definite to do next: one line from each. Null if they did not');
+export const pushbacksFound = z
+  .array(
+    z.object({
+      kind: z.enum(PUSHBACK_KINDS),
+      owner: z.number().int().describe('The number of the line where the owner pushed back'),
+      rep: z.number().int().nullable().describe("The number of the rep's reply to it. Null if the rep did not reply to it"),
+    }),
+  )
+  .describe('Each time the owner held back from buying or from a next step. Empty if they never did');
 
 export const practiceFindingsSchema = z.object({
   numbers: numbersFound,
   problem: z.object(exchange).nullable().describe("The rep's question that got the owner to describe the hidden problem, and that reply. Null if the owner never described it"),
   nextStep: nextStepFound,
+  pushbacks: pushbacksFound,
 }) satisfies z.ZodType<PracticeFindings>;
 
 /** What counts, the same for a practice call and a real one. */
@@ -31,6 +41,8 @@ export const LINE_RULE = '- Answer with line numbers only, as they are printed. 
 export const NUMBER_RULE = '- A number counts when the rep asked for it, even if the owner did not know it. A number the rep only guessed at or talked past does not count.';
 export const NEXT_STEP_RULES = `- A next step is definite: a meeting, a call, or something to send, that the other side said yes to. "Let's talk soon" does not count.
 - When unsure, leave it out.`;
+export const PUSHBACK_RULES = `- A pushback is the owner holding back from buying or from a next step. A plain question or a detail about the business is not one. Its kinds:
+${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}`;
 
 export const PRACTICE_REVIEW_INSTRUCTIONS = `You read a practice sales call between a rep and an AI playing a business owner, and point to lines in it.
 
@@ -42,6 +54,7 @@ Rules:
 ${LINE_RULE}
 ${NUMBER_RULE}
 - The problem counts only when the owner described that hidden problem after a question from the rep. The rep naming it without the owner confirming does not count.
+${PUSHBACK_RULES}
 ${NEXT_STEP_RULES}`;
 
 export const practiceReviewAgent = new Agent({

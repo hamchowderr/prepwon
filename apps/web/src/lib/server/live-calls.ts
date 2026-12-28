@@ -12,7 +12,7 @@ export interface LiveCall {
   email: string | null;
   platform: string | null;
   startsAt: string;
-  /** The rep whose calendar it is on; null for a booking from the booking tool. */
+  /** The rep whose calendar it is on; null when no calendar holds it. */
   rep: string | null;
   bookingId: string | null;
 }

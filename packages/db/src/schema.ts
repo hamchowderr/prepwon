@@ -102,6 +102,33 @@ export const CONTROL_MIGRATIONS: readonly string[] = [
     call_id TEXT
   )`,
   'CREATE INDEX practice_links_call ON practice_links (call_id)',
+  // Discord joins the chat apps a code can link. SQLite cannot change a CHECK in place, so the table is
+  // made again under the same name with the same columns; the server's NoticePlatform says which are valid.
+  `CREATE TABLE notice_links_next (
+    code_hash TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  'INSERT INTO notice_links_next (code_hash, org_id, user_id, platform, expires_at) SELECT code_hash, org_id, user_id, platform, expires_at FROM notice_links',
+  'DROP TABLE notice_links',
+  'ALTER TABLE notice_links_next RENAME TO notice_links',
+  // Share codes for people in the app who never had a waitlist row (admins, teammates, open sign-ups),
+  // and the code of the friend whose link an open sign-up came through.
+  `CREATE TABLE member_shares (
+    email TEXT PRIMARY KEY,
+    referral_code TEXT NOT NULL UNIQUE,
+    referred_by TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  // What a company's website says it sells, read before the company is set up. `draft` is a CompanyDraft.
+  `CREATE TABLE company_research (
+    website TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('reading', 'ready', 'failed')),
+    draft TEXT CHECK (draft IS NULL OR json_valid(draft)),
+    started_at TEXT NOT NULL
+  )`,
 ];
 
 /** Each organisation's own database. */
@@ -265,29 +292,26 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE follow_ups ADD COLUMN email_subject TEXT',
   'ALTER TABLE follow_ups ADD COLUMN email_body TEXT',
   'ALTER TABLE follow_ups ADD COLUMN email_at TEXT',
-  // The booking webhook: which booking tool sends it and how its fields map onto a booking (one row).
+  // booking_hook and booking_deliveries held booking-tool webhooks. Nothing reads or writes them: bookings come from calendars.
   `CREATE TABLE booking_hook (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     tool TEXT NOT NULL,
     mapping TEXT NOT NULL CHECK (json_valid(mapping)),
     updated_at TEXT NOT NULL
   )`,
-  // The last deliveries the booking tool sent, for Send A Test.
   `CREATE TABLE booking_deliveries (
     id TEXT PRIMARY KEY,
     received_at TEXT NOT NULL,
     body TEXT NOT NULL CHECK (json_valid(body)),
-    -- moved, cancelled and ignored are written by the ready-made readers of known booking tools.
     status TEXT NOT NULL CHECK (status IN ('booked', 'repeated', 'incomplete', 'moved', 'cancelled', 'ignored')),
     booking_id TEXT,
     missing TEXT CHECK (missing IS NULL OR json_valid(missing))
   )`,
   'CREATE INDEX booking_deliveries_received ON booking_deliveries (received_at)',
-  // The booking tool's own signing secret, kept to check its signed deliveries; null when it signs nothing.
   'ALTER TABLE booking_hook ADD COLUMN signing_secret TEXT',
-  // Set when the booking tool reports the booking cancelled.
+  // Set when the calendar meeting is called off, or a rep removes the call.
   'ALTER TABLE bookings ADD COLUMN cancelled_at TEXT',
-  // The booking a calendar event belongs to: matched to a webhook booking, or made from the event.
+  // The booking a calendar event belongs to: made from the event, or shared with another rep's calendar.
   'ALTER TABLE calendar_bots ADD COLUMN booking_id TEXT',
   // Meetings a rep told Prepwon to leave alone: key is event:<Recall event id> or series:<provider series id>.
   `CREATE TABLE calendar_skips (
@@ -436,4 +460,54 @@ export const ORG_MIGRATIONS: readonly string[] = [
   `INSERT INTO report_versions (id, booking_id, status, content, made_at)
     SELECT id, booking_id, status, content, updated_at FROM reports WHERE status != 'researching' AND json_array_length(content, '$.facts') > 0`,
   'UPDATE reports SET version_id = id WHERE id IN (SELECT id FROM report_versions)',
+  // The company's own FluentCRM, one row. `access` is its WordPress sign-in, encrypted for this company only.
+  `CREATE TABLE fluentcrm_connection (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    site TEXT NOT NULL,
+    access TEXT NOT NULL,
+    connected_at TEXT NOT NULL
+  )`,
+  // Discord joins the chat apps a rep's notices are copied to: the same table without its CHECK, as notice_links above.
+  `CREATE TABLE notice_channels_next (
+    user_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    install TEXT,
+    label TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, platform)
+  )`,
+  'INSERT INTO notice_channels_next (user_id, platform, destination, install, label, created_at) SELECT user_id, platform, destination, install, label, created_at FROM notice_channels',
+  'DROP TABLE notice_channels',
+  'ALTER TABLE notice_channels_next RENAME TO notice_channels',
+  // A practice call's sound, null when none was recorded. `audio_id` is LiveKit's recording; `audio_offset` is how many
+  // seconds into the call it began. The file's place follows from the org and the call.
+  "ALTER TABLE practice_calls ADD COLUMN audio_status TEXT CHECK (audio_status IN ('recording', 'ready', 'failed', 'deleted'))",
+  'ALTER TABLE practice_calls ADD COLUMN audio_id TEXT',
+  'ALTER TABLE practice_calls ADD COLUMN audio_offset REAL',
+  // When an owner deleted a real call's recording from Recall. Its words, notes and review stay.
+  'ALTER TABLE call_notes ADD COLUMN recording_deleted_at TEXT',
+  // The newest notice each member has read; anything newer counts as new to them.
+  `CREATE TABLE notices_seen (
+    user_id TEXT PRIMARY KEY,
+    seen_at TEXT NOT NULL
+  )`,
+  // The lead leak audit an owner gets after a call. `evidence` is what the page may use from the report and the call, copied
+  // when it is made; `inputs` is the owner's numbers and the rep's choices; `live` is the page as it was shared, null before.
+  `CREATE TABLE audits (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    evidence TEXT NOT NULL,
+    inputs TEXT NOT NULL,
+    live TEXT,
+    published_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // What the company charges for an audit, and how many days it comes off the build. No row: no fee.
+  `CREATE TABLE audit_fee (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    amount REAL NOT NULL,
+    days INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

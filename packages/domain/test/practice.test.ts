@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, practiceOpening, practiceOwner, practiceProgress, practicePrompt, callReview, practiceReview, type PracticeReview, type Report } from '../src/index.ts'
+import { INDUSTRY_TALK, industryOwner, industryQuestions, MADE_UP, PLAYBOOK_TEMPLATES, PRACTICE_INDUSTRIES, PRACTICE_MANNERS, practiceOpening, practiceOwner, practiceProgress, practicePrompt, callReview, practiceReview, type PracticeReview, type Report } from '../src/index.ts'
 
 const report = (over: Partial<Report> = {}): Report => ({
   version: 1,
@@ -28,6 +28,7 @@ describe('the owner of a practice call', () => {
       manner: 'busy',
       problem: { lever: 'conv', text: 'Quotes are never followed up', ask: 'What happens after a quote?' },
       numbers: { leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: 0.3 },
+      pushback: 'later',
     })
   })
 
@@ -84,10 +85,31 @@ describe('the owner of a practice call', () => {
     expect(practicePrompt({ ...owner, guarded: 'leads', numbers: null })).not.toContain('Hold back most')
   })
 
+  it.each(PRACTICE_MANNERS)('knows it booked the meeting when it is $mood, whoever it is', ({ id, joins }) => {
+    const booked = { ...practiceOwner(report(), usual), manner: id }
+    for (const owner of [booked, ...PRACTICE_INDUSTRIES.map((i) => industryOwner(i.id, id))]) {
+      expect(practiceOpening(owner)).toContain(`Hi, this is ${owner.name}. ${joins}`)
+      const prompt = practicePrompt(owner)
+      expect(prompt).toContain('This is a meeting you booked')
+      expect(prompt).toContain('Never ask who is calling, why they are calling or what this is about')
+      expect(prompt).toContain(owner.scene ? 'because of what you asked for as the call opened' : 'If the rep asks why you booked')
+      // Nothing left that describes a call out of the blue.
+      expect(`${practiceOpening(owner)} ${prompt}`).not.toMatch(/speaking\.|Hello\?|A sales rep booked/)
+    }
+  })
+
+  it("does not guess a booked prospect's voice from the name", () => {
+    expect(practiceOwner(report(), usual)).not.toHaveProperty('voice')
+  })
+
+  it('is told to write words for speaking', () => {
+    expect(practicePrompt(practiceOwner(report(), usual))).toContain('Everything you write is spoken aloud')
+  })
+
   it('drops braces and line breaks that came from a website', () => {
     const owner = practiceOwner(report({ prospect: { name: '{{x}}\nAda', email: '', website: '' } }), usual)
-    expect(practiceOpening(owner)).toBe('Hello, x Ada speaking.')
-    expect(practiceOpening(practiceOwner(report({ prospect: { name: '', email: '', website: '' } }), usual))).toBe('Hello?')
+    expect(practiceOpening(owner)).toMatch(/^Hi, this is x Ada\. /)
+    expect(practiceOpening(practiceOwner(report({ prospect: { name: '', email: '', website: '' } }), usual))).toMatch(/^Hi there\. /)
   })
 })
 
@@ -103,10 +125,10 @@ describe('the review of a practice call', () => {
     line(false, 'Can you send me something?'),
     line(true, 'I will send a plan on Friday.'),
   ]
-  const none = { numbers: [], problem: null, nextStep: null }
+  const none = { numbers: [], problem: null, nextStep: null, pushbacks: [] }
 
   it('quotes what was found, and gives a question for each miss', () => {
-    const r = practiceReview(owner, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problem: { rep: 3, owner: 4 }, nextStep: { rep: 6, owner: 5 } })
+    const r = practiceReview(owner, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problem: { rep: 3, owner: 4 }, nextStep: { rep: 6, owner: 5 }, pushbacks: [{ kind: 'email', owner: 5, rep: 6 }] })
     expect(r.numbers.map((n) => [n.lever, n.found?.owner ?? n.question])).toEqual([
       ['leads', 'About a hundred.'],
       ['conv', 'Out of ten enquiries, how many become customers?'],
@@ -121,6 +143,7 @@ describe('the review of a practice call', () => {
       found: { rep: 'And after a quote goes out?', owner: 'Nothing, honestly.' },
     })
     expect(r.nextStep).toEqual({ rep: 'I will send a plan on Friday.', owner: 'Can you send me something?' })
+    expect(r.pushbacks).toEqual([{ kind: 'email', line: 5, owner: 'Can you send me something?', rep: 'I will send a plan on Friday.' }])
     expect(r.repPercent).toBe(56) // 18 of 32 words
   })
 
@@ -135,14 +158,14 @@ describe('the review of a practice call', () => {
 
   it('checks a real call against each problem its report listed', () => {
     const problems = [{ lever: 'conv', problem: 'Calls go to voicemail.', ask: 'What happens to a missed call?' }, { lever: 'sale', problem: 'Quotes are thin.', ask: '' }] as never
-    const r = callReview(problems, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problems: [{ problem: 0, rep: 3, owner: 4 }, { problem: 1, rep: 4, owner: 3 }, { problem: 9, rep: 3, owner: 4 }], nextStep: null })
+    const r = callReview(problems, lines, { numbers: [{ lever: 'leads', rep: 1, owner: 2 }], problems: [{ problem: 0, rep: 3, owner: 4 }, { problem: 1, rep: 4, owner: 3 }, { problem: 9, rep: 3, owner: 4 }], nextStep: null, pushbacks: [] })
     expect(r.numbers[0]!.found).toEqual({ rep: lines[1]!.text, owner: lines[2]!.text })
     expect(r.problems).toMatchObject([
       { text: 'Calls go to voicemail.', question: 'What happens to a missed call?', found: { rep: lines[3]!.text, owner: lines[4]!.text } },
       { text: 'Quotes are thin.', found: null },
     ])
     expect(r.problems[1]!.question).toBeTruthy()
-    expect(callReview([], [], { numbers: [], problems: [], nextStep: null })).toMatchObject({ repPercent: 0, problems: [] })
+    expect(callReview([], [], { numbers: [], problems: [], nextStep: null, pushbacks: [] })).toMatchObject({ repPercent: 0, problems: [] })
   })
 })
 
@@ -157,11 +180,11 @@ describe('an owner made up from an industry', () => {
         const owner = industryOwner(id, 'busy', { random: () => r })
         expect(owner).toMatchObject({ industry: name, manner: 'busy' })
         const [first, ...last] = owner.name.split(' ')
-        expect(MADE_UP.first).toContain(first)
+        expect(MADE_UP.first[owner.voice!]).toContain(first)
         expect(MADE_UP.last).toContain(last.join(' '))
         expect(MADE_UP.business).toContain(owner.business.slice(0, -trade.length - 1))
         const usual = talk.problems.find((p) => p.problem === owner.problem.text)!
-        expect(usual.kinds).toBeUndefined()
+        expect(!usual.kinds || usual.scene?.numbers).toBeTruthy()
         expect(owner.problem).toEqual({ lever: usual.stage === 'stay' ? 'tx' : usual.stage, text: usual.problem, ask: usual.ask })
         expect(owner.numbers!.sale).toBeGreaterThan(0)
       }
@@ -194,6 +217,58 @@ describe('an owner made up from an industry', () => {
     const usual = { leads: 1200, conv: 0.2, tx: 1, sale: 15000, margin: 0.3 }
     const { numbers, problem } = industryOwner('roofing', 'busy', { usual, random: () => 0.5 })
     expect({ ...numbers, [problem.lever]: usual[problem.lever] }).toEqual(usual)
+  })
+})
+
+describe('an owner whose problem has a scene', () => {
+  const withScene = [['restaurant', 'rush-phone'], ['salon', 'no-shows'], ['online', 'left-carts']] as const
+  /** The owner with this problem, found by trying every pick. */
+  const ownerWith = (id: (typeof withScene)[number][0], problemId: string) => {
+    const p = INDUSTRY_TALK[id]!.problems.find((x) => x.id === problemId)!
+    for (let r = 0; r < 1; r += 0.01) {
+      const owner = industryOwner(id, 'busy', { random: () => r })
+      if (owner.problem.text === p.problem) return { owner, p, scene: p.scene! }
+    }
+    throw new Error(`${problemId} is never picked`)
+  }
+
+  it('is in restaurants, salons and online businesses, once each', () => {
+    const all = Object.entries(INDUSTRY_TALK).flatMap(([id, t]) => t.problems.filter((p) => p.scene).map((p) => [id, p.id]))
+    expect(all.sort()).toEqual([...withScene].map((x) => [...x]).sort())
+  })
+
+  it.each(withScene)('opens a %s call with the request, and tells %s only when asked', (id, problemId) => {
+    const { owner, scene } = ownerWith(id, problemId)
+    expect(practiceOpening(owner)).toBe(`Hi, this is ${owner.name}. I'm here for our meeting. I have something right after this, so let's get into it. ${scene.wants}`)
+    const prompt = practicePrompt(owner)
+    expect(prompt).toContain(`only when the rep asks about it: ${scene.day}`)
+    expect(prompt).toContain(`only if the rep asks what you have tried or what worries you: ${scene.tried}`)
+    expect(prompt).toContain(scene.putsOff)
+    expect(prompt).not.toContain('undefined')
+    // Figures belong to the numbers, or the owner would say two that disagree.
+    expect(Object.values({ ...scene, numbers: '' }).join(' ')).not.toMatch(/\d/)
+  })
+
+  it.each(withScene)('reviews a %s call against %s and the question that finds it', (id, problemId) => {
+    const { owner, p } = ownerWith(id, problemId)
+    const r = practiceReview(owner, [], { numbers: [], problem: null, nextStep: null, pushbacks: [] })
+    expect(r.problem).toEqual({ lever: p.stage, text: p.problem, question: p.ask, found: null })
+  })
+
+  it("has numbers of its own kind of business, not the whole industry's", () => {
+    const { owner } = ownerWith('online', 'left-carts')
+    const usual = PLAYBOOK_TEMPLATES.find((t) => t.id === 'online')!.values
+    expect(owner.numbers!.sale).toBeLessThan(usual.sale / 10)
+    expect(practicePrompt(owner)).toMatch(/People who put something in the cart: about [\d,]+ a month\.\nOf those, how many pay: about \d+ out of every 100\./)
+    expect(ownerWith('salon', 'no-shows').owner.counts).toBeUndefined()
+  })
+
+  it('changes nothing for a problem without one', () => {
+    const owner = industryOwner('roofing', 'busy', { random: () => 0 })
+    expect(owner).not.toHaveProperty('scene')
+    expect(practiceOpening(owner).endsWith("let's get into it.")).toBe(true)
+    expect(practicePrompt(owner)).toContain('\nEnquiries: about')
+    expect(practicePrompt(owner)).not.toContain('You opened the call')
   })
 })
 

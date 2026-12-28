@@ -9,6 +9,7 @@ import { requireOrg } from "@/lib/server/session";
 
 /** Pages that show calendars; `from` sends the rep back to the one they used. */
 function backTo(form: FormData, result: string): string {
+  if (form.get("from") === "setup") return `/app/setup/calendar?calendar=${result}`;
   if (form.get("from") !== "connections") return `/app/calendar?calendar=${result}`;
   const platform = String(form.get("platform") ?? "");
   return `/app/connections?${isPlatform(platform) ? `open=${platform}&` : ""}calendar=${result}`;

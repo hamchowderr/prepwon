@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -66,7 +66,6 @@ function toOrg(row: Record<string, unknown>): Org {
   };
 }
 
-const sha256 = (value: string) => createHash('sha256').update(value).digest();
 
 const ORG_COLUMNS = 'orgs.id, orgs.name, orgs.website, orgs.db_url, orgs.created_at';
 
@@ -84,13 +83,6 @@ export interface ControlDb {
   /** Adds a user to an organisation, or changes their role. */
   addMember(orgId: string, userId: string, role: OrgRole): Promise<void>;
   orgsForUser(userId: string): Promise<UserOrg[]>;
-  /**
-   * Makes a new bookings webhook secret for an organisation, replacing any
-   * earlier one, and returns it. Only its SHA-256 is stored, so it is shown once.
-   */
-  setBookingsSecret(orgId: string): Promise<string>;
-  /** Whether `given` is the organisation's bookings secret, compared in constant time. False when none is set. */
-  checkBookingsSecret(orgId: string, given: string): Promise<boolean>;
   /** Closes the control client and every cached organisation client. */
   close(): void;
 }
@@ -182,24 +174,6 @@ export function openControlDb(options: ControlOptions): ControlDb {
         args: [userId],
       });
       return rows.map((row) => ({ ...toOrg(row), role: row.role as OrgRole }));
-    },
-
-    async setBookingsSecret(orgId) {
-      const secret = randomBytes(32).toString('base64url');
-      const { rowsAffected } = await client.execute({
-        sql: 'UPDATE orgs SET bookings_secret = ? WHERE id = ?',
-        args: [sha256(secret).toString('hex'), orgId],
-      });
-      if (rowsAffected !== 1) throw new Error(`No organisation ${orgId}.`);
-      return secret;
-    },
-
-    async checkBookingsSecret(orgId, given) {
-      const { rows } = await client.execute({ sql: 'SELECT bookings_secret FROM orgs WHERE id = ?', args: [orgId] });
-      const stored = rows[0]?.bookings_secret;
-      if (typeof stored !== 'string' || !given) return false;
-      // Both sides are 32-byte digests, so the comparison takes the same time whatever was given.
-      return timingSafeEqual(new Uint8Array(Buffer.from(stored, 'hex')), new Uint8Array(sha256(given)));
     },
 
     close() {

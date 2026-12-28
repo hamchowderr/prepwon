@@ -49,7 +49,7 @@ describe("what a call's card shows", () => {
     expect(facts.get("b1")).toEqual({
       industry: "Roofing",
       about: "Two crews.",
-      topProblems: ["P1", "P2", "P3"],
+      topProblems: ["P1", "P2"],
       start: "conv",
       questions: 2,
       problems: 4,

@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { type ControlDb, openControlDb } from "@prepwon/db";
+import { betaStore, type ControlDb, openControlDb, orgLibrary } from "@prepwon/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { currentOrg, setupOrg, validateSetup } from "@/lib/server/setup";
+import { addPlaybooks, currentOrg, setupOrg, signUpWebsite, validateSetup } from "@/lib/server/setup";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -66,5 +66,27 @@ describe("setupOrg", () => {
     await setupOrg(db, "user-2", { name: "Two", website: "two.example" });
     expect((await currentOrg(db, "user-1"))?.name).toBe("One");
     expect((await currentOrg(db, "user-2"))?.name).toBe("Two");
+  });
+});
+
+describe("signUpWebsite", () => {
+  it("is the website given on the beta form, else a work email's domain, else nothing", async () => {
+    const beta = betaStore((await control()).client);
+    await beta.join("rep@sample.example", "https://Sample.example/");
+    await beta.join("none@sample.example");
+    expect(await signUpWebsite(beta, "rep@sample.example")).toBe("sample.example");
+    expect(await signUpWebsite(beta, "none@Sample.example")).toBe("sample.example");
+    expect(await signUpWebsite(beta, "stranger@gmail.com")).toBe("");
+  });
+});
+
+describe("addPlaybooks", () => {
+  it("adds each picked industry once and ignores unknown ones", async () => {
+    const db = await control();
+    const org = await db.createOrg({ name: "Sample Co", website: "sample.example" });
+    const lib = orgLibrary(await db.openOrgDb(org.id));
+    await addPlaybooks(lib, ["roofing", "roofing", "made-up"]);
+    await addPlaybooks(lib, ["roofing", "hvac"]);
+    expect((await lib.playbooks()).map((p) => p.templateId).sort()).toEqual(["hvac", "roofing"]);
   });
 });

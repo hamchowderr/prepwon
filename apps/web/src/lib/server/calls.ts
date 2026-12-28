@@ -20,7 +20,7 @@ export interface BookedCall {
   prospect: { name: string; email: string; website: string };
   meetingUrl: string | null;
   startsAt: string | null;
-  /** Set when the meeting was cancelled in the booking tool or the rep's calendar. */
+  /** Set when the meeting was cancelled in the rep's calendar. */
   cancelledAt: string | null;
   /** The call is behind the rep: its recording ended, or it started more than an hour ago. */
   over: boolean;
@@ -120,6 +120,15 @@ export async function bookedCalls(db: Client, now: Date = new Date(), limit = 10
   return { upcoming: up.rows.map((r) => toCall(r as Row, now)), past: past.rows.map((r) => toCall(r as Row, now)) };
 }
 
+/** Coming-up calls whose report is made, soonest first: the prospects a rep can practice with. */
+export async function callsToPractice(db: Client, now: Date = new Date(), limit = 100): Promise<BookedCall[]> {
+  const { rows } = await db.execute({
+    sql: `${SELECT} WHERE b.cancelled_at IS NULL AND b.starts_at >= ? AND NOT ${RECORDED} AND r.content IS NOT NULL ORDER BY b.starts_at ASC LIMIT ?`,
+    args: [upcomingCutoff(now), limit],
+  });
+  return rows.map((r) => toCall(r as Row, now));
+}
+
 /** A call for a list: the company its report found, without the report itself. */
 export type ListedCall = BookedCall & { company: string | null };
 
@@ -157,12 +166,6 @@ export function needsWebsite(call: BookedCall): boolean {
 export async function bookedCall(db: Client, bookingId: string, now: Date = new Date()): Promise<BookedCall | null> {
   const r = (await db.execute({ sql: `${SELECT} WHERE b.id = ?`, args: [bookingId] })).rows[0];
   return r ? toCall(r as Row, now) : null;
-}
-
-/** The call to show first: the next one coming up, else the latest past one, else null (the org has none yet). */
-export async function nextCall(db: Client, now: Date = new Date()): Promise<BookedCall | null> {
-  const { upcoming, past } = await bookedCalls(db, now, 1);
-  return upcoming[0] ?? past[0] ?? null;
 }
 
 /** How long before its start a call counts as live, and how long after. */

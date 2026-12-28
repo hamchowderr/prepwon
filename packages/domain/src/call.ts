@@ -7,6 +7,7 @@
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
+import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
 export const CALL_STEPS = ['Goal', 'Why It Matters', 'Find The Gap', 'Pick The Fix', 'Next Step'] as const
@@ -39,6 +40,8 @@ export type CallState = {
   askNext: { question: string; reason: string; alternates: string[] } | null
   /** The prospect's line asking what a fix is worth, if they asked. */
   moneyQuestion: { text: string; at: number } | null
+  /** Each time they held back instead of saying yes, oldest first. Calls saved before these were heard have none. */
+  pushbacks?: Pushback[]
   talk: Talk
   /** Recording-relative time of the newest speech event; closes open turns. */
   talkAt: number
@@ -59,6 +62,7 @@ export type Extraction = {
   goal: { amount: number | null; why: string | null } | null
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
+  pushbacks: HeardPushback[]
   step: number
   askNext: { question: string; reason: string; alternates: string[] }
 }
@@ -76,6 +80,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     step: 0,
     askNext: null,
     moneyQuestion: null,
+    pushbacks: [],
     talk: {},
     talkAt: 0,
     showMath: false,
@@ -158,6 +163,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     step: Math.max(s.step, Math.min(CALL_STEPS.length - 1, Math.max(0, Math.round(x.step)))),
     askNext: x.askNext,
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
+    pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
   }
@@ -209,12 +215,14 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
   const room = saidCapacity(s)
   const unit = s.unit ?? DEFAULT_UNIT
-  const { extractedTo: _read, unit: _unit, ...rest } = s
+  const { extractedTo: _read, unit: _unit, pushbacks, ...rest } = s
   return {
     ...rest,
     steps: CALL_STEPS,
     transcript: s.transcript.slice(-30),
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
+    /** What they just pushed back with, and the question to ask back. */
+    pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0),
     offers: input
       ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } }))
       : [],

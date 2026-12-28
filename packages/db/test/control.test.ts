@@ -146,44 +146,6 @@ describe('membership', () => {
   });
 });
 
-describe('bookings secret', () => {
-  it('has none until set, then accepts only the secret it returned', async () => {
-    const { db } = await control();
-    const a = await db.createOrg({ name: 'Org A' });
-    const b = await db.createOrg({ name: 'Org B' });
-
-    expect(await db.checkBookingsSecret(a.id, 'anything')).toBe(false);
-
-    const secret = await db.setBookingsSecret(a.id);
-    expect(secret.length).toBeGreaterThanOrEqual(40);
-    expect(await db.checkBookingsSecret(a.id, secret)).toBe(true);
-    expect(await db.checkBookingsSecret(a.id, `${secret}x`)).toBe(false);
-    expect(await db.checkBookingsSecret(a.id, '')).toBe(false);
-    expect(await db.checkBookingsSecret(b.id, secret)).toBe(false);
-    expect(await db.checkBookingsSecret('missing', secret)).toBe(false);
-  });
-
-  it('stores only a hash, and a new secret replaces the old one', async () => {
-    const { db } = await control();
-    const a = await db.createOrg({ name: 'Org A' });
-    const first = await db.setBookingsSecret(a.id);
-    const { rows } = await db.client.execute({ sql: 'SELECT bookings_secret FROM orgs WHERE id = ?', args: [a.id] });
-    expect(rows[0]!.bookings_secret).toMatch(/^[0-9a-f]{64}$/);
-    expect(rows[0]!.bookings_secret).not.toContain(first);
-
-    const second = await db.setBookingsSecret(a.id);
-    expect(second).not.toBe(first);
-    expect(await db.checkBookingsSecret(a.id, first)).toBe(false);
-    expect(await db.checkBookingsSecret(a.id, second)).toBe(true);
-    expect(await db.getOrg(a.id)).not.toHaveProperty('bookingsSecret');
-  });
-
-  it('refuses a secret for an unknown organisation', async () => {
-    const { db } = await control();
-    await expect(db.setBookingsSecret('missing')).rejects.toThrow(/No organisation missing/);
-  });
-});
-
 describe('shared database files', () => {
   it('waits for another process’s write lock instead of failing with SQLITE_BUSY', async () => {
     const { spawn } = await import('node:child_process');
@@ -227,12 +189,13 @@ describe('org database migrations', () => {
     const sql = ORG_MIGRATIONS[last]!.trim();
     const [, table, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
     const [, kind, name] = /^CREATE (TABLE|INDEX) (\w+)/.exec(sql) ?? [];
-    await orgDb.execute(column ? `ALTER TABLE ${table} DROP COLUMN ${column}` : `DROP ${kind} ${name}`);
+    const [, from, to] = /^ALTER TABLE (\w+) RENAME TO (\w+)/.exec(sql) ?? [];
+    await orgDb.execute(to ? `ALTER TABLE ${to} RENAME TO ${from}` : column ? `ALTER TABLE ${table} DROP COLUMN ${column}` : `DROP ${kind} ${name}`);
     const made = async (client: typeof orgDb) => {
       const { rows } = await client.execute(
         column
           ? { sql: 'SELECT count(*) AS n FROM pragma_table_info(?) WHERE name = ?', args: [table!, column] }
-          : { sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [name!] },
+          : { sql: 'SELECT count(*) AS n FROM sqlite_master WHERE name = ?', args: [to ?? name!] },
       );
       return Number(rows[0]!.n);
     };

@@ -6,6 +6,14 @@ import { openControlDb } from "@prepwon/db";
 import { stubAddBot, stubRemoveCalls } from "./helpers";
 import {
   applyExtraction,
+  type AuditEvidence,
+  auditEvidence,
+  type AuditFee,
+  auditFindings,
+  type AuditInputs,
+  type AuditPage,
+  auditPage,
+  type AuditService,
   type BlockKey,
   blockSources,
   type CallState,
@@ -16,11 +24,13 @@ import {
   keepLines,
   liftGain,
   newCall,
+  NO_AUDIT_INPUTS,
   type Offer,
   type PageLook,
   priceLines,
   prospectView,
   repView,
+  type Report,
   SECTION_HEADINGS,
   type SectionKind,
   type Values,
@@ -45,6 +55,34 @@ const OFFERS: Offer[] = [
   { id: "sv2", name: "Review Requests", lever: "leads", price: 900, value: (v) => liftGain(v, "leads", 0.04) },
 ];
 
+export const AUDIT_TOKEN = "audit-token-for-tests";
+const AUDIT_SERVICES: AuditService[] = [
+  { id: "sv1", name: "Missed-Call Text Back", lever: "leads", templateId: "missed-call-text", price: 1500, does: "Texts anyone whose call was missed, with a link to book." },
+  { id: "sv2", name: "Review Requests", lever: "leads", templateId: "review-requests", price: 900, does: "Asks every happy customer for a review." },
+  { id: "sv3", name: "Online Booking", lever: "conv", templateId: "online-booking", price: null, does: "Lets a visitor pick a time." },
+];
+const RIDGE = "https://ridgeroofing.example";
+/** What the audit is made from: a broken link, a slow page, a missing ranking and one thing only the rep may see. */
+const AUDIT_REPORT = {
+  industry: "Roofing",
+  facts: [
+    { field: "site_links", label: "", source: `${RIDGE}/book`, quote: null, value: ["Checked 3 links", `"Book A Visit" goes to ${RIDGE}/book and is dead (answered 404)`, `"Contact" goes to ${RIDGE}/contact and works (answered 200)`, `"Get A Quote" goes to ${RIDGE}/quote and gave no answer (gave no answer within 10 seconds)`] },
+    { field: "site_speed", label: "", source: "https://pagespeed.web.dev/analysis", quote: "performance score 41 of 100; main content shows at 5.2 s", value: ["Google PageSpeed Insights, mobile test: performance score 41 of 100; main content shows at 5.2 s"] },
+    { field: "search_rankings", label: "", source: "https://dataforseo.com", quote: "1 of 2 services rank", value: ["1 of 2 services rank", `Roof Repair: position 4 for "roof repair boise" (${RIDGE}/repair)`, "Gutters: no ranking found"] },
+    { field: "rating", label: "", source: `${RIDGE}/reviews`, quote: "4.6 from 212 reviews", value: "4.6 from 212 reviews, rising" },
+    { field: "how_customers_buy", label: "", source: `${RIDGE}/contact`, quote: "We answer within two business days", value: "A contact form and a phone number" },
+  ],
+  openQuestions: [{ field: "reply_speed", label: "", question: "Rep only: how fast do they reply?", checked: "The contact page and the home page" }],
+  problems: [{ lever: "conv", problem: "Quotes may go out as one price with no choices.", quote: "We will send you a single, honest price", source: `${RIDGE}/quotes`, ask: "Rep only: what does a quote look like?", basis: "business" }],
+  fixes: [],
+  notes: ["Rep only: a note"],
+} as unknown as Report;
+const AUDIT_CALL: CallState = {
+  ...newCall(),
+  transcript: [{ speaker: "Dana Ortiz", text: "Maybe three in ten turn into a job. A full roof is around twelve thousand.", at: 40, rep: false }],
+  said: { conv: { value: 0.3, quote: "Maybe three in ten turn into a job", at: 40 }, sale: { value: 12000, quote: "A full roof is around twelve thousand", at: 44 } },
+};
+
 type Step = { lines: { speaker: string; text: string; rep: boolean }[]; extraction: Extraction };
 
 /** The recorded call: the prospect gives their leads, then the gap, then the rest. */
@@ -59,6 +97,7 @@ const REPLAY: Step[] = [
       goal: { amount: 250000, why: "Hire a second crew next spring" },
       gap: null,
       moneyQuestion: null,
+      pushbacks: [],
       step: 2,
       askNext: { question: "When you're on a roof and the phone rings, what happens to that call?", reason: "She gets 600 enquiries a year; find where they slip.", alternates: ["Who answers the phone after five?"] },
     },
@@ -70,6 +109,7 @@ const REPLAY: Step[] = [
       goal: null,
       gap: { lever: "conv", evidence: "Calls during jobs go to voicemail and few call back." },
       moneyQuestion: "What would fixing that be worth?",
+      pushbacks: [],
       step: 3,
       askNext: { question: "If every missed call got a text in a minute, how many would book?", reason: "The gap is confirmed; weigh the fix.", alternates: [] },
     },
@@ -87,8 +127,24 @@ const REPLAY: Step[] = [
       goal: null,
       gap: null,
       moneyQuestion: null,
+      pushbacks: [],
       step: 3,
       askNext: { question: "What would it take to get the rest to renew?", reason: "She has a base of plans to keep.", alternates: [] },
+    },
+  },
+  {
+    lines: [
+      { speaker: "Sam Rivera", text: "Setting it up is fifteen hundred. Shall we start?", rep: true },
+      { speaker: "Dana Ortiz", text: "Let me think about it.", rep: false },
+    ],
+    extraction: {
+      numbers: [],
+      goal: null,
+      gap: null,
+      moneyQuestion: null,
+      pushbacks: [{ kind: "think", quote: "Let me think about it" }],
+      step: 4,
+      askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] },
     },
   },
 ];
@@ -104,6 +160,33 @@ const STUB_FOUND = [
   { name: "Website Design", does: "Builds a new website.", lever: "conv", source: "https://agency.example/services" },
   { name: "Reporting", does: "Shows every lead in one place.", lever: "margin", source: "https://agency.example/services" },
 ];
+
+const STUB_DRAFT = { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND };
+
+/** Application passwords the stand-in WordPress site accepts, each with its id. */
+const sitePasswords = new Map<string, string>();
+
+function fluentCrmSite(host: string, method: string, path: string, authorization = ""): [number, unknown] {
+  const at = `https://${host}`;
+  if (path === "/") {
+    const endpoints = { authorization: `${at}/wp-admin/authorize-application.php` };
+    return [200, { url: at, home: at, namespaces: ["wp/v2", ...(host.startsWith("crm.") ? ["fluent-crm/v2"] : [])], authentication: { "application-passwords": { endpoints } } }];
+  }
+  const used = Buffer.from(authorization.replace("Basic ", ""), "base64").toString().split(":")[1] ?? "";
+  if (!sitePasswords.has(used)) return [401, { code: "rest_forbidden" }];
+  const own = "/wp/v2/users/me/application-passwords";
+  if (path === `${own}/introspect`) return [200, { uuid: sitePasswords.get(used) }];
+  if (path === own && method === "POST") {
+    const password = `kept-${sitePasswords.size}-${Date.now()}`;
+    sitePasswords.set(password, `id-${password}`);
+    return [201, { password }];
+  }
+  if (method === "DELETE") {
+    sitePasswords.delete(path.split("/").pop()!.replace("id-", ""));
+    return [200, { deleted: true }];
+  }
+  return [200, path.startsWith("/fluent-crm/v2/custom-fields") ? { fields: [] } : { subscribers: { data: [] } }];
+}
 
 type StubFollowUp = {
   status: "draft" | "published";
@@ -207,6 +290,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   // Reps' calendars: the sign-in page is this stub's own, standing in for Google's.
   const calendars = new Map<string, { id: string; userId: string; mine: boolean; platform: string; email: string; status: string }[]>();
   // Composio's connected accounts, for the CRM and payment sign-ins.
+  const held = new Map<string, { user: string; config: string }>();
   let accounts: { id: string; user: string; config: string; since: string }[] = [];
   // Skipped meetings per calendar: "event:<id>" or "series:<id>".
   const skips = new Map<string, Set<string>>();
@@ -215,7 +299,9 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const companyReads = new Map<string, number>();
   const salesMarks = new Map<string, Map<string, { sales: boolean; bot: boolean }>>();
   const calendarEvents = (calendarId: string) => {
-    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    // Counted from the top of this hour, so no meeting runs past midnight and shows on two days, whatever time the tests run.
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const at = (h: number) => new Date((hour + h) * 3_600_000).toISOString();
     const skipped = skips.get(calendarId) ?? new Set<string>();
     const withSkip = (ev: { id: string; seriesId: string | null; decision: { record: boolean; reason?: string }; bot: string | null }) => {
       const scope = skipped.has(`event:${ev.id}`) ? "event" : ev.seriesId && skipped.has(`series:${ev.seriesId}`) ? "series" : null;
@@ -238,6 +324,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   };
 
   const looks = new Map<string, PageLook>();
+  const fees = new Map<string, AuditFee | null>();
+  const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
+  const auditNow = (key: string) => {
+    const a = audits.get(key)!;
+    return auditPage(a.evidence, a.inputs, { from: "Deals Agency", to: { name: "Dana Ortiz", company: "Ridge Roofing Co" }, services: AUDIT_SERVICES, fee: fees.get(key.split("/")[0]!) ?? null });
+  };
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
     const send = (status: number, body: unknown) => {
@@ -265,20 +357,33 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       return send(200, { step });
     }
     if (url.pathname === "/__calendar-signin") {
-      const orgId = url.searchParams.get("org") ?? "";
-      calendars.set(orgId, [{ id: `cal_${Date.now()}`, userId: "rep", mine: true, platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
-      res.writeHead(302, { location: `${appUrl}/app/calendar?calendar=connected` });
+      res.writeHead(302, { location: `${appUrl}/app/calendar/finish?state=${url.searchParams.get("org") ?? ""}&code=ok` });
       return res.end();
+    }
+    if (url.pathname === "/calendar/oauth/finish" && req.method === "POST") {
+      calendars.set((JSON.parse(body) as { state: string }).state, [{ id: `cal_${Date.now()}`, userId: "rep", mine: true, platform: "google_calendar", email: "rep@agency.example", status: "connected" }]);
+      return send(200, { connected: true });
     }
     // Composio: list, sign in (this stub's own page, which comes straight back) and disconnect.
     if (url.pathname === "/__composio-signin") {
       const q = (k: string) => url.searchParams.get(k) ?? "";
-      accounts.push({ id: `ca_${accounts.length}_${Date.now()}`, user: q("user"), config: q("config"), since: new Date().toISOString() });
-      res.writeHead(302, { location: q("callback") });
+      // Held until the app says who came back, as Composio does for a project with a verifier address.
+      const session = `sess_${held.size}_${Date.now()}`;
+      held.set(session, { user: q("user"), config: q("config") });
+      res.writeHead(302, { location: `${appUrl}/app/connections/verify?session_uri=${session}` });
       return res.end();
     }
     const composio = url.pathname.match(/^\/api\/v3(?:\.\d+)?\/connected_accounts(?:\/([^/]+))?$/);
     if (composio) {
+      if (req.method === "POST" && composio[1] === "complete_auth") {
+        const b = JSON.parse(body) as { session_uri: string; user_id: string };
+        const waiting = held.get(b.session_uri);
+        held.delete(b.session_uri);
+        if (waiting?.user !== b.user_id) return send(400, { error: { message: "mismatch", code: 1, slug: "mismatch", status: 400 } });
+        const id = `ca_${accounts.length}_${Date.now()}`;
+        accounts.push({ id, ...waiting, since: new Date().toISOString() });
+        return send(200, { connected_account_id: id, toolkit_slug: waiting.config.slice(3) });
+      }
       if (req.method === "POST") {
         const b = JSON.parse(body) as { auth_config_id: string; user_id: string; callback_url: string };
         const q = new URLSearchParams({ user: b.user_id, config: b.auth_config_id, callback: b.callback_url });
@@ -306,6 +411,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           auth_config: { id: a.config, auth_scheme: "OAUTH2", is_composio_managed: true, is_disabled: false },
         }));
       return send(200, { items, next_cursor: null, total_pages: 1 });
+    }
+    // A company's own WordPress site (e2e/fake-site-fetch.ts): crm.* runs FluentCRM, anything else is WordPress without it.
+    const site = url.pathname.match(/^\/__site\/([^/]+)\/wp-json(\/.*)$/);
+    if (site) return send(...fluentCrmSite(site[1]!, req.method ?? "GET", site[2]!, req.headers.authorization));
+    // What approving Prepwon on the site does: a password that works. DELETE: the site drops every one it had.
+    if (url.pathname === "/__site-passwords") {
+      const password = url.searchParams.get("password");
+      if (req.method === "DELETE") sitePasswords.clear();
+      else if (password) sitePasswords.set(password, `id-${password}`);
+      return send(200, { kinds: [...sitePasswords.keys()].map((k) => k.split("-")[0]) });
     }
     // GoHighLevel through Composio: an agency with several sub-accounts answers nothing until one is named.
     if (/^\/api\/v3(?:\.\d+)?\/tools\/execute\/proxy$/.test(url.pathname)) {
@@ -386,12 +501,18 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
-    // Chat apps for notices: Slack's sign-in is this stub's own page; Telegram gives a code the bot (POST /__chat-start) redeems.
-    if (url.pathname === "/__slack-signin") {
-      const orgId = url.searchParams.get("org") ?? "";
-      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== "slack"), { platform: "slack", label: "Agency Workspace", createdAt: new Date().toISOString() }]);
-      res.writeHead(302, { location: `${appUrl}/app/connections?slack=connected` });
+    // Chat apps for notices: Slack's and Discord's sign-ins are this stub's own pages; Telegram gives a code the bot (POST /__chat-start) redeems.
+    const signIn = url.pathname.match(/^\/__(slack|discord)-signin$/)?.[1];
+    if (signIn) {
+      res.writeHead(302, { location: `${appUrl}/app/connections/${signIn}/finish?state=${url.searchParams.get("org") ?? ""}&code=ok` });
       return res.end();
+    }
+    const finished = url.pathname.match(/^\/notices\/(slack|discord)\/finish$/)?.[1];
+    if (finished && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const { state: orgId } = JSON.parse(body) as { state: string };
+      chats.set(orgId, [...(chats.get(orgId) ?? []).filter((c) => c.platform !== finished), { platform: finished, label: finished === "slack" ? "Agency Workspace" : "Sam", createdAt: new Date().toISOString() }]);
+      return send(200, { result: "connected" });
     }
     if (url.pathname === "/__chat-start") {
       const orgId = [...chatCodes.entries()].find(([code]) => code === url.searchParams.get("code"))?.[1];
@@ -400,14 +521,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       chats.set(orgId, [...(chats.get(orgId) ?? []), { platform: "telegram", label: "Sam", createdAt: new Date().toISOString() }]);
       return send(200, { ok: true });
     }
-    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram)(\/connect)?)?$/);
+    const chat = url.pathname.match(/^\/orgs\/([^/]+)\/notice-channels(?:\/(slack|teams|telegram|discord)(\/connect)?)?$/);
     if (chat) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, orgId, platform, connect] = chat as unknown as [string, string, string | undefined, string | undefined];
       const list = chats.get(orgId) ?? [];
-      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram"], channels: list });
+      if (!platform && req.method === "GET") return send(200, { platforms: ["slack", "teams", "telegram", "discord"], channels: list });
       if (platform && connect && req.method === "POST") {
-        if (platform === "slack") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__slack-signin?org=${orgId}` });
+        if (platform === "slack" || platform === "discord") return send(200, { kind: "redirect", url: `http://${req.headers.host}/__${platform}-signin?org=${orgId}` });
         if (platform !== "telegram") return send(503, { error: "unavailable" });
         const code = `TG${String(Date.now()).slice(-6)}`;
         chatCodes.set(code, orgId);
@@ -421,6 +542,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(405, { error: "method_not_allowed" });
     }
+    // A website read before its company is set up: one cannot be read, one is still being read when first asked.
+    if (url.pathname === "/company/research") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const site = req.method === "POST" ? (JSON.parse(body) as { website: string }).website : url.searchParams.get("website")!;
+      if (site === "unreadable.example") return send(202, { status: "failed", draft: null });
+      if (site === "guided.example" && req.method === "POST") return send(202, { status: "reading", draft: null });
+      return send(200, { status: "ready", draft: { name: "Guided Automation", ...STUB_DRAFT } });
+    }
     // What the company sells, drafted from its website. The first read fails, as a site that is down for a moment does.
     const company = url.pathname.match(/^\/orgs\/([^/]+)\/company(?:\/(draft|approve))?$/);
     if (company) {
@@ -428,11 +557,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const [, orgId, action] = company as unknown as [string, string, string | undefined];
       const profile = companies.get(orgId);
       if (action === "draft") {
+        if (body.includes('"found"')) {
+          const kept = { ...profile, draft: STUB_DRAFT, draftedAt: new Date().toISOString() };
+          companies.set(orgId, kept);
+          return send(201, kept);
+        }
         const n = (companyReads.get(orgId) ?? 0) + 1;
         companyReads.set(orgId, n);
         await new Promise((r) => setTimeout(r, 400));
         if (n === 1) return send(502, { error: "draft_failed" });
-        const next = { ...profile, draft: { website: "https://agency.example", summary: "We build booking and follow-up systems.", audience: "Owners of local service companies.", services: STUB_FOUND }, draftedAt: new Date().toISOString() };
+        const next = { ...profile, draft: STUB_DRAFT, draftedAt: new Date().toISOString() };
         companies.set(orgId, next);
         return send(201, next);
       }
@@ -481,16 +615,52 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     }
     if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/practice$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
-      if (req.method === "GET") return send(200, { ready: true });
+      if (req.method === "GET") return send(200, { ready: true, audio: true });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token" });
     }
     // Practice with no booking: the server makes the owner up and answers who they are.
     if (/^\/orgs\/[^/]+\/practice$/.test(url.pathname)) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
-      if (req.method === "GET") return send(200, { ready: true });
+      if (req.method === "GET") return send(200, { ready: true, audio: true });
       const { industry, manner } = JSON.parse(body) as { industry?: string; manner?: string };
       if (industry !== "dental" || manner !== "burned") return send(400, { error: "invalid" });
       return send(201, { id: `pc_${Date.now()}`, serverUrl: "wss://livekit.example", token: "practice-token", owner: { name: "Robin Example", business: "Example Dental" } });
+    }
+    // A call's sound: ten seconds of silence that begin two seconds into the call.
+    if (url.pathname === "/silence.wav") {
+      const pcm = Buffer.alloc(8000 * 10, 128);
+      const head = Buffer.alloc(44);
+      head.write("RIFF", 0);
+      head.writeUInt32LE(36 + pcm.length, 4);
+      head.write("WAVEfmt ", 8);
+      head.writeUInt32LE(16, 16);
+      head.writeUInt16LE(1, 20);
+      head.writeUInt16LE(1, 22);
+      head.writeUInt32LE(8000, 24);
+      head.writeUInt32LE(8000, 28);
+      head.writeUInt16LE(1, 32);
+      head.writeUInt16LE(8, 34);
+      head.write("data", 36);
+      head.writeUInt32LE(pcm.length, 40);
+      const file = Buffer.concat([head, pcm]);
+      const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
+      const from = Number(range?.[1] ?? 0);
+      const to = range?.[2] ? Number(range[2]) : file.length - 1;
+      res.writeHead(range ? 206 : 200, { "content-type": "audio/wav", "accept-ranges": "bytes", "content-length": to - from + 1, ...(range && { "content-range": `bytes ${from}-${to}/${file.length}` }) });
+      return void res.end(file.subarray(from, to + 1));
+    }
+    // A real call's recording, from its start.
+    if (/^\/orgs\/[^/]+\/bookings\/[^/]+\/recording$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "DELETE") return send(204, null);
+      return send(200, { state: "ready", url: `http://${req.headers.host}/silence.wav`, offset: 0 });
+    }
+    const heard = url.pathname.match(/^\/orgs\/[^/]+\/practice\/([^/]+)\/audio$/);
+    if (heard) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "DELETE") return send(204, null);
+      if (heard[1] === "pc-failed") return send(200, { state: "failed" });
+      return send(200, { state: "ready", url: `http://${req.headers.host}/silence.wav`, offset: 2 });
     }
     if (/^\/orgs\/[^/]+\/practice\/[^/]+\/review$/.test(url.pathname) && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -560,6 +730,35 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       stripeLink(org, f);
       return send(200, forRep(org, bookingId));
+    }
+    const fee = url.pathname.match(/^\/orgs\/([^/]+)\/company\/audit-fee$/);
+    if (fee) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") fees.set(fee[1]!, (JSON.parse(body) as { fee: AuditFee | null }).fee);
+      return send(200, { fee: fees.get(fee[1]!) ?? null });
+    }
+    const au = url.pathname.match(/^\/orgs\/([^/]+)\/audits\/([^/]+)(?:\/(make|publish))?$/);
+    if (au) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const key = `${au[1]}/${au[2]}`;
+      if (au[3] === "make") audits.set(key, { inputs: NO_AUDIT_INPUTS, live: null, publishedAt: null, ...audits.get(key), evidence: auditEvidence(AUDIT_REPORT, AUDIT_CALL) });
+      const a = audits.get(key);
+      if (!a) return req.method === "GET" ? send(200, { audit: null, url: null }) : send(404, { error: "not_found" });
+      if (req.method === "PUT") a.inputs = JSON.parse(body) as AuditInputs;
+      if (au[3] === "publish") Object.assign(a, { live: auditNow(key), publishedAt: a.publishedAt ?? new Date().toISOString() });
+      const page = auditNow(key);
+      return send(200, {
+        audit: { inputs: a.inputs, page, findings: auditFindings(a.evidence, a.inputs).findings, heard: { rate: a.evidence.rate, sale: a.evidence.sale }, publishedAt: a.publishedAt, changed: !!a.live && JSON.stringify(a.live) !== JSON.stringify(page) },
+        url: `${appUrl}/a/${key}?token=${AUDIT_TOKEN}`,
+      });
+    }
+    const audited = url.pathname.match(/^\/audit\/([^/]+\/[^/]+)$/);
+    if (audited) {
+      const a = audits.get(audited[1]!);
+      if (url.searchParams.get("token") !== AUDIT_TOKEN || !a) return send(404, { error: "not_found" });
+      const draft = (!a.live || url.searchParams.get("draft") === "1") && /better-auth/.test(req.headers.cookie ?? "");
+      const page = draft ? auditNow(audited[1]!) : a.live;
+      return page ? send(200, { page, look: looks.get(audited[1]!.split("/")[0]!) ?? null }) : send(404, { error: "not_found" });
     }
     const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
     if (pub) {

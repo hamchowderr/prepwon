@@ -2,6 +2,7 @@
  * FluentCRM over its REST API (`/wp-json/fluent-crm/v2`), signed in with a
  * WordPress application password (`user:password`).
  */
+import { fieldLabel } from './composio.ts';
 import { assertOwnFields, type Crm, type CrmContact, type CrmNote } from './types.ts';
 
 export interface FluentCrmOptions {
@@ -10,6 +11,14 @@ export interface FluentCrmOptions {
   /** A WordPress application password as `user:password`. */
   auth: string;
   fetch?: typeof fetch;
+}
+
+/** A contact field as FluentCRM keeps it. The whole list is saved at once. */
+interface FieldDefinition {
+  type: string;
+  label: string;
+  slug: string;
+  group?: string;
 }
 
 interface Subscriber {
@@ -54,7 +63,7 @@ export class FluentCrm implements Crm {
       body: body ? JSON.stringify(body) : undefined,
     });
     // The status only: FluentCRM's error bodies can echo the request.
-    if (!res.ok) throw new Error(`FluentCRM ${method} ${path.split('?')[0]} answered ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`FluentCRM ${method} ${path.split('?')[0]} answered ${res.status}`), { status: res.status });
     return (await res.json()) as T;
   }
 
@@ -86,8 +95,40 @@ export class FluentCrm implements Crm {
     return String(created.contact.id);
   }
 
+  /** Reads for real. `refused`: the sign-in no longer works or may not manage FluentCRM. */
+  async check(contacts = false): Promise<'ready' | 'refused' | 'failed'> {
+    try {
+      await this.fieldDefinitions();
+      if (contacts) await this.call('GET', '/subscribers?per_page=1');
+      return 'ready';
+    } catch (error) {
+      const { status } = error as { status?: number };
+      return status === 401 || status === 403 ? 'refused' : 'failed';
+    }
+  }
+
+  private async fieldDefinitions(): Promise<FieldDefinition[]> {
+    const { fields } = await this.call<{ fields?: FieldDefinition[] }>('GET', '/custom-fields/contacts');
+    // Saving replaces the whole list, so an answer without one must never be read as an empty list.
+    if (!Array.isArray(fields)) throw new Error('FluentCRM did not list its contact fields');
+    return fields;
+  }
+
+  /** FluentCRM drops a value whose field is not set up, so a missing one is added first, beside every field already there. */
+  private async addMissingFields(keys: string[]): Promise<void> {
+    const before = await this.fieldDefinitions();
+    const missing = keys.filter((key) => !before.some((f) => f.slug === key));
+    if (!missing.length) return;
+    const added = missing.map((slug) => ({ type: 'textarea', label: fieldLabel(slug), slug, group: 'Prepwon' }));
+    await this.call('PUT', '/custom-fields/contacts', { fields: [...before, ...added] });
+    const after = new Set((await this.fieldDefinitions()).map((f) => f.slug));
+    if (![...before.map((f) => f.slug), ...missing].every((slug) => after.has(slug))) throw new Error('FluentCRM did not keep its contact fields');
+  }
+
   async writeOwnFields(contactId: string, values: Record<string, string>): Promise<void> {
     assertOwnFields(values);
+    if (!Object.keys(values).length) return;
+    await this.addMissingFields(Object.keys(values));
     await this.call('PUT', `/subscribers/${encodeURIComponent(contactId)}`, { custom_values: values });
   }
 

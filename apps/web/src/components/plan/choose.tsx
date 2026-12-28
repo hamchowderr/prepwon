@@ -1,10 +1,9 @@
 import { filledMonthly, monthlyOf, type PriceLine, type ProspectBlocks, amountsText, totalOf, weekItAddsUp } from "@prepwon/domain";
 import { CircleCheck } from "lucide-react";
 import { H, usd } from "@/components/plan/parts";
+import { Weeks } from "@/components/plan/weeks";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-
-const WEEKS = 26;
 
 /** The services with their prices, each on a switch, and what the chosen ones come to. */
 export function Choose({
@@ -71,7 +70,11 @@ export function Choose({
           })}
         </ul>
       </div>
-      <div className="rounded-3xl bg-white p-7 shadow-[0_20px_50px_-30px_rgb(0_0_0/.5)] md:sticky md:top-6">
+      {/* Beside a short list it sits in the middle; beside a long one it stays at the top, where the first switches are. */}
+      <div
+        data-testid="plan-total"
+        className={`rounded-3xl bg-white p-7 text-center shadow-[0_20px_50px_-30px_rgb(0_0_0/.5)] md:sticky md:top-6 ${lines.length <= 4 ? "md:self-center" : ""}`}
+      >
         <span className="text-lg font-semibold">Total</span>
         {total === null && monthly === null && <strong className={big}>{on.length ? "On Request" : usd(0)}</strong>}
         {total !== null && (total > 0 || monthly === null) && (
@@ -107,19 +110,7 @@ export function Choose({
         </p>
         {(week || month) && capacity && (
           <>
-            {week && week <= WEEKS && (
-              <>
-                <div aria-hidden="true" className="mt-4 grid grid-cols-13 gap-1">
-                  {Array.from({ length: WEEKS }, (_, i) => (
-                    <span key={i} className={`h-6 rounded-[4px] transition-colors duration-300 ${i + 1 < week ? "bg-border" : i + 1 === week ? "bg-brand" : "bg-hot"}`} />
-                  ))}
-                </div>
-                <span className="mt-1.5 flex justify-between text-sm text-muted-foreground">
-                  <span>Week 1</span>
-                  <span>Week {WEEKS}</span>
-                </span>
-              </>
-            )}
+            {week && <Weeks first={week} last={week} />}
             <p className="mt-3 mb-0 text-sm text-muted-foreground">
               {usd(capacity.worth!)} for each {capacity.unit.one}, before your costs. This is arithmetic on your numbers, not a promise.
             </p>

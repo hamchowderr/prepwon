@@ -3,8 +3,8 @@ import { expect, type Page, test } from '@playwright/test';
 const PAGES: [path: string, shows: string | RegExp][] = [
   ['/app', 'Won This Month'],
   ['/app/calls', 'Whitlock Family Law'],
-  ['/app/report', 'Coastal Shine Cleaning'],
-  ['/app/practice', 'Your Progress'],
+  ['/app/report', 'Whitlock Family Law'],
+  ['/app/practice', 'Who Do You Want To Call?'],
   ['/app/deals', 'Win Rate By Playbook'],
   ['/app/calendar', /Bots Scheduled/],
   ['/app/playbooks', 'Speed to Lead'],
@@ -34,17 +34,64 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     };
     for (const [path, shows] of PAGES) await check(path, shows);
 
+    await page.goto('/app/report');
+    await page.getByRole('button', { name: /^Past/ }).click();
+    await expect(page.getByText('Coastal Shine Cleaning').filter({ visible: true }).first()).toBeVisible();
+
     await page.goto('/app/deals');
+    // The filled-in page fits a laptop, with the older deals a page away.
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+    const deals = page.getByRole('region', { name: 'Every Deal' });
+    await expect(deals.getByRole('listitem')).toHaveCount(5);
+    await deals.getByRole('link', { name: 'Next Page' }).click();
+    await expect(deals.getByText('Oakline Property Management')).toBeVisible();
+    await deals.getByRole('link', { name: 'Previous Page' }).click();
     await page.getByRole('link', { name: /Gloss Garage Detailing/ }).first().click();
+    // Deals says Accepted too, so wait for the call's own page and its last card before measuring.
+    await expect(page.getByRole('region', { name: 'Real Call Review' }).getByRole('button', { name: 'Read What Was Said' })).toBeVisible();
     await expect(page.getByText('Accepted').first()).toBeVisible();
+    // A closed deal has the most to show after its call, and still fits a laptop screen.
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'After The Call scrolls').toBeLessThanOrEqual(viewport.height);
     const prospectPage = await page.locator('a[href*="/f/"]').first().getAttribute('href');
+    const audit = await page.locator('a[href*="/a/"]').first().getAttribute('href');
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-after-call-${size}.png`, fullPage: true });
     await check(prospectPage!, 'A Plan For Gloss Garage Detailing');
+    await check(audit!, 'Where Gloss Garage Detailing Can Lose Enquiries');
+    await expect(page.getByRole('region', { name: 'Fix This First' }).getByText('This audit costs $500.')).toBeVisible();
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-audit-${size}.png`, fullPage: true });
 
     await page.goto('/app/live');
     await page.getByRole('link', { name: /Whitlock Family Law/ }).first().click();
     await expect(page.getByText('I want my paralegal doing paralegal work').filter({ visible: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+test('the Calls page fits the window at any text size', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1920, height: 960 });
+  await open(page);
+  // The example reports are still being written for a few seconds after the app opens, and finished ones make taller cards.
+  await expect(async () => {
+    await page.goto('/app/calls');
+    await expect(page.getByText('Likely Problems').first()).toBeVisible({ timeout: 1000 });
+    await expect(page.getByText('Researching', { exact: true })).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 45_000 });
+  // Written out on a large window, and a count on a small one.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.getByText('Likely Problems')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^\d+ Problems$/ }).first()).toBeVisible();
+  const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  for (const scale of ['sm', '', 'lg']) {
+    await page.evaluate((s) => document.documentElement.setAttribute('data-pw-scale', s), scale);
+    for (const [width, height] of [[1920, 960], [1680, 900], [1440, 780], [1280, 720]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const tab of ['Upcoming', 'Past', 'Cancelled']) {
+        await page.getByRole('button', { name: new RegExp(`^${tab}`) }).click();
+        await expect.poll(scrolls, `${tab} at ${width} by ${height}, text ${scale || 'normal'}`).toBeLessThanOrEqual(0);
+      }
+    }
+  }
+});
 
 test('a practice call runs to its review', async ({ page }) => {
   test.slow();
@@ -66,4 +113,12 @@ test('connecting a CRM comes back connected', async ({ page }) => {
   await page.getByRole('link', { name: 'Continue' }).click();
   await page.waitForURL(/\/app\/connections/);
   await expect(page.getByText('Salesforce is connected.')).toBeVisible();
+});
+
+test('opens for more visitors in an hour than one email may have sign-in codes', async ({ request }) => {
+  test.slow();
+  for (let visitor = 1; visitor <= 7; visitor++) {
+    const res = await request.post('/preview/filled', { maxRedirects: 0 });
+    expect(res.status(), `visitor ${visitor}`).toBe(303);
+  }
 });

@@ -11,13 +11,13 @@ import { createAfterCallWorkflow, runAfterCall } from '@prepwon/server/src/after
 import { apiRoutes } from '@prepwon/server/src/app.ts';
 import { bookingBot } from '@prepwon/server/src/bookings/bot.ts';
 import { bookingChanges } from '@prepwon/server/src/bookings/changes.ts';
-import { CALENDAR_CALLBACK_PATH } from '@prepwon/server/src/calendar/oauth.ts';
+import { CALENDAR_CALLBACK_PATH, CALENDAR_FINISH_PATH } from '@prepwon/server/src/calendar/oauth.ts';
 import { type CalendarService, calendarService } from '@prepwon/server/src/calendar/service.ts';
 import type { CompanyDraft } from '@prepwon/server/src/company/profile.ts';
 import { pageFilesFromEnv } from '@prepwon/server/src/followup/store.ts';
 import { libraryFinder } from '@prepwon/server/src/library.ts';
 import { type LiveCalls, liveCalls } from '@prepwon/server/src/live/service.ts';
-import type { NoticeChannels, NoticePlatform } from '@prepwon/server/src/notices/channels.ts';
+import { NOTICE_PLATFORMS, PLATFORM_NAMES, type NoticeChannels, type NoticePlatform } from '@prepwon/server/src/notices/channels.ts';
 import { appNotifier } from '@prepwon/server/src/notices/store.ts';
 import { createBookingWorkflow, runBooking } from '@prepwon/server/src/report/workflow.ts';
 import { openServer } from '@prepwon/server/src/server.ts';
@@ -53,6 +53,7 @@ const failed = (what: string) => (error: unknown) => console.error(`[PREVIEW] ${
 /** What the setup page would read from the new company's website. */
 const exampleCompany = (website: string): CompanyDraft => ({
   website,
+  name: 'My Agency',
   summary: 'Builds automations for local service businesses: answering new enquiries, following up quotes and bringing past customers back.',
   audience: 'Home service, dental and property management companies with 5 to 50 people',
   services: [
@@ -119,7 +120,10 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
         })),
       onBooking: booking,
       addBot: (orgId, id) => bookingBot({ control: db, recall, publicUrl }).retry(orgId, id),
-      draftCompany: async (website) => exampleCompany(website),
+      draftCompany: async (website) => {
+        await new Promise((r) => setTimeout(r, config.researchMs ?? 0));
+        return exampleCompany(website);
+      },
       readLook: async () => ({ logo: null, brand: '#0b5563', hot: '#e4572e' }),
       siteExists: async () => true,
       appUrl: publicUrl,
@@ -189,10 +193,11 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
   }
 
   const app = new Hono();
-  app.use(CALENDAR_CALLBACK_PATH, async (c, next) => {
+  app.use(CALENDAR_FINISH_PATH, async (c, next) => {
+    const sent = c.req.raw.clone();
     await next();
     // Recall's webhook starts the first sync on the live app.
-    const orgId = c.req.query('state')?.split('.')[0];
+    const orgId = ((await sent.json()) as { state?: string }).state?.split('.')[0];
     if (!orgId || !(await control.getOrg(orgId))) return;
     for (const calendar of await calendars.list(orgId, null)) await calendars.sync(orgId, calendar.id).catch(failed('calendar sync'));
   });
@@ -230,14 +235,14 @@ export function practiceLines(owner: PracticeOwner) {
       said: Object.fromEntries(LEVERS.flatMap((l) => (l in said ? [[l, { value: 0, quote: said[l as keyof typeof said] }]] : []))),
     },
     'You',
+    owner.pushback,
   ).map(({ rep, text, at }) => ({ rep, text, at: at * 2 }));
 }
 
 /** Chat apps for notices: connecting one goes through the preview's own page. */
 function exampleChannels(control: ControlDb, connectUrl: (tool: string, back: string) => string, publicUrl: string): NoticeChannels {
-  const platforms: NoticePlatform[] = ['slack', 'teams', 'telegram'];
   return {
-    platforms,
+    platforms: [...NOTICE_PLATFORMS],
     async connect(orgId: string, userId: string, platform: NoticePlatform) {
       const db = await control.openOrgDb(orgId);
       const at = new Date().toISOString();
@@ -245,7 +250,7 @@ function exampleChannels(control: ControlDb, connectUrl: (tool: string, back: st
         sql: 'INSERT INTO notice_channels (user_id, platform, destination, label, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
         args: [userId, platform, `example-${platform}`, 'Your Agency', at],
       });
-      return { kind: 'redirect', url: connectUrl({ slack: 'Slack', teams: 'Microsoft Teams', telegram: 'Telegram' }[platform], `${publicUrl}/app/connections`) };
+      return { kind: 'redirect', url: connectUrl(PLATFORM_NAMES[platform], `${publicUrl}/app/connections`) };
     },
     async list(orgId: string, userId: string) {
       const { rows } = await (await control.openOrgDb(orgId)).execute({ sql: 'SELECT platform, label, created_at FROM notice_channels WHERE user_id = ?', args: [userId] });

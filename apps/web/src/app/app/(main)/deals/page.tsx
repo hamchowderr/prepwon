@@ -2,7 +2,9 @@ import { NO_PLAYBOOK, amountsText, STAGE_NAMES, tallyDeals, winRatesByPlaybook }
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LocalTime } from "@/components/app/local-time";
+import { Pager } from "@/components/app/pager";
 import { Chip, PageTitle, Panel, PanelHead, SampleNote, pageFrame, secondaryAction } from "@/components/app/parts";
+import { pageOf } from "@/lib/paging";
 import { hasBookings } from "@/lib/server/calls";
 import { type Deal, listDeals } from "@/lib/server/deals";
 import { SAMPLE_DEALS } from "@/lib/sample-deals";
@@ -11,6 +13,11 @@ import { requireOrg } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Deals" };
 export const dynamic = "force-dynamic";
+
+/** Playbooks shown at a time: as tall as a page of deals beside them. */
+const PLAYBOOKS_A_PAGE = 8;
+
+type Query = { deals?: string; playbooks?: string };
 
 const percent = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 const tone = (d: Deal) => (d.stage === "won" ? "good" : d.stage === "lost" ? "warn" : "accent");
@@ -26,11 +33,13 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
 }
 
 /**
- * Every call's outcome, the win rate, and the win rate of each playbook. The
+ * Every call's outcome, the win rate, and the win rate of each playbook, on one
+ * laptop screen: both lists come a page at a time. The
  * sample shows only before the org's first booking; after it, an empty state
  * until the first outcome is saved.
  */
-export default async function DealsPage() {
+export default async function DealsPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams;
   const { org } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
@@ -40,7 +49,7 @@ export default async function DealsPage() {
     <div className={pageFrame}>
       <PageTitle title="Deals" lede="How each call ended, and which playbooks close." />
       {sample && <SampleNote>Sample deals show how this screen works. After a call, save how it went on its report and your own deals replace these.</SampleNote>}
-      {deals.length === 0 && booked ? <NoDeals /> : <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} />}
+      {deals.length === 0 && booked ? <NoDeals /> : <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} query={query} />}
     </div>
   );
 }
@@ -61,9 +70,10 @@ function NoDeals() {
   );
 }
 
-function DealsBoard({ deals, linked }: { deals: Deal[]; linked: boolean }) {
+function DealsBoard({ deals, linked, query }: { deals: Deal[]; linked: boolean; query: Query }) {
   const tally = tallyDeals(deals);
-  const playbooks = winRatesByPlaybook(deals);
+  const { rows: shown, ...dealsPage } = pageOf(deals, query.deals);
+  const { rows: playbooks, ...playbooksPage } = pageOf(winRatesByPlaybook(deals), query.playbooks, PLAYBOOKS_A_PAGE);
   return (
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -74,10 +84,10 @@ function DealsBoard({ deals, linked }: { deals: Deal[]; linked: boolean }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Panel className="min-w-0">
-          <PanelHead title="Every Deal" aside={`${deals.length}`} />
-          <ul className="m-0 list-none px-5 pb-2">
-            {deals.map((d) => (
+        <Panel aria-labelledby="deals-title" className="flex min-w-0 flex-col">
+          <PanelHead id="deals-title" title="Every Deal" aside={`${deals.length}`} />
+          <ul className="m-0 grow list-none px-5 pb-2">
+            {shown.map((d) => (
               <li key={d.bookingId} className="border-t border-pw-line first:border-t-0">
                 {linked ? (
                   <Link href={`/app/report/${d.bookingId}`} className="flex flex-col gap-1.5 py-3 no-underline">
@@ -91,11 +101,12 @@ function DealsBoard({ deals, linked }: { deals: Deal[]; linked: boolean }) {
               </li>
             ))}
           </ul>
+          <Pager of={dealsPage} param="deals" query={query} label="Every Deal" />
         </Panel>
 
-        <Panel className="self-start">
-          <PanelHead title="Win Rate By Playbook" />
-          <ul className="m-0 list-none px-5 pb-2">
+        <Panel aria-labelledby="playbooks-title" className="flex min-w-0 flex-col">
+          <PanelHead id="playbooks-title" title="Win Rate By Playbook" />
+          <ul className="m-0 grow list-none px-5 pb-2">
             {playbooks.map((p) => (
               <li key={p.playbook} className="flex items-center justify-between gap-3 border-t border-pw-line py-2.5 first:border-t-0">
                 <span className="min-w-0 leading-tight">
@@ -108,6 +119,7 @@ function DealsBoard({ deals, linked }: { deals: Deal[]; linked: boolean }) {
               </li>
             ))}
           </ul>
+          <Pager of={playbooksPage} param="playbooks" query={query} label="Win Rate By Playbook" />
         </Panel>
       </div>
     </>
@@ -130,7 +142,7 @@ function DealRow({ d }: { d: Deal }) {
         </span>
       </span>
       {(d.reason || d.nextStep) && (
-        <span className="text-sm break-words text-pw-ink2">
+        <span className="truncate text-sm text-pw-ink2">
           {d.reason ?? `Next: ${d.nextStep}`}
           {d.reason && d.nextStep && <> · Next: {d.nextStep}</>}
         </span>

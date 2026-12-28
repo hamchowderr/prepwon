@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { bookingChanges } from '../src/bookings/changes.ts';
-import { insertBooking } from '../src/bookings/intake.ts';
+import { insertBooking } from '../src/bookings/insert.ts';
 import { PUBLIC_URL, testServer } from './helpers.ts';
 
 const NOW = new Date('2026-12-16T12:00:00Z');

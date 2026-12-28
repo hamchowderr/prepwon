@@ -15,6 +15,7 @@ export const TOOLS = {
   hubspot: tool("HubSpot", "hubspot.svg"),
   salesforce: tool("Salesforce", "salesforce.svg"),
   slack: tool("Slack", "slack.svg"),
+  discord: tool("Discord", "discord.svg"),
   telegram: tool("Telegram", "telegram.svg"),
   stripe: tool("Stripe", "stripe.svg"),
 } as const;

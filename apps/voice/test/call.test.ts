@@ -1,10 +1,15 @@
 import { EventEmitter } from 'node:events';
 
-import { type JobContext, llm, voice } from '@livekit/agents';
+import { initializeLogger, type JobContext, llm, voice } from '@livekit/agents';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PracticeVoice } from '@prepwon/domain';
+
 import type { PracticeApi } from '../src/api.ts';
+import { ownerVoice, VOICE_IDS } from '../src/voice.ts';
 import { MAX_CALLS, practiceCall, spokenLines, TIME_UP, workerLoad } from '../src/call.ts';
+
+initializeLogger({ pretty: false, level: 'silent' });
 
 const START = 1_000_000;
 
@@ -27,13 +32,15 @@ class FakeSession extends EventEmitter {
 function setup(api: Partial<PracticeApi> = {}) {
   const session = new FakeSession();
   const ctx = { job: { room: { name: 'r1' }, enableRecording: true }, deleteRoom: vi.fn(async () => {}), shutdown: vi.fn() };
-  const server = { begin: vi.fn(async () => ({ prompt: 'You are Ada', opening: 'Hello, Ada speaking.' })), finish: vi.fn(async () => {}), ...api };
-  const call = practiceCall(server, { maxSeconds: 60 });
+  const server = { begin: vi.fn(async () => ({ prompt: 'You are Ada', opening: 'Hello, Ada speaking.', voice: 'male' as const })), finish: vi.fn(async () => {}), ...api };
+  const speak = vi.fn((voice: PracticeVoice | null | undefined) => ownerVoice(voice, { apiKey: 'k', apiSecret: 's' }));
+  const call = practiceCall(server, { maxSeconds: 60, speak });
   const args = { ctx: ctx as unknown as JobContext, metadata: {}, roomName: 'r1' };
   return {
     session,
     ctx,
     server,
+    speak,
     call,
     args,
     start: async () => {
@@ -59,8 +66,28 @@ describe('a practice call in the voice worker', () => {
     const t = setup();
     const agent = await t.start();
     expect(t.server.begin).toHaveBeenCalledWith('r1');
-    expect(await agent.getInstructions()).toBe('You are Ada');
+    expect(await agent.getInstructions()).toMatch(/^You are Ada\n\n/);
     expect(t.call.configuration.greeting.text(t.args)).toBe('Hello, Ada speaking.');
+  });
+
+  it("speaks in the owner's voice, with the guide to its tones", async () => {
+    const t = setup();
+    const agent = await t.start();
+    const speech = t.call.configuration.tts(t.args)!;
+    expect(speech.sampleRate).toBe(24_000);
+    expect(t.speak).toHaveBeenCalledWith('male');
+    expect(new Set(Object.values(VOICE_IDS)).size).toBe(2);
+    // Without this the tones are never used, and the owner sounds flat.
+    const instructions = await agent.getInstructions();
+    expect(instructions).toContain('<expr type="expression"');
+    expect(instructions).toContain('sighing');
+    expect(instructions).not.toMatch(/sobbing|yawning/);
+  });
+
+  it('keeps the tones out of the transcript', () => {
+    const chat = new llm.ChatContext();
+    chat.addMessage({ role: 'assistant', content: '<expr type="expression" label="curious"/> Hi, <expr type="prosody" label="emphasis">really</expr>?', createdAt: START });
+    expect(spokenLines({ history: chat }, START)).toEqual([{ rep: false, text: 'Hi, really?', at: 0 }]);
   });
 
   it('closes the room when there is no owner to play', async () => {

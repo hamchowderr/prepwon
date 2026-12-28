@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
+import { PUSHBACKS } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -168,6 +169,21 @@ describe('live call replay', () => {
     // The rep's lines are labelled from the meeting host; the transcript keeps every line in order.
     expect(last.transcript.map((l: { rep: boolean }) => l.rep)).toEqual([true, false, true, false, true, false, false]);
     expect(last.prospect).toBe('Dana Owner');
+  });
+
+  it('shows the rep a question back when the owner wants to think about it, and drops words nobody said', async () => {
+    const t = await setup();
+    await t.math(t.rep, true);
+    await t.post('call1', REP('Setting that up is 3,000 dollars. Shall we start?', 1));
+    await t.post('call1', PROSPECT('Sounds good, but let me think about it.', 6));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { pushback } = (await t.view(t.rep)).body;
+    expect(pushback).toEqual({ kind: 'think', name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask, quote: 'let me think about it', at: 6 });
+    // The model also reported a price pushback in words that are not in the call.
+    expect((await t.live().state(t.org.id, 'call1', await t.ref())).pushbacks).toHaveLength(1);
+    const { status, body } = await t.screen();
+    expect(status).toBe(200);
+    expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
   });
 
   it('starts a second call with the numbers from the first, so they are not asked again', async () => {

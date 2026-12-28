@@ -207,3 +207,55 @@ describe('who may make an account', () => {
     expect([...adminEmailsFromEnv({ PREPWON_ADMIN_EMAILS: ' a@x.test  b@x.test,' })]).toEqual(['a@x.test', 'b@x.test']);
   });
 });
+
+describe('sharing once in the app', () => {
+  it('keeps the waitlist link after someone is let in, and still counts friends', async () => {
+    const { beta } = await setup();
+    const { referralCode } = await beta.join('rep@acme.test');
+    await beta.join('early@acme.test', null, referralCode);
+    await beta.approve('rep@acme.test', 'admin');
+    expect((await beta.join('friend@acme.test', null, referralCode)).referredBy).toBe(referralCode);
+    expect(await beta.shareOf('Rep@Acme.test')).toEqual({ code: referralCode, friends: 2 });
+  });
+
+  it('gives a link to someone who never waited, without putting them on the waitlist', async () => {
+    const { beta } = await setup();
+    const share = await beta.shareOf('teammate@acme.test');
+    expect(share).toEqual({ code: expect.stringMatching(/^[a-z0-9]{8}$/), friends: 0 });
+    expect(await beta.shareOf('teammate@acme.test')).toEqual(share);
+    expect(await beta.list()).toEqual([]);
+    expect((await beta.join('friend@acme.test', null, share.code)).referredBy).toBe(share.code);
+    expect((await beta.shareOf('teammate@acme.test')).friends).toBe(1);
+  });
+
+  it('counts links from before and after joining the waitlist', async () => {
+    const { beta } = await setup();
+    const before = await beta.shareOf('rep@acme.test');
+    const after = (await beta.join('rep@acme.test')).referralCode!;
+    await beta.join('one@acme.test', null, before.code);
+    await beta.join('two@acme.test', null, after);
+    expect(await beta.shareOf('rep@acme.test')).toEqual({ code: after, friends: 2 });
+    expect((await beta.join('rep2@acme.test', null, before.code)).referredBy).toBe(before.code);
+  });
+
+  it('credits a friend who signs up directly, once', async () => {
+    const { beta } = await setup();
+    const rep = await beta.shareOf('rep@acme.test');
+    const other = await beta.shareOf('other@acme.test');
+    expect(await beta.creditSignUp('friend@acme.test', rep.code.toUpperCase())).toBe(true);
+    expect(await beta.creditSignUp('friend@acme.test', other.code)).toBe(false);
+    expect((await beta.shareOf('rep@acme.test')).friends).toBe(1);
+    expect((await beta.shareOf('other@acme.test')).friends).toBe(0);
+  });
+
+  it('credits nobody for an unknown code, your own, or someone the waitlist already has', async () => {
+    const { beta } = await setup();
+    const rep = await beta.shareOf('rep@acme.test');
+    await beta.join('waited@acme.test');
+    expect(await beta.creditSignUp('friend@acme.test', 'nosuchcode')).toBe(false);
+    expect(await beta.creditSignUp('friend@acme.test', "' OR 1=1")).toBe(false);
+    expect(await beta.creditSignUp('rep@acme.test', rep.code)).toBe(false);
+    expect(await beta.creditSignUp('waited@acme.test', rep.code)).toBe(false);
+    expect((await beta.shareOf('rep@acme.test')).friends).toBe(0);
+  });
+});

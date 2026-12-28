@@ -137,6 +137,8 @@ describe('probeLink', () => {
         if (req.url === '/book/') return void res.writeHead(200).end('<form method="post" action="/submit"><input name="email"></form>');
         if (req.url === '/no-head' && req.method === 'HEAD') return void res.writeHead(405).end();
         if (req.url === '/no-head') return void res.writeHead(200).end('ok');
+        if (req.url === '/inside') return void res.writeHead(302, { location: 'http://10.0.0.1/' }).end();
+        if (req.url === '/loop') return void res.writeHead(302, { location: '/loop' }).end();
         if (req.url === '/slow') return void setTimeout(() => res.writeHead(200).end(), 500);
         res.writeHead(404).end();
       });
@@ -146,12 +148,24 @@ describe('probeLink', () => {
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
+  /** The test server is on this machine, which a real check never opens. */
+  const local = { allow: (address: string) => address === '127.0.0.1' };
+
+  it('never opens our own network: not by number, by name or by redirect', async () => {
+    const failed = { status: null, error: 'failed' };
+    const port = new URL(base).port;
+    for (const url of [`${base}/book`, `http://localhost:${port}/book`, `http://[::1]:${port}/book`, `http://2130706433:${port}/book`, 'http://169.254.169.254/latest', 'file:///etc/hostname']) expect([url, await probeLink(url)]).toEqual([url, failed]);
+    expect(seen).toEqual([]);
+    expect(await probeLink(`${base}/inside`, local)).toEqual(failed);
+  });
+
   it('follows redirects, falls back to GET, times out, and never sends a form', async () => {
-    expect(await probeLink(`${base}/book`)).toEqual({ status: 200 });
-    expect(await probeLink(`${base}/no-head`)).toEqual({ status: 200 });
-    expect(await probeLink(`${base}/gone`)).toEqual({ status: 404 });
-    expect(await probeLink(`${base}/slow`, 100)).toEqual({ status: null, error: 'timeout' });
+    expect(await probeLink(`${base}/book`, local)).toEqual({ status: 200 });
+    expect(await probeLink(`${base}/no-head`, local)).toEqual({ status: 200 });
+    expect(await probeLink(`${base}/gone`, local)).toEqual({ status: 404 });
+    expect(await probeLink(`${base}/slow`, { ...local, timeoutMs: 100 })).toEqual({ status: null, error: 'timeout' });
     expect(await probeLink('http://no-such-host.invalid/')).toMatchObject({ status: null });
+    expect(await probeLink(`${base}/loop`, local)).toEqual({ status: null, error: 'failed' });
     // Only HEAD and GET, with no body: the booking form on /book/ was never posted.
     expect(new Set(seen.map((s) => s.method))).toEqual(new Set(['HEAD', 'GET']));
     expect(seen.some((s) => s.url === '/submit' || s.body > 0)).toBe(false);

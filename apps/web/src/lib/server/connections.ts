@@ -10,8 +10,11 @@ import { highLevelAccess, type HighLevelAccess, type HighLevelTools, type SubAcc
  */
 export type CrmProvider = "gohighlevel" | "hubspot" | "salesforce";
 export type PaymentProvider = "stripe";
-export type Provider = CrmProvider | PaymentProvider;
-export type ConnectionGroup = "crm" | "payments";
+/** Signed in to through Composio. */
+export type ComposioProvider = CrmProvider | PaymentProvider;
+/** FluentCRM is on the company's own site, so it connects there (fluentcrm.ts). */
+export type Provider = ComposioProvider | "fluentcrm";
+type ConnectionGroup = "crm" | "payments";
 
 export const CRM_PROVIDERS: { id: CrmProvider; env: string }[] = [
   { id: "gohighlevel", env: "COMPOSIO_AUTH_CONFIG_GOHIGHLEVEL" },
@@ -21,21 +24,17 @@ export const CRM_PROVIDERS: { id: CrmProvider; env: string }[] = [
 
 export const PAYMENT_PROVIDERS: { id: PaymentProvider; env: string }[] = [{ id: "stripe", env: "COMPOSIO_AUTH_CONFIG_STRIPE" }];
 
-const GROUPS: Record<ConnectionGroup, { id: Provider; env: string }[]> = {
+const GROUPS: Record<ConnectionGroup, { id: ComposioProvider; env: string }[]> = {
   crm: CRM_PROVIDERS,
   payments: PAYMENT_PROVIDERS,
 };
 const ALL_PROVIDERS = [...CRM_PROVIDERS, ...PAYMENT_PROVIDERS];
 
-export function isCrmProvider(value: string): value is CrmProvider {
-  return CRM_PROVIDERS.some((p) => p.id === value);
-}
-
-export function isProvider(value: string): value is Provider {
+export function isProvider(value: string): value is ComposioProvider {
   return ALL_PROVIDERS.some((p) => p.id === value);
 }
 
-const groupOf = (provider: Provider): ConnectionGroup =>
+const groupOf = (provider: ComposioProvider): ConnectionGroup =>
   (Object.keys(GROUPS) as ConnectionGroup[]).find((g) => GROUPS[g].some((p) => p.id === provider))!;
 
 /** Composio's user id for an organisation's CRM connections. */
@@ -61,6 +60,7 @@ export interface ComposioAccounts {
   }>;
   link(userId: string, authConfigId: string, options: { callbackUrl: string; allowMultiple?: boolean }): Promise<{ redirectUrl?: string | null }>;
   delete(id: string): Promise<unknown>;
+  completeAuth(params: { userId: string; sessionUri: string }): Promise<unknown>;
 }
 
 type Env = Record<string, string | undefined>;
@@ -70,11 +70,11 @@ export interface ComposioSetup {
   /** Runs GoHighLevel's check; set with `accounts`. */
   tools?: HighLevelTools;
   /** Auth config id per provider that this server has set up. */
-  authConfigs: Partial<Record<Provider, string>>;
+  authConfigs: Partial<Record<ComposioProvider, string>>;
 }
 
 export function composioFromEnv(env: Env = process.env, make?: (apiKey: string) => ComposioAccounts): ComposioSetup {
-  const authConfigs: Partial<Record<Provider, string>> = {};
+  const authConfigs: Partial<Record<ComposioProvider, string>> = {};
   for (const p of ALL_PROVIDERS) {
     const id = env[p.env]?.trim();
     if (id) authConfigs[p.id] = id;
@@ -95,8 +95,10 @@ export type ConnectionState<P extends Provider = Provider> =
       accountId: string;
       since: string;
       status: string;
-      /** Why a finished sign-in can't be used: several sub-accounts and none picked, an agency GoHighLevel calls inactive, or a read that failed. */
-      problem?: "choose" | "inactive" | "failed";
+      /** Why a finished sign-in can't be used: several sub-accounts and none picked, an agency GoHighLevel calls inactive, a read that failed, or a FluentCRM site that did not answer. */
+      problem?: "choose" | "inactive" | "failed" | "no-answer";
+      /** The company's own site FluentCRM is on. */
+      site?: string;
       /** The GoHighLevel sub-account it works on, and every one it could when there are several. */
       subAccount?: SubAccount;
       choices?: SubAccount[];
@@ -181,7 +183,7 @@ export async function checkHighLevel(
 }
 
 /** Starts a sign-in: returns the Composio Connect Link to send the person to. */
-export async function connectLink(setup: ComposioSetup, orgId: string, provider: Provider, callbackUrl: string): Promise<string> {
+export async function connectLink(setup: ComposioSetup, orgId: string, provider: ComposioProvider, callbackUrl: string): Promise<string> {
   const configId = setup.authConfigs[provider];
   if (!setup.accounts || !configId) throw new Error("This connection is not set up on this server yet.");
   const request = await setup.accounts.link(userIdFor(groupOf(provider), orgId), configId, {
@@ -193,8 +195,23 @@ export async function connectLink(setup: ComposioSetup, orgId: string, provider:
   return request.redirectUrl;
 }
 
+/** Remembers in the owner's own browser which tool they went to sign in to. */
+export const CONNECT_COOKIE = "pw_connect";
+export const CONNECT_MINUTES = 15;
+
+/**
+ * Finishes a sign-in Composio is holding: it sends the person here with a one-time session, and makes the
+ * connection active only once this confirms who came back. `started` is the tool this browser set out for;
+ * without it the sign-in was started somewhere else and stays unfinished.
+ */
+export async function finishLink(setup: ComposioSetup, orgId: string, started: string | undefined, sessionUri: string | null): Promise<ComposioProvider | null> {
+  if (!setup.accounts || !sessionUri || !started || !isProvider(started)) return null;
+  await setup.accounts.completeAuth({ userId: userIdFor(groupOf(started), orgId), sessionUri });
+  return started;
+}
+
 /** Disconnects one of the organisation's accounts for a tool. Touches only the organisation's own accounts. */
-export async function disconnect(setup: ComposioSetup, orgId: string, provider: Provider): Promise<void> {
+export async function disconnect(setup: ComposioSetup, orgId: string, provider: ComposioProvider): Promise<void> {
   const configId = setup.authConfigs[provider];
   if (!setup.accounts || !configId) throw new Error("This connection is not set up on this server yet.");
   const { items } = await setup.accounts.list({ userIds: [userIdFor(groupOf(provider), orgId)], authConfigIds: [configId] });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { columns, squares } from "../src/components/plan/capacity";
-import { standingNote } from "../src/components/plan/compare";
+import { fromAudit, standingNote } from "../src/components/plan/compare";
 
 describe("the picture of their room", () => {
   it("draws one square each and spreads the empty ones", () => {
@@ -28,4 +28,10 @@ it("says what their place means without scolding", () => {
   expect(standingNote({ standing: "ahead", top: 0.9 })).toMatch(/not where we start/);
   expect(standingNote({ standing: "usual", top: null })).toBe("You are about where most are.");
   expect(standingNote({ standing: "behind", top: 0.9 })).toMatch(/ground to gain.*top tenth/);
+});
+
+it("links an audit's comparison to its source, and calls Google's number good, not usual", () => {
+  const speed = { id: "site_speed", name: "", unit: "seconds", theirs: 5.2, usual: 2.5, better: "lower", standing: "behind", who: "Google’s guide to page speed", source: "https://web.dev/articles/lcp" } as const;
+  expect(fromAudit(speed)).toMatchObject({ mark: "Good", note: "Slower than what Google counts as good.", from: "Good: Google’s guide to page speed", source: speed.source });
+  expect(fromAudit({ ...speed, unit: "share", theirs: 0.4, usual: 0.55, better: "higher", who: "Dental Practice" })).toMatchObject({ mark: "Usual", note: "Most do better here, so there is ground to gain." });
 });

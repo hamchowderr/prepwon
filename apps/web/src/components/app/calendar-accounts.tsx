@@ -13,7 +13,7 @@ const DOES: Record<CalendarPlatform, string> = {
  * sign-in button for each calendar this server can connect. The Calendar page
  * lists every platform; a Connections card shows one.
  */
-export function CalendarAccounts({ view, from, platform: only }: { view: CalendarsView | null; from: "calendar" | "connections"; platform?: CalendarPlatform }) {
+export function CalendarAccounts({ view, from, platform: only }: { view: CalendarsView | null; from: "calendar" | "connections" | "setup"; platform?: CalendarPlatform }) {
   const platforms = (Object.keys(CALENDAR_TOOLS) as CalendarPlatform[]).filter((p) => (only ? p === only : view?.platforms.includes(p)));
   return (
     <ul className="m-0 list-none p-0" aria-label="Your Calendars">
