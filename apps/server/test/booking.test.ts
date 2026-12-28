@@ -212,9 +212,11 @@ describe('booking workflow', () => {
     expect(content.facts.map((f) => f.label)).toEqual(['What They Do', 'Industry', 'Services', 'Location', 'How Customers Buy', 'What Reviews Say']);
     expect(content.notFound).toEqual([
       'Customers',
+      'Years In Business',
       'Booking And Contact Links',
       'Mobile Site Speed',
       'Search Rankings By Service',
+      'Map Pack Position By Service',
       'Rating And Reviews',
       'Owner Replies To Reviews',
       'Tools They Use',
@@ -513,6 +515,33 @@ describe('report pieces', () => {
     const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, notes: ['x'] });
     expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
     expect(report).not.toHaveProperty('questions');
+  });
+
+  it('estimates past customers from the years in business and the playbook, and leaves the estimate out without either', () => {
+    const since = 'In business 14 years, since 2012 (BBB)';
+    const evidence = { value: [since], source_url: 'https://www.bbb.org/x', exact_text: since, confidence: 1 };
+    const build = (years: number | null, playbook: Playbook | null) =>
+      buildReport({
+        prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' },
+        research: {
+          company: { companyName: 'B', domain: 'b.co', description: '', website: 'https://b.co', confidence: 1 },
+          enrichments: { years_in_business: { field: 'years_in_business', value: [since], confidence: 1, source: evidence.source_url, corroboration: { evidence: [evidence], sources_agree: true } } },
+          yearsInBusiness: years,
+        },
+        problems: [],
+        playbook,
+        notes: [],
+      });
+    const roofing: Playbook = { name: 'Roofing', values: { leads: 600, conv: 0.2, tx: 1, sale: 9000, margin: 0.3 }, source: 'Published figures' };
+    const age = (r: Report) => r.facts.find((f) => f.field === 'years_in_business')!.value;
+
+    // 14 years of 120 customers a year, and half that.
+    expect(build(14, roofing).yearsInBusiness).toBe(14);
+    expect(age(build(14, roofing))).toEqual([since, 'Estimate: about 840 to 1,700 past customers, from 14 years and up to 120 customers a year in your Roofing playbook']);
+    expect(age(build(1, roofing))).toEqual([since, 'Estimate: about 60 to 120 past customers, from 1 year and up to 120 customers a year in your Roofing playbook']);
+    expect(age(build(14, null))).toEqual([since]);
+    expect(age(build(14, { ...roofing, values: { ...roofing.values, leads: null } }))).toEqual([since]);
+    expect(age(build(null, roofing))).toEqual([since]);
   });
 
   it('has one checklist item per field, each with a Title Case label and a question for the call', () => {

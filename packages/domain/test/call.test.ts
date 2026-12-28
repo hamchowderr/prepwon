@@ -109,6 +109,16 @@ describe('views', () => {
     ])
   })
 
+  it('estimates past customers from the years in business, on their own numbers once both are said', () => {
+    expect(repView(s, offers, estimates).pastCustomers).toBeNull()
+    expect(repView(s, offers, null, 10).pastCustomers).toBeNull()
+    // 720 enquiries said, 25% usual: 180 customers a year.
+    expect(repView(s, offers, estimates, 10).pastCustomers).toEqual({ low: 900, high: 1800, years: 10, said: false })
+    const both = applyExtraction(s, x({ numbers: [{ lever: 'conv', value: 0.5, quote: 'half of them' }] }), 2)
+    expect(repView(both, offers, estimates, 10).pastCustomers).toEqual({ low: 1800, high: 3600, years: 10, said: true })
+    expect(prospectView(both)).not.toHaveProperty('pastCustomers')
+  })
+
   it('counts existing customers once heard, and calls the figures estimates until their stay rate is said', () => {
     const rebook: Offer = { id: 'r', name: 'Rebooking', lever: 'tx', stage: 'stay', price: 100, value: (v) => fixGain(v, { lever: 'tx', stage: 'stay' }) }
     const nums = (['conv', 'tx', 'sale', 'margin'] as const).map((lever, i) => ({ lever, value: [0.2, 1, 6000, 0.25][i]!, quote: 'q' }))
