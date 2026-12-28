@@ -20,13 +20,15 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
   const autoJoin = first(params.join) === "1";
   // A friend's share link carries their code: it moves them up when this email joins.
   const ref = first(params.ref).trim().slice(0, 32);
+  // The app page they were on their way to.
+  const next = first(params.next);
   // The beta form's answers; the server keeps only listed choices.
   const answers = { builds: first(params.builds), calls: first(params.calls), crm: first(params.crm) };
   return (
     <SiteShell tone="night" className="[&_main]:p-[64px_0_96px]">
       <div className="w flex justify-center">
         <div className="pn flex w-full max-w-[480px] flex-col gap-[18px] p-[36px] max-[760px]:p-[24px]">
-          <SignInForm initialEmail={email} website={website} autoJoin={autoJoin} referral={ref} answers={answers} />
+          <SignInForm initialEmail={email} website={website} next={next} autoJoin={autoJoin} referral={ref} answers={answers} />
         </div>
       </div>
     </SiteShell>

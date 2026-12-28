@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { customerValue, dormantList, funnel, type FunnelInput, goalToOpportunities, PERIODS, perPeriod } from '../src/index.ts'
+import { customerValue, dormantList, funnel, type FunnelInput, goalToOpportunities, pastCustomers, PERIODS, perPeriod } from '../src/index.ts'
 
 const example: FunnelInput = {
   enquiries: { count: 240, per: 'month' },
@@ -82,6 +82,18 @@ describe('customerValue', () => {
   it('is sale times purchases times years', () => {
     expect(customerValue({ sale: 150, purchasesPerYear: 12, years: 2.5 })).toBe(4500)
     expect(customerValue({ sale: 150, purchasesPerYear: 12, years: 0 })).toBe(0)
+  })
+})
+
+describe('pastCustomers', () => {
+  it('gives a range from half to all of the years times the customers a year, in two digits', () => {
+    expect(pastCustomers({ years: 14, customersPerYear: 246.24 })).toEqual({ low: 1700, high: 3400 })
+    expect(pastCustomers({ years: 1, customersPerYear: 30 })).toEqual({ low: 15, high: 30 })
+  })
+
+  it('has none without a full year or any customers', () => {
+    expect(pastCustomers({ years: 0, customersPerYear: 100 })).toBeNull()
+    expect(pastCustomers({ years: 5, customersPerYear: 0 })).toBeNull()
   })
 })
 

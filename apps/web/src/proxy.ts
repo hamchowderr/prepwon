@@ -1,5 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
+import { signInPath } from "@/lib/sign-in-flow";
 import { CODE_HEADER, pagePolicy } from "@/lib/script-policy";
 
 /**
@@ -10,7 +11,8 @@ import { CODE_HEADER, pagePolicy } from "@/lib/script-policy";
  * still check the session itself on the server; this only saves a render.
  */
 export function proxy(request: NextRequest) {
-  if (/^\/app(\/|$)/.test(request.nextUrl.pathname) && !getSessionCookie(request)) return NextResponse.redirect(new URL("/sign-in", request.url));
+  const { pathname, search } = request.nextUrl;
+  if (/^\/app(\/|$)/.test(pathname) && !getSessionCookie(request)) return NextResponse.redirect(new URL(signInPath(pathname + search), request.url));
   const code = Buffer.from(crypto.randomUUID()).toString("base64");
   const policy = pagePolicy(code);
   const headers = new Headers(request.headers);

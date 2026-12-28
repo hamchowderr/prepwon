@@ -1,7 +1,7 @@
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import { matchPlaybook, PLAYBOOK_TEMPLATES, type ReportStep } from '@prepwon/domain';
-import { firecrawlSources, freshSources, gather, type Gathered, type Sources, searchRankings } from '@prepwon/research';
+import { firecrawlSources, freshSources, gather, type Gathered, mapPack, type Sources, searchRankings } from '@prepwon/research';
 import { z } from 'zod';
 
 import { REPORT_CHECKLIST } from './plan.ts';
@@ -71,33 +71,31 @@ export function createReportResearchWorkflow(sources: Sources = firecrawlSources
 }
 
 /**
- * Adds each found service's Google ranking (`search_rankings`) to the research,
- * in code. With no services found, no call is made and the item keeps its question.
+ * Adds where each found service comes up on Google (`search_rankings`) and on
+ * Maps (`map_pack`) to the research, in code. With no services found, no call
+ * is made and both items keep their question.
  */
 export async function withRankings(research: ReportResearch, sources: Sources): Promise<ReportResearch> {
   const found = research.enrichments.services?.value;
   const services = Array.isArray(found) ? found : typeof found === 'string' ? found.split(';') : [];
-  const r = await searchRankings(research.company.domain, services, sources);
-  const unknown = research.unknown.filter((u) => u.field !== 'search_rankings');
-  if (!r.measured) return { ...research, unknown: [...unknown, { field: 'search_rankings', reason: SEARCH_RANKINGS_ASK, checked: r.checked[0] }] };
-  const value = r.measured.value as string[];
+  const [rankings, pack] = await Promise.all([searchRankings(research.company.domain, services, sources), mapPack(research.place, services, sources)]);
+  return withMeasured(withMeasured(research, 'search_rankings', rankings), 'map_pack', pack);
+}
+
+/** The research with one item filled in from its measurement, or left as a question with what was checked. */
+function withMeasured(research: ReportResearch, field: string, { measured, checked }: Awaited<ReturnType<typeof mapPack>>): ReportResearch {
+  const unknown = research.unknown.filter((u) => u.field !== field);
+  if (!measured) return { ...research, unknown: [...unknown, { field, reason: REPORT_CHECKLIST.find((f) => f.name === field)!.ask, checked: checked[0] }] };
+  const { value, url, quote } = measured;
   return {
     ...research,
     unknown,
     enrichments: {
       ...research.enrichments,
-      search_rankings: {
-        field: 'search_rankings',
-        value,
-        confidence: 1,
-        source: r.measured.url,
-        corroboration: { evidence: [{ value, source_url: r.measured.url, exact_text: r.measured.quote, confidence: 1 }], sources_agree: true },
-      },
+      [field]: { field, value, confidence: 1, source: url, corroboration: { evidence: [{ value, source_url: url, exact_text: quote, confidence: 1 }], sources_agree: true } },
     },
   };
 }
-
-const SEARCH_RANKINGS_ASK = REPORT_CHECKLIST.find((f) => f.name === 'search_rankings')!.ask;
 
 /**
  * Runs the research for one business. `runId` is fixed per booking run, so a
