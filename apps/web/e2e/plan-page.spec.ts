@@ -316,7 +316,7 @@ test("the agency answers what clients keep once, and the page shows it word for 
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
   const p = await visit(browser, link, 1280);
   await expect(p.getByRole("heading", { name: "What You Keep" })).toBeVisible();
-  await expect(p.getByRole("definition").first()).toHaveText("Yours, from day one.\nWe are guests in them.", { useInnerText: true });
+  await expect(p.locator("section", { has: p.getByRole("heading", { name: "What You Keep" }) }).getByRole("definition").first()).toHaveText("Yours, from day one.\nWe are guests in them.", { useInnerText: true });
   await expect(p.getByText("How Do You Get Your Data Out?")).toHaveCount(0);
   await shot(p, "keeps-1280");
 
