@@ -112,6 +112,7 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
 - problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
   The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
+- confirmedBefore is what the rep already settled with the prospect by phone before this call. askNext never asks any of it again.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
@@ -145,6 +146,7 @@ export function promptFor(s: CallState, to: number): string {
     problem: s.problem?.quote ?? null,
     example: s.example?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
+    confirmedBefore: s.confirmed?.length ? Object.fromEntries(s.confirmed.map((c) => [c.name, c.answer ?? true])) : undefined,
   };
   const settled = settledPushbacks(s);
   const toSettle = (s.likely ?? []).filter((p) => !settled.has(p.kind)).map((p) => `${p.kind}: ${PUSHBACKS[p.kind].means}`);

@@ -16,10 +16,11 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
 
   await page.goto(`${base()}/app/live/${CALL_ID}`);
-  // Before the first step: three lines to open with, and room for the next question.
+  // Before the first step: the lines to open with, and room for the next question. Why they booked was settled by phone.
   await expect(page.getByTestId("ask-next")).toContainText("Open The Call");
-  await expect(page.getByTestId("ask-next").getByRole("listitem")).toHaveCount(3);
-  await expect(page.getByTestId("ask-next").getByRole("listitem").last()).toHaveText("What Made Them Book“Before we start, what made you book this call?”");
+  await expect(page.getByTestId("ask-next").getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByTestId("ask-next").getByRole("listitem").last()).toContainText("Have A Pen Ready");
+  await expect(page.getByTestId("confirmed")).toHaveText("Confirmed Before The Call · Your NotesWhy They BookedTwo leaks went unanswered last weekThe Invite ArrivedConfirmed");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/opening-1440.png` });
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
   await expect(page.locator('[data-lever="leads"]').getByText("Est")).toBeVisible();
@@ -32,6 +33,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   watch(prospect, errors);
   await prospect.goto(screenUrl!);
   await expect(prospect.getByTestId("waiting")).toBeVisible();
+  await expect(prospect.locator("body")).not.toContainText("leaks went unanswered");
 
   // Step one: the leads number arrives without a reload.
   await step();

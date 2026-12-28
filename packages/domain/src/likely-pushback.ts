@@ -110,14 +110,14 @@ export function likelyPushbacks(facts: ReportFact[], putsOff: string[] = []): Li
 export const likelyIn = (report: Pick<Report, 'pushbacks'>) => (report.pushbacks ?? []).flatMap((p) => (PUSHBACKS[p.kind] ? [{ ...p, name: PUSHBACKS[p.kind].name, early: PUSHBACKS[p.kind].early }] : []))
 
 /** The pushbacks dealt with on the call: raised by the owner, asked about by the rep, or answered in other words. */
-export function settledPushbacks(s: Pick<CallState, 'transcript' | 'pushbacks' | 'decider' | 'settled'>): Set<PushbackKind> {
+export function settledPushbacks(s: Pick<CallState, 'transcript' | 'pushbacks' | 'decider' | 'settled' | 'confirmed'>): Set<PushbackKind> {
   const rep = s.transcript.filter((l) => l.rep).map((l) => l.text)
   const asked = (Object.keys(PUSHBACKS) as PushbackKind[]).filter((k) => wasSaid(PUSHBACKS[k].early, rep))
-  return new Set([...(s.settled ?? []), ...(s.pushbacks ?? []).map((p) => p.kind), ...asked, ...(s.decider ? (['decider'] as const) : [])])
+  return new Set([...(s.settled ?? []), ...(s.pushbacks ?? []).map((p) => p.kind), ...asked, ...(s.decider || s.confirmed?.some((c) => c.key === 'decider') ? (['decider'] as const) : [])])
 }
 
 /** The likely pushback to settle next on the call, as a question to ask now. Null when none is left. */
-export function settleEarly(s: Pick<CallState, 'transcript' | 'pushbacks' | 'decider' | 'settled' | 'likely'>): { name: string; ask: string; why: string } | null {
+export function settleEarly(s: Pick<CallState, 'transcript' | 'pushbacks' | 'decider' | 'settled' | 'likely' | 'confirmed'>): { name: string; ask: string; why: string } | null {
   const settled = settledPushbacks(s)
   const next = s.likely?.find((p) => PUSHBACKS[p.kind] && !settled.has(p.kind))
   return next ? { name: `Before They Say It: ${PUSHBACKS[next.kind].name}`, ask: PUSHBACKS[next.kind].early, why: next.why } : null
