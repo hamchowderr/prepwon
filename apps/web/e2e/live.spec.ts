@@ -58,6 +58,15 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(next).toContainText("After that “If every missed call got a text in a minute, how many would book?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/who-else-ask.png` });
 
+  // Their funnel: said back in one line, and the gap worked out from it. 300 a year unreached, a fifth won back, a quarter buy.
+  await expect(page.getByTestId("restate")).toContainText("So about 50 a month, you get back to about 50%, and about 25% of those buy?");
+  await expect(page.getByTestId("funnel")).toContainText("Show UpAsk");
+  await expect(page.getByTestId("funnel-gap")).toContainText("About 25 a month never hear back. Say fixing it brings in about $7,500 a month, half of the realistic case.");
+  await expect(page.getByTestId("funnel-gap").getByRole("row", { name: /^A Year/ })).toHaveText("A Year$90,000$180K$297K");
+  await expect(page.getByTestId("checks")).toContainText("Answered In Seconds · No");
+  await expect(page.getByTestId("checks")).toContainText("Saved In A CRM · Yes");
+  await expect(page.getByText("Urgency: 8 out of 10")).toBeVisible();
+
   // Step three: the customers they already have show as their own rows.
   await expect(page.getByTestId("base").locator("li")).toHaveCount(1);
   await expect(page.getByTestId("base")).toContainText("Past Customers14 years in business × the customers a year they said");
@@ -83,12 +92,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
   await expect(page.getByRole("button", { name: "Hide The Numbers" })).toHaveAttribute("aria-pressed", "true");
-  await expect(prospect.getByTestId("said")).toContainText("600");
+  await expect(prospect.getByTestId("said")).toContainText("50 A Month");
+  await expect(prospect.getByTestId("said")).toContainText("We get back to about half");
   await expect(prospect.getByTestId("said")).toContainText("About fifty a month");
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "brother", "Decides", "leak", "Real Example", "No Next Step"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "600", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "brother", "Decides", "leak", "Real Example", "No Next Step"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

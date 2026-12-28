@@ -3,7 +3,7 @@ import { applyExtraction, askNow, type CallState, endedWithoutStep, type Extract
 
 const call = (...lines: [rep: boolean, text: string][]): CallState => ({ ...newCall(), transcript: lines.map(([rep, text], i) => ({ speaker: rep ? 'Sam' : 'Dana', rep, text, at: i * 10 })) })
 const heard = (s: CallState, nextStep: string | null) =>
-  applyExtraction(s, { numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], nextStep, step: 1, askNext: { question: 'Q', reason: 'R', alternates: [] } } satisfies Extraction, s.transcript.length)
+  applyExtraction(s, { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], nextStep, step: 1, askNext: { question: 'Q', reason: 'R', alternates: [] } } satisfies Extraction, s.transcript.length)
 
 describe('setting a day before the time is up', () => {
   const s = call([true, 'Does Thursday at two work?'], [false, 'Yes, that works.'])
