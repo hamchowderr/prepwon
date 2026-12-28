@@ -4,6 +4,7 @@ import { CALL_STEPS, fmt, money, amountsText } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
@@ -152,6 +153,10 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </section>
           )}
 
+          {v.funnel && <CallFunnel funnel={v.funnel} />}
+
+          {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
+
           {(v.goal || v.moneyQuestion) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
@@ -161,6 +166,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
                     {v.goal.why}
                   </p>
+                  {v.urgency !== null && <p className="m-0 mt-1 text-sm text-pw-ink2">Urgency: {v.urgency} out of 10</p>}
                 </div>
               )}
               {v.moneyQuestion && (
@@ -185,18 +191,6 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               </div>
             </section>
           )}
-
-          <section aria-label="Transcript" className="mt-auto rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
-            {v.transcript.length === 0 ? (
-              <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
-            ) : (
-              v.transcript.map((line, i) => (
-                <p key={`${line.at}-${i}`} className="m-0 py-0.5 break-words text-pw-ink2">
-                  <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
-                </p>
-              ))
-            )}
-          </section>
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -227,7 +221,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </ul>
           </section>
 
-          {v.base.length > 0 && (
+          {(v.base.length > 0 || v.pastCustomers) && (
             <section>
               <h2 className={cn(label, "mb-2 text-pw-ink2")}>Customers They Already Have</h2>
               <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="base">
@@ -240,6 +234,22 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     </span>
                   </li>
                 ))}
+                {v.pastCustomers && (
+                  <li className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                    <span className="min-w-0">
+                      <span className="block font-bold text-pw-ink">Past Customers</span>
+                      <span className="block text-sm text-pw-ink2">
+                        {v.pastCustomers.years} {v.pastCustomers.years === 1 ? "year" : "years"} in business × {v.pastCustomers.said ? "the customers a year they said" : "the usual customers a year"}
+                      </span>
+                    </span>
+                    <span className="font-serif text-xl text-pw-ink tabular-nums">
+                      {v.pastCustomers.low.toLocaleString("en-US")} to {v.pastCustomers.high.toLocaleString("en-US")}
+                    </span>
+                    <span className="flex min-w-[5.5rem] items-center justify-end">
+                      <Chip>Est</Chip>
+                    </span>
+                  </li>
+                )}
               </ul>
             </section>
           )}
@@ -304,6 +314,18 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             )}
             {v.estimated && v.offers.length > 0 && (
               <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>
+            )}
+          </section>
+
+          <section aria-label="Transcript" className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
+            {v.transcript.length === 0 ? (
+              <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
+            ) : (
+              v.transcript.map((line, i) => (
+                <p key={`${line.at}-${i}`} className="m-0 py-0.5 break-words text-pw-ink2">
+                  <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
+                </p>
+              ))
             )}
           </section>
         </div>

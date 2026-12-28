@@ -22,6 +22,8 @@ export interface LiveCallRef {
 export interface LiveContext {
   offers: Offer[];
   estimates: UsualValues | null;
+  /** Years in business, from the booking's report. */
+  years: number | null;
 }
 
 export interface LiveDeps {
@@ -104,7 +106,8 @@ export function liveCalls(deps: LiveDeps) {
     const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
     const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
     const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
-    return { ...newCall({ repName, prospect, unit }), said };
+    const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
+    return { ...newCall({ repName, prospect, unit }), said, funnel };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
@@ -222,20 +225,22 @@ export function liveCalls(deps: LiveDeps) {
 
     /** The org's priced services as offers, and the playbook's numbers for a booking's researched industry. */
     async context(orgId: string, ref: LiveCallRef): Promise<LiveContext> {
-      if (!deps.findPlaybook) return { offers: [], estimates: null };
+      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null };
       let industry: string | null = null;
       let variant: string | null = null;
+      let years: number | null = null;
       if (ref.bookingId) {
         const report = await reportOf(orgId, ref.bookingId);
         industry = report?.industry ?? null;
         variant = report?.variant ?? null;
+        years = report?.yearsInBusiness ?? null;
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
       const offers: Offer[] = services.flatMap((sv) =>
         sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years };
     },
   };
 }

@@ -35,5 +35,5 @@ it("has a category for every field the server researches", () => {
   expect(fields.length).toBeGreaterThan(15);
   // An unknown field falls in with the company, so ask with a company field's own list.
   const company = factGroups({ facts: fields.map(fact), notFound: [] }).find((g) => g.id === "company")!;
-  expect(company.facts.map((f) => f.field)).toEqual(["services", "target_customers", "location", "hiring"]);
+  expect(company.facts.map((f) => f.field)).toEqual(["services", "target_customers", "location", "years_in_business", "hiring"]);
 });
