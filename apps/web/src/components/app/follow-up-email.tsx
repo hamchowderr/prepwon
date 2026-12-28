@@ -14,6 +14,45 @@ export function mailtoHref(to: string | null, subject: string, body: string): st
 
 export type Email = { subject: string; body: string };
 
+/** A drafted email the rep changes here, then copies or opens in their own mail app. */
+export function EmailFields({ to, email, live = true, onChange }: { to: string | null; email: Email; live?: boolean; onChange: (email: Email) => void }) {
+  const id = useId();
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-subject`} className="text-sm font-bold text-pw-ink">
+          Subject
+        </label>
+        <input id={`${id}-subject`} value={email.subject} maxLength={120} onChange={(e) => onChange({ ...email, subject: e.target.value })} className={cn(field, "min-h-11")} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-body`} className="text-sm font-bold text-pw-ink">
+          Email
+        </label>
+        <textarea id={`${id}-body`} rows={6} value={email.body} maxLength={4000} onChange={(e) => onChange({ ...email, body: e.target.value })} className={cn(field, "field-sizing-content resize-none")} />
+      </div>
+      {live && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={secondaryAction}
+            onClick={async () => {
+              await navigator.clipboard.writeText(`Subject: ${email.subject}\n\n${email.body}`);
+              setCopied(true);
+            }}
+          >
+            {copied ? "Email Copied" : "Copy Email"}
+          </button>
+          <a href={mailtoHref(to, email.subject, email.body)} className={primaryAction}>
+            Open In Email
+          </a>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The email that goes with the page, in the rep's hands: they change it here and send it from their own mail. */
 export function FollowUpEmail({
   to,
@@ -31,8 +70,6 @@ export function FollowUpEmail({
   onChange: (email: Email) => void;
   onWrite: () => Promise<unknown>;
 }) {
-  const id = useId();
-  const [copied, setCopied] = useState(false);
   return (
     <>
       {!email ? (
@@ -50,35 +87,7 @@ export function FollowUpEmail({
               {busy === "email" ? "Writing…" : "Write It Again"}
             </button>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${id}-subject`} className="text-sm font-bold text-pw-ink">
-              Subject
-            </label>
-            <input id={`${id}-subject`} value={email.subject} maxLength={120} onChange={(e) => onChange({ ...email, subject: e.target.value })} className={cn(field, "min-h-11")} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${id}-body`} className="text-sm font-bold text-pw-ink">
-              Email
-            </label>
-            <textarea id={`${id}-body`} rows={6} value={email.body} maxLength={4000} onChange={(e) => onChange({ ...email, body: e.target.value })} className={cn(field, "field-sizing-content resize-none")} />
-          </div>
-          {live && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={secondaryAction}
-                onClick={async () => {
-                  await navigator.clipboard.writeText(`Subject: ${email.subject}\n\n${email.body}`);
-                  setCopied(true);
-                }}
-              >
-                {copied ? "Email Copied" : "Copy Email"}
-              </button>
-              <a href={mailtoHref(to, email.subject, email.body)} className={primaryAction}>
-                Open In Email
-              </a>
-            </div>
-          )}
+          <EmailFields to={to} email={email} live={live} onChange={onChange} />
         </>
       )}
     </>

@@ -24,6 +24,12 @@ export interface EmailWriterDeps {
 export const pageLink = ({ secret, appUrl }: Pick<EmailWriterDeps, 'secret' | 'appUrl'>, orgId: string, bookingId: string) =>
   `${appUrl}/f/${orgId}/${bookingId}?token=${followUpToken(secret, orgId, bookingId)}`;
 
+/** The name a rep signs with; null when there is no rep or they never gave one. */
+export async function signerName(control: ControlDb, userId: string | null): Promise<string | null> {
+  const name = userId ? (await control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [userId] })).rows[0]?.name : null;
+  return typeof name === 'string' && name.trim() ? name : null;
+}
+
 /**
  * Writes and saves the email that goes with a page already saved, so both wait
  * for the rep together. Signed by `userId`, else the rep whose calendar holds
@@ -33,11 +39,11 @@ export async function writeFollowUpEmail(deps: EmailWriterDeps, store: FollowUpS
   const f = await store.read(bookingId);
   if (!f) throw new Error(`No page for ${bookingId}`);
   const signer = userId ?? (await store.rep(bookingId));
-  const name = signer ? (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [signer] })).rows[0]?.name : null;
+  const name = await signerName(deps.control, signer);
   const context = await store.emailContext(bookingId);
   const email = await draftFollowUpEmail(
     deps.emailAgent,
-    { rep: typeof name === 'string' && name.trim() ? name : f.page.from, agency: f.page.from, prospect: f.page.to, page: f.page, ...context },
+    { rep: name ?? f.page.from, agency: f.page.from, prospect: f.page.to, page: f.page, ...context },
     pageLink(deps, orgId, bookingId),
   );
   await store.saveEmail(bookingId, email);
