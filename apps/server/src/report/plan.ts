@@ -54,6 +54,14 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     ask: 'Which areas do you serve?',
   },
   {
+    name: 'years_in_business',
+    displayName: 'Years In Business',
+    description: 'How long the business has run, from its BBB profile, its own pages or its oldest Google review',
+    type: 'array',
+    ask: 'How long have you been in business?',
+    measured: true,
+  },
+  {
     name: 'how_customers_buy',
     displayName: 'How Customers Buy',
     description:
@@ -83,6 +91,14 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     description: "Each service found, with the domain's best Google position for it and the ranking page, or no ranking found",
     type: 'array',
     ask: 'Which of your services do you most want people to find you for on Google?',
+    measured: true,
+  },
+  {
+    name: 'map_pack',
+    displayName: 'Map Pack Position By Service',
+    description: "Each service found, with the business's position among the top 20 on Maps when it is searched for in its city, or not in the top 20",
+    type: 'array',
+    ask: 'When you search for your own services on Google Maps, where do you come up?',
     measured: true,
   },
   {

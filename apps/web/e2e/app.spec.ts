@@ -74,10 +74,29 @@ async function signIn(page: Page, email: string, website = "sample.example") {
 }
 
 test("/app sends a signed-out visitor to /sign-in", async ({ page }) => {
-  for (const path of ["/app", "/app/calls", "/app/setup"]) {
+  for (const path of ["/app", "/app/setup"]) {
     await page.goto(base() + path);
     await expect(page).toHaveURL(`${base()}/sign-in`);
   }
+});
+
+test("a link to an app page opens that page after sign-in", async ({ page }) => {
+  await ownAddress(page);
+  const email = `link-${Date.now()}@sample.example`;
+  await signIn(page, email, "sample.example");
+  await page.getByLabel("Company name").fill("Link Agency");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(/\/app\/setup\/services/);
+  await page.context().clearCookies();
+  await page.goto(`${base()}/app/connections?open=hubspot`);
+  await expect(page).toHaveURL(`${base()}/sign-in?next=${encodeURIComponent("/app/connections?open=hubspot")}`);
+  const before = await codeFor(email);
+  await page.getByLabel("Work email").fill(email);
+  await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect.poll(() => codeFor(email)).not.toBe(before);
+  await page.getByLabel("Sign-in code").fill(await codeFor(email));
+  await page.waitForURL(`${base()}/app/connections?open=hubspot`);
 });
 
 test("a wrong code says so and keeps the person on the code step", async ({ page }) => {
