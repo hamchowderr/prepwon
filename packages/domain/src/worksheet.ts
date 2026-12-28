@@ -114,7 +114,7 @@ function join(range: Range, from: Estimate[]): Estimate {
 }
 
 /** Each stage's share of all enquiries, for the stages whose published rates lead back to one. */
-function sharesOfAll(rates: FunnelNumbers['rates']): Partial<Record<FunnelStage, Estimate>> {
+export function sharesOfAll(rates: FunnelNumbers['rates']): Partial<Record<FunnelStage, Estimate>> {
   const all: Partial<Record<FunnelStage, Estimate>> = {}
   for (const stage of FUNNEL_STAGES) {
     const r = rates[stage]
