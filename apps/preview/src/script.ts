@@ -79,6 +79,7 @@ export function readLines(b: Business, lines: Line[], from: number, to: number):
       const s = b.said[lever];
       return s && heard(s.quote) ? [{ lever, value: s.value, quote: s.quote }] : [];
     }),
+    checks: [],
     goal: heard(b.goal) ? { amount: null, why: b.goal } : null,
     gap: heard(main!.answer) ? { lever: main!.lever, evidence: main!.answer } : null,
     moneyQuestion: fresh.find((l) => !l.rep && l.text.includes('worth to me'))?.text ?? null,
