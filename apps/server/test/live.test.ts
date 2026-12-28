@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { funnel, PUSHBACKS } from '@prepwon/domain';
+import { PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -59,11 +59,11 @@ const playbookWith = (...extra: ServiceOption[]): FindPlaybook => async (_orgId,
   ],
 });
 
-async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[]; findPlaybook?: FindPlaybook } = {}) {
+async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[]; findPlaybook?: FindPlaybook; now?: () => Date } = {}) {
   const findPlaybook = options.findPlaybook ?? playbookWith(...(options.services ?? []));
   let live!: LiveCalls;
   const server = await testServer({
-    live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, debounceMs: 60_000 })),
+    live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, now: options.now, debounceMs: 60_000 })),
   });
   const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
   const owner = await signIn(server, 'owner@acme-automation.test');
@@ -99,12 +99,19 @@ async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extra
       callId,
       'math',
     );
+  const better = async (who: { cookie: string }, show: unknown) =>
+    (await server.handlers.call(
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/call1/better`, { method: 'POST', headers: { cookie: who.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ show }) }),
+      org.id,
+      'call1',
+      'better',
+    )).status;
   const screen = async (token = screenToken(SECRET, org.id, 'call1'), callId = 'call1') => {
     const res = await server.handlers.screen(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/screen?token=${encodeURIComponent(token)}`), org.id, callId, false);
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
   const ref = async (callId = 'call1') => (await live.find(org.id, callId))!;
-  return { server, org, owner, rep, otherRep, stranger, post, view, math, screen, live: () => live, ref };
+  return { server, org, owner, rep, otherRep, stranger, post, view, math, better, screen, live: () => live, ref };
 }
 
 describe('live call replay', () => {
@@ -189,12 +196,100 @@ describe('live call replay', () => {
     await t.post('call1', PROSPECT('Sounds good, but let me think about it.', 6));
     await t.live().flush(t.org.id, 'call1', await t.ref());
     const { pushback } = (await t.view(t.rep)).body;
-    expect(pushback).toEqual({ kind: 'think', name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask, quote: 'let me think about it', at: 6 });
+    expect(pushback).toEqual({ kind: 'think', name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask, quote: 'let me think about it', at: 6, team: false });
+    // Once the org saves its own answer to that kind, it takes the place of the standard question.
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute("INSERT INTO team_answers (kind, answer, saved_by, saved_at) VALUES ('think', 'What part is still open for you?', 'u1', 'x')");
+    expect((await t.view(t.rep)).body.pushback).toMatchObject({ ask: 'What part is still open for you?', team: true });
     // The model also reported a price pushback in words that are not in the call.
     expect((await t.live().state(t.org.id, 'call1', await t.ref())).pushbacks).toHaveLength(1);
     const { status, body } = await t.screen();
     expect(status).toBe(200);
     expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
+  });
+
+  it('suggests asking who else decides, keeps the answer, and never suggests it again', async () => {
+    const t = await setup();
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body;
+    };
+    expect((await part(REP('So fixing the missed calls comes first?', 1), PROSPECT('Yes, that one.', 5))).askNow).toEqual(WHO_ELSE);
+    const after = await part(REP('Besides you, who else has a say in a decision like this?', 9), PROSPECT('My brother, he owns half of it.', 13));
+    expect(after).toMatchObject({ askNow: null, decider: { role: 'brother', quote: 'My brother, he owns half of it' } });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"decider":"brother"');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/brother|say in a decision/);
+  });
+
+  it('asks for the last time a general problem happened, keeps the example, and never asks again', async () => {
+    const t = await setup();
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body;
+    };
+    expect((await part(REP('What goes wrong when the crews are out?', 1), PROSPECT('We miss a lot of calls.', 5))).askNow).toEqual(REAL_EXAMPLE);
+    const after = await part(REP('When was the last time that happened?', 9), PROSPECT('Last Tuesday a lady rang about a leak and booked someone else.', 13));
+    expect(after).toMatchObject({ askNow: null, example: { quote: 'Last Tuesday a lady rang about a leak and booked someone else' } });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"example":"Last Tuesday a lady');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|leak/);
+  });
+
+  it('settles the report’s likely pushbacks one at a time before a price is named', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    const pushbacks = [{ kind: 'cheaper', why: 'They already use Jobber.' }, { kind: 'staff', why: 'They are hiring now.' }];
+    await db.execute({ sql: "UPDATE reports SET content = json_set(content, '$.pushbacks', json(?)) WHERE booking_id = 'bk1'", args: [JSON.stringify(pushbacks)] });
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body.askNow?.ask;
+    };
+    expect(await part(REP('So most of the calls ring out?', 1), PROSPECT('Yes, most of them.', 5))).toBe(PUSHBACKS.cheaper.early);
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 2)).toContain('Likely pushbacks still to settle:\ncheaper: ');
+    // The owner answered about the first; the words given for the second were never said.
+    expect(await part(REP('Has anyone tried to fix this before?', 9), PROSPECT('My nephew set up an app and nobody opened it.', 13))).toBe(PUSHBACKS.staff.early);
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).not.toContain('cheaper: ');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/Jobber|hiring|cheaper/);
+  });
+
+  it('asks for a day when five minutes are left and none is agreed', async () => {
+    let now = new Date('2026-12-17T10:24:00Z');
+    const t = await setup({ now: () => now });
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await t.post('call1', PROSPECT('That sounds about right.', 5));
+    // The calendar gave no end, so nothing is said about time.
+    now = new Date('2026-12-17T10:26:00Z');
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
+    await db.execute("UPDATE calendar_bots SET booking_id = 'bk1', ends_at = '2026-12-17T10:30:00Z' WHERE id = 'cb1'");
+    expect((await t.view(t.rep)).body.askNow).toEqual(SET_A_DAY);
+    expect((await t.view(t.rep, 'cb1')).body.askNow).toEqual(SET_A_DAY);
+    now = new Date('2026-12-17T10:20:00Z');
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
+    await t.math(t.rep, true);
+    now = new Date('2026-12-17T10:26:00Z');
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/next step|pick this up/i);
+
+    await t.post('call1', REP('Can I walk you through the plan on Thursday at two?', 9));
+    await t.post('call1', PROSPECT('Thursday at two works.', 13));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body.nextStep).toEqual({ quote: 'Thursday at two works', at: 13 });
+    expect(body.askNow).not.toEqual(SET_A_DAY);
+  });
+
+  it('knows who else decides from an earlier call', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
+    await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
+    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }] });
+    await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('call0', 'booking', 'bk0', 'bot-0', 'ready', ?, 'x', 'x')", args: [notes] });
+    expect((await t.view(t.rep)).body.decider).toEqual({ role: null, quote: 'Just me', at: 0 });
   });
 
   it('starts a second call with the numbers from the first, so they are not asked again', async () => {
@@ -392,6 +487,21 @@ describe('live call replay', () => {
 });
 
 describe('prospect screen', () => {
+  it('shows the report’s before and after only while the rep shows it, with nothing else', async () => {
+    const t = await setup();
+    const shown = { business: 'Ridge Roofing Co', service: 'Missed-Call Text Back', before: { quote: 'Leave a message', source: 'https://ridgeroofing.example/contact' }, after: { kind: 'words', does: 'Texts back.' } };
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute({ sql: "UPDATE reports SET content = json_set(content, '$.better', json(?)) WHERE booking_id = 'bk1'", args: [JSON.stringify(shown)] });
+    expect((await t.view(t.rep)).body).toMatchObject({ better: shown, showBetter: false });
+    expect((await t.screen()).body.better).toBeNull();
+    expect(await t.better(t.stranger, true)).toBe(404);
+    expect(await t.better(t.rep, 'yes')).toBe(400);
+    expect(await t.better(t.rep, true)).toBe(200);
+    expect((await t.screen()).body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null, better: shown });
+    expect(await t.better(t.rep, false)).toBe(200);
+    expect((await t.screen()).body.better).toBeNull();
+  });
+
   it('shows only what the prospect said, and only while the rep shows the math', async () => {
     const t = await setup();
     for (const part of RECORDING) {
@@ -400,11 +510,11 @@ describe('prospect screen', () => {
     }
     const off = await t.screen();
     expect(off.status).toBe(200);
-    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null });
+    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null, better: null });
 
     expect((await t.math(t.rep, true)).status).toBe(200);
     const on = (await t.screen()).body;
-    expect(Object.keys(on).sort()).toEqual(['funnel', 'gap', 'goal', 'prospect', 'said', 'showMath', 'work']);
+    expect(Object.keys(on).sort()).toEqual(['better', 'funnel', 'gap', 'goal', 'prospect', 'said', 'showMath', 'work']);
     expect(Object.keys(on.said).sort()).toEqual(['conv', 'margin', 'sale']);
     expect(on.funnel).toEqual([{ key: 'enquiries', value: 60, per: 'month', quote: 'around 60 calls a month' }]);
     // Nothing the prospect did not say: no estimates, offers, prices, coaching or transcript.

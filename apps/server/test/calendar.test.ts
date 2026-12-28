@@ -175,7 +175,7 @@ async function setup(options: { calendars?: boolean; website?: string; botMinute
     return res.status;
   };
   const db = await server.control.openOrgDb(org.id);
-  const bots = async () => (await db.execute('SELECT event_id, status, bot_id, starts_at, hook_secret, note FROM calendar_bots ORDER BY created_at')).rows;
+  const bots = async () => (await db.execute('SELECT event_id, status, bot_id, starts_at, ends_at, hook_secret, note FROM calendar_bots ORDER BY created_at')).rows;
   return { server, org, owner, rep, stranger, call, connect, finish, webhook, fake, codes, db, bots, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
 }
 
@@ -323,7 +323,11 @@ describe('calendar sync', () => {
     expect((await svc.sync(t.org.id, 'cal1')).scheduled).toBe(1);
     t.fake.setEvents([gEvent({ start_time: '2026-12-18T16:00:00Z', end_time: '2026-12-18T16:30:00Z' })]);
     expect((await svc.sync(t.org.id, 'cal1')).scheduled).toBe(1);
-    expect((await t.bots())[0]).toMatchObject({ status: 'scheduled', starts_at: '2026-12-18T16:00:00Z' });
+    expect((await t.bots())[0]).toMatchObject({ status: 'scheduled', starts_at: '2026-12-18T16:00:00Z', ends_at: '2026-12-18T16:30:00Z' });
+    // A meeting made longer keeps its bot and its new end.
+    t.fake.setEvents([gEvent({ start_time: '2026-12-18T16:00:00Z', end_time: '2026-12-18T17:00:00Z' })]);
+    expect((await svc.sync(t.org.id, 'cal1')).scheduled).toBe(0);
+    expect((await t.bots())[0]).toMatchObject({ ends_at: '2026-12-18T17:00:00Z' });
 
     // A meeting whose booking already has a bot gets no second one.
     const bookingId = (await insertBooking(

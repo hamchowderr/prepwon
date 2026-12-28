@@ -8,7 +8,7 @@ export function hostOf(url: string): string {
 }
 
 /** A quote as the page shows it: the research reads pages as markdown, so link addresses and emphasis marks come off. */
-const plain = (quote: string) =>
+export const plain = (quote: string) =>
   quote
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*_`#|“”]/g, "")

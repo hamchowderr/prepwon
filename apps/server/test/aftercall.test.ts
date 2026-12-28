@@ -16,7 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { afterCallEvents, type AfterCallEvents } from '../src/aftercall/events.ts';
 import { callNotesAgent, callNotesPrompt } from '../src/aftercall/notes.ts';
 import { type CallReader, callReviewAgent, callReviewPrompt } from '../src/aftercall/review.ts';
-import { createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
+import { NO_NEXT_STEP, createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
 import { createMastra } from '../src/app.ts';
 import { followUpAgent } from '../src/followup/draft.ts';
 import { followUpEmailAgent } from '../src/followup/email.ts';
@@ -205,6 +205,8 @@ describe('notes after the call', () => {
     const notes = JSON.parse(String(row.notes));
     expect(notes.goal).toBe('Book more roofing jobs without hiring another office person.');
     expect(notes.nextSteps[0]).toEqual({ step: 'Send the follow-up page with prices', owner: 'rep', when: 'today' });
+    expect(notes.decider).toBe('business partner');
+    expect(notes.example).toBe('Half our calls go to voicemail');
     expect(row.follow_up).toBe('drafted');
     expect(row.crm).toBe('written');
 
@@ -213,17 +215,20 @@ describe('notes after the call', () => {
     expect(row.review_status).toBe('ready');
     const review = JSON.parse(String(row.review));
     expect(review.problems).toMatchObject([{ lever: 'conv', text: 'Calls during jobs may go to voicemail.', found: { rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' } }]);
+    expect(review.example).toEqual({ rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' });
     expect(review.numbers.map((n: any) => n.found)).toEqual([null, null, null, null, null]);
     expect(review.repPercent).toBe(45);
 
     // The follow-up page is a draft with the org's own prices.
     const page = JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' })));
+    expect(page.blocks.example.quote).toBe('Half our calls go to voicemail');
     expect(page.lines).toMatchObject([{ serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 }]);
     const saved = (await t.db.execute("SELECT status, email_subject, email_body FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]!;
     expect(saved.status).toBe('draft');
     // The email waits beside the page, with the link it will have.
     expect(saved.email_subject).toBe('Every call answered, Dana');
     expect(saved.email_body).toContain(`https://app.prepwon.test/f/${t.org.id}/bk1?token=`);
+    expect(saved.email_body).toContain('You can share this page with your business partner.');
 
     // One meeting note on the prospect's contact.
     expect(t.log.map((l) => l.op)).toEqual(['ensureContact', 'addNote']);
@@ -231,11 +236,13 @@ describe('notes after the call', () => {
     const note = t.log[1]!.args[1] as { title: string; html: string; kind: string };
     expect(note.kind).toBe('meeting');
     expect(note.html).toContain('<li>Us: Send the follow-up page with prices (today)</li>');
+    expect(note.html).toContain('<strong>A time it happened:</strong> “Half our calls go to voicemail”');
+    expect(note.html).toContain('<strong>Also decides:</strong> business partner');
 
     // A booking's call has no single rep: every member sees the notice.
     for (const who of [t.rep, t.owner]) {
       expect((await t.notices(who)).map((x) => [x.kind, x.text, x.link])).toEqual([
-        ['notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1'],
+        ['notes_ready', `Notes from your call are ready, with a follow-up page draft and a note in your CRM.${NO_NEXT_STEP}`, '/app/report/bk1'],
       ]);
     }
 
@@ -243,6 +250,21 @@ describe('notes after the call', () => {
     expect(await t.webhook(transcriptDone)).toBe(202);
     expect(t.log).toHaveLength(2);
     expect(await t.notices(t.rep)).toHaveLength(1);
+  });
+
+  it('leaves the reminder out of the notice when a next step was agreed', async () => {
+    const agreed = async (before: (t: Awaited<ReturnType<typeof setup>>) => Promise<unknown>) => {
+      const t = await setup();
+      await before(t);
+      await t.webhook(recordingDone);
+      await t.webhook(transcriptDone);
+      return (await t.notices(t.rep))[0].text;
+    };
+    const live = (state: object) => (t: Awaited<ReturnType<typeof setup>>) =>
+      t.db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call-1', 'booking', ?, ?, ?)", args: [JSON.stringify(state), AT, AT] });
+    expect(await agreed(live({ nextStep: { quote: 'Thursday at two', at: 60 } }))).not.toContain('No next step');
+    expect(await agreed(live({ nextStep: null }))).toContain(NO_NEXT_STEP);
+    expect(await agreed((t) => t.db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('bk1', 'won', 'rep', ?, ?)", args: [AT, AT] }))).not.toContain('No next step');
   });
 
   it('tells the reps once when the notetaker joins the call', async () => {
@@ -300,7 +322,7 @@ describe('notes after the call', () => {
     const row = (await t.notesRow())!;
     expect([row.status, row.follow_up, row.crm]).toEqual(['ready', 'kept', 'failed']);
     expect(JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' }))).headline).toBe('Mine');
-    expect((await t.notices(t.rep))[0].text).toBe('Notes from your call are ready.');
+    expect((await t.notices(t.rep))[0].text).toBe(`Notes from your call are ready.${NO_NEXT_STEP}`);
   });
 
   it("tells only the calendar's rep about a calendar meeting's notes", async () => {

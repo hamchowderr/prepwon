@@ -2,8 +2,8 @@ import type { Agent } from '@mastra/core/agent';
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
-import type { ControlDb } from '@prepwon/db';
-import { markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
+import { type ControlDb, endedOpen } from '@prepwon/db';
+import { type Line, markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
 import { readableTranscript, type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -55,6 +55,9 @@ const parse = <T>(v: unknown): T | null => {
     return null;
   }
 };
+
+/** Added to the notice when a call ended with nothing agreed. The email is on the booking's page. */
+export const NO_NEXT_STEP = ' No next step was agreed. A short email proposing two times is on the page.';
 
 /** Where the rep reads the notes: the booking's report, else the calls list. */
 export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report/${bookingId}` : '/app/calls');
@@ -118,7 +121,8 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     execute: async ({ inputData }) => {
       const { orgId, callId, bookingId } = inputData;
       const db = await deps.control.openOrgDb(orgId);
-      const saved = parse<CallNotes>((await db.execute({ sql: 'SELECT notes FROM call_notes WHERE id = ?', args: [callId] })).rows[0]?.notes);
+      const row = (await db.execute({ sql: 'SELECT notes, lines FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
+      const saved = parse<CallNotes>(row?.notes);
       if (saved) return { ...inputData, notes: saved };
       const b = bookingId
         ? (await db.execute({ sql: 'SELECT b.payload, r.content FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?', args: [bookingId] })).rows[0]
@@ -130,6 +134,7 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         reportProblems: report?.problems?.map((p) => p.problem) ?? [],
         questions: report ? [...reportQuestions(report), ...numberQuestions(report)] : [],
         transcript: inputData.transcript,
+        owner: inputData.typed ? [] : (parse<Line[]>(row?.lines) ?? []).filter((l) => !l.rep).map((l) => l.text),
         typed: inputData.typed,
       });
       await set(orgId, callId, { notes: JSON.stringify(written) });
@@ -223,12 +228,13 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     execute: async ({ inputData, getStepResult }) => {
       const { orgId, callId } = inputData;
       const loaded = getStepResult(load) as z.infer<typeof Loaded>;
+      const open = !!loaded.bookingId && (await endedOpen(await deps.control.openOrgDb(orgId), loaded.bookingId));
       await set(orgId, callId, { status: 'ready', error: null });
       const extra = [inputData.followUp === 'drafted' && 'a follow-up page draft', inputData.crm === 'written' && 'a note in your CRM'].filter(Boolean).join(' and ');
       await deps.notify(orgId, {
         userId: loaded.userId,
         kind: 'notes_ready',
-        text: `Notes from your call are ready${extra ? `, with ${extra}` : ''}.`,
+        text: `Notes from your call are ready${extra ? `, with ${extra}` : ''}.${open ? NO_NEXT_STEP : ''}`,
         link: notesLink(loaded.bookingId),
       });
       return inputData;

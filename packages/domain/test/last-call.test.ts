@@ -37,6 +37,14 @@ describe('the next report after an earlier call', () => {
     expect(left.problems).toHaveLength(2)
   })
 
+  it('asks who else decides until an earlier call answered it', () => {
+    const asks = { ...report, whoElse: { ask: 'Who else has a say?', why: '' } }
+    expect(reportQuestions(asks)).toContain('Who else has a say?')
+    const left = (question: string) => withoutAnswered(asks, { numbers: [], answered: [{ question, answer: 'My brother' }], settled: [] }).whoElse
+    expect(left('Who else has a say?')).toBeNull()
+    expect(left('Crews or calls?')).toEqual(asks.whoElse)
+  })
+
   it('asks again for no number or funnel stage they gave on an earlier call', () => {
     const said = (value: number) => ({ value, quote: 'q', at: 0 })
     const { rows } = withoutAnswered({ ...report, worksheet: worksheet({ playbookId: 'roofing', kind: null }) }, { numbers: [{ key: 'sale', value: 9000, quote: 'nine' }], funnel: { reached: said(0.3), closed: said(0.2) }, answered: [], settled: [] }).worksheet!

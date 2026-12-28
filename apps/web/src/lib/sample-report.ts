@@ -1,4 +1,4 @@
-import { type Report, worksheet } from "@prepwon/domain";
+import { type Report, WHO_ELSE, worksheet } from "@prepwon/domain";
 import { NEXT_CALL } from "@/lib/sample";
 import type { BookedCall } from "@/lib/server/calls";
 
@@ -43,6 +43,7 @@ const REPORT: Report = {
     { from: "usual", ask: "What happens to the estimates that go quiet?", why: "Estimates can go quiet with nobody set to go back to them." },
     { from: "usual", ask: "Of the last ten people who asked for an estimate, how many got a visit?", why: "Asking for an estimate and getting a visit are often counted as one." },
   ],
+  whoElse: WHO_ELSE,
   focus: { lever: "conv", stage: "reached", name: "Getting Back To Enquiries", from: "problems", playbook: "Flooring" },
   fixes: [{ id: "text-back", name: "Missed-Call Text Back", lever: "conv", price: 1500 }],
   worksheet: worksheet({ playbookId: "contractor", kind: null }),

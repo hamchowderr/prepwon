@@ -20,7 +20,7 @@ import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { lastCallFor, orgLibrary } from "@prepwon/db";
+import { endedOpen, lastCallFor, orgLibrary } from "@prepwon/db";
 import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
@@ -53,8 +53,7 @@ export default async function BookingReportPage({
   const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
-  const quiet = await quietEmailFor(db, bookingId);
-  const notes = await callNotesFor(db, bookingId);
+  const [notes, open, quiet] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), quietEmailFor(db, bookingId)]);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
   const orgServices = await orgLibrary(db).services();
@@ -108,7 +107,7 @@ export default async function BookingReportPage({
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           )}
           {audit && <AuditPanel bookingId={bookingId} initial={audit} services={orgServices} />}
-          {notes && <CallNotesPanel notes={notes} />}
+          {notes && <CallNotesPanel notes={notes} open={open ? call.prospect : null} />}
           {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>
       </div>
