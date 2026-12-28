@@ -47,7 +47,7 @@ describe('the next report after an earlier call', () => {
 
   it('asks again for no number or funnel stage they gave on an earlier call', () => {
     const said = (value: number) => ({ value, quote: 'q', at: 0 })
-    const { rows } = withoutAnswered({ ...report, worksheet: worksheet({ playbookId: 'roofing', kind: null }) }, { numbers: [{ key: 'sale', value: 9000, quote: 'nine' }], funnel: { reached: said(0.3), closed: said(0.2) }, answered: [], settled: [] }).worksheet!
+    const { rows } = withoutAnswered({ ...report, worksheet: worksheet({ playbookId: 'roofing', kind: null }) }, { numbers: [{ key: 'sale', value: 9000, quote: 'nine', on: '2026-12-10T15:00:00Z' }], funnel: { reached: said(0.3), closed: said(0.2) }, answered: [], settled: [] }).worksheet!
     expect(rows.map((r) => r.key)).toEqual(['leads', 'booked', 'showed', 'tx', 'stay', 'existing', 'margin'])
   })
 
