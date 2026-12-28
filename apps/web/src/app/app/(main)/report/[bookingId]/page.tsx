@@ -74,7 +74,7 @@ export default async function BookingReportPage({
         aside={deal && <Chip tone={deal.stage === "won" ? "good" : deal.stage === "lost" ? "warn" : "accent"}>{STAGE_NAMES[deal.stage]}</Chip>}
       />
       {later && <LaterEmailCard draft={later} />}
-      <OutcomeForm bookingId={bookingId} deal={deal} results={results} brief={Boolean(later)} />
+      <OutcomeForm bookingId={bookingId} deal={deal} results={results} short={Boolean(later)} />
     </Panel>
   );
   // An owner sees the whole company's practice calls, so another person's says whose it is.

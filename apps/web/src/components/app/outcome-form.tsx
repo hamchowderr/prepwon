@@ -28,8 +28,8 @@ const toFields = (deal: Deal | null): OutcomeFields => ({
   monthly: deal?.monthly == null ? "" : String(deal.monthly),
 });
 
-/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `brief` leaves the reason to the panel, for when a new email takes its room. */
-export function OutcomeForm({ bookingId, deal, results = null, brief = false }: { bookingId: string; deal: Deal | null; results?: DealResults | null; brief?: boolean }) {
+/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `short` leaves the reason to the panel, for when a new email takes its room. */
+export function OutcomeForm({ bookingId, deal, results = null, short = false }: { bookingId: string; deal: Deal | null; results?: DealResults | null; short?: boolean }) {
   const [open, setOpen] = useState(false);
   // Typed but not saved. Kept here, so closing the panel by mistake loses nothing.
   const [typed, setTyped] = useState<OutcomeFields | null>(null);
@@ -50,7 +50,7 @@ export function OutcomeForm({ bookingId, deal, results = null, brief = false }: 
   return (
     <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
       {deal ? (
-        <Summary deal={deal} results={results} brief={brief} />
+        <Summary deal={deal} results={results} short={short} />
       ) : (
         <p className="m-0 text-sm text-pw-ink2">Pick how the call went, then add what decided it, the next step and what the deal is worth.</p>
       )}
@@ -89,10 +89,10 @@ export function OutcomeForm({ bookingId, deal, results = null, brief = false }: 
   );
 }
 
-function Summary({ deal, results, brief }: { deal: Deal; results: DealResults | null; brief: boolean }) {
+function Summary({ deal, results, short }: { deal: Deal; results: DealResults | null; short: boolean }) {
   const by = deal.nextAt && new Date(`${deal.nextAt}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const rows = [
-    [REASON_LABEL[deal.stage], !brief && deal.reason],
+    [REASON_LABEL[deal.stage], short ? null : deal.reason],
     ["Next Step", deal.nextStep && by ? `${deal.nextStep} (by ${by})` : (deal.nextStep ?? (by && `By ${by}`))],
     ["Deal Value", amountsText({ price: deal.value, monthly: deal.monthly }, "")],
     ["Results", results && resultLine(results)],
