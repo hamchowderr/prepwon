@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from "@prepwon/domain";
-import { base, seedPastCall, signUp } from "./helpers";
+import { base, pressOutside, seedPastCall, signUp } from "./helpers";
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, animations: "disabled" });
@@ -53,7 +53,7 @@ test("a new company starts with a short page and adds from the whole library", a
   expect(new Set(tags.map((t) => t.color)).size).toBe(5);
 
   // A press outside closes it.
-  await page.mouse.click(5, 5);
+  await pressOutside(page, 5, 5);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add Industry", exact: true }).click();
@@ -152,7 +152,7 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   // A press outside closes the details and still saves the price.
   await reviews.click();
   await page.getByLabel("Review Requests price").fill("1300");
-  await page.mouse.click(300, 600);
+  await pressOutside(page, 300, 600);
   await expect(page.getByLabel("Review Requests price")).toHaveCount(0);
   await expect(reviews).toContainText("$1,300 + $297/mo");
 

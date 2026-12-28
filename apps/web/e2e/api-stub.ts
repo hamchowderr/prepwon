@@ -271,6 +271,7 @@ function draftPage(): FollowUpPage {
       capacity: { room: 20, empty: 6, worth: 450, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 09:48: “six of the twenty sit open”" },
       leak: { quote: "half the people who call get voicemail", share: 0.5, what: "call while the crew is on a roof and never ring back", count: 7, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 11:02: “half the people who call get voicemail”" },
       example: { quote: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else", source: "Call 11:20" },
+      waiting: { stage: "reached", enquiries: 10, per: "day", before: [], lost: 0.5, after: [{ stage: "closed", share: 0.25 }], sale: 480, days: 5, amount: { day: 600, week: 3000, month: 13000 }, source: "Call 11:02: “ten calls a day”" },
       compare: [
         { id: "calls-booked", name: "Calls That Become Jobs", theirs: 0.3, usual: 0.42, top: null, better: "higher", standing: "behind", who: "Trade businesses using one job-management system", year: 2022, source: "Call 12:10" },
         { id: "rebooked", name: "Leave With The Next Visit Booked", theirs: 0.75, usual: 0.76, top: 0.92, better: "higher", standing: "usual", who: "Businesses using one booking system", year: 2026, source: "Call 13:40" },

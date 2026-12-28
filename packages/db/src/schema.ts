@@ -561,4 +561,15 @@ export const ORG_MIGRATIONS: readonly string[] = [
     saved_by TEXT NOT NULL,
     saved_at TEXT NOT NULL
   )`,
+  // Emails drafted some time after a call, for the rep to send from their own mail. `kind` says why: LaterKind in the server's followup/later.ts.
+  `CREATE TABLE later_emails (
+    booking_id TEXT NOT NULL REFERENCES bookings(id),
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (booking_id, kind)
+  )`,
+  // The service a next offer is for.
+  'ALTER TABLE later_emails ADD COLUMN about TEXT',
 ];
