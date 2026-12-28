@@ -2,12 +2,12 @@
 
 import { fmt, money, NUMBER_KEYS } from "@prepwon/domain";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
+import { FUNNEL_NAMES, funnelText, LEVER_NAMES, NUMBER_NAMES, WORK_NAMES, workText } from "@/lib/levers";
 import type { ProspectView } from "@/lib/live";
 
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 
-const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, goal: null, gap: null };
+const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null };
 
 /**
  * What the prospect sees on a shared link during the call: only the numbers
@@ -16,7 +16,11 @@ const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, goal: n
  */
 export function ProspectScreen({ stream, initial }: { stream: string; initial: ProspectView | null }) {
   const { value: v, status } = useLiveStream<ProspectView>(stream, initial ?? EMPTY);
-  const said = NUMBER_KEYS.filter((l) => v.said[l]);
+  const said = [
+    ...v.funnel.map((f) => ({ key: f.key as string, name: FUNNEL_NAMES[f.key], value: funnelText(f), quote: f.quote })),
+    ...NUMBER_KEYS.flatMap((l) => (v.said[l] ? [{ key: l as string, name: NUMBER_NAMES[l], value: fmt(l, v.said[l].value), quote: v.said[l].quote }] : [])),
+    ...(v.work?.parts.map((p) => ({ key: p.key as string, name: WORK_NAMES[p.key], value: workText(p), quote: p.quote })) ?? []),
+  ];
   return (
     <div className="pw-app flex min-h-svh flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-pw-line px-5 py-4">
@@ -56,14 +60,19 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
                 <p className="m-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink2">Nothing yet.</p>
               ) : (
                 <ul className="m-0 list-none overflow-hidden rounded-[14px] bg-pw-surface p-0" data-testid="said">
-                  {said.map((l) => (
-                    <li key={l} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-pw-line px-5 py-3 first:border-t-0">
-                      <span className="font-bold text-pw-ink">{NUMBER_NAMES[l]}</span>
-                      <span className="font-serif text-xl text-pw-ink tabular-nums">{fmt(l, v.said[l]!.value)}</span>
-                      <span className="w-full text-sm break-words text-pw-ink2">“{v.said[l]!.quote}”</span>
+                  {said.map((n) => (
+                    <li key={n.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-pw-line px-5 py-3 first:border-t-0">
+                      <span className="font-bold text-pw-ink">{n.name}</span>
+                      <span className="font-serif text-xl text-pw-ink tabular-nums">{n.value}</span>
+                      <span className="w-full text-sm break-words text-pw-ink2">“{n.quote}”</span>
                     </li>
                   ))}
                 </ul>
+              )}
+              {v.work?.total && (
+                <p className="mt-3 mb-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink" data-testid="work-total">
+                  The work done by hand comes to <b>{money(v.work.total.cost.week)} a week</b>, or {money(v.work.total.cost.year)} a year.
+                </p>
               )}
             </section>
           </>

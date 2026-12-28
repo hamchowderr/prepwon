@@ -30,6 +30,7 @@ import {
   type SignInPlatform,
   SLACK_CALLBACK_PATH,
 } from './notices/channels.ts';
+import type { createDailyWorkflow } from './notices/daily.ts';
 import type { Notify } from './notices/store.ts';
 import { noticeStore } from './notices/store.ts';
 
@@ -913,6 +914,8 @@ export interface MastraOptions {
   reportResearchWorkflow?: ReturnType<typeof createReportResearchWorkflow>;
   /** Notes after the call; without it, finished recordings get no notes. */
   afterCallWorkflow?: ReturnType<typeof createAfterCallWorkflow>;
+  /** The daily look for notices that are due; without it, none are sent. */
+  dailyWorkflow?: ReturnType<typeof createDailyWorkflow>;
   /** Meters each company's model calls on its routes (monthly token cap). */
   meterFor?: (orgId: string) => ModelMeter;
 }
@@ -948,6 +951,7 @@ export function createMastra(handlers: Handlers, options: MastraOptions = {}): M
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
       ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),
       ...(options.afterCallWorkflow && { afterCall: options.afterCallWorkflow }),
+      ...(options.dailyWorkflow && { daily: options.dailyWorkflow }),
     },
     server: { port: options.port, host: options.host, apiPrefix: MASTRA_API_PREFIX, apiRoutes: routes },
   });
