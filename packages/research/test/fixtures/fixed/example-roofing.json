@@ -21,7 +21,7 @@
       "has_more": false,
       "results": [
         { "name": "Springfield Roofing Pros", "address": "40 Oak Ave, Springfield, IL 62701", "address_lines": ["40 Oak Ave", "Springfield, IL 62701"], "website": "https://springfieldroofingpros.example/", "feature_id": "0x1:0x2", "maps_url": "https://maps.firecrawl.dev/place/0x1%3A0x2", "name_match": "none", "rating": 4.9, "review_count": 300 },
-        { "name": "Example Roofing", "address": "1200 Main St, Springfield, IL 62704", "address_lines": ["1200 Main St", "Springfield, IL 62704"], "website": "http://example-roofing.com/", "phone": "(217) 555-0100", "categories": ["Roofing contractor"], "business_status": "operational", "feature_id": "0x8:0x9", "maps_url": "https://maps.firecrawl.dev/place/0x8%3A0x9", "name_match": "partial", "rating": 4.3, "review_count": 87, "opening_hours": [{ "date": "2026-12-14", "day": "Monday", "hours": ["7 AM–5 PM"] }, { "date": "2026-12-20", "day": "Sunday", "hours": [] }] }
+        { "name": "Example Roofing", "address": "1200 Main St, Springfield, IL 62704", "address_lines": ["1200 Main St", "Springfield, IL 62704"], "website": "http://example-roofing.com/", "phone": "(217) 555-0100", "categories": ["Roofing contractor"], "business_status": "operational", "feature_id": "0x8:0x9", "place_id": "ChIJours", "latitude": 39.78, "longitude": -89.65, "maps_url": "https://maps.firecrawl.dev/place/0x8%3A0x9", "name_match": "partial", "rating": 4.3, "review_count": 87, "opening_hours": [{ "date": "2026-12-14", "day": "Monday", "hours": ["7 AM–5 PM"] }, { "date": "2026-12-20", "day": "Sunday", "hours": [] }] }
       ]
     },
     "firecrawl-maps businesses/reviews": {

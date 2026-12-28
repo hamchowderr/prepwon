@@ -9,6 +9,7 @@
  * quoted from them can be checked word for word.
  */
 import { googleAds } from './google-ads.ts';
+import type { Place } from './map-pack.ts';
 import { checkSite, type Measured } from './site-check.ts';
 import type { Page, Sources } from './sources.ts';
 
@@ -29,6 +30,8 @@ export interface Gathered {
   name: string;
   /** "City, ST" from the Maps listing, or null when no listing was found. */
   location: string | null;
+  /** The Maps listing's ids and coordinates, when one was found. */
+  place?: Place;
   docs: Doc[];
   /** Facts measured in code, such as the link and speed checks, that no model fills in. */
   measured: Measured[];
@@ -106,6 +109,9 @@ interface Listing {
   rating?: number | null;
   review_count?: number | null;
   feature_id?: string;
+  place_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   maps_url?: string;
   business_status?: string;
   name_match?: string;
@@ -243,11 +249,13 @@ export async function gather(website: string, sources: Sources, options: GatherO
 
   // 2. The Maps listing, its reviews and its monthly rating trend.
   let location: string | null = null;
+  let place: Place | undefined;
   const found = await attempt('Maps listing', () => sources.run('firecrawl-maps', 'businesses/search', { query: name === domain ? domain : name, limit: 10 }));
   const listing = found ? pickListing(recordsOf(found) as Listing[], domain) : null;
   if (listing?.feature_id) {
     name = listing.name ?? name;
     location = listingLocation(listing);
+    place = { featureId: listing.feature_id, placeId: listing.place_id ?? null, latitude: listing.latitude ?? null, longitude: listing.longitude ?? null, location };
     const url = listing.maps_url ?? `https://www.google.com/maps/search/${encodeURIComponent(name)}`;
     docs.push({ kind: 'listing', url, title: `${name} on Maps`, text: listingText(listing) });
     const [reviews, trend] = await Promise.all([
@@ -298,5 +306,5 @@ export async function gather(website: string, sources: Sources, options: GatherO
   docs.push(...site.docs);
   checked.push(...site.checked);
 
-  return { website, domain, name, location, docs, measured: [...site.measured, ...ads.measured], checked, searches };
+  return { website, domain, name, location, ...(place && { place }), docs, measured: [...site.measured, ...ads.measured], checked, searches };
 }

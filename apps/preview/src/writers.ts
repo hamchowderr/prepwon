@@ -106,6 +106,9 @@ export function researchOf(b: Business): ReportResearch {
   const town = b.place.split(',')[0]!.toLowerCase();
   const ranked = b.services.slice(0, -1);
   const ranks = `${ranked.length} of ${b.services.length} services rank`;
+  const spot = (i: number) => 2 + ((nth + i * 6) % 24);
+  const mapLine = (i: number) => (spot(i) > 20 ? 'not in the top 20' : `position ${spot(i)}${spot(i) <= 3 ? ' (in the map pack)' : ''}`);
+  const packed = `In the map pack (the top 3 on Maps) for ${b.services.filter((_, i) => spot(i) <= 3).length} of ${b.services.length} services in ${b.place}. An estimate: Google changes the order by where the searcher stands`;
   const enrichments = {
     company_description: found(b.about, '/about', b.about),
     industry: found(b.industry, '/', b.about),
@@ -132,6 +135,11 @@ export function researchOf(b: Business): ReportResearch {
       [ranks, ...ranked.map((s, i) => `${s}: position ${4 + ((nth + i * 5) % 14)} for "${s.toLowerCase()} ${town}" (${site}/services)`), `${b.services.at(-1)}: no ranking found`],
       '/services',
       ranks,
+    ),
+    map_pack: found(
+      [packed, ...b.services.map((s, i) => `${s}: ${mapLine(i)}`)],
+      '/services',
+      packed,
     ),
     lead_tracking: found('Google Analytics on the site; no call or form tracking seen', '/', 'Google Analytics'),
     reviews_on_site: found('Three quotes on the home page', '/', 'What our customers say'),
