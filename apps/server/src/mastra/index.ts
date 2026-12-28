@@ -20,6 +20,7 @@ import { afterCallEvents } from '../aftercall/events.ts';
 import { createAfterCallWorkflow, runAfterCall } from '../aftercall/workflow.ts';
 import { endingTrials } from '../followup/trials.ts';
 import { createDailyWorkflow } from '../notices/daily.ts';
+import { nextOffers } from '../notices/next-offer.ts';
 import { quietDeals } from '../notices/quiet.ts';
 import { appNotifier } from '../notices/store.ts';
 import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels.ts';
@@ -171,7 +172,7 @@ export const mastra = createMastra(handlers, {
     // FluentCRM on the company's own site, or COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
     crmFor: crmFromEnv(process.env, control, config.authSecret),
   }),
-  dailyWorkflow: createDailyWorkflow({ control, notify: notifierFor(control), checks: [endingTrials, quietDeals(later)] }),
+  dailyWorkflow: createDailyWorkflow({ control, notify: notifierFor(control), checks: [endingTrials, quietDeals(later), nextOffers(later)] }),
   afterCallWorkflow: createAfterCallWorkflow({
     control,
     recall: recall ?? undefined,

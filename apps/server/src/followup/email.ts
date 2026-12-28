@@ -58,7 +58,7 @@ export interface FollowUpEmail {
 }
 
 /** Untrusted text, unable to close the tags it sits in. */
-export const fenced = (t: string) => t.replace(/<\/?(call|outcome|page|notes|last-email)\b[^>]*>?/gi, '');
+export const fenced = (t: string) => t.replace(/<\/?(call|outcome|page|notes|last-email|services)\b[^>]*>?/gi, '');
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 

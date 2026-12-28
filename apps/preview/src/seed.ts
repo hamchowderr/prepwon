@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { betaStore, contactStore, orgLibrary } from '@prepwon/db';
-import { type Closeness, type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { type Closeness, type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner, SERVICE_TEMPLATES } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
 import { lookStore } from '@prepwon/server/src/company/look.ts';
 import { followUpStore } from '@prepwon/server/src/followup/store.ts';
+import { nextOffers } from '@prepwon/server/src/notices/next-offer.ts';
 import { quietDeals } from '@prepwon/server/src/notices/quiet.ts';
 import { noticeStore } from '@prepwon/server/src/notices/store.ts';
 import { findInPractice } from '@prepwon/server/src/practice/review.ts';
@@ -59,6 +60,8 @@ type Past = {
   deal?: { stage: 'open' | 'won' | 'lost'; reason?: string; next?: [step: string, inDays: number]; value?: number; monthly?: number };
   /** What happened to the page sent after the call. */
   page?: 'published' | 'opened' | 'accepted';
+  /** The one service they accepted on the page, by its template. All of them when left out. */
+  bought?: string;
   notes?: 'none' | 'failed' | 'typed';
 };
 
@@ -72,7 +75,7 @@ const PAST: Past[] = [
   { business: BUSINESSES[13]!, daysAgo: 20, deal: { stage: 'lost', reason: 'Went with a cousin who builds websites' }, notes: 'none' },
   { business: BUSINESSES[14]!, daysAgo: 27, deal: { stage: 'won', reason: 'The usual numbers matched theirs', value: 3400, monthly: 270 } },
   { business: BUSINESSES[15]!, daysAgo: 41, deal: { stage: 'lost', reason: 'No budget until next year' }, notes: 'failed' },
-  { business: BUSINESSES[3]!, daysAgo: 48, deal: { stage: 'won', reason: 'Asked for one more property to be added', value: 4800, monthly: 600 } },
+  { business: BUSINESSES[3]!, daysAgo: 48, page: 'accepted', bought: 'admin-automation' },
 ];
 
 const PRACTICE: { industry: PracticeIndustry; hoursAgo: number; mate?: boolean; result?: 'failed' | 'short'; leaveOut?: number }[] = [
@@ -197,7 +200,14 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       await pages.publish(bookingId);
       await pages.setPay(bookingId, { url: api.connectUrl('Stripe Checkout', '/'), source: 'rep', linkId: null, amount: null, monthly: null });
       if (p.page !== 'published') await pages.opened(bookingId);
-      if (p.page === 'accepted') await pages.accept(bookingId, b.person);
+      if (p.page === 'accepted') {
+        const kept = SERVICE_TEMPLATES.find((t) => t.id === p.bought)?.name;
+        await pages.accept(bookingId, b.person, kept ? services.filter((s) => s.name === kept).map((s) => s.id) : undefined);
+        // They accepted a few days after the call.
+        const at = new Date(start + 3 * DAY).toISOString();
+        await run('UPDATE follow_ups SET published_at = ?, accepted_at = ? WHERE booking_id = ?', [ended, at, bookingId]);
+        await run('UPDATE deals SET created_at = ?, updated_at = ? WHERE booking_id = ?', [at, at, bookingId]);
+      }
     }
     if (p.deal) {
       const { stage, reason, next, value, monthly } = p.deal;
@@ -211,10 +221,11 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
     }
   }
 
-  // One deal's next step has passed: the daily check finds it, as it does on the live app.
+  // One deal's next step has passed, and one client is ready for more: the daily checks find them, as they do on the live app.
   const now = new Date();
   const later = { control, files: api.files, emailAgent: laterEmailWriter, secret: api.authSecret, appUrl: api.publicUrl };
-  for (const due of await quietDeals(later)({ db, orgId, now, today: new Date(now.getTime() - 8 * 3_600_000).toISOString().slice(0, 10) })) {
+  const today = new Date(now.getTime() - 8 * 3_600_000).toISOString().slice(0, 10);
+  for (const due of (await Promise.all([quietDeals(later), nextOffers(later)].map((check) => check({ db, orgId, now, today })))).flat()) {
     await due.prepare?.();
     await noticeStore(control).add(orgId, due);
   }

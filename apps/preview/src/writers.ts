@@ -93,6 +93,11 @@ export const emailWriter = writer((prompt) => {
 
 export const laterEmailWriter = writer((prompt) => {
   const b = about(prompt);
+  const offered = [...(prompt.split('<services>')[1] ?? '').matchAll(/^(\d+) ([^:]+):/gm)].map((m) => ({ service: Number(m[1]), name: m[2]! }));
+  if (offered.length) {
+    const next = offered.find((s) => s.name === 'Speed to Lead') ?? offered[0]!;
+    return { service: next.service, subject: 'The other thing from our first call', body: `Hi ${first(b)},\n\nOn our first call I asked what happens when someone fills in your form. You said: "${b.problems[1]!.answer}" We have not worked on that yet.\n\n${next.name} is what I would use for it. Do you want to look at it together next week?` };
+  }
   const p = b.problems[1]!;
   return { subject: `One thing you said, ${first(b)}`, body: `Hi ${first(b)},\n\nI keep coming back to something you said on our call: "${p.answer.replace(/\.$/, '')}." We never settled who takes care of it.\n\nWould you walk me through the last time it happened?` };
 });

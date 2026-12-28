@@ -15,7 +15,7 @@ import { ReportView } from "@/components/app/report-view";
 import { CallWordsForm } from "@/components/app/call-words-form";
 import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
-import { dealFor, quietEmailFor } from "@/lib/server/deals";
+import { dealFor, laterEmailFor } from "@/lib/server/deals";
 import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
@@ -53,7 +53,7 @@ export default async function BookingReportPage({
   const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
-  const [notes, open, quiet] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), quietEmailFor(db, bookingId)]);
+  const [notes, open, later] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), laterEmailFor(db, bookingId)]);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
   const orgServices = await orgLibrary(db).services();
@@ -71,7 +71,7 @@ export default async function BookingReportPage({
         title="Call Outcome"
         aside={deal && <Chip tone={deal.stage === "won" ? "good" : deal.stage === "lost" ? "warn" : "accent"}>{STAGE_NAMES[deal.stage]}</Chip>}
       />
-      {quiet && <LaterEmailCard draft={quiet} />}
+      {later && <LaterEmailCard draft={later} />}
       <OutcomeForm bookingId={bookingId} deal={deal} />
     </Panel>
   );

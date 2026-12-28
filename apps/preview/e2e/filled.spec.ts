@@ -107,27 +107,34 @@ test('the Calls page fits the window at any text size', async ({ page }) => {
   }
 });
 
-for (const width of [1440, 390, 360])
-  test(`a deal gone quiet opens from the bell with its email (${width})`, async ({ page }) => {
-    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
-    await open(page);
-    await page.getByRole('button', { name: /notice/i }).first().click();
-    await page.getByText('Verde Hair Studio has gone quiet.').click();
-    await page.waitForURL(/\/app\/report\//);
-    await expect(page.getByText('This Deal Has Gone Quiet')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Real Call Review' }).or(page.getByRole('heading', { name: 'Call Outcome' })).first()).toBeVisible();
-    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await fits();
-    if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
-    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/quiet-card-${width}.png`, animations: 'disabled' });
-    await page.getByRole('button', { name: /Read The New Email/ }).click();
-    const panel = page.getByRole('dialog', { name: 'New Email' });
-    await panel.getByLabel('Subject').fill('About that empty chair');
-    await expect(panel.getByRole('textbox', { name: 'Email' })).toHaveValue(/We do not have a list to call/);
-    await expect(panel.getByRole('link', { name: 'Open In Email' })).toHaveAttribute('href', /^mailto:.+subject=About%20that%20empty%20chair&body=Hi%20Camila/);
-    await fits();
-    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/quiet-email-${width}.png`, animations: 'disabled' });
-  });
+const LATER = [
+  { what: 'a deal gone quiet', shot: 'quiet', notice: 'Verde Hair Studio has gone quiet.', card: 'This Deal Has Gone Quiet', body: /We do not have a list to call/, to: 'Camila' },
+  { what: 'a client ready for more', shot: 'next', notice: 'Oakline Property Management may be ready for one more service.', card: 'Next Offer: Speed to Lead', body: /Me, when I get to it/, to: 'Helen' },
+];
+for (const { what, shot, notice, card, body, to } of LATER)
+  for (const width of [1440, 390, 360])
+    test(`${what} opens from the bell with its email (${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await open(page);
+      await page.getByRole('button', { name: /^Notices/ }).first().click();
+      await page.getByText(notice).click();
+      await page.waitForURL(/\/app\/report\//);
+      await expect(page.getByText(card)).toBeVisible();
+      const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await fits();
+      const picture = async (name: string) => {
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${shot}-${name}-${width}.png`, animations: 'disabled' });
+      };
+      await picture('card');
+      if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+      await page.getByRole('button', { name: /Read The New Email/ }).click();
+      const panel = page.getByRole('dialog', { name: 'New Email' });
+      await panel.getByLabel('Subject').fill('One more thing');
+      await expect(panel.getByRole('textbox', { name: 'Email' })).toHaveValue(body);
+      await expect(panel.getByRole('link', { name: 'Open In Email' })).toHaveAttribute('href', new RegExp(`^mailto:.+subject=One%20more%20thing&body=Hi%20${to}`));
+      await fits();
+      await picture('email');
+    });
 
 test('a practice call runs to its review', async ({ page }) => {
   test.slow();

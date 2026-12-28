@@ -13,7 +13,7 @@ export function LaterEmailCard({ draft }: { draft: LaterEmail }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="mx-4 mb-3 flex cursor-pointer flex-col rounded-pw-8 border-0 bg-pw-hl px-3 py-2 text-left text-sm text-pw-ink hover:opacity-90 sm:mx-5">
-        <span className="font-bold">This Deal Has Gone Quiet</span>
+        <span className="font-bold">{draft.offer ? `Next Offer: ${draft.offer}` : "This Deal Has Gone Quiet"}</span>
         <span className="flex items-center gap-1 font-semibold text-pw-accent">
           Read The New Email <ChevronRight aria-hidden="true" className="size-4" />
         </span>
