@@ -52,8 +52,8 @@ const all: ProposedBlocks = {
   ],
   people: [{ role: 'office', scene: 'pile', who: 'Front Desk', quote: 'my front desk spends the day on phone tag', stops: 'Phone tag', starts: 'One short list' }],
   leftOut: [
-    { name: 'An AI On Your Phones', why: 'Your desk already does this well.', putsOff: null, quote: 'No robots on my phones' },
-    { name: 'More Ads', why: 'Keep the people you have first.', putsOff: 0, quote: null },
+    { name: 'An AI On Your Phones', why: 'Your desk already does this well.', picture: 'assistant', putsOff: null, quote: 'No robots on my phones' },
+    { name: 'More Ads', why: 'Keep the people you have first.', picture: 'ads', putsOff: 0, quote: null },
   ],
   questions: [{ question: 'Will this work with our system?', answer: null, quote: null, open: 0 }],
   steps: [{ next: 0, title: 'We check your booking system', detail: 'Half an hour, together.' }],
@@ -71,6 +71,7 @@ describe('checkBlocks', () => {
     expect(b.compare![0]!.source).toContain('https://henryscheinone.com/')
     expect(b.people).toHaveLength(1)
     expect(b.leftOut!.map((x) => x.source)).toEqual(['Call 15:00: “No robots on my phones”', 'What puts owners in this industry off: Being sold to'])
+    expect(b.leftOut!.map((x) => x.picture)).toEqual(['assistant', 'ads'])
     expect(b.questions).toEqual([{ question: 'Will this work with our system?', answer: null, source: 'Left open in the call notes: Does online booking work with their system?' }])
     expect(b.steps).toMatchObject([{ when: 'Thursday', title: 'We check your booking system' }])
     expect(blockSources(b).map((s) => s.key)).toEqual(['goal', 'capacity', 'leak', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'])
@@ -122,7 +123,7 @@ describe('checkBlocks', () => {
 
   it('never leaves out a service that is on the page, and drops amounts from the words', () => {
     const b = checkBlocks(
-      { ...all, leftOut: [{ name: 'rebooking reminders', why: 'No.', putsOff: 0, quote: null }, { name: 'More Ads', why: 'Not yet. It costs $4,000 a month.', putsOff: 0, quote: null }] },
+      { ...all, leftOut: [{ name: 'rebooking reminders', why: 'No.', picture: 'other', putsOff: 0, quote: null }, { name: 'More Ads', why: 'Not yet. It costs $4,000 a month.', picture: 'ads', putsOff: 0, quote: null }] },
       evidence(),
     )
     expect(b.leftOut).toMatchObject([{ name: 'More Ads', why: 'Not yet.' }])

@@ -67,6 +67,12 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await p.getByRole("tab", { name: "With This Plan" }).click();
   await expect(p.getByText("Needs a real call")).toBeVisible();
 
+  // Each thing left out is shown as what it is.
+  const leftOut = p.locator("section").filter({ has: p.getByRole("heading", { name: "What We Left Out" }) });
+  await expect(leftOut.locator('[data-picture="ads"] + div')).toContainText("More Ads");
+  await expect(leftOut.locator('[data-picture="phone"] + div')).toContainText("A New Phone System");
+  if (process.env.SHOTS_DIR) await leftOut.screenshot({ path: `${process.env.SHOTS_DIR}/plan-left-out.png` });
+
   // Nothing says where a part came from.
   expect(await p.content()).not.toMatch(/Call \d\d:\d\d|call notes|puts owners/);
 
