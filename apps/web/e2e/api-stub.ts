@@ -192,10 +192,14 @@ const REPLAY: Step[] = [
   },
 ];
 
+/** The trial of the Voice Agent; `seedPastCall` gives the company the same one when asked. */
+export const STUB_TRIAL = { price: 200, days: 14, works: "It answers nine calls in ten", after: "Keep it at the full price, or we switch it off" };
+
 const STUB_SERVICES = [
   { id: "sv1", name: "Missed-Call Text Back", price: 1500, monthly: 197, does: "Every caller you miss gets a text with your booking link within a minute.", runningNote: "Texts, billed to you by the phone company", runningLimit: 40 },
   { id: "sv2", name: "Review Requests", price: 900, does: "A review request goes out the evening a job is done." },
   { id: "sv3", name: "Online Booking", price: null, does: "Visitors pick an open time without waiting for a call back." },
+  { id: "sv4", name: "Voice Agent", price: 3000, monthly: 600, does: "Answers the calls you cannot take.", trial: STUB_TRIAL },
 ];
 
 const STUB_FOUND = [
@@ -764,6 +768,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           intro: string;
           sections: { kind: SectionKind; body: string }[];
           serviceIds: string[];
+          trialIds?: string[];
           payUrl?: string;
           hidden?: BlockKey[];
           email?: { subject: string; body: string };
@@ -776,7 +781,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           headline: edit.headline,
           intro: edit.intro,
           sections: edit.sections.map((x) => ({ ...x, heading: SECTION_HEADINGS[x.kind] })),
-          ...priceLines(edit.serviceIds, STUB_SERVICES),
+          monthly: undefined,
+          ...priceLines(edit.serviceIds, STUB_SERVICES, { trialIds: edit.trialIds }),
           hidden: edit.hidden,
         };
         if (edit.email && f.email) f.email = { ...f.email, ...edit.email };

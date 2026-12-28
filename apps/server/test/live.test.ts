@@ -50,7 +50,7 @@ const RECORDING = [
 
 /** The org's roofing playbook and two priced services; the third has no price, so it is no offer. */
 const playbookWith = (...extra: ServiceOption[]): FindPlaybook => async (_orgId, industry) => ({
-  playbook: industry === 'Roofing' ? { name: 'Roofing', values: { leads: 600, conv: 0.25, tx: 1, sale: 9000, margin: 0.3 }, source: 'Usual figures' } : null,
+  playbook: industry === 'Roofing' ? { name: 'Roofing', values: { leads: 600, conv: 0.25, tx: 1, sale: 9000, margin: 0.3 } } : null,
   services: [
     { id: 'sv1', name: 'Missed-Call Text Back', lever: 'conv', price: 3000 },
     { id: 'sv2', name: 'Review Requests', lever: 'leads', price: 1500 },
@@ -113,7 +113,7 @@ describe('live call replay', () => {
     const t = await setup({
       findPlaybook: async (_orgId, _industry, kind) => {
         kinds.push(kind);
-        return { playbook: { name: 'Roofing', values: { leads: null, conv: 0.4, tx: 1, sale: 17631, margin: null }, source: 'Published figures' }, services: [] };
+        return { playbook: { name: 'Roofing', values: { leads: null, conv: 0.4, tx: 1, sale: 17631, margin: null } }, services: [] };
       },
     });
     const db = await t.server.control.openOrgDb(t.org.id);
@@ -126,7 +126,7 @@ describe('live call replay', () => {
 
   it('estimates past customers from the years the report found, and shows none when it found no start year', async () => {
     const t = await setup({
-      findPlaybook: async () => ({ playbook: { name: 'Roofing', values: { leads: 600, conv: 0.2, tx: 1, sale: 9000, margin: 0.3 }, source: 'Published figures' }, services: [] }),
+      findPlaybook: async () => ({ playbook: { name: 'Roofing', values: { leads: 600, conv: 0.2, tx: 1, sale: 9000, margin: 0.3 } }, services: [] }),
     });
     expect((await t.view(t.rep)).body.pastCustomers).toBeNull();
     const db = await t.server.control.openOrgDb(t.org.id);
@@ -308,6 +308,22 @@ describe('live call replay', () => {
     });
     const offers = (await t.view(t.rep)).body.offers.filter((o: { offer: { id: string } }) => o.offer.id.startsWith('m'));
     expect(offers.map((o: { offer: { name: string; monthly: number }; paybackDays: number | null }) => [o.offer.name, o.offer.monthly, o.paybackDays])).toEqual([['Voice Agent', 497, null]]);
+  });
+
+  it('ranks a fix by what its stage wins back, not by its price', async () => {
+    const t = await setup({
+      findPlaybook: async () => ({
+        playbook: { name: 'Roofing', templateId: 'roofing', kind: null, values: { leads: 600, conv: 0.25, tx: 1, sale: 9000, margin: 0.3 } },
+        services: [
+          { id: 'reviews', name: 'Review Requests', lever: 'leads', stage: 'enquiries', price: 100 },
+          { id: 'speed', name: 'Speed to Lead', lever: 'conv', stage: 'reached', price: 9000 },
+        ],
+      }),
+    });
+    const { offers } = (await t.view(t.rep)).body;
+    expect(offers.map((o: { offer: { id: string } }) => o.offer.id)).toEqual(['speed', 'reviews']);
+    // Published for roofing: 56% get an answer, so 264 of 600 do not, and a fifth of them can be won back.
+    expect(offers[0].value).toBeCloseTo(264 * 0.2 * (0.25 / 0.56) * 9000 * 0.3);
   });
 
   it('values a rebooking fix on the customers they already have', async () => {
