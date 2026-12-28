@@ -64,7 +64,8 @@ import { checklistAgent } from './report/checklist.ts';
 import { problemsAgent } from './report/problems.ts';
 import { createReportResearchWorkflow } from './report/research.ts';
 import type { createBookingWorkflow } from './report/workflow.ts';
-import { saveTypedNotes, typedNotesInput } from './aftercall/typed.ts';
+import { type CallAudioDeps, type CallAudioHandlers, createCallAudioHandlers } from './aftercall/audio.ts';
+import { readGivenCall, saveGivenCall } from './aftercall/given.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
 import { siteUrl } from './site.ts';
 import type { UsageMeter } from './usage/caps.ts';
@@ -118,6 +119,8 @@ export interface ServerDeps {
   /** Practice calls through LiveKit. Without it, those routes answer 503. */
   /** Where real calls' recordings are played from and deleted. */
   recordings?: CallRecordingDeps['recordings'];
+  /** Turns an audio file of a call into words. Without it, only a pasted transcript can be added. */
+  transcribe?: CallAudioDeps['transcribe'];
   practice?: PracticeConfig | null;
   /** Records practice calls. */
   practiceAudio?: PracticeAudio | null;
@@ -129,7 +132,7 @@ export interface ServerDeps {
   usage?: UsageMeter;
 }
 
-export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers, CallRecordingHandlers, AuditHandlers {
+export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandlers, CallReviewHandlers, CallRecordingHandlers, CallAudioHandlers, AuditHandlers {
   /** Better Auth's handler for everything under /api/auth. */
   auth(request: Request): Promise<Response>;
   /** The org's playbooks, services and the shared library, for signed-in members. */
@@ -159,7 +162,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   noticeWebhook(request: Request, platform: 'teams' | 'telegram'): Promise<Response>;
   /** Runs a booking's report again, for a rep whose report has gaps. Answers 202 and works in the background. */
   rerunReport(request: Request, orgId: string, bookingId: string): Promise<Response>;
-  /** Takes what the rep typed about a call with no recording. Answers 202 and writes the notes and the page in the background. */
+  /** Takes what the rep typed about a call with no recording, or its transcript. Answers 202 and writes the notes and the page in the background. */
   typedNotes(request: Request, orgId: string, bookingId: string): Promise<Response>;
   /** Adds a meeting bot to a call that has none. */
   addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
@@ -250,6 +253,7 @@ export function createHandlers({
   practiceAudio,
   practiceReader,
   callReader,
+  transcribe,
   usage,
 }: ServerDeps): Handlers {
   const research = draftCompany && companyResearch(control.client, draftCompany);
@@ -299,6 +303,7 @@ export function createHandlers({
     ...createAuditHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), secret: screenSecret ?? '', appUrl: appUrl ?? publicUrl ?? '' }),
     // Reps start their own practice calls, so members may write there.
     ...createCallRecordingHandlers({ control, access, recordings }),
+    ...createCallAudioHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), transcribe, usage }),
     ...createCallReviewHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), usage, reader: callReader ?? callReviewAgent }),
     ...createPracticeHandlers({ control, access: (request, orgId) => access(request, orgId, { memberWrites: true }), practice, audio: practiceAudio, usage, reader: practiceReader ?? practiceReviewAgent }),
     auth: (request) => auth.handler(request),
@@ -600,14 +605,14 @@ export function createHandlers({
       if ('error' in a) return a.error;
       if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       if (!startAfterCall) return json({ error: 'unavailable', message: 'Call notes are not set up on this server' }, 503);
-      const parsed = typedNotesInput.safeParse(await readJson(request));
-      if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Write what was said on the call first' }, 400);
+      const call = readGivenCall(await readJson(request));
+      if ('error' in call) return json({ error: 'invalid', message: call.error }, 400);
       const db = await control.openOrgDb(orgId);
       if (!(await db.execute({ sql: 'SELECT 1 FROM bookings WHERE id = ?', args: [bookingId] })).rows[0]) return json({ error: 'not_found' }, 404);
-      const callId = await saveTypedNotes(db, { bookingId, userId: a.userId, text: parsed.data.text });
+      const callId = await saveGivenCall(db, { bookingId, userId: a.userId, call });
       if (!callId) return json({ error: 'exists', message: 'This call already has notes' }, 409);
       startAfterCall(orgId, callId).catch((error: unknown) => {
-        console.error(`[AFTER-CALL] typed notes failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(`[AFTER-CALL] given notes failed for ${bookingId}: ${error instanceof Error ? error.message : String(error)}`);
       });
       return json({ status: 'writing' }, 202);
     },
@@ -882,6 +887,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     ...(['slack', 'discord'] as const).map((platform) =>
       registerApiRoute(noticeFinishPath(platform), { method: 'POST', ...open, handler: (c) => handlers.noticeFinish(c.req.raw, platform) }),
     ),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/audio', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.callAudio(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
   ]);
 }
 

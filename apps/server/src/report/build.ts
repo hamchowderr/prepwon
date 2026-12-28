@@ -1,4 +1,4 @@
-import { BASE_INFO, betterVersion, LEVER_INFO, LEVERS, type Lever, liftGain, likelyPushbacks, NUMBER_KEYS, NUMBER_QUESTIONS, type NumberKey, type Problem, publishedValues, hasFive, type IndustryMatch, pastCustomers, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever, WHO_ELSE } from '@prepwon/domain';
+import { betterVersion, funnelNumbersFor, type IndustryMatch, type Lever, likelyPushbacks, type NumberKey, pastCustomers, pickQuestions, type Problem, publishedValues, type Report, type ReportFact, type ServiceOption, STAGE_INFO, stageFor, stageOfProblems, type UsualValues, weakestStage, WHO_ELSE, WORK_STAGES, worksheet } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -9,6 +9,9 @@ import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
  */
 export interface Playbook {
   name: string;
+  /** The library industry it was copied from, and the kind of business within it, by id. Null for the org's own. */
+  templateId?: string | null;
+  kind?: string | null;
   /** A null number is one nobody publishes. */
   values: UsualValues;
   /** The page each number was published on. A lever without one is an estimate, a count, or the org's own number. */
@@ -19,8 +22,6 @@ export interface Playbook {
   askFirst?: string | null;
   /** Each lever's usual lift from a fix, as a fraction. Missing levers use 0.1. */
   lifts?: Partial<Record<Lever, number>>;
-  /** Where the numbers came from. */
-  source: string;
 }
 
 /**
@@ -48,7 +49,7 @@ const text = (v: EnrichmentResult['value'] | undefined) => (v === undefined ? nu
 /** What a service costs to begin: nothing when it is only monthly, last when it has no price. */
 const startsAt = (s: ServiceOption) => s.price ?? (s.monthly == null ? Infinity : 0);
 
-/** Builds the report in code: the research's facts, the checked problems, and the formula's focus. */
+/** Builds the report in code: the research's facts, the checked problems, where to look first, and the numbers to confirm. */
 export function buildReport({ prospect, research, problems, playbook, services = [], industry = null, notes }: ReportInput): Report {
   const enrichments = research?.enrichments ?? {};
   const facts: ReportFact[] = REPORT_CHECKLIST.flatMap((f) => {
@@ -66,7 +67,6 @@ export function buildReport({ prospect, research, problems, playbook, services =
   if (!prospect.website) openQuestions.unshift({ field: 'website', label: 'Website', question: 'What is the address of your business website?', checked: null });
 
   const usual = playbook && publishedValues(playbook.values);
-  const values = usual && hasFive(usual) ? usual : null;
   const years = research?.yearsInBusiness ?? null;
   // How many people a win-back could reach, beside the years it rests on.
   const perYear = (usual?.leads ?? 0) * (usual?.conv ?? 0);
@@ -76,20 +76,17 @@ export function buildReport({ prospect, research, problems, playbook, services =
     const n = (x: number) => Math.round(x).toLocaleString('en-US');
     age.value = [...[age.value].flat().map(String), `Estimate: about ${n(past.low)} to ${n(past.high)} past customers, from ${years} ${years === 1 ? 'year' : 'years'} and up to ${n(perYear)} customers a year in your ${playbook!.name} playbook`];
   }
-  // The formula multiplies the five, so an unpublished one changes the size of every gain but not which is largest.
-  const focusLever = usual ? weakestLever({ leads: 1, conv: 1, tx: 1, sale: 1, margin: 1, ...usual }, playbook.lifts) : null;
-  const focus =
-    playbook && focusLever
-      ? {
-          lever: focusLever,
-          name: LEVER_INFO[focusLever].name,
-          gain: values && Math.round(liftGain(values, focusLever, playbook.lifts?.[focusLever] ?? 0.1)),
-          playbook: playbook.name,
-          source: playbook.source,
-        }
-      : null;
-  const order = (p: Problem) => (p.lever === focusLever ? -1 : LEVERS.indexOf(p.lever));
 
+  // The org's own playbook has no library numbers behind it; without one, the industry's are used.
+  const library = playbook ? { playbookId: playbook.templateId ?? null, kind: playbook.kind ?? null } : { playbookId: industry?.id ?? null, kind: industry?.kind ?? null };
+  const numbers = library.playbookId === null ? null : funnelNumbersFor(library.playbookId, library.kind);
+  const pointed = stageOfProblems(problems);
+  const stage = pointed ?? (numbers && weakestStage(numbers));
+  const focus: Report['focus'] = stage && { lever: STAGE_INFO[stage].levers[0], stage, name: STAGE_INFO[stage].name, from: pointed ? 'problems' : 'usual', playbook: playbook?.name ?? null };
+  const order = (p: Problem) => {
+    const at = stageFor(p.lever, p.stage);
+    return at === stage ? -1 : at ? WORK_STAGES.indexOf(at) : WORK_STAGES.length;
+  };
   const sorted = [...problems].sort((a, b) => order(a) - order(b));
 
   const company = research?.company;
@@ -112,16 +109,12 @@ export function buildReport({ prospect, research, problems, playbook, services =
     askFirst: playbook?.askFirst ?? null,
     whoElse: { ask: WHO_ELSE.ask, why: WHO_ELSE.why },
     pushbacks: likelyPushbacks(facts, industry?.talk.putsOff),
-    better: betterVersion({ business: company?.companyName || company?.domain || null, problems: sorted, lever: focusLever, services }),
+    better: betterVersion({ business: company?.companyName || company?.domain || null, problems: sorted, lever: focus?.lever ?? null, services }),
     ...(industry && { questions: pickQuestions(industry, sorted), talk: { words: industry.talk.words, putsOff: industry.talk.putsOff } }),
-    fixes: focusLever
-      ? services.filter((x) => x.lever === focusLever).sort((a, b) => startsAt(a) - startsAt(b) || a.name.localeCompare(b.name))
+    fixes: stage
+      ? services.filter((x) => STAGE_INFO[stage].levers.includes(x.lever)).sort((a, b) => startsAt(a) - startsAt(b) || a.name.localeCompare(b.name))
       : [],
-    numbersToAsk: NUMBER_KEYS.map((lever) => {
-      const value = usual?.[lever] ?? null;
-      const page = value === null ? null : playbook?.sources?.[lever];
-      return { lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], ...(playbook?.variant && { usual: value, ...(page && { usualSource: page }) }) };
-    }),
+    worksheet: worksheet({ ...library, ...(playbook && { values: playbook.values, sources: playbook.sources }), facts }),
     notes,
   };
 }

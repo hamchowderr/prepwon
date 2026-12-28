@@ -9,6 +9,7 @@
 import type { CallState } from './call.ts'
 import { wasSaid } from './capacity.ts'
 import { type Comparison, type Standing, standing } from './comparisons.ts'
+import { ACTIVE_DAYS, type ContactCounts, QUIET_DAYS } from './contact-list.ts'
 import type { PricedService } from './followup.ts'
 import { money, percent } from './format.ts'
 import { RECOVERY } from './funnel.ts'
@@ -58,6 +59,8 @@ export type AuditInputs = {
   /** The share of enquiries that become customers, and the average sale, when the owner gave them. */
   rate: number | null
   sale: number | null
+  /** What was counted in the owner's contact export. The file itself is never kept. */
+  contacts: ContactCounts | null
   /** The service to start with, and the finding it fixes. Null picks for the rep. */
   serviceId: string | null
   leakId: string | null
@@ -65,7 +68,7 @@ export type AuditInputs = {
   removed: string[]
 }
 
-export const NO_AUDIT_INPUTS: AuditInputs = { phone: null, quiet: null, rate: null, sale: null, serviceId: null, leakId: null, removed: [] }
+export const NO_AUDIT_INPUTS: AuditInputs = { phone: null, quiet: null, rate: null, sale: null, contacts: null, serviceId: null, leakId: null, removed: [] }
 
 /** Why the rep's numbers cannot be used as they are, or null when they can. */
 export function auditInputProblem({ phone }: AuditInputs): string | null {
@@ -146,6 +149,8 @@ export type AuditPage = {
   /** Null without a phone log that has every call and the missed ones. */
   calls: AuditCalls | null
   compare: AuditComparison[]
+  /** Who is in the owner's contact list. Left out without one. */
+  list?: Pick<ContactCounts, 'people' | 'stages' | 'services'>
   findings: AuditFinding[]
   notChecked: { name: string; looked: string }[]
   fix: AuditFix | null
@@ -185,9 +190,9 @@ export function auditEvidence(report: Report | null, call: CallState | null): Au
   const playbook = matchPlaybook(report?.industry ?? null, PLAYBOOK_TEMPLATES)
   const usual = (key: 'conv' | 'sale'): UsualNumber | null => {
     // The kind of business the report found has its own numbers; the industry's are for when it found none.
-    const asked = report?.variant ? report.numbersToAsk?.find((n) => n.lever === key) : null
-    const value = report?.variant ? asked?.usual : playbook?.values[key]
-    const source = report?.variant ? asked?.usualSource : playbook?.sources[key]
+    const kind = report?.variant ? playbook?.variants?.find((v) => v.name === report.variant) : playbook
+    const value = kind?.values[key]
+    const source = kind?.sources[key]
     return positive(value) && source ? { value, source } : null
   }
   const gap = call?.gap
@@ -430,6 +435,23 @@ function ownerCounts(e: AuditEvidence, inputs: AuditInputs): AuditFinding[] {
   return out
 }
 
+/** What the owner's contact list shows, as counts. A check its columns cannot answer is listed as not checked. */
+function contactFindings(c: ContactCounts | null): Checked {
+  if (!c) return { findings: [], notChecked: [] }
+  const out: Checked = { findings: [], notChecked: [] }
+  const add = (id: string, n: number | null, title: string, detail: string, column: string, leak = false) => {
+    if (n === null) out.notChecked.push({ name: title, looked: `Your contact list has no ${column}.` })
+    else out.findings.push(finding({ id, stage: 'book', label: 'confirmed', title, detail, quote: null, source: { name: `Your contact list, ${count(c.people)} ${c.people === 1 ? 'person' : 'people'}`, url: null }, leak: leak && n > 0 }))
+  }
+  const some = (n: number | null, one: string, many: string) => (n ? `${count(n)} ${n === 1 ? one : many}` : `Nobody ${one.replace(/^\S+ /, '')}`)
+  add('old-leads', c.oldLeads, 'Old Leads Nobody Went Back To', `${some(c.oldLeads, 'person asked', 'people asked')} over ${QUIET_DAYS} days ago, never bought and got no contact in the last ${QUIET_DAYS} days.`, 'dates for when people were added and last contacted', true)
+  add('past-customers', c.pastQuiet, 'Past Customers Nobody Asked Back', `${some(c.pastQuiet, 'person stopped', 'people stopped')} being a customer and got no contact in the last ${QUIET_DAYS} days.`, 'date for when people were last contacted', true)
+  add('mixed-tags', c.conflicts, 'Tags That Disagree', `${some(c.conflicts, 'person has', 'people have')} tags that disagree with each other or with what they bought. ${count(c.loneTags ?? 0)} ${c.loneTags === 1 ? 'tag is' : 'tags are'} on one person only.`, 'tags')
+  add('duplicates', c.duplicates, 'The Same Person Twice', `${count(c.duplicates ?? 0)} ${c.duplicates === 1 ? 'record repeats' : 'records repeat'} someone already in the list.`, 'email or phone')
+  add('emailed-no-signup', c.emailedNoSignup, 'Emailed Without Signing Up', `${some(c.emailedNoSignup, 'person was', 'people were')} emailed although your list says they did not sign up.`, 'record of both emails sent and who signed up')
+  return out
+}
+
 /** Where the research looked, as a sentence. A list of places on its own would read as an answer. */
 function lookedText(looked: string): string {
   const text = `${looked.replace(/\.$/, '')}.`
@@ -459,14 +481,23 @@ export function auditFindings(e: AuditEvidence, inputs: AuditInputs): Checked {
       leak: true,
     }))
   const told = e.told ? [finding({ id: 'told', stage: stageOf(e.told.lever, e.told.quote), label: 'confirmed', title: 'What You Told Us', detail: `“${e.told.quote}”`, quote: null, source: { name: 'You, on our call', url: null }, leak: true })] : []
-  const all = [...counts, ...told, ...checks.flatMap((c) => c.findings), ...problems]
+  const list = contactFindings(inputs.contacts)
+  const all = [...counts, ...told, ...list.findings, ...checks.flatMap((c) => c.findings), ...problems]
   const seen = new Set<string>()
   const once = all.filter((f) => !seen.has(f.id) && seen.add(f.id))
   const order = (f: AuditFinding) => (f.leak ? 0 : f.label === 'ask' ? 1 : 2)
   return {
     findings: AUDIT_STAGES.flatMap((stage) => once.filter((f) => f.stage === stage).sort((a, b) => order(a) - order(b))),
-    notChecked: checks.flatMap((c) => c.notChecked),
+    notChecked: [...checks.flatMap((c) => c.notChecked), ...list.notChecked],
   }
+}
+
+/** What each group in the list means, for a page that shows them. */
+export const PEOPLE_MEANS: Record<keyof ContactCounts['stages'], { name: string; means: string }> = {
+  interested: { name: 'Interested', means: 'Asked, and has not bought.' },
+  active: { name: 'Active', means: `Bought in the last ${Math.round(ACTIVE_DAYS / 30.4)} months, or is tagged as active.` },
+  past: { name: 'Past', means: 'Bought before that, or is tagged as past.' },
+  unsorted: { name: 'Unsorted', means: 'The list does not say, or says two things.' },
 }
 
 /** The library services that fix a leak, best first. */
@@ -475,6 +506,8 @@ const FIXED_BY: Record<string, string[]> = {
   'slow-replies': ['speed-to-lead', 'voice-agent'],
   'quiet-quotes': ['quote-follow-up'],
   'broken-links': ['online-booking'],
+  'old-leads': ['reactivation'],
+  'past-customers': ['reactivation', 'rebooking'],
 }
 
 export const hasPrice = (s: Pick<PricedService, 'price' | 'monthly'>) => s.price !== null || s.monthly != null
@@ -520,5 +553,7 @@ export function auditPage(e: AuditEvidence, inputs: AuditInputs, about: { from: 
   const { findings, notChecked } = auditFindings(e, inputs)
   const kept = findings.filter((f) => !inputs.removed.includes(f.id))
   const calls = kept.some((f) => f.id === 'missed-calls') ? callsOf(e, inputs) : null
-  return { version: 1, from: about.from, to: about.to, calls, compare: compareOf(e, inputs, kept), findings: kept, notChecked, fix: firstFix(kept, e, inputs, about.services), fee: about.fee }
+  const { contacts } = inputs
+  const list = contacts && { list: { people: contacts.people, stages: contacts.stages, services: contacts.services } }
+  return { version: 1, from: about.from, to: about.to, calls, compare: compareOf(e, inputs, kept), ...list, findings: kept, notChecked, fix: firstFix(kept, e, inputs, about.services), fee: about.fee }
 }

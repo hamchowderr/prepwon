@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, withoutAmounts } from '../src/index.ts'
+import { chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, runningText, withoutAmounts } from '../src/index.ts'
 
 const services = [
   { id: 's1', name: 'Missed-Call Text Back', price: 1500 },
@@ -22,6 +22,28 @@ describe('priceLines', () => {
   it('has no total when nothing is priced', () => {
     expect(priceLines(['s3'], services).total).toBeNull()
     expect(priceLines([], services)).toEqual({ lines: [], total: null })
+  })
+})
+
+describe('running costs', () => {
+  const texts = { id: 't', name: 'Text Back', price: 1500, monthly: 197, runningNote: 'Texts, billed to you by the phone company', runningLimit: 40 }
+
+  it('go on the line and into no total', () => {
+    const page = priceLines(['t'], [texts])
+    expect(page.lines[0]).toMatchObject({ runningNote: texts.runningNote, runningLimit: 40 })
+    expect(page).toMatchObject({ total: 1500, monthly: 197 })
+    expect(chargeOf(page)).toEqual({ once: 1500, monthly: 197 })
+  })
+
+  it('leave no trace on a line without them', () => {
+    expect(priceLines(['t'], [{ ...texts, runningNote: null, runningLimit: null }]).lines).toEqual([{ serviceId: 't', name: 'Text Back', price: 1500, monthly: 197 }])
+    expect(runningText({})).toBeNull()
+  })
+
+  it('are said apart from the price, with the note, the limit or both', () => {
+    expect(runningText(texts)).toBe('Running costs: Texts, billed to you by the phone company. Up to $40 a month. Not part of this price.')
+    expect(runningText({ runningNote: 'None!' })).toBe('Running costs: None! Not part of this price.')
+    expect(runningText({ runningLimit: 0 })).toBe('Running costs: Up to $0 a month. Not part of this price.')
   })
 })
 

@@ -48,12 +48,12 @@ describe('reportNote', () => {
           prospect: { name: 'Pat Lee', email: 'pat@example.com', website: 'https://example.com' },
           research: null,
           problems: [],
-          playbook: { name: 'Cleaning', values: { leads: null, conv: 0.4, tx: 12, sale: 1500, margin: null }, source: 'Published figures', ...playbook },
+          playbook: { name: 'Cleaning', values: { leads: null, conv: 0.4, tx: 12, sale: 1500, margin: null }, ...playbook },
           notes: [],
         }),
         '2026-12-18T17:00:00Z',
       ).html;
-    expect(note({ variant: 'Commercial Cleaning' })).toContain('(from the Cleaning playbook, Commercial Cleaning)');
+    expect(note({ variant: 'Commercial Cleaning' })).toContain('<strong>Kind of business:</strong> Commercial Cleaning');
     expect(note({ variant: 'Commercial Cleaning' })).not.toContain('Ask first');
     expect(note({ askFirst: 'How does your work split?' })).toContain('<p><strong>Ask first:</strong> How does your work split?</p>');
   });

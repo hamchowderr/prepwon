@@ -42,6 +42,10 @@ describe('apiRoutes', () => {
         seen.push(`typed notes ${orgId} ${bookingId}`);
         return new Response(null, { status: 202 });
       },
+      callAudio: async (_req, orgId, bookingId) => {
+        seen.push(`call audio ${orgId} ${bookingId}`);
+        return new Response(null, { status: 200 });
+      },
       transcript: async (_req, orgId, callId) => {
         seen.push(`transcript ${orgId} ${callId}`);
         return new Response(null, { status: 200 });
@@ -209,6 +213,7 @@ describe('apiRoutes', () => {
       ['POST', '/calendar/oauth/finish', false],
       ['POST', '/notices/slack/finish', false],
       ['POST', '/notices/discord/finish', false],
+      ['POST', '/orgs/:orgId/bookings/:bookingId/audio', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -241,7 +246,7 @@ describe('apiRoutes', () => {
     for (const i of [46, 47]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[48]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[53]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [56, 57, 58, 59, 60]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    for (const i of [56, 57, 58, 59, 60, 64]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
     for (const i of [42, 43, 49, 50, 51, 52, 54, 61, 62, 63]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
@@ -293,6 +298,7 @@ describe('apiRoutes', () => {
       'audit o1 b1 make',
       'audit o1 b1 publish',
       'audit page o1 b1',
+      'call audio o1 b1',
       'practice begin',
       'practice finish',
       'slack callback',

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { addPlaybook, addService, removePlaybook, removeService } from "./actions";
 import { AddDialog } from "./add-dialog";
 import { DetailsRow } from "./details-row";
-import { PriceField } from "./price-field";
+import { ServiceField } from "./service-field";
 
 const list = "m-0 grid list-none px-2 pb-2 sm:px-3";
 const empty = "m-0 px-4 pb-4 text-sm text-pw-ink2 sm:px-5";
@@ -67,9 +67,11 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                   >
                     <p className="m-0 text-sm text-pw-ink2">{s.does}</p>
                     {owner && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <PriceField id={s.id} name={s.name} kind="price" amount={s.price} />
-                        <PriceField id={s.id} name={s.name} kind="monthly" amount={s.monthly} />
+                      <div className="grid grid-cols-6 gap-2 *:col-span-3 [&>:nth-child(3)]:col-span-4 [&>:nth-child(4)]:col-span-2">
+                        <ServiceField id={s.id} name={s.name} term="price" value={s.price} />
+                        <ServiceField id={s.id} name={s.name} term="monthly" value={s.monthly} />
+                        <ServiceField id={s.id} name={s.name} term="runningNote" value={s.runningNote} placeholder="Texting, billed to you" />
+                        <ServiceField id={s.id} name={s.name} term="runningLimit" value={s.runningLimit} />
                       </div>
                     )}
                   </DetailsRow>

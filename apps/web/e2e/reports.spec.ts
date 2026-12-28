@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { BASE_INFO, LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_KEYS, NUMBER_QUESTIONS, pickQuestions, WHO_ELSE } from "@prepwon/domain";
+import { LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, WHO_ELSE, worksheet } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { BETTER } from "./api-stub";
 import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "./helpers";
@@ -100,8 +100,8 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(page.getByRole("region", { name: "Questions To Ask" })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveText(["Report", "After The Call"]);
   await expect(page.getByText("When you are on a roof and the phone rings", { exact: false })).toHaveCount(1);
-  for (const name of ["Where To Start", "Questions To Ask", "Numbers To Ask For"]) await expect(page.getByRole("region", { name })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Where To Start" })).toContainText("Missed-Call Text Back");
+  for (const name of ["Where To Look First", "Questions To Ask", "Numbers To Confirm"]) await expect(page.getByRole("region", { name })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Where To Look First" })).toContainText("Missed-Call Text Back");
   // Why to ask something, and where it was read, open under the question.
   const quote = page.getByRole("link", { name: /Leave a message and we will call you back/ });
   await expect(quote).toHaveCount(0);
@@ -218,15 +218,16 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} at ${width}px`).toBe(true);
       // No empty side: the report's panels reach the page's right padding.
-      const [main, numbers] = [(await page.locator("#main").boundingBox())!, (await page.getByRole("region", { name: "Numbers To Ask For" }).boundingBox())!];
+      const [main, numbers] = [(await page.locator("#main").boundingBox())!, (await page.getByRole("region", { name: "Numbers To Confirm" }).boundingBox())!];
       expect(main.x + main.width - (numbers.x + numbers.width), `${name} right gap at ${width}px`).toBeLessThanOrEqual(32);
       if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}-${width}.png`, fullPage: true });
     }
   };
 
-  // A report saved before there were kinds shows neither.
+  // A report saved before there were kinds shows neither, and one with a yearly gain opens without it.
   await page.goto(`${base()}/app/report/bk1`);
-  await expect(page.getByText("a 10% lift here adds about $41,600 a year")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Where To Look First" })).toContainText("Conversion");
+  await expect(page.locator("#main")).not.toContainText(/41,600|a year\b/);
   await expect(page.getByText("Ask First", { exact: true })).toHaveCount(0);
 
   // Questions for the industry open the report, with the mix among them and not in a card of its own.
@@ -273,8 +274,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   });
   await page.reload();
   await expect(page.getByText("Ask First", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("From your Roofing playbook, Commercial Roofing. Some usual numbers are not published")).toBeVisible();
-  const numbers = page.getByRole("list", { name: "Numbers To Ask For" });
+  const numbers = page.getByRole("list", { name: "Numbers To Confirm" });
   await numbers.getByRole("button", { name: "Average Sale" }).click();
   await expect(page.getByRole("link", { name: /Usual \$1,525/ })).toHaveAttribute("href", "https://figures.example/sales");
   await numbers.getByRole("button", { name: "Leads" }).click();
@@ -283,7 +283,32 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   const margin = numbers.getByRole("listitem").filter({ hasText: "Kept From Each Sale Before Overhead" });
   await expect(margin).toContainText("left after the labor and materials for that job?");
   await expect(margin).not.toContainText(/profit/i);
-  await shoot("report-kind");
+  await shoot("report-old-numbers");
+
+  // Numbers to confirm: what is usual shows beside each, its page opens under it, and nothing says what they lose.
+  await save({
+    variant: "Installs And Replacements",
+    focus: { lever: "conv", stage: "closed", name: STAGE_INFO.closed.name, from: "usual", playbook: "HVAC" },
+    numbersToAsk: undefined,
+    worksheet: worksheet({ playbookId: "hvac", kind: "install", facts: [{ field: "google_ads", value: "12 ads running", source: "https://ads.example/ridge" }] }),
+  });
+  await page.reload();
+  const start = page.getByRole("region", { name: "Where To Look First" });
+  await expect(start).toContainText("Turning Quotes Into Sales");
+  await expect(start).toContainText(/One Enquiry\$2,820/);
+  await expect(start).toContainText(/One Customer, First Year\$16,500/);
+  await expect(numbers.getByRole("listitem")).toHaveCount(7);
+  await expect(numbers.getByRole("button", { name: /^Book/ })).toContainText("38%");
+  await numbers.getByRole("button", { name: /^Book/ }).click();
+  await expect(numbers.getByText("how many book a visit", { exact: false })).toBeVisible();
+  await expect(numbers.getByRole("link").first()).toHaveAttribute("href", /^https:/);
+  await numbers.getByRole("button", { name: /^Enquiries/ }).click();
+  await expect(numbers.getByText("12 ads running")).toBeVisible();
+  await page.getByRole("button", { name: "3 More Numbers" }).click();
+  await expect(page.getByRole("dialog", { name: "More Numbers" }).getByRole("listitem")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#main")).not.toContainText(/\b(losing|loses|lost|loss|missing out)\b|10% lift/i);
+  await shoot("report-worksheet");
 
   // A report with everything the research can find: every fact and 8 problems still fits one desktop screen, the rest one click away.
   const problem = (i: number) => ({
@@ -302,7 +327,8 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     better: BETTER,
     pushbacks: likelyPushbacks([{ field: "tools_used", label: "Tools", value: ["Jobber", "Mailchimp"], source: null, quote: null }], roofing.talk.putsOff),
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
-    numbersToAsk: NUMBER_KEYS.map((lever) => ({ lever, name: { ...LEVER_INFO, ...BASE_INFO }[lever].name, question: NUMBER_QUESTIONS[lever], usual: null })),
+    numbersToAsk: undefined,
+    worksheet: worksheet({ playbookId: "roofing", kind: null }),
     facts: FIELDS.map((field, i) => ({ field, label: `Fact ${i + 1}`, value: "Repairs, full replacements and storm damage work for homes across the county, seven days a week", source: "https://ridgeroofing.example/services", quote: null })),
     notFound: ["Payment Plans"],
     openQuestions: [{ field: "prices_payment", label: "Payment Plans", question: "Can customers pay over time?", checked: null }],
