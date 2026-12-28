@@ -27,6 +27,7 @@ export interface CallNotes {
     decider?: string | null;
     /** One real time a problem happened, in the owner's words. */
     example?: string | null;
+    tried?: string | null;
   } | null;
   followUp: "drafted" | "kept" | "skipped" | "failed" | null;
   crm: "written" | "skipped" | "failed" | null;

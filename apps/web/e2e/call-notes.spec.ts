@@ -43,6 +43,7 @@ test("notes written after a call show on its report, and the notice links there"
   await notes.getByRole("button", { name: "Read All Notes" }).click();
   await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("A Time It Happened“Last Tuesday a lady rang about a leak");
+  await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("What They Tried Before“We paid an answering service, and they got the addresses wrong.”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-notes.png` });
   await page.keyboard.press("Escape");
   await expectPanelsClosed(page, "Escape closes the notes");

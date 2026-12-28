@@ -528,6 +528,7 @@ describe('report pieces', () => {
     // Every report asks who else has a say, whatever the research found.
     expect(report.pushbacks).toHaveLength(3);
     expect(report.whoElse?.ask).toBe('Besides you, who else has a say in a decision like this?');
+    expect(report.tried?.ask).toBe('What have you tried for this, what worked and what didn’t?');
   });
 
   it('estimates past customers from the years in business and the playbook, and leaves the estimate out without either', () => {

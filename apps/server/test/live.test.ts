@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { confirmStore, type ControlDb } from '@prepwon/db';
-import { OPENING, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
+import { OPENING, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, TRIED_BEFORE, WHO_ELSE, funnel } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -278,10 +278,16 @@ describe('live call replay', () => {
     };
     expect((await part(REP('What goes wrong when the crews are out?', 1), PROSPECT('We miss a lot of calls.', 5))).askNow).toEqual(REAL_EXAMPLE);
     const after = await part(REP('When was the last time that happened?', 9), PROSPECT('Last Tuesday a lady rang about a leak and booked someone else.', 13));
-    expect(after).toMatchObject({ askNow: null, example: { quote: 'Last Tuesday a lady rang about a leak and booked someone else' } });
+    expect(after).toMatchObject({ askNow: TRIED_BEFORE, example: { quote: 'Last Tuesday a lady rang about a leak and booked someone else' } });
     expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"example":"Last Tuesday a lady');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|leak/);
+
+    // What they tried comes next: kept in their words, known to the reader, never asked again or shown to them.
+    const last = await part(REP('What have you tried for this, what worked and what did not?', 20), PROSPECT('We paid an answering service and they got the addresses wrong.', 26));
+    expect(last).toMatchObject({ askNow: null, tried: { quote: 'We paid an answering service and they got the addresses wrong', at: 26 } });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 6)).toContain('"tried":"We paid an answering service');
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/answering service|tried/);
   });
 
   it('settles the report’s likely pushbacks one at a time before a price is named', async () => {
@@ -294,11 +300,11 @@ describe('live call replay', () => {
       await t.live().flush(t.org.id, 'call1', await t.ref());
       return (await t.view(t.rep)).body.askNow?.ask;
     };
-    expect(await part(REP('So most of the calls ring out?', 1), PROSPECT('Yes, most of them.', 5))).toBe(PUSHBACKS.cheaper.early);
-    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 2)).toContain('Likely pushbacks still to settle:\ncheaper: ');
+    expect(await part(REP('So most of the calls ring out?', 1), PROSPECT('Yes, most of them.', 5), REP(TRIED_BEFORE.ask, 6))).toBe(PUSHBACKS.cheaper.early);
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 3)).toContain('Likely pushbacks still to settle:\ncheaper: ');
     // The owner answered about the first; the words given for the second were never said.
     expect(await part(REP('Has anyone tried to fix this before?', 9), PROSPECT('My nephew set up an app and nobody opened it.', 13))).toBe(PUSHBACKS.staff.early);
-    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).not.toContain('cheaper: ');
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 5)).not.toContain('cheaper: ');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/Jobber|hiring|cheaper/);
   });
@@ -333,9 +339,9 @@ describe('live call replay', () => {
     const db = await t.server.control.openOrgDb(t.org.id);
     await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
     await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
-    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }] });
+    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }, { question: TRIED_BEFORE.ask, answer: 'An answering service' }] });
     await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('call0', 'booking', 'bk0', 'bot-0', 'ready', ?, 'x', 'x')", args: [notes] });
-    expect((await t.view(t.rep)).body.decider).toEqual({ role: null, quote: 'Just me', at: 0 });
+    expect((await t.view(t.rep)).body).toMatchObject({ decider: { role: null, quote: 'Just me', at: 0 }, tried: { quote: 'An answering service', at: 0 } });
   });
 
   it('starts a second call with the numbers from the first, so they are not asked again', async () => {

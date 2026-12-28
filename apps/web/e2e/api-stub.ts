@@ -142,6 +142,20 @@ const REPLAY: Step[] = [
     },
   },
   {
+    lines: [{ speaker: "Dana Ortiz", text: "We paid an answering service last year, and they got the addresses wrong.", rep: false }],
+    extraction: {
+      numbers: [],
+      checks: [],
+      goal: null,
+      gap: null,
+      moneyQuestion: null,
+      pushbacks: [],
+      tried: "We paid an answering service last year, and they got the addresses wrong",
+      step: 2,
+      askNext: { question: "How many of those calls go to voicemail?", reason: "Put a number on the gap.", alternates: [] },
+    },
+  },
+  {
     lines: [
       { speaker: "Dana Ortiz", text: "Honestly most go to voicemail, and maybe one in ten of those call back.", rep: false },
       { speaker: "Dana Ortiz", text: "We get back to about half, and one in four of those buys. A roof is about twelve grand. Nothing texts them, but they all go in our CRM. Fixing it is an eight.", rep: false },

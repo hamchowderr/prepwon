@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, WHO_ELSE, worksheet } from "@prepwon/domain";
+import { LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, TRIED_BEFORE, WHO_ELSE, worksheet } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { BETTER } from "./api-stub";
 import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "./helpers";
@@ -324,6 +324,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     problems,
     questions: pickQuestions(roofing, problems as Parameters<typeof pickQuestions>[1]),
     whoElse: WHO_ELSE,
+    tried: TRIED_BEFORE,
     better: BETTER,
     pushbacks: likelyPushbacks([{ field: "tools_used", label: "Tools", value: ["Jobber", "Mailchimp"], source: null, quote: null }], roofing.talk.putsOff),
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
@@ -338,7 +339,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await page.getByRole("button", { name: /^Likely Pushback/ }).click();
   const likely = page.getByRole("dialog", { name: "Likely Pushback" }).getByRole("listitem");
   await expect(likely).toHaveCount(3);
-  await expect(likely.nth(0)).toHaveText("Has A Cheaper WayThey already use Jobber and Mailchimp, and may expect a tool they have to do it.Ask early: “What have you already tried for this, and who set it up?”");
+  await expect(likely.nth(0)).toHaveText("Has A Cheaper WayThey already use Jobber and Mailchimp, and may expect a tool they have to do it.Ask early: “What do you use for this today, and what does it still leave to you?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/likely-report.png`, animations: "disabled" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -357,9 +358,10 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await expect(questions.nth(3)).toContainText(WHO_ELSE.ask);
   await expect(questions.nth(3)).toContainText("Who Decides");
   await questions.nth(3).getByRole("button").click();
+  await expect(questions.nth(4)).toContainText(TRIED_BEFORE.ask);
   const last = page.getByText("When enquiry number 8 comes in", { exact: false });
   await expect(last).toHaveCount(0);
-  await page.getByRole("button", { name: "6 More Questions" }).click();
+  await page.getByRole("button", { name: "7 More Questions" }).click();
   await expect(last).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(last).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { betterVersion, funnelNumbersFor, type IndustryMatch, type Lever, likelyPushbacks, type NumberKey, pastCustomers, pickQuestions, type Problem, publishedValues, rankFixes, type Report, type ReportFact, type ServiceOption, STAGE_INFO, stageFor, stageOfProblems, type UsualValues, weakestStage, WHO_ELSE, WORK_STAGES, worksheet } from '@prepwon/domain';
+import { betterVersion, funnelNumbersFor, type IndustryMatch, type Lever, likelyPushbacks, type NumberKey, pastCustomers, pickQuestions, type Problem, publishedValues, rankFixes, type Report, type ReportFact, type ServiceOption, STAGE_INFO, stageFor, stageOfProblems, type UsualValues, weakestStage, TRIED_BEFORE, WHO_ELSE, WORK_STAGES, worksheet } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -105,6 +105,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     variant: playbook?.variant ?? null,
     askFirst: playbook?.askFirst ?? null,
     whoElse: { ask: WHO_ELSE.ask, why: WHO_ELSE.why },
+    tried: { ask: TRIED_BEFORE.ask, why: TRIED_BEFORE.why },
     pushbacks: likelyPushbacks(facts, industry?.talk.putsOff),
     better: betterVersion({ business: company?.companyName || company?.domain || null, problems: sorted, lever: focus?.lever ?? null, services }),
     ...(industry && { questions: pickQuestions(industry, sorted), talk: { words: industry.talk.words, putsOff: industry.talk.putsOff } }),

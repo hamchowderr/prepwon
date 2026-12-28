@@ -17,6 +17,7 @@ import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './
 import { type OpeningLine, openingNow } from './opening.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
+import { askTried, TRIED_BEFORE } from './tried-before.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 import { addWork, referencePrice, type SaidWork, WORK_KEYS, type WorkKey, workCost } from './work-cost.ts'
 
@@ -71,6 +72,8 @@ export type CallState = {
   /** A problem they told in general terms, and one real time it happened. Calls saved before these were heard have neither. */
   problem?: OwnerWords | null
   example?: OwnerWords | null
+  /** What they already tried for it, what worked and what didn't. Calls saved before it was heard have none. */
+  tried?: OwnerWords | null
   /** The day or definite next step both agreed on. Calls saved before it was heard have none. */
   nextStep?: NextStep | null
   talk: Talk
@@ -106,6 +109,8 @@ export type Extraction = {
   problem?: string | null
   /** The owner's words for one real time it happened. */
   example?: string | null
+  /** The owner's words for what they already tried. */
+  tried?: string | null
   /** The words that agreed a next step. */
   nextStep?: string | null
   step: number
@@ -136,6 +141,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     decider: null,
     problem: null,
     example: null,
+    tried: null,
     nextStep: null,
     talk: {},
     talkAt: 0,
@@ -261,6 +267,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
+    tried: heardWords(s.tried ?? null, x.tried, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
@@ -309,6 +316,7 @@ export function askNow(s: CallState, left: number | null = null): { name: string
   if (!s.nextStep && left !== null && left <= NEARLY_OVER_MINUTES) return SET_A_DAY
   // An example belongs to finding the gap; once the fix is being picked the call has moved on.
   if (s.step < CALL_STEPS.indexOf('Pick The Fix') && s.problem && !s.example) return REAL_EXAMPLE
+  if (s.step < CALL_STEPS.indexOf('Pick The Fix') && askTried(s)) return TRIED_BEFORE
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider') || s.confirmed?.some((c) => c.key === 'decider')
   if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
   // A likely pushback is settled between finding the gap and naming a price: after that, it is answered when it comes.

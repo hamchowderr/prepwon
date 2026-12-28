@@ -40,7 +40,7 @@ export function pageLine(page: NonNullable<LastCall['page']>): string {
 
 /** Every question a report puts to the owner, besides the numbers. */
 export function reportQuestions(report: Report): string[] {
-  const asks = [...(report.questions ?? []).map((q) => q.ask), report.askFirst, report.whoElse?.ask, ...(report.problems ?? []).map((p) => p.ask), ...(report.openQuestions ?? []).map((q) => q.question)]
+  const asks = [...(report.questions ?? []).map((q) => q.ask), report.askFirst, report.whoElse?.ask, report.tried?.ask, ...(report.problems ?? []).map((p) => p.ask), ...(report.openQuestions ?? []).map((q) => q.question)]
   return [...new Set(asks.filter((q): q is string => !!q))]
 }
 
@@ -60,6 +60,7 @@ export function withoutAnswered(report: Report, last: Pick<LastCall, 'numbers' |
     ...(report.questions && { questions: report.questions.filter((q) => !done.has(q.ask)) }),
     askFirst: report.askFirst && done.has(report.askFirst) ? null : report.askFirst,
     ...(report.whoElse && done.has(report.whoElse.ask) && { whoElse: null }),
+    ...(report.tried && done.has(report.tried.ask) && { tried: null }),
     ...(report.openQuestions && { openQuestions: report.openQuestions.filter((q) => !done.has(q.question)) }),
     problems: (report.problems ?? []).filter((p) => !done.has(p.ask)),
     ...(report.worksheet && { worksheet: { ...report.worksheet, rows: report.worksheet.rows.filter((n) => !known.has(n.key) && !done.has(n.question)) } }),

@@ -69,7 +69,7 @@ export const PUSHBACKS: Record<PushbackKind, PushbackInfo> = {
     name: 'Has A Cheaper Way',
     means: 'a cheaper tool does it, their own person will do it, or they will do it themselves',
     ask: 'That could work. What has kept it from being set up so far?',
-    early: 'What have you already tried for this, and who set it up?',
+    early: 'What do you use for this today, and what does it still leave to you?',
     says: 'I have a guy who can probably set that up for me.',
     behind: 'Your guy has had it on his list for months and has not started.',
   },
