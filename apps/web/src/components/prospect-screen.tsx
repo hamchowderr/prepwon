@@ -3,12 +3,12 @@
 import { fmt, money, NUMBER_KEYS } from "@prepwon/domain";
 import { BetterVersion } from "@/components/better-version";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { FUNNEL_NAMES, funnelText, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
+import { FUNNEL_NAMES, funnelText, LEVER_NAMES, NUMBER_NAMES, WORK_NAMES, workText } from "@/lib/levers";
 import type { ProspectView } from "@/lib/live";
 
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 
-const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, funnel: [], goal: null, gap: null, better: null };
+const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null, better: null };
 
 /**
  * What the prospect sees on a shared link during the call: only the numbers
@@ -21,6 +21,7 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
   const said = [
     ...v.funnel.map((f) => ({ key: f.key as string, name: FUNNEL_NAMES[f.key], value: funnelText(f), quote: f.quote })),
     ...NUMBER_KEYS.flatMap((l) => (v.said[l] ? [{ key: l as string, name: NUMBER_NAMES[l], value: fmt(l, v.said[l].value), quote: v.said[l].quote }] : [])),
+    ...(v.work?.parts.map((p) => ({ key: p.key as string, name: WORK_NAMES[p.key], value: workText(p), quote: p.quote })) ?? []),
   ];
   return (
     <div className="pw-app flex min-h-svh flex-col">
@@ -71,6 +72,11 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
                     </li>
                   ))}
                 </ul>
+              )}
+              {v.work?.total && (
+                <p className="mt-3 mb-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink" data-testid="work-total">
+                  The work done by hand comes to <b>{money(v.work.total.cost.week)} a week</b>, or {money(v.work.total.cost.year)} a year.
+                </p>
               )}
             </section>
           </>
