@@ -1,10 +1,16 @@
 import type { Client } from '@libsql/client';
 
+/** A statement without the lines that are only a comment. */
+export function withoutComments(sql: string): string {
+  return sql.replace(/^[ \t]*--.*\n?/gm, '');
+}
+
 /**
  * Applies an append-only list of SQL statements. Each applied statement is
  * recorded in `schema_migrations` by its position, so a second run applies
  * nothing. A list is changed only by appending: if a statement already applied
- * no longer matches the list, `migrate` refuses instead of guessing.
+ * no longer matches the list, `migrate` refuses instead of guessing. Lines that
+ * are only a comment don't count, since they change nothing in the database.
  *
  * Returns the number of statements applied by this run.
  */
@@ -19,7 +25,7 @@ export async function migrate(client: Client, statements: readonly string[]): Pr
       throw new Error(`The database has ${rows.length} migrations applied but the list has ${statements.length}.`);
     }
     rows.forEach((row, index) => {
-      if (Number(row.id) !== index || row.sql !== statements[index]) {
+      if (Number(row.id) !== index || withoutComments(String(row.sql)) !== withoutComments(statements[index]!)) {
         throw new Error(`Migration ${index} differs from the one applied. Migrations are append-only.`);
       }
     });
