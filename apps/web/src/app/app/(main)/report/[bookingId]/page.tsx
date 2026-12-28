@@ -11,7 +11,7 @@ import { pastPractice } from "@/components/app/practice-review";
 import { RealCallSound } from "@/components/app/real-call-sound";
 import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
-import { TypedNotesForm } from "@/components/app/typed-notes-form";
+import { CallWordsForm } from "@/components/app/call-words-form";
 import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
 import { dealFor } from "@/lib/server/deals";
@@ -99,7 +99,7 @@ export default async function BookingReportPage({
     <RealCallSound address={notes?.recorded ? `/api/calls/${encodeURIComponent(bookingId)}/recording` : null} mayDelete={org.role === "owner"}>
       <div className="@container">
         <div className={cn("grid gap-4", row)}>
-          {askForNotes && <TypedNotesForm bookingId={bookingId} typed={notes?.typed ?? null} />}
+          {askForNotes && <CallWordsForm bookingId={bookingId} typed={notes?.typed ?? null} />}
           {outcome}
           {hasFollowUp && (
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />

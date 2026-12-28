@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -215,13 +215,13 @@ describe("a call nobody recorded", () => {
   it("sends the notes and passes on what was wrong with them", async () => {
     const env = { PREPWON_API_URL: "https://api.test" };
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ status: "writing" }, { status: 202 }));
-    expect(await sendTypedNotes("org1", "bk1", "What Dana said", "c=1", env, fetcher)).toEqual({ ok: true });
+    expect(await sendCallWords("org1", "bk1", { text: "What Dana said" }, "c=1", env, fetcher)).toEqual({ ok: true });
     expect(fetcher.mock.calls[0]![0]).toBe("https://api.test/orgs/org1/bookings/bk1/notes");
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toEqual({ text: "What Dana said" });
     const refuse = async () => Response.json({ message: "This call already has notes" }, { status: 409 });
-    expect(await sendTypedNotes("org1", "bk1", "x", null, env, refuse)).toEqual({ error: "This call already has notes." });
+    expect(await sendCallWords("org1", "bk1", { text: "x" }, null, env, refuse)).toEqual({ error: "This call already has notes." });
     const down = async () => Response.json({ message: "boom" }, { status: 500 });
-    expect(await sendTypedNotes("org1", "bk1", "x", null, env, down)).toEqual({ error: "Your notes could not be saved. Try again in a moment." });
+    expect(await sendCallWords("org1", "bk1", { text: "x" }, null, env, down)).toEqual({ error: "That could not be saved. Try again in a moment." });
   });
 });
 
