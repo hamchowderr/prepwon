@@ -48,10 +48,11 @@ it("fills every row of cards", () => {
   expect([1, 2, 3].map((n) => evenRows(n, 2))).toEqual([[6], [3, 3], [3, 3, 6]]);
 });
 
-describe("the audit fee", () => {
-  it("is read and saved for the org, with the server's own words when it refuses", async () => {
-    const calls: [string, string | undefined, unknown][] = [];
-    const answer = (status: number, body: unknown) => (async (url: string | URL | Request, init?: RequestInit) => (calls.push([String(url), init?.method, init?.body]), Response.json(body, { status }))) as typeof fetch;
+describe("what the company sets for its pages", () => {
+  const calls: [string, string | undefined, unknown][] = [];
+  const answer = (status: number, body: unknown) => (async (url: string | URL | Request, init?: RequestInit) => (calls.push([String(url), init?.method, init?.body]), Response.json(body, { status }))) as typeof fetch;
+
+  it("reads and saves the audit fee, with the server's own words when it refuses", async () => {
     expect(await loadAuditFee("o1", "c", env, answer(200, { fee: null }))).toEqual({ fee: null });
     expect(await loadAuditFee("o1", "c", env, answer(500, {}))).toBeNull();
     expect(await saveAuditFee("o1", "c", { amount: 500, days: 30 }, env, answer(200, { fee: { amount: 500, days: 30 } }))).toEqual({ ok: true, fee: { amount: 500, days: 30 } });
