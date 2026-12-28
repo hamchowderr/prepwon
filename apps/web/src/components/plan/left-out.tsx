@@ -1,13 +1,9 @@
 import type { LeftOutPicture, ProspectBlocks } from "@prepwon/domain";
 import { AppWindow, Check, Heart, Megaphone, MessageCircle, Mic, Plus, Send, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
+import { Line, paper, Pictured } from "@/components/plan/pictured";
 
 type Item = NonNullable<ProspectBlocks["leftOut"]>[number];
-
-const paper = "rounded-xl bg-white shadow-[0_10px_24px_-14px_rgb(0_0_0/.45)]";
-
-/** A line of writing nobody needs to read. */
-const Line = ({ className }: { className: string }) => <span className={`block h-2 rounded-full bg-foreground/15 ${className}`} />;
 
 /** Three adverts on top of each other. */
 const Ads = () => (
@@ -185,25 +181,12 @@ const Other = () => (
 
 const PICTURE: Record<LeftOutPicture, () => ReactNode> = { ads: Ads, website: Website, phone: Phone, assistant: Assistant, hire: Hire, software: Software, social: Social, other: Other };
 
-/** What the agency chose not to sell them, each with a picture of it. One alone sits beside its picture, so the row is always full. */
-export function LeftOut({ items }: { items: Item[] }) {
-  const alone = items.length === 1;
-  return (
-    <div className={`mt-7 grid gap-8 md:gap-6 ${["", "", "md:grid-cols-2", "md:grid-cols-3"][items.length]}`}>
-      {items.map((x) => {
-        const Draw = PICTURE[x.picture ?? "other"];
-        return (
-          <div key={x.name} className={alone ? "grid gap-4 md:grid-cols-2 md:items-center md:gap-12" : ""}>
-            <div aria-hidden="true" data-picture={x.picture ?? "other"} className="h-60 rounded-2xl bg-tint p-6">
-              <Draw />
-            </div>
-            <div className="min-w-0">
-              <h3 className={`mb-0 text-xl font-bold break-words ${alone ? "mt-0 md:text-3xl" : "mt-4"}`}>{x.name}</h3>
-              <p className={`mt-1 mb-0 text-muted-foreground ${alone ? "md:mt-3 md:text-lg" : ""}`}>{x.why}</p>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+/** What the agency chose not to sell them, each with a picture of it. */
+export const LeftOut = ({ items }: { items: Item[] }) => (
+  <Pictured
+    items={items.map(({ name, why, picture = "other" }) => {
+      const Draw = PICTURE[picture];
+      return { title: name, text: why, id: picture, picture: <Draw /> };
+    })}
+  />
+);
