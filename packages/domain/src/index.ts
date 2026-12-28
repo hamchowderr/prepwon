@@ -1,5 +1,7 @@
 export * from './levers.ts'
 export * from './funnel.ts'
+export * from './funnel-numbers.ts'
+export * from './funnel-figures.ts'
 export * from './capacity.ts'
 export * from './call-funnel.ts'
 export * from './work-cost.ts'
