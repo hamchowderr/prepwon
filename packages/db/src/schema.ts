@@ -578,4 +578,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
     answers TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // The company's own finished work, newest first, as JSON: industry, business, what was automated, result, link.
+  `CREATE TABLE past_work (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    work TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

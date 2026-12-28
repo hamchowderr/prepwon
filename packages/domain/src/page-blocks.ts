@@ -11,8 +11,9 @@ import { type Comparison, type Standing, standing } from './comparisons.ts'
 import { withoutAmounts } from './followup.ts'
 import { FUNNEL_STAGES } from './funnel.ts'
 import type { DemoKind } from './library.ts'
+import type { Example } from './proof.ts'
 
-export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'keeps', 'questions', 'steps'] as const
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'proof', 'keeps', 'questions', 'steps'] as const
 export type BlockKey = (typeof BLOCK_KEYS)[number]
 
 export const BLOCK_NAMES: Record<BlockKey, string> = {
@@ -25,6 +26,7 @@ export const BLOCK_NAMES: Record<BlockKey, string> = {
   tryIt: 'Try It As A Customer',
   people: 'What Changes For Each Person',
   leftOut: 'What You Left Out',
+  proof: 'An Example From Their Industry',
   keeps: 'What The Client Keeps',
   questions: 'What They May Be Wondering',
   steps: 'What Happens After Yes',
@@ -70,6 +72,8 @@ export type PageBlocks = {
   tryIt?: (Sourced & Demo)[]
   people?: (Sourced & { role: PersonRole; scene: Scene; who: string; stops: string; starts: string })[]
   leftOut?: (Sourced & { name: string; why: string })[]
+  /** One example of such work and who it belongs to (`withProof`). */
+  proof?: Sourced & Example
   /** The agency's own answers from its settings, word for word (`withKeeps`). */
   keeps?: (Sourced & { question: string; answer: string })[]
   /** `answer` is null when nobody has one yet. */

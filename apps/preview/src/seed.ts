@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { betaStore, contactStore, orgLibrary } from '@prepwon/db';
+import { betaStore, contactStore, orgLibrary, pastWorkStore } from '@prepwon/db';
 import { type Closeness, type ContactCounts, industryOwner, monthlyOf, NO_AUDIT_INPUTS, type PracticeIndustry, type PracticeOwner, practiceReview, SERVICE_TEMPLATES, totalOf } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
@@ -158,6 +158,9 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
     cancel: 'Write to us 30 days ahead. What we built stays switched on until then, and there is no fee.',
     cover: 'A second builder knows your setup and answers the same number when one of us is away.',
   });
+  await pastWorkStore(db).save([
+    { playbook: 'cleaning', business: 'A cleaning company in Savannah', did: 'Every new enquiry gets a reply and a time to pick within two minutes.', result: '9 more homes booked in the first month', url: null },
+  ]);
   accounts.add(`${orgId}:crm`, 'ac_hubspot');
   accounts.add(`${orgId}:payments`, 'ac_stripe');
 

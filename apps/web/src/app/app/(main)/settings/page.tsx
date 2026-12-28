@@ -8,6 +8,7 @@ import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
 import { loadAuditFee } from "@/lib/server/audit-fee";
 import { loadKeeps } from "@/lib/server/keeps";
+import { loadPastWork } from "@/lib/server/past-work";
 import { loadLook } from "@/lib/server/look";
 import { pageOf } from "@/lib/paging";
 import { openTab } from "@/lib/settings-tabs";
@@ -29,7 +30,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const asked = (name: string) => (typeof query[name] === "string" ? query[name] : undefined);
   const { control } = await services();
   const cookie = (await headers()).get("cookie");
-  const [{ members, invites }, usage, look, fee, keeps] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie), loadAuditFee(org.id, cookie), loadKeeps(org.id, cookie)]);
+  const [{ members, invites }, usage, look, fee, keeps, work] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie), loadAuditFee(org.id, cookie), loadKeeps(org.id, cookie), loadPastWork(org.id, cookie)]);
   const rows = [
     { label: "Email", value: user.email },
     { label: "Company", value: org.name },
@@ -67,7 +68,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   );
   const use = usage ? <UsagePanel usage={usage} /> : <p className="m-0 text-sm text-pw-ink2">This month&apos;s use can&apos;t be loaded right now. Try again in a moment.</p>;
   const page = look ? (
-    <PageLookPanel company={org.name} website={org.website} owner={org.role === "owner"} saved={look.look} fee={fee} keeps={keeps} me={{ name: user.name || null, email: user.email }} />
+    <PageLookPanel company={org.name} website={org.website} owner={org.role === "owner"} saved={look.look} fee={fee} keeps={keeps} work={work} me={{ name: user.name || null, email: user.email }} />
   ) : (
     <p className="m-0 text-sm text-pw-ink2">Your prospect page&apos;s look can&apos;t be loaded right now. Try again in a moment.</p>
   );

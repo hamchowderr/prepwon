@@ -20,8 +20,8 @@ import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { endedOpen, lastCallFor, orgLibrary } from "@prepwon/db";
-import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
+import { endedOpen, lastCallFor, orgLibrary, pastWorkStore } from "@prepwon/db";
+import { exampleFor, STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
 import { reportVersions } from "@/lib/server/report-versions";
@@ -56,6 +56,7 @@ export default async function BookingReportPage({
   const [notes, open, later] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), laterEmailFor(db, bookingId)]);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
+  const example = exampleFor(content?.industry ?? null, await pastWorkStore(db).list());
   const orgServices = await orgLibrary(db).services();
   const cookie = (await headers()).get("cookie");
   const [res, auditRes, practice] = await Promise.all([
@@ -115,7 +116,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} last={last} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} afterCall={afterCall} />
+      <ReportView call={shown} last={last} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} example={example} afterCall={afterCall} />
     </div>
   );
 }

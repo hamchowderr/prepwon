@@ -1,6 +1,6 @@
 "use client";
 
-import { type BlockKey, type PriceLine, type PricedService, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { BLOCK_NAMES, type BlockKey, exampleSource, type PriceLine, type PricedService, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 const field =
   "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent";
 
-type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; trialIds: string[]; payUrl: string; hidden: BlockKey[]; email: Email | null; second: { names: [string, string]; serviceIds: string[]; trialIds: string[]; payUrl: string } | null };
+type Draft = { headline: string; intro: string; sections: Record<SectionKind, string>; serviceIds: string[]; trialIds: string[]; payUrl: string; hidden: BlockKey[]; addExample: boolean; email: Email | null; second: { names: [string, string]; serviceIds: string[]; trialIds: string[]; payUrl: string } | null };
 
 const trialIds = (lines: PriceLine[]) => lines.flatMap((l) => (l.trial ? [l.serviceId] : []));
 
@@ -30,6 +30,7 @@ function toDraft(f: FollowUp): Draft {
     second: f.page.second ? { names: f.page.second.names, serviceIds: f.page.second.lines.map((l) => l.serviceId), trialIds: trialIds(f.page.second.lines), payUrl: f.page.second.payUrl ?? "" } : null,
     payUrl: f.pay?.source === "rep" ? f.pay.url : "",
     hidden: f.page.hidden ?? [],
+    addExample: f.page.addExample ?? false,
     email: f.email && { subject: f.email.subject, body: f.email.body },
   };
 }
@@ -61,6 +62,12 @@ function PayNote({ f, stripe }: { f: FollowUp; stripe: RepFollowUp["stripe"] }) 
     </p>
   );
 }
+
+/** The page's parts to switch on and off. The example is always one of them; a published one is off until the rep adds it. */
+const parts = ({ sources, example }: RepFollowUp): (RepFollowUp["sources"][number] & { added?: boolean })[] =>
+  example
+    ? [...sources.filter((b) => b.key !== "proof"), { key: "proof", name: BLOCK_NAMES.proof, sources: [`${example.business}: ${example.result}`, exampleSource(example)], added: !example.own }]
+    : sources;
 
 /** The rep writes, edits and sends the prospect's follow-up page, and sees when it is opened and accepted. */
 export function FollowUpPanel({ bookingId, initial, services, picked }: { bookingId: string; initial: RepFollowUp | null; services: PricedService[]; picked: PricedService[] }) {
@@ -102,6 +109,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
       payUrl: draft.payUrl.trim(),
       second: draft.second && { ...draft.second, payUrl: draft.second.payUrl.trim() },
       hidden: draft.hidden,
+      addExample: draft.addExample,
       ...(draft.email && { email: draft.email }),
     };
   const save = () => call("save", base, "PUT", edit());
@@ -301,15 +309,15 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
                           />
                         </div>
                       ))}
-                      {state && state.sources.length > 0 && (
+                      {state && (state.sources.length > 0 || state.example) && (
                         <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
                           <legend className="mb-1.5 p-0 text-sm font-bold text-pw-ink">Parts Of The Page</legend>
                           <p className="m-0 mb-1 text-sm text-pw-ink2">Only you see where each part came from. Switch off any you do not want to send.</p>
-                          {state.sources.map((b) => (
+                          {parts(state).map((b) => (
                             <label key={b.key} className="flex min-h-11 cursor-pointer items-start gap-3 border-t border-pw-line py-2.5 first-of-type:border-t-0">
                               <Switch
-                                checked={!draft.hidden.includes(b.key)}
-                                onCheckedChange={(on) => setDraft({ ...draft, hidden: on ? draft.hidden.filter((k) => k !== b.key) : [...draft.hidden, b.key] })}
+                                checked={!draft.hidden.includes(b.key) && (!b.added || draft.addExample)}
+                                onCheckedChange={(on) => setDraft({ ...draft, ...(b.added && { addExample: on }), hidden: on ? draft.hidden.filter((k) => k !== b.key) : [...draft.hidden, b.key] })}
                                 aria-label={b.name}
                                 className="mt-0.5 flex-none"
                               />

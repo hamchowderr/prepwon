@@ -1,6 +1,6 @@
 import type { Client } from '@libsql/client';
-import { liveCallOf, orgLibrary } from '@prepwon/db';
-import { type CallState, demoFor, type FollowUpPage, agreedPage, withKeeps, type OptionKey, type Report } from '@prepwon/domain';
+import { liveCallOf, orgLibrary, pastWorkStore } from '@prepwon/db';
+import { type CallState, demoFor, type FollowUpPage, agreedPage, type Example, exampleFor, withKeeps, withProof, type OptionKey, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
@@ -91,6 +91,12 @@ export const prospectOf = ({ to: { name, company } }: Pick<FollowUpPage, 'to'>) 
 
 /** One org's follow-up pages: words in the workspace files, state and opens in the org's database. */
 export function followUpStore(db: Client, files: PageFiles, orgId: string, now: () => Date = () => new Date()) {
+  /** The one example this booking's page can show, or null when its industry has none. */
+  async function exampleOf(bookingId: string): Promise<Example | null> {
+    const row = (await db.execute({ sql: "SELECT json_extract(content, '$.industry') AS industry FROM reports WHERE booking_id = ?", args: [bookingId] })).rows[0];
+    return exampleFor(str(row?.industry), await pastWorkStore(db).list());
+  }
+
   async function read(bookingId: string): Promise<FollowUp | null> {
     const row = (await db.execute({ sql: 'SELECT * FROM follow_ups WHERE booking_id = ?', args: [bookingId] })).rows[0];
     if (!row) return null;
@@ -101,8 +107,11 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       page = null;
     }
     if (!page) return null;
-    // The agency's answers as they are now, until the prospect accepts: `accept` saves them with the page.
-    if (page.blocks && !row.accepted_at) page = { ...page, blocks: withKeeps(page.blocks, await keepsStore(db).get()) };
+    // The agency's answers and example as they are now, until the prospect accepts: `accept` saves them with the page.
+    if (page.blocks && !row.accepted_at) {
+      const example = await exampleOf(bookingId);
+      page = { ...page, blocks: withProof(withKeeps(page.blocks, await keepsStore(db).get()), example?.own || page.addExample ? example : null) };
+    }
     const opens = (
       await db.execute({ sql: "SELECT COUNT(*) AS n, MAX(at) AS last FROM follow_up_events WHERE booking_id = ? AND kind = 'open'", args: [bookingId] })
     ).rows[0]!;
@@ -132,6 +141,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
 
   return {
     read,
+    exampleOf,
 
     /** What the draft is written from, or null when the booking is not in this org. */
     async input(bookingId: string): Promise<FollowUpInput | null> {
