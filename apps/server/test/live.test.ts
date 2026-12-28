@@ -185,7 +185,11 @@ describe('live call replay', () => {
     await t.post('call1', PROSPECT('Sounds good, but let me think about it.', 6));
     await t.live().flush(t.org.id, 'call1', await t.ref());
     const { pushback } = (await t.view(t.rep)).body;
-    expect(pushback).toEqual({ kind: 'think', name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask, quote: 'let me think about it', at: 6 });
+    expect(pushback).toEqual({ kind: 'think', name: PUSHBACKS.think.name, ask: PUSHBACKS.think.ask, quote: 'let me think about it', at: 6, team: false });
+    // Once the org saves its own answer to that kind, it takes the place of the standard question.
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute("INSERT INTO team_answers (kind, answer, saved_by, saved_at) VALUES ('think', 'What part is still open for you?', 'u1', 'x')");
+    expect((await t.view(t.rep)).body.pushback).toMatchObject({ ask: 'What part is still open for you?', team: true });
     // The model also reported a price pushback in words that are not in the call.
     expect((await t.live().state(t.org.id, 'call1', await t.ref())).pushbacks).toHaveLength(1);
     const { status, body } = await t.screen();

@@ -47,7 +47,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   const sample = deals.length === 0 && !booked;
   return (
     <div className={pageFrame}>
-      <PageTitle title="Deals" lede="How each call ended, and which playbooks close." />
+      <PageTitle title="Deals" lede="How each call ended, and which playbooks close." aside={<Link href="/app/deals/answers" className={secondaryAction}>Answers That Worked</Link>} />
       {sample && <SampleNote>Sample deals show how this screen works. After a call, save how it went on its report and your own deals replace these.</SampleNote>}
       {deals.length === 0 && booked ? <NoDeals /> : <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} query={query} />}
     </div>

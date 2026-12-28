@@ -30,6 +30,7 @@ import {
   priceLines,
   betterVersion,
   prospectView,
+  type TeamAnswers,
   repView,
   type Report,
   SECTION_HEADINGS,
@@ -41,7 +42,7 @@ import {
 /**
  * A stand-in for the API server's live call routes, built on the same domain
  * functions the server uses. It replays a recorded call one step at a time
- * (POST /__step) and checks what the web app forwards: the rep's session
+ * (POST /__step), takes the team's own answers (POST /__answer), and checks what the web app forwards: the rep's session
  * cookie on rep routes, the link's token on the prospect's. Follow-up pages
  * are kept in memory; the real server's writing and pricing are tested there.
  */
@@ -278,10 +279,11 @@ const SUB_ACCOUNTS = [
 ];
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
+  let answers: TeamAnswers = {};
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }], better: BETTER });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, step === REPLAY.length ? 5 : 20), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, step === REPLAY.length ? 5 : 20, answers), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
@@ -376,6 +378,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!url.pathname.endsWith(createHash("sha256").update("dana@ridgeroofing.example").digest("hex"))) return send(404, {});
       res.writeHead(200, { "content-type": "image/png" });
       return res.end(readFileSync(join(import.meta.dirname, "guest.png")));
+    }
+    if (url.pathname === "/__answer") {
+      answers = JSON.parse(body) as TeamAnswers;
+      push();
+      return send(200, answers);
     }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];

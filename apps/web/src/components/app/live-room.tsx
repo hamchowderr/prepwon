@@ -107,7 +107,9 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     {prospectFirst} said: “{v.pushback.quote}”
                   </p>
                 )}
-                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">“{(v.pushback ?? v.askNow!).ask}”</h1>
+                {/* A team's own answer is what someone said on a call, so it can be long. */}
+                <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", (v.pushback ?? v.askNow!).ask.length <= 160 && "sm:text-[2.125rem]")}>“{(v.pushback ?? v.askNow!).ask}”</h1>
+                {v.pushback?.team && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">Your team&apos;s answer</p>}
                 {!v.pushback && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{v.askNow!.why}</p>}
                 {v.askNext && (
                   <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">

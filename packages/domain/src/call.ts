@@ -11,6 +11,7 @@ import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
+import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 
@@ -260,7 +261,7 @@ export function askNow(s: CallState, left: number | null = null): { name: string
  * numbers are said, money figures rest on `estimates` (the playbook's usual
  * numbers). While a number is neither said nor published there are none.
  */
-export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, left: number | null = null) {
+export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, left: number | null = null, answers: TeamAnswers = {}) {
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
@@ -272,8 +273,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     steps: CALL_STEPS,
     transcript: s.transcript.slice(-30),
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
-    /** What they just pushed back with, and the question to ask back. */
-    pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0),
+    /** What they just pushed back with, and what to say back: the org's own answer, or the fixed question. */
+    pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0, answers),
     askNow: askNow(s, left),
     offers: input
       ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } }))

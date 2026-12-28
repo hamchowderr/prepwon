@@ -85,6 +85,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(ask).toContainText("Dana said: “Let me think about it”");
   await expect(ask.getByRole("heading")).toHaveText("“Of course. What do you want to think over: the price, the timing, or whether it will work for you?”");
   await expect(ask).toContainText("After that “Can we go through the plan on Thursday?”");
+  // With an answer of the team's own saved for that kind, it shows in place of the standard one.
+  const answer = (text: string | null) => fetch(`${process.env.PREPWON_E2E_API}/__answer`, { method: "POST", body: JSON.stringify(text ? { think: text } : {}) });
+  await answer("What part is still open for you?");
+  await expect(ask.getByRole("heading")).toHaveText("“What part is still open for you?”");
+  await expect(ask).toContainText("Your team's answer");
+  await answer(null);
+  await expect(ask).not.toContainText("Your team's answer");
 
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();

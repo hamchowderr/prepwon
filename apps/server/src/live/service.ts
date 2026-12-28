@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
+import { answerStore, type ControlDb, lastCallFor } from '@prepwon/db';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values } from '@prepwon/domain';
 import { isRep, minutesLeft, WHO_ELSE } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
@@ -22,6 +22,8 @@ export interface LiveCallRef {
 export interface LiveContext {
   offers: Offer[];
   estimates: UsualValues | null;
+  /** The org's own answers to pushbacks. */
+  answers: TeamAnswers;
   /** Minutes left of the booked time now; null when the calendar gave no end. */
   left: () => number | null;
 }
@@ -235,11 +237,12 @@ export function liveCalls(deps: LiveDeps) {
       return () => e.listeners.delete(listener);
     },
 
-    /** The org's priced services as offers, and the playbook's numbers for a booking's researched industry. */
+    /** The org's priced services as offers, its own answers to pushbacks, and the playbook's numbers for a booking's researched industry. */
     async context(orgId: string, callId: string, ref: LiveCallRef): Promise<LiveContext> {
       const endsAt = await endOf(orgId, callId, ref);
       const left = () => minutesLeft(endsAt, now());
-      if (!deps.findPlaybook) return { offers: [], estimates: null, left };
+      const answers = await answerStore(await deps.control.openOrgDb(orgId)).answers();
+      if (!deps.findPlaybook) return { offers: [], estimates: null, answers, left };
       let industry: string | null = null;
       let variant: string | null = null;
       if (ref.bookingId) {
@@ -252,7 +255,7 @@ export function liveCalls(deps: LiveDeps) {
         sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null, left };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, answers, left };
     },
   };
 }

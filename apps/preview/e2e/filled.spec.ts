@@ -6,6 +6,7 @@ const PAGES: [path: string, shows: string | RegExp][] = [
   ['/app/report', 'Whitlock Family Law'],
   ['/app/practice', 'Who Do You Want To Call?'],
   ['/app/deals', 'Win Rate By Playbook'],
+  ['/app/deals/answers', 'On The Live Panel'],
   ['/app/calendar', /Bots Scheduled/],
   ['/app/playbooks', 'Speed to Lead'],
   ['/app/connections', 'HubSpot'],
@@ -41,6 +42,11 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await page.goto('/app/deals');
     // The filled-in page fits a laptop, with the older deals a page away.
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
+    await page.goto('/app/deals/answers');
+    await expect(page.getByRole('list', { name: 'Replies' })).toBeVisible();
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'Answers That Worked scrolls').toBeLessThanOrEqual(viewport.height);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-answers-${size}.png`, fullPage: true });
+    await page.goto('/app/deals');
     const deals = page.getByRole('region', { name: 'Every Deal' });
     await expect(deals.getByRole('listitem')).toHaveCount(5);
     await deals.getByRole('link', { name: 'Next Page' }).click();
