@@ -63,7 +63,7 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
 
     await page.goto('/app/first-clients');
     // Two follow-ups are due and ten messages a day are the most, so eight are left after the two written today.
-    await expect(page.getByText('2 of 10 written')).toBeVisible();
+    await expect(page.locator('#main').getByText('2 of 10 written')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Write Today' }).getByText('Follow-Up', { exact: true })).toHaveCount(2);
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'First Clients scrolls').toBeLessThanOrEqual(viewport.height);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-first-clients-${size}.png`, fullPage: true });

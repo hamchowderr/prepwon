@@ -116,13 +116,13 @@ test("a contacts file becomes a list to write to, one message per group, and Pre
   await expect(panel.getByRole("link", { name: "Open In Texts" })).toHaveAttribute("href", /^sms:5550102001\?&body=Hey%20Priya/);
   await shot(page, "person");
   await panel.getByRole("button", { name: "I Wrote To Priya" }).click();
-  await expect(page.getByText("1 of 10 written")).toBeVisible();
+  await expect(main(page).getByText("1 of 10 written")).toBeVisible();
   await expect(today(page).getByRole("button", { name: /Priya/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await today(page).getByRole("button", { name: /Omar/ }).click();
   await page.getByRole("button", { name: "I Wrote To Omar" }).click();
-  await expect(page.getByText("2 of 10 written")).toBeVisible();
+  await expect(main(page).getByText("2 of 10 written")).toBeVisible();
 
   // Ten days on, both are due a follow-up; the one who replied gets none.
   await wroteDaysAgo(company, "Priya Shah", 11);
@@ -141,7 +141,7 @@ test("a contacts file becomes a list to write to, one message per group, and Pre
   // Omar gets his one follow-up, and then nothing more.
   await today(page).getByRole("button", { name: /Omar/ }).click();
   await page.getByRole("button", { name: "I Wrote To Omar" }).click();
-  await expect(page.getByText("1 of 10 written")).toBeVisible();
+  await expect(main(page).getByText("1 of 10 written")).toBeVisible();
   await page.goto(`${base()}/app/first-clients`);
   await expect(today(page).getByRole("button", { name: /Omar/ })).toHaveCount(0);
 
