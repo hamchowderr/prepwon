@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fixGain, fixStage, funnel, funnelNumbersFor, keepGain, liftGain, type Offer, rankFixes, rankOffers, SERVICE_TEMPLATES, type Values } from '../src/index.ts'
+import { fixGain, fixStage, funnel, funnelNumbersFor, keepGain, liftGain, newCall, type Offer, rankFixes, rankOffers, repView, SERVICE_TEMPLATES, type Values } from '../src/index.ts'
 
 const of = (id: string) => SERVICE_TEMPLATES.find((s) => s.id === id)!
 /** Ten calls a day, six days a week; they get to 30% and one in five of those buys, at $20,000. */
@@ -54,6 +54,19 @@ describe('ranking on the call', () => {
     expect(ranked.map((r) => r.offer.id)).toEqual(['speed-to-lead', 'review-requests', 'own'])
     expect(ranked[0]!.estimated).toBe(false)
     expect(order(offers)[0]).toMatchObject({ offer: { id: 'speed-to-lead' }, estimated: true })
+  })
+})
+
+describe('ranking on a live call', () => {
+  it('weighs a fix on the stages they said, once they said them', () => {
+    const { lever, stage } = of('speed-to-lead')
+    const speed: Offer = { id: 'speed', name: 'Speed to Lead', lever, stage, price: 9000, value: (v, s) => fixGain(v, { lever, stage }, { said: s, numbers: roofing }) }
+    const quoted = (value: number) => ({ value, quote: 'q', at: 0 })
+    const call = { ...newCall(), said: { leads: quoted(3120), sale: quoted(20_000), tx: quoted(1), margin: quoted(0.4) } }
+    const [before] = repView(call, [speed], said).offers
+    const [after] = repView({ ...call, funnel: { reached: quoted(0.3), closed: quoted(0.2) } }, [speed], said).offers
+    expect(before).toMatchObject({ estimated: true })
+    expect(after).toMatchObject({ estimated: false, value: expect.closeTo(3120 * 0.7 * 0.2 * 0.2 * 20_000 * 0.4) })
   })
 })
 
