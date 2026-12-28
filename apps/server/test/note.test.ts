@@ -48,12 +48,12 @@ describe('reportNote', () => {
           prospect: { name: 'Pat Lee', email: 'pat@example.com', website: 'https://example.com' },
           research: null,
           problems: [],
-          playbook: { name: 'Cleaning', values: { leads: null, conv: 0.4, tx: 12, sale: 1500, margin: null }, source: 'Published figures', ...playbook },
+          playbook: { name: 'Cleaning', values: { leads: null, conv: 0.4, tx: 12, sale: 1500, margin: null }, ...playbook },
           notes: [],
         }),
         '2026-12-18T17:00:00Z',
       ).html;
-    expect(note({ variant: 'Commercial Cleaning' })).toContain('(from the Cleaning playbook, Commercial Cleaning)');
+    expect(note({ variant: 'Commercial Cleaning' })).toContain('<strong>Kind of business:</strong> Commercial Cleaning');
     expect(note({ variant: 'Commercial Cleaning' })).not.toContain('Ask first');
     expect(note({ askFirst: 'How does your work split?' })).toContain('<p><strong>Ask first:</strong> How does your work split?</p>');
   });
@@ -70,5 +70,6 @@ describe('reportNote', () => {
     const { html } = reportNote({ ...report, askFirst: report.questions![0]!.ask }, '2026-12-18T17:00:00Z');
     expect(html).toContain('<p><strong>Questions to open with</strong></p><ul><li>How does your work split between home cleaning and commercial cleaning?</li><li>If ten good customers called today');
     expect(html.split('How does your work split')).toHaveLength(2);
+    expect(html).toContain('<strong>Ask before the next step:</strong> Besides you, who else has a say');
   });
 });

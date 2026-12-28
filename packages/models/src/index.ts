@@ -4,6 +4,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { metered } from './meter.ts'
 
 export { type ModelMeter, withModelMeter } from './meter.ts'
+export { transcribeAudio } from './transcribe.ts'
 
 /**
  * Every model call in Prepwon asks for a role here. A role names the job; this

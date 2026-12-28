@@ -42,6 +42,10 @@ describe('apiRoutes', () => {
         seen.push(`typed notes ${orgId} ${bookingId}`);
         return new Response(null, { status: 202 });
       },
+      callAudio: async (_req, orgId, bookingId) => {
+        seen.push(`call audio ${orgId} ${bookingId}`);
+        return new Response(null, { status: 200 });
+      },
       transcript: async (_req, orgId, callId) => {
         seen.push(`transcript ${orgId} ${callId}`);
         return new Response(null, { status: 200 });
@@ -169,6 +173,7 @@ describe('apiRoutes', () => {
       ['GET', '/orgs/:orgId/calls/:callId/live', false],
       ['GET', '/orgs/:orgId/calls/:callId/live/stream', false],
       ['POST', '/orgs/:orgId/calls/:callId/math', false],
+      ['POST', '/orgs/:orgId/calls/:callId/better', false],
       ['GET', '/orgs/:orgId/calls/:callId/screen', false],
       ['GET', '/orgs/:orgId/calls/:callId/screen/stream', false],
       ['ALL', '/orgs/:orgId/follow-ups/:bookingId', false],
@@ -210,6 +215,7 @@ describe('apiRoutes', () => {
       ['POST', '/calendar/oauth/finish', false],
       ['POST', '/notices/slack/finish', false],
       ['POST', '/notices/discord/finish', false],
+      ['POST', '/orgs/:orgId/bookings/:bookingId/audio', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -226,25 +232,25 @@ describe('apiRoutes', () => {
     await handlerOf(routes[14]!)(context() as never, (async () => {}) as never);
     await handlerOf(routes[15]!)(context() as never, (async () => {}) as never);
     for (const i of [17, 18, 19]) await handlerOf(routes[i]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [20, 21, 22, 23, 24, 25]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
-    for (const i of [26, 27, 28, 29, 30, 31]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[32]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    for (const i of [20, 21, 22, 23, 24, 25, 26]) await handlerOf(routes[i]!)(context({ orgId: 'o1', callId: 'k1' }) as never, (async () => {}) as never);
+    for (const i of [27, 28, 29, 30, 31, 32]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[33]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[34]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[35]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[36]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     await handlerOf(routes[37]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[38]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[39]!)(context({ orgId: 'o1', practiceId: 'p1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[38]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[39]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[40]!)(context({ orgId: 'o1', practiceId: 'p1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[43]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[41]!)(context({ orgId: 'o1', practiceId: 'p1' }) as never, (async () => {}) as never);
     await handlerOf(routes[44]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [45, 46]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
-    await handlerOf(routes[47]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    await handlerOf(routes[52]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [55, 56, 57, 58, 59, 60, 61]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[45]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [46, 47]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
+    await handlerOf(routes[48]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    await handlerOf(routes[53]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
+    for (const i of [56, 57, 58, 59, 60, 61, 62, 66]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [41, 42, 48, 49, 50, 51, 53, 62, 63, 64]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [42, 43, 49, 50, 51, 52, 54, 63, 64, 65]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -265,6 +271,7 @@ describe('apiRoutes', () => {
       'call o1 k1 view',
       'call o1 k1 stream',
       'call o1 k1 math',
+      'call o1 k1 better',
       'screen o1 k1 false',
       'screen o1 k1 true',
       'follow-up o1 b1 -',
@@ -295,6 +302,7 @@ describe('apiRoutes', () => {
       'audit o1 b1 make',
       'audit o1 b1 publish',
       'audit page o1 b1',
+      'call audio o1 b1',
       'practice begin',
       'practice finish',
       'slack callback',

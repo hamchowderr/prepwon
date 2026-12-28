@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPracticeCalls, signUp } from "./helpers";
+import { expectPanelsClosed, recordPanels } from "./panel-record";
 
 test("notes written after a call show on its report, and the notice links there", async ({ page }) => {
   test.setTimeout(90_000);
+  await recordPanels(page);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -21,7 +23,10 @@ test("notes written after a call show on its report, and the notice links there"
   await expect(notes.getByText("Ready", { exact: true })).toBeVisible();
   await expect(notes.getByText("Dana runs Ridge Roofing with two crews.", { exact: false })).toBeVisible();
   await expect(notes.getByText("You: Send the follow-up page with prices (today)")).toBeVisible();
+  await expect(notes.getByText("Also Decides: business partner")).toBeVisible();
   await expect(notes.getByText("Saved To CRM")).toBeVisible();
+  // A day was agreed, so there is nothing to propose.
+  await expect(notes.getByRole("button", { name: "Propose Two Times" })).toHaveCount(0);
 
   // The same things practice looks for, with both results side by side.
   const review = page.getByRole("region", { name: "Real Call Review" });
@@ -37,10 +42,10 @@ test("notes written after a call show on its report, and the notice links there"
   }
   await notes.getByRole("button", { name: "Read All Notes" }).click();
   await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("A Time It Happened“Last Tuesday a lady rang about a leak");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-notes.png` });
   await page.keyboard.press("Escape");
-  // This fails now and then in CI only, so a failure names what is still open and where the focus is.
-  const stillOpen = () => page.getByRole("dialog").evaluateAll((all) => all.map((d) => `${d.querySelector("h2")?.textContent} is ${d.getAttribute("data-state")}, focus on ${document.activeElement?.outerHTML.slice(0, 80)}`));
-  await expect.poll(stillOpen, "Escape closes the notes").toEqual([]);
+  await expectPanelsClosed(page, "Escape closes the notes");
   await expect(page).toHaveURL(/\/app\/report\/bk1/);
   await review.getByRole("button", { name: "Read What Was Said" }).click();
   const said = page.getByRole("dialog", { name: "What Was Said" });
@@ -51,6 +56,7 @@ test("notes written after a call show on its report, and the notice links there"
   await expect(problem.getByText("“Half of them go to voicemail, and most never call back.”")).toBeVisible();
   await expect(row("Problem · Average Sale").getByLabel("Not covered in practice")).toBeVisible();
   await expect(row("Repeat Purchases").getByText("“How many times does a customer buy from you in a year?”")).toBeVisible();
+  await expect(row("A Real Example").getByLabel("Found on the real call")).toBeVisible();
   await expect(row("Next Step").getByLabel("Found in practice")).toBeVisible();
   await expect(row("Someone Else Decides")).toContainText("Owner: “I would have to ask my brother, he owns half of it.”Rep: No reply to it.Ask back:");
 
@@ -91,6 +97,62 @@ test("a call nobody recorded asks for what was said, then writes the notes and o
   await finishTypedNotes(company);
   await expect(notes.getByText("Ready", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Write The Follow-Up Page" })).toBeVisible();
+});
+
+test("a call recorded elsewhere is added as a transcript or a file, once the rep says who they are", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Elsewhere Agency ${Date.now()}`;
+  await signUp(page, `elsewhere-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  const form = page.getByRole("region", { name: "What Was Said On The Call" });
+  const shot = async (name: string) => {
+    if (!process.env.SHOTS_DIR) return;
+    for (const [width, height] of [[1440, 900], [360, 780]] as const) {
+      await page.setViewportSize({ width, height });
+      await form.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/elsewhere-${name}-${width}.png` });
+    }
+  };
+  const fits = async (step: string) => {
+    for (const width of [360, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${step} at ${width}px`).toBe(true);
+    }
+  };
+
+  await form.getByRole("tab", { name: "Paste Transcript" }).click();
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Paste the transcript first.");
+  await form.getByLabel("Transcript", { exact: true }).fill("we talked about the phones for a while");
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("alert")).toContainText("Two speakers were not found.");
+  const said = "Sam Rivera  0:05\nThanks for your time, Dana.\nDana Ortiz  0:09\nHalf our calls go to voicemail.";
+  await form.getByLabel("Transcript", { exact: true }).fill(said);
+  await fits("transcript");
+  await shot("transcript");
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("checkbox")).toHaveCount(2);
+  await expect(form.getByText("“Half our calls go to voicemail.”")).toBeVisible();
+  await form.getByRole("button", { name: "Back" }).click();
+
+  // What was pasted is still there; a file asks the same question.
+  await expect(form.getByLabel("Transcript", { exact: true })).toHaveValue(said);
+  await form.getByRole("tab", { name: "Add Recording" }).click();
+  await fits("recording");
+  await shot("recording");
+  await form.getByLabel("Call Recording").setInputFiles({ name: "cat.png", mimeType: "image/png", buffer: Buffer.from("noise") });
+  await expect(form.getByRole("alert")).toHaveText("That file could not be read. Use an MP3, M4A, WAV or MP4 file of the call.");
+  await form.getByLabel("Call Recording").setInputFiles({ name: "call.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("audio") });
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Pick which speaker is you.");
+  await form.getByRole("checkbox", { name: /Speaker 1/ }).check();
+  await fits("speakers");
+  await shot("speakers");
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+  const notes = page.getByRole("region", { name: "Call Notes" });
+  await expect(notes.getByText("The transcript is being turned into notes.", { exact: false })).toBeVisible();
+  await expect(form).toHaveCount(0);
 });
 
 test("a real call's failed review can be written again, and says so when it cannot start", async ({ page }) => {
@@ -151,4 +213,29 @@ test("a call with no recording shows no player", async ({ page }) => {
   await page.getByRole("button", { name: "Read What Was Said" }).click();
   await expect(page.getByRole("dialog", { name: "What Was Said" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Play The Call|Hear It)/ })).toHaveCount(0);
+});
+
+test("a call that ended with no next step has a short email proposing two times", async ({ page }) => {
+  const company = `Open Agency ${Date.now()}`;
+  await signUp(page, `open-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company, "ready", false, false);
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("region", { name: "Call Notes" }).getByRole("button", { name: "Propose Two Times" }).click();
+  const panel = page.getByRole("dialog", { name: "Propose Two Times" });
+  await panel.getByLabel("First Time").fill("2027-03-02T09:30");
+  await panel.getByLabel("Second Time").fill("2027-03-03T15:00");
+  const email = panel.getByRole("region", { name: "Email" });
+  await expect(email).toContainText("Hi Dana,");
+  await expect(email).toContainText("- Tuesday, March 2 at 9:30 AM");
+  await expect(email).toContainText("- Wednesday, March 3 at 3:00 PM");
+  const href = decodeURIComponent((await panel.getByRole("link", { name: "Open In Email" }).getAttribute("href"))!);
+  expect(href).toContain("mailto:dana@");
+  expect(href).toContain("Tuesday, March 2 at 9:30 AM");
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (shots) await page.screenshot({ path: `${shots}/two-times-${width}.png` });
+  }
 });

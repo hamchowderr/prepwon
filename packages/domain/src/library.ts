@@ -1,4 +1,5 @@
-import type { FixStage, Lever, PlaybookValues } from './levers.ts'
+import type { FixStage } from './fix-rank.ts'
+import type { Lever, PlaybookValues } from './levers.ts'
 import { type NetProfit, PLAYBOOK_VARIANTS, type PlaybookVariant } from './variants.ts'
 
 /**
@@ -62,8 +63,8 @@ export type ServiceTemplate = {
   id: string
   name: string
   lever: Lever
-  /** 'stay' when it keeps existing customers, so it is valued on them once they are known. */
-  stage?: FixStage
+  /** The part of the business it works on, which says what it wins back. */
+  stage: FixStage
   /** What the prospect can try on their page: a text conversation or a booking screen. Left out when neither shows it. */
   demo?: DemoKind
   /** What it does for the client, in one sentence. */
@@ -71,18 +72,18 @@ export type ServiceTemplate = {
 }
 
 export const SERVICE_TEMPLATES: ServiceTemplate[] = [
-  { id: 'speed-to-lead', name: 'Speed to Lead', lever: 'conv', demo: 'text', does: 'Replies to every new enquiry within minutes and books the next step.' },
-  { id: 'missed-call-text', name: 'Missed-Call Text Back', lever: 'leads', demo: 'text', does: 'Texts anyone whose call was missed, with a link to book.' },
-  { id: 'voice-agent', name: 'Voice Agent', lever: 'leads', does: 'Answers calls after hours and when lines are busy, and books the appointment.' },
-  { id: 'online-booking', name: 'Online Booking', lever: 'conv', demo: 'booking', does: 'Lets a visitor pick a time without waiting for a call back.' },
-  { id: 'quote-follow-up', name: 'Quote Follow-Up', lever: 'conv', demo: 'text', does: 'Follows up every open quote until it gets a yes or a no.' },
-  { id: 'reactivation', name: 'Past-Customer Reactivation', lever: 'tx', stage: 'stay', demo: 'text', does: 'Brings past customers and old leads back with a reason to buy again.' },
+  { id: 'speed-to-lead', name: 'Speed to Lead', lever: 'conv', stage: 'reached', demo: 'text', does: 'Replies to every new enquiry within minutes and books the next step.' },
+  { id: 'missed-call-text', name: 'Missed-Call Text Back', lever: 'leads', stage: 'reached', demo: 'text', does: 'Texts anyone whose call was missed, with a link to book.' },
+  { id: 'voice-agent', name: 'Voice Agent', lever: 'leads', stage: 'reached', does: 'Answers calls after hours and when lines are busy, and books the appointment.' },
+  { id: 'online-booking', name: 'Online Booking', lever: 'conv', stage: 'booked', demo: 'booking', does: 'Lets a visitor pick a time without waiting for a call back.' },
+  { id: 'quote-follow-up', name: 'Quote Follow-Up', lever: 'conv', stage: 'closed', demo: 'text', does: 'Follows up every open quote until it gets a yes or a no.' },
+  { id: 'reactivation', name: 'Past-Customer Reactivation', lever: 'tx', stage: 'database', demo: 'text', does: 'Brings past customers and old leads back with a reason to buy again.' },
   { id: 'rebooking', name: 'Rebooking Reminders', lever: 'tx', stage: 'stay', demo: 'text', does: 'Reminds customers when their next visit or service is due.' },
-  { id: 'review-requests', name: 'Review Requests', lever: 'leads', demo: 'text', does: 'Asks every happy customer for a review at the right moment.' },
-  { id: 'tiered-options', name: 'Tiered Options', lever: 'sale', does: 'Shows good, better and best choices with every price.' },
-  { id: 'crm-reporting', name: 'CRM and Reporting', lever: 'margin', does: 'Puts every lead and sale in one place with a weekly report.' },
-  { id: 'admin-automation', name: 'Admin Automation', lever: 'margin', does: 'Removes typing the same data into several tools.' },
-  { id: 'custom-agent', name: 'Custom AI Agent', lever: 'margin', does: 'Takes over one repeated task the team does by hand today.' },
+  { id: 'review-requests', name: 'Review Requests', lever: 'leads', stage: 'enquiries', demo: 'text', does: 'Asks every happy customer for a review at the right moment.' },
+  { id: 'tiered-options', name: 'Tiered Options', lever: 'sale', stage: 'sale', does: 'Shows good, better and best choices with every price.' },
+  { id: 'crm-reporting', name: 'CRM and Reporting', lever: 'margin', stage: 'margin', does: 'Puts every lead and sale in one place with a weekly report.' },
+  { id: 'admin-automation', name: 'Admin Automation', lever: 'margin', stage: 'margin', does: 'Removes typing the same data into several tools.' },
+  { id: 'custom-agent', name: 'Custom AI Agent', lever: 'margin', stage: 'margin', does: 'Takes over one repeated task the team does by hand today.' },
 ]
 
 /** The demo a service names: its template's, or 'any' for the org's own service, whose words say which fits. Null when there is none. */

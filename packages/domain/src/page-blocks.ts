@@ -11,13 +11,14 @@ import { withoutAmounts } from './followup.ts'
 import type { DemoKind } from './library.ts'
 import type { Example } from './proof.ts'
 
-export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'compare', 'tryIt', 'people', 'leftOut', 'proof', 'keeps', 'questions', 'steps'] as const
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'compare', 'tryIt', 'people', 'leftOut', 'proof', 'keeps', 'questions', 'steps'] as const
 export type BlockKey = (typeof BLOCK_KEYS)[number]
 
 export const BLOCK_NAMES: Record<BlockKey, string> = {
   goal: 'Their Goal',
   capacity: 'Their Room For More Work',
   leak: 'What Is In The Way',
+  example: 'A Time It Happened',
   compare: 'How They Compare',
   tryIt: 'Try It As A Customer',
   people: 'What Changes For Each Person',
@@ -63,6 +64,8 @@ export type PageBlocks = {
   capacity?: Sourced & { room: number; empty: number; worth: number | null; unit: CapacityUnit }
   /** Where customers slip away. `count` is how many a week, when their room gives one to work it out from. */
   leak?: Sourced & { quote: string; share: number; what: string; count: number | null; unit: CapacityUnit | null }
+  /** One real time the problem happened, in their words. */
+  example?: Sourced & { quote: string }
   compare?: (Sourced & { id: string; name: string; theirs: number; usual: number; top: number | null; better: Comparison['better']; standing: Standing; who: string; year: number })[]
   /** What their customer would get, for a service on the page. Nothing in it sends or books. */
   tryIt?: (Sourced & Demo)[]
@@ -95,6 +98,8 @@ export type BlockEvidence = {
   /** What the owner said, one entry a turn, with when (seconds into the recording) if known. */
   owner: { text: string; at: number | null }[]
   capacity: { sums: CapacitySums; worth: number | null; unit: CapacityUnit; quote: string; at: number } | null
+  /** The real example the call notes or the live call kept. */
+  example?: string | null
   /** What this business can be compared on. */
   comparisons: Comparison[]
   /** What puts owners in this industry off. */
@@ -208,6 +213,10 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
       source: count && weekly ? `${leak}. Worked out: ${weekly.sums.room} less ${weekly.sums.empty} empty is ${weekly.sums.taken}, and that share of them is about ${count}.` : leak,
     }
   }
+
+  const example = said(e.example ?? null)
+  // Their words already stand on the page when the leak quotes them.
+  if (example && !(out.leak && wasSaid(e.example!, [out.leak.quote]))) out.example = { quote: e.example!.trim(), source: example }
 
   const seen = new Set<string>()
   const compare = p.comparisons.flatMap((c) => {

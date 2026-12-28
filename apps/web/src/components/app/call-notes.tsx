@@ -1,5 +1,6 @@
 import type { CallNotes } from "@/lib/server/call-notes";
 import { Chip, Panel, PanelHead, secondaryAction } from "./parts";
+import { ProposeTimes } from "./propose-times";
 import { RealCallPlayer } from "./real-call-sound";
 import { Refresh } from "./refresh";
 import { SidePanel } from "./side-panel";
@@ -26,10 +27,10 @@ function List({ title, items }: { title: string; items: string[] }) {
 }
 
 /** The notes written from the call's recording, on its report: the summary and next steps, the rest beside the page. The recording plays from here until there is a review to play it from. */
-export function CallNotesPanel({ notes }: { notes: CallNotes }) {
+export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to write to when the call ended with no next step. */ open: { name: string; email: string | null } | null }) {
   const s = STATUS[notes.status];
   const n = notes.notes;
-  const more = !!n && !!(n.goal || n.problems.length || n.agreed.length || n.openQuestions.length);
+  const more = !!n && !!(n.goal || n.problems.length || n.example || n.agreed.length || n.openQuestions.length);
   return (
     <Panel aria-labelledby="call-notes-title" className="flex min-w-0 flex-col">
       <PanelHead id="call-notes-title" title="Call Notes" aside={<Chip tone={s.tone}>{s.label}</Chip>} />
@@ -38,7 +39,7 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
           <>
             <Refresh seconds={5} />
             <p className="m-0 text-sm text-pw-ink2">
-              {notes.typed ? "Prepwon is writing the notes and the page for your prospect from what you typed." : "The recording is being turned into notes."} They show here when they are ready.
+              {notes.typed ? "Prepwon is writing the notes and the page for your prospect from what you typed." : `The ${!notes.recorded && notes.lines.length ? "transcript" : "recording"} is being turned into notes.`} They show here when they are ready.
             </p>
           </>
         ) : null}
@@ -46,11 +47,18 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
         {!notes.review?.content && <RealCallPlayer />}
         {n && (
           <>
-            <p className="m-0 text-sm text-pw-ink">{n.summary}</p>
+            <p className="m-0 text-sm text-pw-ink">
+              {n.summary}{" "}
+              {n.decider && (
+                <span className="text-pw-ink2">
+                  <strong className="text-pw-ink">Also Decides:</strong> {n.decider}
+                </span>
+              )}
+            </p>
             <List title="Next Steps" items={n.nextSteps.map((x) => `${x.owner === "rep" ? "You" : "Them"}: ${x.step}${x.when ? ` (${x.when})` : ""}`)} />
           </>
         )}
-        {(more || notes.crm === "written") && (
+        {(more || open || notes.crm === "written") && (
           <div className="mt-auto flex flex-wrap items-center gap-3">
             {more && (
               <SidePanel
@@ -67,10 +75,17 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
                   </p>
                 )}
                 <List title="Problems They Described" items={n.problems} />
+                {n.example && (
+                  <div>
+                    <h3 className="m-0 mb-1 text-sm font-bold text-pw-ink">A Time It Happened</h3>
+                    <p className="m-0 text-sm break-words text-pw-ink2">“{n.example}”</p>
+                  </div>
+                )}
                 <List title="Agreed" items={n.agreed} />
                 <List title="Still Open" items={n.openQuestions} />
               </SidePanel>
             )}
+            {open && <ProposeTimes {...open} />}
             {notes.crm === "written" && <Chip>Saved To CRM</Chip>}
           </div>
         )}

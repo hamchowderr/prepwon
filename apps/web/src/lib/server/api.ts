@@ -18,12 +18,12 @@ const PASS_HEADERS = ["content-type", "cache-control", "x-accel-buffering"];
 
 /**
  * Sends one request to the API server and returns its answer as is, body
- * streamed, so server-sent events flow through. Only the cookie (when given)
+ * streamed (a file given as a stream goes up the same way), so server-sent events flow through. Only the cookie (when given)
  * and the body's type go upstream; the answer keeps its type and cache headers.
  */
 export async function forward(
   path: string,
-  init: { method?: string; cookie?: string | null; body?: string; signal?: AbortSignal },
+  init: { method?: string; cookie?: string | null; body?: string | ReadableStream<Uint8Array>; signal?: AbortSignal },
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
 ): Promise<Response> {
@@ -33,7 +33,8 @@ export async function forward(
   }
   const headers: Record<string, string> = {};
   if (init.cookie) headers.cookie = init.cookie;
-  if (init.body !== undefined) headers["content-type"] = "application/json";
+  const file = init.body instanceof ReadableStream;
+  if (init.body !== undefined) headers["content-type"] = file ? "application/octet-stream" : "application/json";
   let upstream: Response;
   try {
     upstream = await fetcher(`${base}${path}`, {
@@ -42,6 +43,8 @@ export async function forward(
       body: init.body,
       signal: init.signal,
       cache: "no-store",
+      // Node asks for this on a streamed body; the browser's types do not know it.
+      ...(file && { duplex: "half" }),
     });
   } catch (error) {
     if (init.signal?.aborted) return new Response(null, { status: 499 });

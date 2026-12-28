@@ -28,7 +28,7 @@ const FIGURES = 48;
  * gave nothing for is not there.
  */
 export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
-  const { goal, capacity = null, leak, compare, tryIt, people, leftOut, proof, keeps, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, example, compare, tryIt, people, leftOut, proof, keeps, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
@@ -106,7 +106,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
         </div>
       </header>
 
-      {(leak || words("gap")) && (
+      {(leak || example || words("gap")) && (
         <Band>
           <div className={`grid gap-x-12 gap-y-5 md:items-start ${leak ? "md:grid-cols-2" : ""}`}>
             <H>What Is In The Way</H>
@@ -118,6 +118,12 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
             )}
           </div>
           {words("gap") && <p className="mt-5 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("gap")}</p>}
+          {example && (
+            <blockquote className="mt-6 mb-0 max-w-3xl border-l-4 border-hot pl-4">
+              <p className="m-0 text-lg font-semibold break-words">“{example.quote}”</p>
+              <footer className="text-muted-foreground">You, telling us about one time it happened</footer>
+            </blockquote>
+          )}
           {leak?.count && leak.count <= FIGURES && capacity ? (
             <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
               <figure className="m-0">
@@ -156,14 +162,14 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
 
       {compare && compare.length > 0 && (
         // Two white bands in a row read as one: the second adds no space of its own above.
-        <Band className={compareTint || (leak || words("gap") ? "pt-0 md:pt-0" : "")}>
+        <Band className={compareTint || (leak || example || words("gap") ? "pt-0 md:pt-0" : "")}>
           <H>How You Compare</H>
           <Compare rows={compare} />
         </Band>
       )}
 
       {tryIt && tryIt.length > 0 && (
-        <Band className={tryTint || ((compare?.length ? !compareTint : leak || words("gap")) ? "pt-0 md:pt-0" : "")}>
+        <Band className={tryTint || ((compare?.length ? !compareTint : leak || example || words("gap")) ? "pt-0 md:pt-0" : "")}>
           <TryIt demos={tryIt} business={page.to.company} />
         </Band>
       )}

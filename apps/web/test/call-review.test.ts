@@ -39,4 +39,12 @@ describe("the real call beside practice", () => {
   it("has no practice results when the call was never practiced", () => {
     expect(callReviewRows(review, null).every((r) => r.practiced === null)).toBe(true);
   });
+
+  it("says whether a real example was asked for, and leaves the row out of reviews from before it was checked", () => {
+    const row = (example?: { rep: string; owner: string } | null) => callReviewRows({ ...review, example }, null).find((r) => r.title === "A Real Example");
+    expect(row()).toBeUndefined();
+    expect(row(null)).toMatchObject({ found: null, question: expect.stringContaining("last time that happened") });
+    const found = { rep: "When was the last time?", owner: "Last Tuesday." };
+    expect(row(found)!.found).toEqual(found);
+  });
 });
