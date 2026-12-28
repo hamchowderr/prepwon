@@ -25,6 +25,14 @@ export type RunningCosts = { runningNote?: string | null; runningLimit?: number 
 /** `price` is paid once, `monthly` every month. With a `trial`, only the trial's price is paid. `does` and `fixes` are for the page: what the service does, and which of their problems it answers. */
 export type PriceLine = { serviceId: string; name: string; price: number | null; monthly?: number | null; does?: string; fixes?: string; trial?: Trial } & RunningCosts
 
+/** A second way to start, beside the page's own lines. The prospect takes one of the two whole. */
+export type SecondOption = Pick<FollowUpPage, 'lines' | 'total' | 'monthly'> & {
+  /** What the page calls the first way and this one. */
+  names: [string, string]
+  /** The rep's own pay link for this one. */
+  payUrl?: string
+}
+
 export type FollowUpPage = {
   version: 1
   headline: string
@@ -44,6 +52,9 @@ export type FollowUpPage = {
   hidden?: BlockKey[]
   /** Every line on offer, kept once the prospect accepts only some of them. */
   offered?: PriceLine[]
+  second?: SecondOption
+  /** The name of the way to start the prospect accepted, once there were two. */
+  picked?: string
 }
 
 /** The org's services by id, as priced in its own database. */
@@ -131,6 +142,25 @@ export function keepLines(page: FollowUpPage, serviceIds: string[]): FollowUpPag
   const { monthly: _all, ...rest } = page
   return { ...rest, lines, ...totalsOf(lines), offered: page.lines }
 }
+
+/** Which of the two ways to start. */
+export type OptionKey = 'first' | 'second'
+
+/**
+ * The page once the prospect says yes: with two ways to start, only the one
+ * they picked; otherwise the lines they kept. Null when that leaves nothing to
+ * agree to.
+ */
+export function agreedPage(page: FollowUpPage, { serviceIds, option }: { serviceIds?: string[]; option?: OptionKey }): FollowUpPage | null {
+  if (!page.second) return serviceIds ? keepLines(page, serviceIds) : page
+  if (!option) return null
+  const { second, monthly: _first, ...rest } = page
+  const { lines } = option === 'second' ? second : page
+  return { ...rest, lines, ...totalsOf(lines), picked: second.names[option === 'second' ? 1 : 0] }
+}
+
+/** Every service the page offers, in either way to start. */
+export const servicesOn = ({ lines, second }: Pick<FollowUpPage, 'lines' | 'second'>) => [...new Set([...lines, ...(second?.lines ?? [])].map((l) => l.serviceId))]
 
 const AMOUNT = /[$€£¥]\s?\d|\d[\d,.]*\s?(k|dollars?|usd)\b/i
 

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
-import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, keepLines, type PriceLine, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
+import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, agreedPage, type PricedService, type PriceLine, priceLines, type SecondOption, servicesOn, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
 import { lookStore } from '../company/look.ts';
@@ -53,6 +53,13 @@ export function sameToken(given: string, expected: string): boolean {
 
 const body = (max: number) => z.string().trim().max(max);
 
+const payLink = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((u) => u === '' || (URL.canParse(u) && u.startsWith('https://')), 'The pay link must start with https://');
+const optionName = z.string().trim().min(1, 'Name both ways to start').max(40);
+
 /** A rep's edit: the words and the chosen services. Prices are always the org's own. */
 export const followUpEdit = z.strictObject({
   headline: body(140).min(1),
@@ -61,13 +68,13 @@ export const followUpEdit = z.strictObject({
   serviceIds: z.array(z.string()).max(8),
   /** The ones offered as their trial. Left out, each stays as it is. */
   trialIds: z.array(z.string()).max(8).optional(),
-  /** A pay link the rep pastes; an empty string removes it. Left out, the link stays as it is. */
-  payUrl: z
-    .string()
-    .trim()
-    .max(500)
-    .refine((u) => u === '' || (URL.canParse(u) && u.startsWith('https://')), 'The pay link must start with https://')
+  /** A second way to start, or null for none. Left out, it stays as it is. */
+  second: z
+    .strictObject({ names: z.tuple([optionName, optionName]), serviceIds: z.array(z.string()).min(1, 'Pick at least one service for the second way to start').max(8), trialIds: z.array(z.string()).max(8), payUrl: payLink })
+    .nullable()
     .optional(),
+  /** A pay link the rep pastes; an empty string removes it. Left out, the link stays as it is. */
+  payUrl: payLink.optional(),
   /** Parts of the page the prospect does not get. Left out, it stays as it is. */
   hidden: z.array(z.enum(BLOCK_KEYS)).optional(),
   /** The email as the rep changed it. Left out, it stays as it is. */
@@ -78,15 +85,25 @@ export const acceptInput = z.strictObject({
   name: z.string().trim().min(1).max(120),
   /** The services they kept switched on; left out, all of them. */
   serviceIds: z.array(z.string()).max(8).optional(),
+  /** Which way to start, on a page with two. */
+  option: z.enum(['first', 'second']).optional(),
 });
 
 const trials = (lines: PriceLine[]) => lines.flatMap((l) => (l.trial ? [l.serviceId] : []));
 
-/** The page as the prospect gets it: no hidden parts, and nothing on where a part came from. */
-const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ...(blocks && { blocks: forProspect(withDemosOf(blocks, page.lines.map((l) => l.serviceId)), hidden) }) });
+const optionOf = ({ names, serviceIds, trialIds, payUrl }: NonNullable<z.infer<typeof followUpEdit>['second']>, services: PricedService[], fixes: Record<string, string>): SecondOption | undefined => {
+  const priced = priceLines(serviceIds, services, { fixes, trialIds });
+  return priced.lines.length ? { names, ...priced, ...(payUrl && { payUrl }) } : undefined;
+};
 
-/** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it. */
-const payUrlFor = (f: FollowUp | null) => (f?.pay && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
+/** The page as the prospect gets it: no hidden parts, and nothing on where a part came from. */
+const publicPage = ({ hidden, blocks, second, ...page }: FollowUpPage) => {
+  const { payUrl: _own, ...option } = second ?? {};
+  return { ...page, ...(second && { second: option }), ...(blocks && { blocks: forProspect(withDemosOf(blocks, servicesOn({ lines: page.lines, second })), hidden) }) };
+};
+
+/** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it; with two ways to start there is none until they pick. */
+const payUrlFor = (f: FollowUp | null) => (f?.pay && !f.page.second && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
 
 /** Whether a Stripe link charges exactly what the page asks for. */
 const charges = (pay: Pay, page: FollowUpPage) => pay.amount === chargeOf(page).once && (pay.monthly ?? 0) === chargeOf(page).monthly;
@@ -94,7 +111,7 @@ const charges = (pay: Pay, page: FollowUpPage) => pay.amount === chargeOf(page).
 /** The pay link as the prospect gets it, with what it charges when Prepwon made it. */
 const payFor = (f: FollowUp | null) => ({
   payUrl: payUrlFor(f),
-  charge: f?.pay?.source === 'stripe' && f.pay.amount !== null ? { once: f.pay.amount, monthly: f.pay.monthly ?? 0 } : null,
+  charge: payUrlFor(f) && f?.pay?.source === 'stripe' && f.pay.amount !== null ? { once: f.pay.amount, monthly: f.pay.monthly ?? 0 } : null,
 });
 
 export async function readJson(request: Request): Promise<unknown> {
@@ -122,21 +139,22 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
 
   async function forRep(orgId: string, f: FollowUp | null, payError?: string) {
     const { state } = await stripeFor(orgId);
-    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [], ...(payError ? { payError } : {}) };
+    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, servicesOn(f.page))) : [], ...(payError ? { payError } : {}) };
   }
 
   /**
    * Keeps a Stripe pay link in step with the page's prices: made when Stripe
    * is connected and the page has priced services, remade when either total or
    * the services change (the old link is switched off), removed when nothing
-   * is priced. A rep's own link is left alone. Returns a message when Stripe
+   * is priced. With two ways to start it waits for the prospect's pick.
+   * A rep's own link is left alone. Returns a message when Stripe
    * failed; the page still publishes.
    */
   async function syncPay(orgId: string, store: FollowUpStore, f: FollowUp): Promise<string | undefined> {
     if (f.pay?.source === 'rep') return undefined;
     const { maker } = await stripeFor(orgId);
     if (!maker) return undefined;
-    const { once, monthly } = chargeOf(f.page);
+    const { once, monthly } = f.page.second ? { once: 0, monthly: 0 } : chargeOf(f.page);
     const current = f.pay?.source === 'stripe' ? f.pay : null;
     if (current && once + monthly > 0 && charges(current, f.page)) return undefined;
     try {
@@ -158,7 +176,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
   function tell(orgId: string, store: FollowUpStore, f: FollowUp, kind: 'page_opened' | 'page_accepted') {
     if (!notify) return;
     const who = prospectOf(f.page);
-    const text = kind === 'page_opened' ? `${who} opened the page you sent.` : `${who} accepted your plan.`;
+    const text = kind === 'page_opened' ? `${who} opened the page you sent.` : `${who} accepted your plan${f.page.picked ? `: ${f.page.picked}` : ''}.`;
     void store
       .rep(f.bookingId)
       .then((userId) => notify(orgId, { userId, kind, text, link: `/app/report/${f.bookingId}` }))
@@ -199,11 +217,16 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
       if (a.method === 'PUT' && !action) {
         const parsed = followUpEdit.safeParse(await readJson(request));
         if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Invalid page' }, 400);
+        if (parsed.data.second && !parsed.data.serviceIds.length) return json({ error: 'invalid', message: 'Pick at least one service for the first way to start' }, 400);
         const input = await store.input(bookingId);
-        const fixes = Object.fromEntries((current.page.offered ?? current.page.lines).flatMap((l) => (l.fixes ? [[l.serviceId, l.fixes]] : [])));
+        const fixes = Object.fromEntries([...(current.page.offered ?? current.page.lines), ...(current.page.second?.lines ?? [])].flatMap((l) => (l.fixes ? [[l.serviceId, l.fixes]] : [])));
         const { lines, total, monthly } = priceLines(parsed.data.serviceIds, input?.services ?? [], { fixes, trialIds: parsed.data.trialIds ?? trials(current.page.lines) });
+        const wanted = parsed.data.second;
+        // Once they have accepted there is nothing left to pick; pages from before parts show one list of prices.
+        const second = wanted === undefined ? current.page.second : wanted && !current.acceptedAt && current.page.blocks ? optionOf(wanted, input?.services ?? [], fixes) : undefined;
         const page: FollowUpPage = {
           ...current.page,
+          second,
           headline: withoutAmounts(parsed.data.headline) || current.page.headline,
           intro: withoutAmounts(parsed.data.intro),
           sections: parsed.data.sections
@@ -274,12 +297,18 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
       if (request.method.toUpperCase() !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const parsed = acceptInput.safeParse(await readJson(request));
       if (!parsed.success) return json({ error: 'invalid', message: 'Type your name to accept' }, 400);
-      const { name, serviceIds } = parsed.data;
-      if (serviceIds && !keepLines(f.page, serviceIds)) return json({ error: 'invalid', message: 'Keep at least one part of the plan to accept it' }, 400);
-      if (await store.accept(bookingId, name, serviceIds)) {
-        tell(orgId, store, f, 'page_accepted');
-        // The Stripe link charges for what they chose. When it cannot be remade, no link is better than a wrong one.
+      const { name, ...choice } = parsed.data;
+      if (!f.acceptedAt && !agreedPage(f.page, choice))
+        return json({ error: 'invalid', message: f.page.second ? 'Pick one of the two ways to start' : 'Keep at least one part of the plan to accept it' }, 400);
+      if (await store.accept(bookingId, name, choice)) {
+        if (f.page.second) {
+          // The rep pastes a link for each way to start; where there is none, Stripe makes it now.
+          if (choice.option === 'second') await store.setPay(bookingId, f.page.second.payUrl ? { url: f.page.second.payUrl, source: 'rep', linkId: null, amount: null, monthly: null } : null);
+          await syncPay(orgId, store, (await store.read(bookingId))!);
+        }
         const kept = (await store.read(bookingId))!;
+        tell(orgId, store, kept, 'page_accepted');
+        // The Stripe link charges for what they chose. When it cannot be remade, no link is better than a wrong one.
         if (kept.pay?.source === 'stripe' && (kept.page.offered || !charges(kept.pay, kept.page))) {
           await syncPay(orgId, store, { ...kept, pay: { ...kept.pay, amount: null } });
           const pay = (await store.read(bookingId))?.pay;

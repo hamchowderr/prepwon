@@ -1,6 +1,6 @@
 "use client";
 
-import { type Charge, filledMonthly, monthlyOf, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
+import { type Charge, filledMonthly, monthlyOf, type OptionKey, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
 import { UserRound } from "lucide-react";
 import { useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
@@ -10,6 +10,7 @@ import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
 import { Band, H, usd } from "@/components/plan/parts";
 import { People } from "@/components/plan/people";
+import { TwoWays } from "@/components/plan/two-ways";
 import { TryIt } from "@/components/plan/try-it";
 import CountUp from "@/components/react-bits/count-up";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -31,12 +32,16 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
 
+  // With two ways to start they pick one of them whole, instead of parts.
+  const [option, setOption] = useState<OptionKey | null>(null);
+
   const monthly = capacity && capacity.empty > 0 ? filledMonthly(capacity, filled) : null;
   const unit = capacity?.unit;
   // Without their room, the first screen shows the one number they did give.
   const plain = !capacity && leak ? leak : null;
   const people_ = people?.length ? people : null;
-  const chosen = page.lines.filter((l) => on.includes(l.serviceId));
+  const chosen = page.second ? (option === "second" ? page.second.lines : option ? page.lines : []) : page.lines.filter((l) => on.includes(l.serviceId));
+  const pickedName = page.second ? option && page.second.names[option === "second" ? 1 : 0] : page.picked;
   const chosenPrice = amountsText({ price: totalOf(chosen), monthly: monthlyOf(chosen) }, "");
 
   // Two tinted bands never touch, whichever of them are there.
@@ -184,7 +189,9 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
 
       {(page.lines.length > 0 || words("plan")) && (
         <Band className={chooseTint}>
-          {page.lines.length > 0 ? (
+          {page.second ? (
+            <TwoWays lines={page.lines} second={page.second} intro={words("plan")} picked={option} onPick={setOption} />
+          ) : page.lines.length > 0 ? (
             <Choose lines={page.lines} on={on} setOn={setOn} intro={words("plan")} capacity={capacity} filled={filled} done={acceptedName !== null} />
           ) : (
             <>
@@ -249,11 +256,12 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
           <div className="self-start">
             {page.lines.length > 0 && (
               <p className="mt-0 mb-4 text-lg">
+                {pickedName && <span className="block font-semibold">{pickedName}</span>}
                 {chosenPrice && <strong className="block text-3xl font-bold tabular-nums">{chosenPrice}</strong>}
-                {chosen.map((l) => l.name).join(", ") || "Nothing chosen yet"}
+                {chosen.map((l) => l.name).join(", ") || (page.second ? "Pick one of the two ways to start above." : "Nothing chosen yet")}
               </p>
             )}
-            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} charge={charge} serviceIds={page.lines.length ? on : undefined} />
+            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} charge={charge} serviceIds={page.second ? undefined : page.lines.length ? on : undefined} option={page.second ? option : undefined} />
           </div>
         </div>
       </section>

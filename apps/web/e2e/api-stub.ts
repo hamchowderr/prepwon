@@ -21,11 +21,12 @@ import {
   type FollowUpPage,
   forProspect,
   chargeOf,
-  keepLines,
+  agreedPage,
   liftGain,
   newCall,
   NO_AUDIT_INPUTS,
   type Offer,
+  type OptionKey,
   type PageLook,
   priceLines,
   prospectView,
@@ -716,6 +717,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           sections: { kind: SectionKind; body: string }[];
           serviceIds: string[];
           trialIds?: string[];
+          second?: { names: [string, string]; serviceIds: string[]; trialIds: string[]; payUrl: string } | null;
           payUrl?: string;
           hidden?: BlockKey[];
           email?: { subject: string; body: string };
@@ -731,6 +733,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           monthly: undefined,
           ...priceLines(edit.serviceIds, STUB_SERVICES, { trialIds: edit.trialIds }),
           hidden: edit.hidden,
+          second: edit.second ? { names: edit.second.names, ...priceLines(edit.second.serviceIds, STUB_SERVICES, { trialIds: edit.second.trialIds }), ...(edit.second.payUrl && { payUrl: edit.second.payUrl }) } : undefined,
         };
         if (edit.email && f.email) f.email = { ...f.email, ...edit.email };
       }
@@ -773,10 +776,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (f.status !== "published" && (pub[2] || !/better-auth/.test(req.headers.cookie ?? ""))) return send(404, { error: "not_found" });
       if (pub[2]) {
         f.acceptedAt ??= new Date().toISOString();
-        const { name, serviceIds } = JSON.parse(body) as { name: string; serviceIds?: string[] };
-        const kept = serviceIds && keepLines(f.page, serviceIds);
-        if (serviceIds && !kept) return send(400, { error: "invalid", message: "Keep at least one part of the plan to accept it" });
-        if (!f.acceptedName && kept) f.page = kept;
+        const { name, ...choice } = JSON.parse(body) as { name: string; serviceIds?: string[]; option?: OptionKey };
+        const kept = agreedPage(f.page, choice);
+        if (!f.acceptedName && !kept) return send(400, { error: "invalid", message: "Keep at least one part of the plan to accept it" });
+        if (!f.acceptedName && kept) {
+          const own = choice.option === "second" ? f.page.second?.payUrl : undefined;
+          if (choice.option === "second") f.pay = own ? { url: own, source: "rep", linkId: null, amount: null, monthly: null } : null;
+          f.page = kept;
+        }
         f.acceptedName ??= name;
         stripeLink(pub[1]!.split("/")[0]!, f);
       } else if (url.searchParams.get("preview") !== "1" && !/better-auth/.test(req.headers.cookie ?? "")) {
@@ -784,7 +791,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         f.lastOpenedAt = new Date().toISOString();
       }
       const { blocks, hidden, ...rest } = f.page;
-      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
+      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: (f.page.offered || f.page.second) && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

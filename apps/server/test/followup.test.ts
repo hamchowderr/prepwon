@@ -44,8 +44,8 @@ async function setup(payLinks?: PayLinksFor) {
   const token = followUpToken(SECRET, org.id, 'bk1');
   const page = (t = token, extra = '', cookie?: string) =>
     server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1?token=${t}${extra}`, { headers: cookie ? { cookie } : {} }), org.id, 'bk1', false);
-  const accept = (name: unknown, t = token, serviceIds?: string[]) =>
-    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name, serviceIds }) }), org.id, 'bk1', true);
+  const accept = (name: unknown, t = token, serviceIds?: string[], option?: string) =>
+    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name, serviceIds, option }) }), org.id, 'bk1', true);
   const notices = async (who = rep) => (await noticeStore(server.control).list(org.id, who.userId)).map((n) => [n.kind, n.text, n.link, n.userId]);
   return { server, org, db, rep_, rep, page, accept, stranger, token, notices, copies };
 }
@@ -144,6 +144,61 @@ describe('follow-up pages', () => {
     await accept('Dana Owner');
     expect((await db.execute("SELECT value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ value: 1700, monthly: null });
     expect(made).toEqual([[1500, 200], [1500, 3000], [1500, 200]]);
+  });
+
+  it('offers two ways to start, and the deal, the notice and the pay link are for the one they picked', async () => {
+    const { db, rep_, page, accept, token, notices } = await setup(async () => ({
+      create: async (r) => ({ id: 'p1', url: `https://buy.stripe.test/${r.lines.map((l) => l.serviceId).join('-')}` }),
+      deactivate: async () => undefined,
+    }));
+    await db.execute("UPDATE services SET monthly = 497 WHERE id = 'sv3'");
+    await rep_('POST', '/draft');
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'] };
+    const second = { names: ['Start Small', 'Full Plan'], serviceIds: ['sv1', 'sv3'], trialIds: [], payUrl: '' };
+    expect((await rep_('PUT', '', { ...edit, second: { ...second, names: ['', 'Full Plan'] } })).status).toBe(400);
+    expect((await rep_('PUT', '', { ...edit, second: { ...second, payUrl: 'http://pay.example' } })).status).toBe(400);
+    for (const [change, message] of [
+      [{ second: { ...second, serviceIds: [] } }, /second way/],
+      [{ serviceIds: [], second }, /first way/],
+    ] as const)
+      expect((await (await rep_('PUT', '', { ...edit, ...change })).json()) as any).toMatchObject({ error: 'invalid', message: expect.stringMatching(message) });
+    expect((await rep_('PUT', '', { ...edit, second })).status).toBe(200);
+    // An edit that says nothing about it leaves it there.
+    await rep_('PUT', '', edit);
+    const published = (await (await rep_('POST', '/publish')).json()) as any;
+    expect(published.followUp.page).toMatchObject({ total: 1500, second: { names: ['Start Small', 'Full Plan'], total: 4500, monthly: 497 } });
+    expect(await (await page()).json()).toMatchObject({ payUrl: null, charge: null, page: { total: 1500, second: { total: 4500 } } });
+
+    expect((await accept('Dana Owner')).status).toBe(400);
+    expect((await accept('Dana Owner', token, ['sv1'])).status).toBe(400);
+    expect((await accept('Dana Owner', token, undefined, 'third')).status).toBe(400);
+    const accepted = await accept('Dana Owner', token, undefined, 'second');
+    expect(await accepted.json()).toMatchObject({ acceptedName: 'Dana Owner', payUrl: 'https://buy.stripe.test/sv1-sv3', charge: { once: 4500, monthly: 497 } });
+    const seen = ((await (await page()).json()) as any).page;
+    expect(seen).toMatchObject({ picked: 'Full Plan', total: 4500, monthly: 497 });
+    expect(seen).not.toHaveProperty('second');
+    expect((await db.execute("SELECT reason, value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ reason: 'Accepted the follow-up page (Dana Owner): Full Plan', value: 4500, monthly: 497 });
+    expect((await notices()).some(([kind, text]) => kind === 'page_accepted' && String(text).endsWith('accepted your plan: Full Plan.'))).toBe(true);
+
+    // What they agreed to stays: a second way cannot come back.
+    const later = (await (await rep_('PUT', '', { ...edit, second })).json()) as any;
+    expect(later.followUp.page).not.toHaveProperty('second');
+  });
+
+  it("uses the rep's own pay link for the way they picked, and never the other one's", async () => {
+    for (const [option, own, expected] of [
+      ['first', 'https://pay.example/full', 'https://pay.example/small'],
+      ['second', 'https://pay.example/full', 'https://pay.example/full'],
+      ['second', '', null],
+    ] as const) {
+      const { rep_, page, accept, token } = await setup();
+      await rep_('POST', '/draft');
+      await rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'], payUrl: 'https://pay.example/small', second: { names: ['Small', 'Full'], serviceIds: ['sv3'], trialIds: [], payUrl: own } });
+      await rep_('POST', '/publish');
+      const before = await (await page()).text();
+      expect(before).not.toContain('pay.example');
+      expect(await (await accept('Dana Owner', token, undefined, option)).json()).toMatchObject({ payUrl: expected });
+    }
   });
 
   it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {

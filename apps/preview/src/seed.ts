@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { betaStore, orgLibrary } from '@prepwon/db';
-import { NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { NO_AUDIT_INPUTS, monthlyOf, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner, totalOf } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
@@ -50,12 +50,14 @@ type Past = {
   deal?: { stage: 'open' | 'won' | 'lost'; reason?: string; next?: [step: string, inDays: number]; value?: number; monthly?: number };
   /** What happened to the page sent after the call. */
   page?: 'published' | 'opened' | 'accepted';
+  /** Its page has a second way to start: the first service on its own, or all of them. */
+  two?: true;
   notes?: 'none' | 'failed' | 'typed';
 };
 
 const PAST: Past[] = [
   { business: BUSINESSES[7]!, daysAgo: 1 },
-  { business: BUSINESSES[8]!, daysAgo: 2, deal: { stage: 'open', next: ['Walk through the plan', 1], value: 3700, monthly: 450 }, page: 'opened' },
+  { business: BUSINESSES[8]!, daysAgo: 2, deal: { stage: 'open', next: ['Walk through the plan', 1], value: 3700, monthly: 450 }, page: 'opened', two: true },
   { business: BUSINESSES[9]!, daysAgo: 4, deal: { stage: 'open', next: ['Send two dates for the kickoff', 2], value: 6700, monthly: 750 }, page: 'published' },
   { business: BUSINESSES[10]!, daysAgo: 6, page: 'accepted' },
   { business: BUSINESSES[11]!, daysAgo: 9, deal: { stage: 'open', next: ['Call back after their slow week', -1], value: 1600, monthly: 200 }, notes: 'typed' },
@@ -167,6 +169,12 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       const phone = { from: 'log', agreed: false, period: 'week', total: 64, missed: 9, slow: 6 } as const;
       await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null });
       await audits.publish(bookingId, await auditPageNow(control, db, orgId, bookingId, (await audits.read(bookingId))!));
+      if (p.two) {
+        const { page } = (await pages.read(bookingId))!;
+        const { lines, total, monthly } = page;
+        const first = lines.slice(0, 1);
+        await pages.save(bookingId, { ...page, lines: first, total: totalOf(first), monthly: monthlyOf(first) ?? undefined, second: { names: ['Start Small', 'Full Plan'], lines, total, ...(monthly && { monthly }) } });
+      }
       await pages.publish(bookingId);
       await pages.setPay(bookingId, { url: api.connectUrl('Stripe Checkout', '/'), source: 'rep', linkId: null, amount: null, monthly: null });
       if (p.page !== 'published') await pages.opened(bookingId);
