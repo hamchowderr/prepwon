@@ -10,6 +10,7 @@ import { createMastra } from '../src/app.ts';
 import { type ChecklistAnswer, checklistPrompt, citySearchTool, MAX_SEARCHES, toResearch } from '../src/report/checklist.ts';
 import { MODEL_CHECKLIST, REPORT_CHECKLIST } from '../src/report/plan.ts';
 import { createReportResearchWorkflow, industryOf, runReportResearch, withRankings } from '../src/report/research.ts';
+import mapPacks from '../../../packages/research/test/fixtures/fixed/map-pack.json';
 import rankedKeywords from '../../../packages/research/test/fixtures/fixed/ranked-keywords.json';
 import { testServer } from './helpers.ts';
 
@@ -60,7 +61,11 @@ describe('report research', () => {
     expect(steps).toEqual(['read', 'answer', 'rankings']);
 
     expect(r.company).toEqual({ companyName: 'Example Roofing', domain: 'example-roofing.com', website: HOME, description: 'Roof repair and replacement in Springfield.', confidence: 0.8 });
-    expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'rating', 'reply_speed']);
+    expect(Object.keys(r.enrichments)).toEqual(['company_description', 'services', 'location', 'years_in_business', 'rating', 'reply_speed', 'map_pack']);
+    // The page gives the start year; this run is on today's date.
+    const years = new Date().getUTCFullYear() - 2009;
+    expect(r.enrichments.years_in_business!.value).toEqual([`${years} years in business, since 2009 (example-roofing.com)`]);
+    expect(r.yearsInBusiness).toBe(years);
     // The site's own words travel with the research, to tell which kind of business it is.
     expect(r.siteText).toContain('Roof replacement, roof repair and gutter installation.');
     // A new site item found on the right page, and one not found with the model's question.
@@ -104,6 +109,28 @@ describe('search rankings', () => {
     expect(r.unknown.some((u) => u.field === 'search_rankings')).toBe(false);
   });
 
+  it('lists where each found service comes up on Maps, matched to the business’s own listing', async () => {
+    const server = await testServer();
+    const packs = mapPacks as Record<string, unknown>;
+    const base = sources();
+    const onMaps: Sources = {
+      ...base,
+      run: async (provider, capability, options) => {
+        const service = Object.keys(packs).find((q) => q.toLowerCase() === String(options.query).toLowerCase());
+        return service ? packs[service] : base.run(provider, capability, options);
+      },
+    };
+    const mastra = createMastra(server.handlers, { reportResearchWorkflow: createReportResearchWorkflow(onMaps) });
+    const r = await runReportResearch(mastra, { website: HOME }, 'run-map-pack');
+    expect(r.enrichments.map_pack!.value).toEqual([
+      'In the map pack (the top 3 on Maps) for 1 of 3 services in Springfield, IL. An estimate: Google changes the order by where the searcher stands',
+      'Roof replacement: position 4',
+      'roof repair: position 3 (in the map pack)',
+      'gutter installation: not in the top 20',
+    ]);
+    expect(r.unknown.some((u) => u.field === 'map_pack')).toBe(false);
+  });
+
   it('makes no call when no service was found, and keeps the question', async () => {
     runs.length = 0;
     const research = toResearch(answer([]), gathered(), gathered().docs);
@@ -113,6 +140,11 @@ describe('search rankings', () => {
       field: 'search_rankings',
       reason: 'Which of your services do you most want people to find you for on Google?',
       checked: 'Search rankings: no services found to check',
+    });
+    expect(r.unknown.find((u) => u.field === 'map_pack')).toEqual({
+      field: 'map_pack',
+      reason: 'When you search for your own services on Google Maps, where do you come up?',
+      checked: 'Map pack: no services found to check',
     });
   });
 });
