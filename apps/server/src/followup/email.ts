@@ -30,6 +30,7 @@ Rules:
 - Put the page link exactly as ${LINK} on its own line. Never invent a URL.
 - End with the one next step from the outcome, or ask them to look at the page and reply.
 - Never write a price, amount or percentage: prices are on the page.
+- When the prompt says who else decides, say in one sentence that they can share the page with that person.
 - Never promise results.`;
 
 export const followUpEmailAgent = new Agent({
@@ -47,6 +48,8 @@ export interface FollowUpEmailInput {
   page: FollowUpPage;
   call: CallState | null;
   outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null;
+  /** Who else has a say, as a role. */
+  decider?: string | null;
 }
 
 export interface FollowUpEmail {
@@ -63,6 +66,7 @@ export function followUpEmailPrompt(input: FollowUpEmailInput): string {
   const parts = [`Rep: ${safe(input.rep)} at ${safe(input.agency)}`, `Owner: ${safe(input.prospect.name)} of ${safe(input.prospect.company)}`];
   const sections = input.page.sections.map((s) => `${s.heading}: ${safe(s.body)}`).join('\n');
   parts.push(`<page>\nHeadline: ${safe(input.page.headline)}\n${sections}\n</page>`);
+  if (input.decider) parts.push(`Also decides: ${safe(input.decider)}`);
   if (input.outcome) {
     const next = input.outcome.nextStep ? `\nNext step: ${safe(input.outcome.nextStep)}${input.outcome.nextAt ? ` on ${input.outcome.nextAt}` : ''}` : '';
     parts.push(`<outcome>\nStage: ${input.outcome.stage}${next}\n</outcome>`);
@@ -76,7 +80,8 @@ export function followUpEmailPrompt(input: FollowUpEmailInput): string {
 
 /**
  * The email: amounts dropped, the link put where the model wrote ${LINK}
- * (or added after the first paragraph), and a greeting by name if it is missing.
+ * (or added after the first paragraph), and a greeting by name and a line on
+ * sharing the page with who else decides if they are missing.
  */
 export function buildEmail(answer: FollowUpEmailAnswer, input: FollowUpEmailInput, url: string): FollowUpEmail {
   const first = firstName(input.prospect.name);
@@ -88,6 +93,10 @@ export function buildEmail(answer: FollowUpEmailAnswer, input: FollowUpEmailInpu
     .map((p) => (p.includes(LINK) ? p.trim() : p.split('\n').map((l) => withoutAmounts(l)).filter(Boolean).join('\n')))
     .filter(Boolean);
   if (!paragraphs.some((p) => p.includes(LINK))) paragraphs.splice(Math.min(1, paragraphs.length), 0, LINK);
+  const decider = withoutAmounts(input.decider?.trim() ?? '').replace(/\.$/, '');
+  if (decider && !/\b(share|forward)\b/i.test(answer.body)) {
+    paragraphs.splice(paragraphs.findIndex((p) => p.includes(LINK)) + 1, 0, `You can share this page with your ${decider}.`);
+  }
   if (first && !paragraphs[0]?.toLowerCase().includes(first.toLowerCase())) paragraphs = [`Hi ${first},`, ...paragraphs];
   const body = paragraphs.join('\n\n').split(LINK).join(url).slice(0, 4000);
   return { subject, body };

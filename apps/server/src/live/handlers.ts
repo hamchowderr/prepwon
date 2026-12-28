@@ -6,12 +6,12 @@ import { z } from 'zod';
 
 import type { LiveCallRef, LiveCalls, LiveContext } from './service.ts';
 
-export type LiveAction = 'view' | 'stream' | 'math';
+export type LiveAction = 'view' | 'stream' | 'math' | 'better';
 
 export interface LiveHandlers {
   /** Recall's realtime webhook for one call's bot: transcript lines and speech events. */
   transcript(request: Request, orgId: string, callId: string): Promise<Response>;
-  /** The rep's live view, its stream, and the switch that shows the numbers on the prospect's screen. */
+  /** The rep's live view, its stream, and the switches that show the numbers and the before and after on the prospect's screen. */
   call(request: Request, orgId: string, callId: string, action: LiveAction): Promise<Response>;
   /** The prospect's screen (the bot's camera page reads it): what they said, never estimates, offers or coaching. */
   screen(request: Request, orgId: string, callId: string, stream: boolean): Promise<Response>;
@@ -30,7 +30,7 @@ export interface LiveHandlerDeps {
 }
 
 export const MAX_REALTIME_BYTES = 64 * 1024;
-export const mathInput = z.strictObject({ show: z.boolean() });
+export const showInput = z.strictObject({ show: z.boolean() });
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -121,22 +121,22 @@ export function createLiveHandlers({ live, access, screenSecret, appUrl }: LiveH
       // A rep sees booking calls and their own calendar's calls; an owner sees every call.
       if (!ref || (a.role !== 'owner' && ref.source === 'calendar' && ref.userId !== a.userId)) return notFound();
 
-      if (action === 'math') {
+      if (action === 'math' || action === 'better') {
         if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-        let parsed: z.ZodSafeParseResult<z.infer<typeof mathInput>>;
+        let parsed: z.ZodSafeParseResult<z.infer<typeof showInput>>;
         try {
-          parsed = mathInput.safeParse(await request.json());
+          parsed = showInput.safeParse(await request.json());
         } catch {
           return json({ error: 'invalid', message: 'The body is not JSON' }, 400);
         }
         if (!parsed.success) return json({ error: 'invalid', message: 'show: true or false' }, 400);
-        const s = await live.showMath(orgId, callId, ref, parsed.data.show);
+        const s = await live[action === 'math' ? 'showMath' : 'showBetter'](orgId, callId, ref, parsed.data.show);
         return json(prospectView(s));
       }
       if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-      const ctx: LiveContext = await live.context(orgId, ref);
+      const ctx: LiveContext = await live.context(orgId, callId, ref);
       const screenUrl = `${appUrl}/screen/${orgId}/${callId}?token=${screenToken(screenSecret, orgId, callId)}`;
-      const view = (s: CallState) => ({ ...repView(s, ctx.offers, ctx.estimates, ctx.years), source: ref.source, screenUrl });
+      const view = (s: CallState) => ({ ...repView(s, ctx.offers, ctx.estimates, ctx.years, ctx.left(), ctx.answers), source: ref.source, screenUrl });
       const state = await live.state(orgId, callId, ref);
       return action === 'stream' ? sse(request, live, orgId, callId, state, view) : json(view(state));
     },

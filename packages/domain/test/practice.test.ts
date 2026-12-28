@@ -165,6 +165,8 @@ describe('the review of a practice call', () => {
       { text: 'Quotes are thin.', found: null },
     ])
     expect(r.problems[1]!.question).toBeTruthy()
+    expect(r.example).toBeNull()
+    expect(callReview([], lines, { numbers: [], problems: [], example: { rep: 3, owner: 4 }, nextStep: null, pushbacks: [] }).example).toEqual({ rep: lines[3]!.text, owner: lines[4]!.text })
     expect(callReview([], [], { numbers: [], problems: [], nextStep: null, pushbacks: [] })).toMatchObject({ repPercent: 0, problems: [] })
   })
 })
