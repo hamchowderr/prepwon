@@ -1,10 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { afterSignInPath, isEmail, isWaitlistRefusal, joinWaitlist, signInErrorMessage } from "@/lib/sign-in-flow";
+import { afterSignInPath, appPage, isEmail, isWaitlistRefusal, joinWaitlist, signInErrorMessage, signInPath } from "@/lib/sign-in-flow";
 
 describe("afterSignInPath", () => {
   it("opens setup with the website from /start, else the app", () => {
     expect(afterSignInPath("sample.example")).toBe("/app/setup?website=sample.example");
     expect(afterSignInPath("")).toBe("/app");
+  });
+
+  it("opens the app page someone asked for, unless they came to set up", () => {
+    expect(afterSignInPath("", "/app/connections?open=hubspot")).toBe("/app/connections?open=hubspot");
+    expect(afterSignInPath("sample.example", "/app/calls")).toBe("/app/setup?website=sample.example");
+    expect(afterSignInPath("", "https://evil.example/app/calls")).toBe("/app");
+  });
+});
+
+describe("signInPath", () => {
+  it("keeps the page a signed-out visitor asked for", () => {
+    expect(signInPath("/app/connections?open=hubspot")).toBe("/sign-in?next=%2Fapp%2Fconnections%3Fopen%3Dhubspot");
+    expect(signInPath("/app")).toBe("/sign-in");
+  });
+
+  it("keeps only the app's own pages, and no address that holds a one-time code", () => {
+    expect(appPage("/app/report/r1")).toBe("/app/report/r1");
+    for (const path of ["", "//evil.example/app/calls", "/\\evil.example", "/app/\\evil", "/application", "/app/../sign-in", "/app/setup", "/app/connections/verify?session=1", "/app/connections/fluentcrm?code=1"])
+      expect(appPage(path)).toBe("");
   });
 });
 

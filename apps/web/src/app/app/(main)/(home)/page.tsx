@@ -12,11 +12,11 @@ export const dynamic = "force-dynamic";
 
 /** The team's week: calls coming up, reports, outcomes to log and wins; first steps until the company has a booking. */
 export default async function HomePage() {
-  const { org } = await requireOrg();
+  const { org, user } = await requireOrg();
   const { control } = await services();
   const db = await control.openOrgDb(org.id);
   const now = new Date();
   const [{ upcoming, past }, deals] = await Promise.all([bookedCalls(db, now, 50), listDeals(db)]);
-  if (upcoming.length === 0 && past.length === 0) return <HomeFirstSteps done={await firstStepsDone(db)} />;
+  if (upcoming.length === 0 && past.length === 0) return <HomeFirstSteps done={await firstStepsDone(db, user.id)} />;
   return <HomeOverviewView overview={homeOverview(upcoming, past, deals, now)} />;
 }
