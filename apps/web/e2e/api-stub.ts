@@ -188,6 +188,14 @@ const REPLAY: Step[] = [
     },
   },
   {
+    lines: [{ speaker: "Dana Ortiz", text: "Yes, start with the missed calls.", rep: false }],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], fix: "Yes, start with the missed calls", step: 3, askNext: { question: "When could we start?", reason: "The fix is agreed.", alternates: [] } },
+  },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "Probably a seven. I want to know the crews will use it.", rep: false }],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], rating: { score: 7, quote: "Probably a seven" }, missing: "I want to know the crews will use it", step: 3, askNext: { question: "When could we start?", reason: "The fix is agreed.", alternates: [] } },
+  },
+  {
     lines: [
       { speaker: "Sam Rivera", text: "Setting it up is fifteen hundred. Shall we start?", rep: true },
       { speaker: "Dana Ortiz", text: "Let me think about it.", rep: false },
@@ -199,6 +207,7 @@ const REPLAY: Step[] = [
       gap: null,
       moneyQuestion: null,
       pushbacks: [{ kind: "think", quote: "Let me think about it" }],
+      price: "Setting it up is fifteen hundred",
       step: 4,
       askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] },
     },

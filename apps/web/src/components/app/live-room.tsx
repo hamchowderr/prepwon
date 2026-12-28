@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
 import { ManualWork } from "@/components/app/manual-work";
+import { PlanWords } from "@/components/app/plan-words";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
@@ -165,7 +166,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion || v.example || v.decider) && (
+          {(v.goal || v.moneyQuestion || v.example || v.decider || v.rating || v.missing) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
@@ -187,6 +188,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="example">
                   <p className={cn(label, "text-pw-ink2")}>A Time It Happened</p>
                   <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
+                </div>
+              )}
+              {(v.rating || v.missing) && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="plan-sounds">
+                  <p className={cn(label, "text-pw-ink2")}>How The Plan Sounds</p>
+                  <PlanWords plan={v} className="mt-1 text-[0.9375rem] text-pw-ink" />
                 </div>
               )}
               {v.decider && (

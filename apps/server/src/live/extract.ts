@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -62,6 +62,16 @@ export const extractionSchema = z.object({
     .string()
     .nullable()
     .describe('The exact words, copied from the transcript, short, when both sides just agreed on something definite to do next with a day or a time. Null otherwise'),
+  fix: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT agrees in the newest lines on what to fix first or on the plan for it. Null otherwise'),
+  price: z.string().nullable().describe('The exact words, copied from the transcript, short, when the REP says what the fix costs in the newest lines. Null otherwise'),
+  rating: z
+    .object({ score: z.number().describe('0 to 10'), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") })
+    .nullable()
+    .describe('Only when the PROSPECT says in the newest lines how the plan sounds out of 10. Null otherwise'),
+  missing: z.string().nullable().describe('The exact words, copied from the transcript, short, when the PROSPECT says what is missing from the plan or what holds it back from a 10. Null otherwise'),
   step: z
     .number()
     .int()
@@ -112,6 +122,10 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
 - problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
   The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
+- fix is the prospect saying yes to a fix or picking one, not the rep offering it. A problem they describe is not a fix.
+- price is the rep naming what the fix costs, once or each month. What a sale is worth or what the problem costs them is not the price.
+- rating is how the plan sounds to them out of 10; how urgent fixing it is, out of 10, stays urgency. missing is their answer to what would make it a 10.
+  The rep is shown fixed questions for both ("${PLAN_SCORE.ask}" and "${PLAN_MISSING.ask}"), so askNext never asks them.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
@@ -145,6 +159,10 @@ export function promptFor(s: CallState, to: number): string {
     problem: s.problem?.quote ?? null,
     example: s.example?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
+    fix: s.fix?.quote ?? null,
+    price: s.price?.quote ?? null,
+    rating: s.rating?.score ?? null,
+    missing: s.missing?.quote ?? null,
   };
   const settled = settledPushbacks(s);
   const toSettle = (s.likely ?? []).filter((p) => !settled.has(p.kind)).map((p) => `${p.kind}: ${PUSHBACKS[p.kind].means}`);
