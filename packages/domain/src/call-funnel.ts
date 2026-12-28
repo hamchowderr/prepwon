@@ -106,3 +106,41 @@ export function funnelGap(f: SaidFunnel, sale: number | null): FunnelGap | null 
     daysSaid: f.workdays !== undefined,
   }
 }
+
+export type WaitingCost = {
+  /** Where the most customers are lost. */
+  stage: FunnelGap['stage']
+  /** The owner's own numbers, in the order the sum multiplies them. */
+  enquiries: number
+  per: SaidPeriod
+  /** The share that gets through each stage before it. */
+  before: { stage: FunnelStage; share: number }[]
+  /** The share that drops out there. */
+  lost: number
+  /** The share that gets through each stage after it. */
+  after: { stage: FunnelStage; share: number }[]
+  sale: number
+  /** Days a week they are open, once they say. */
+  days: number | null
+  /** What the lost ones would have bought. `day` is null until they say how many days they are open. */
+  amount: { day: number | null; week: number; month: number }
+}
+
+/**
+ * What the gap costs at the owner's own rates, with nothing assumed: every
+ * enquiry lost at the stage, not a share a fix might win back. Null when a
+ * number the sum needs was not said.
+ */
+export function waitingCost(f: SaidFunnel, sale: number): WaitingCost | null {
+  if (f.enquiries?.per === 'day' && !f.workdays) return null
+  const gap = funnelGap(f, sale)
+  if (!gap || !f.enquiries) return null
+  const { value: enquiries, per } = f.enquiries
+  const said = FUNNEL_STAGES.flatMap((stage) => (f[stage] ? [{ stage, share: f[stage].value }] : []))
+  const at = said.findIndex((s) => s.stage === gap.stage)
+  const [before, after] = [said.slice(0, at), said.slice(at + 1)]
+  const lost = 1 - said[at]!.share
+  const each = perPeriod([...before, ...after].reduce((n, s) => n * s.share, enquiries * lost * sale), per, daysOf(f))
+  if (!(each.year > 0)) return null
+  return { stage: gap.stage, enquiries, per, before, lost, after, sale, days: f.workdays?.value ?? null, amount: { day: f.workdays ? each.day : null, week: each.week, month: each.month } }
+}

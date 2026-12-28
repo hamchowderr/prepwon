@@ -15,6 +15,7 @@ import { People } from "@/components/plan/people";
 import { Proof } from "@/components/plan/proof";
 import { TwoWays } from "@/components/plan/two-ways";
 import { TryIt } from "@/components/plan/try-it";
+import { Waiting } from "@/components/plan/waiting";
 import CountUp from "@/components/react-bits/count-up";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Slider } from "@/components/ui/slider";
@@ -25,12 +26,12 @@ const FIGURES = 48;
 
 /**
  * The page a prospect gets after the call, in the order an owner thinks: what
- * they want, what is in the way, how they compare, what a customer would get, what changes, what was left
+ * they want, what is in the way, what that costs, how they compare, what a customer would get, what changes, what was left
  * out, the price, what they keep, their questions and what happens after yes. A part the call
  * gave nothing for is not there.
  */
 export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
-  const { goal, capacity = null, leak, example, compare, tryIt, people, leftOut, proof, keeps, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, example, waiting, compare, tryIt, people, leftOut, proof, keeps, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
@@ -47,6 +48,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
   const pickedName = page.second ? option && page.second.names[option === "second" ? 1 : 0] : page.picked;
   const chosenPrice = amountsText({ price: totalOf(chosen), monthly: monthlyOf(chosen) }, "");
 
+  const gapBand = Boolean(leak || example || words("gap"));
   // Two tinted bands never touch, whichever of them are there.
   const tint = "bg-tint";
   const tryTint = people_ ? "" : tint;
@@ -108,7 +110,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
         </div>
       </header>
 
-      {(leak || example || words("gap")) && (
+      {gapBand && (
         <Band>
           <div className={`grid gap-x-12 gap-y-5 md:items-start ${leak ? "md:grid-cols-2" : ""}`}>
             <H>What Is In The Way</H>
@@ -162,16 +164,22 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
         </Band>
       )}
 
+      {waiting && (
+        <Band className={gapBand ? "pt-0 md:pt-0" : ""}>
+          <Waiting waiting={waiting} />
+        </Band>
+      )}
+
       {compare && compare.length > 0 && (
         // Two white bands in a row read as one: the second adds no space of its own above.
-        <Band className={compareTint || (leak || example || words("gap") ? "pt-0 md:pt-0" : "")}>
+        <Band className={compareTint || (gapBand || waiting ? "pt-0 md:pt-0" : "")}>
           <H>How You Compare</H>
           <Compare rows={compare} />
         </Band>
       )}
 
       {tryIt && tryIt.length > 0 && (
-        <Band className={tryTint || ((compare?.length ? !compareTint : leak || example || words("gap")) ? "pt-0 md:pt-0" : "")}>
+        <Band className={tryTint || ((compare?.length ? !compareTint : gapBand || waiting) ? "pt-0 md:pt-0" : "")}>
           <TryIt demos={tryIt} business={page.to.company} />
         </Band>
       )}
