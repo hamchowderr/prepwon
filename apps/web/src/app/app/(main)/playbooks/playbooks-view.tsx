@@ -8,6 +8,7 @@ import { addPlaybook, addService, removePlaybook, removeService } from "./action
 import { AddDialog } from "./add-dialog";
 import { DetailsRow } from "./details-row";
 import { ServiceField } from "./service-field";
+import { TrialForm } from "./trial-form";
 
 const list = "m-0 grid list-none px-2 pb-2 sm:px-3";
 const empty = "m-0 px-4 pb-4 text-sm text-pw-ink2 sm:px-5";
@@ -47,6 +48,7 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                 <li key={s.id} className="border-t border-pw-line">
                   <DetailsRow
                     name={s.name}
+                    beside
                     remove={owner ? { action: removeService, field: "service", id: s.id } : undefined}
                     row={
                       <>
@@ -74,6 +76,7 @@ export function PlaybooksView({ services, playbooks, owner }: { services: OrgSer
                         <ServiceField id={s.id} name={s.name} term="runningLimit" value={s.runningLimit} />
                       </div>
                     )}
+                    {owner && <TrialForm id={s.id} name={s.name} trial={s.trial} />}
                   </DetailsRow>
                 </li>
               ))}
