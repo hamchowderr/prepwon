@@ -28,7 +28,9 @@ describe("the script policy", () => {
   });
 
   it("sends a signed-out visitor from /app to sign in, and from nowhere else", () => {
-    for (const path of ["/app", "/app/report/bk1"]) expect(open(path).headers.get("location")).toBe("https://app.example/sign-in");
+    expect(open("/app").headers.get("location")).toBe("https://app.example/sign-in");
+    // The page they asked for goes along, so sign-in can open it.
+    expect(open("/app/report/bk1").headers.get("location")).toBe("https://app.example/sign-in?next=%2Fapp%2Freport%2Fbk1");
     for (const path of ["/application", "/sign-in", "/a/org/bk1", "/screen/org/c1"]) expect(open(path).headers.get("location")).toBeNull();
     expect(open("/app", { cookie: "better-auth.session_token=x" }).headers.get("location")).toBeNull();
   });
