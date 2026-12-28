@@ -31,3 +31,4 @@ export { pastWorkInput, pastWorkStore } from './past-work.ts';
 export { resultsStore } from './results.ts';
 export { subAccountStore } from './sub-accounts.ts';
 export { fluentCrmStore } from './fluentcrm-connection.ts';
+export { contactStore, foundContacts, MAX_CONTACTS } from './contacts.ts';

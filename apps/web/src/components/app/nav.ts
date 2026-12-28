@@ -8,6 +8,7 @@ import {
   Plug,
   Radio,
   SquareLibrary,
+  Users,
   Video,
 } from "lucide-react";
 
@@ -24,6 +25,7 @@ export const NAV: NavItem[] = [
   { title: "Report", href: "/app/report", icon: FileText },
   { title: "Practice", href: "/app/practice", icon: Mic },
   { title: "Deals", href: "/app/deals", icon: Handshake },
+  { title: "First Clients", href: "/app/first-clients", icon: Users },
   { title: "Calendar", href: "/app/calendar", icon: CalendarDays },
   { title: "Playbooks", href: "/app/playbooks", icon: SquareLibrary },
   { title: "Connections", href: "/app/connections", icon: Plug },
