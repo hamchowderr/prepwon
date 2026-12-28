@@ -12,14 +12,14 @@ function parse<T>(v: unknown): T | null {
   }
 }
 
-/** The numbers the owner said on this booking's own call. A calendar event's bot keeps the live call under its own id. */
-export async function liveSaid(db: Client, bookingId: string): Promise<CallState['said']> {
+/** What this booking's own call kept while it ran. A calendar event's bot keeps the live call under its own id. */
+export async function liveState(db: Client, bookingId: string): Promise<CallState | null> {
   const { rows } = await db.execute({
     sql: `SELECT state FROM live_calls WHERE id IN (SELECT id FROM calls WHERE booking_id = ? UNION SELECT id FROM calendar_bots WHERE booking_id = ?)
           ORDER BY updated_at DESC LIMIT 1`,
     args: [bookingId, bookingId],
   });
-  return parse<CallState>(rows[0]?.state)?.said ?? {};
+  return parse<CallState>(rows[0]?.state);
 }
 
 /**
@@ -43,9 +43,9 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
   let last: LastCall | null = null;
   for (const b of earlier) {
     const id = String(b.id);
-    const [noted, said, followUp, saved] = await Promise.all([
+    const [noted, call, followUp, saved] = await Promise.all([
       db.execute({ sql: "SELECT notes FROM call_notes WHERE booking_id = ? AND status = 'ready' ORDER BY updated_at DESC LIMIT 1", args: [id] }),
-      liveSaid(db, id),
+      liveState(db, id),
       db.execute({
         sql: `SELECT f.accepted_name, COUNT(e.id) AS opens, MAX(e.at) AS opened_at FROM follow_ups f
               LEFT JOIN follow_up_events e ON e.booking_id = f.booking_id AND e.kind = 'open'
@@ -55,6 +55,9 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
       db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [id] }),
     ]);
     const notes = parse<Notes>(noted.rows[0]?.notes);
+    const said = call?.said ?? {};
+    // How urgent it was belongs to that call.
+    const { urgency: _then, ...funnel } = call?.funnel ?? {};
     const page = followUp.rows[0];
     const numbers = NUMBER_KEYS.flatMap((key) => (said[key] ? [{ key, value: said[key].value, quote: said[key].quote, on: String(b.starts_at) }] : []));
     // A meeting nobody joined says nothing about the next one.
@@ -73,6 +76,7 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
     };
     const have = last;
     have.numbers.push(...numbers.filter((n) => !have.numbers.some((x) => x.key === n.key)));
+    if (Object.keys(funnel).length) have.funnel = { ...funnel, ...have.funnel };
     const answered = notes?.answered ?? [];
     have.answered.push(...answered.filter((a) => !have.answered.some((x) => x.question === a.question)));
     const report = parse<Report>(saved.rows[0]?.content);

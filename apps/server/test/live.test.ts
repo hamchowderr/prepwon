@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PUSHBACKS } from '@prepwon/domain';
+import { funnel, PUSHBACKS } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -205,10 +205,12 @@ describe('live call replay', () => {
     await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk2', 'x', '{}', 'dana@roofing.test', '2026-12-18T10:00:00Z')");
     await db.execute("UPDATE calendar_bots SET booking_id = 'bk2' WHERE id = 'cb1'");
     await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call0', 'bk0', 'scheduled', 'x')");
-    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 40 } } })] });
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 40 } }, funnel: { enquiries: { value: 60, per: 'month', quote: '60 a month', at: 40 }, urgency: { value: 8, quote: 'an eight', at: 50 } } })] });
     for (const id of ['call1', 'cb1']) {
       const { body } = await t.view(t.rep, id);
       expect(body.said).toEqual({ leads: { value: 720, quote: '60 a month', at: 0 } });
+      expect(body.funnel.rows[0]).toEqual({ key: 'enquiries', value: 60, per: 'month' });
+      expect(body.urgency).toBeNull();
       expect(body.board.find((b: { lever: string }) => b.lever === 'leads')).toMatchObject({ value: 720, said: true });
     }
   });
@@ -261,6 +263,54 @@ describe('live call replay', () => {
     expect(promptFor(saved, saved.transcript.length)).toContain('Count room and empty in: roofs, for a week');
     // A calendar event has no researched industry.
     expect((await t.view(t.rep, 'cb1')).body.capacity).toBeNull();
+  });
+
+  it('follows ten calls a day to a sale, prices the gap, and drops a share nobody said', async () => {
+    const t = await setup();
+    await t.post('call1', REP('How many calls come in on a normal day, and what happens to them?', 1));
+    await t.post('call1', PROSPECT("Ten calls a day, six days a week, we get to maybe 30%, close about one in five, a floor is about twenty grand. Nobody answers after five, but it all goes in the CRM.", 6));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body.funnel.rows).toEqual([
+      { key: 'enquiries', value: 10, per: 'day' },
+      { key: 'workdays', value: 6, per: null },
+      { key: 'reached', value: 0.3, per: null },
+      { key: 'booked', value: null, per: null },
+      { key: 'showed', value: null, per: null },
+      { key: 'closed', value: 0.2, per: null },
+    ]);
+    const same = funnel({ enquiries: { count: 10, per: 'day' }, workdaysPerWeek: 6, rates: { reached: 0.3, closed: 0.2 }, sale: 20_000 });
+    expect(same.enquiries.month).toBeCloseTo(260);
+    expect(body.funnel.gap.recovery.realistic.revenue).toEqual(same.stages[0]!.recovery.realistic.revenue);
+    expect(body.funnel.gap.say.revenue.month).toBeCloseTo(same.stages[0]!.recovery.realistic.revenue.month / 2);
+    // The five numbers follow from the same words.
+    expect(body.board.map((b: { value: number; said: boolean }) => [Math.round(b.value * 100) / 100, b.said]).slice(0, 2)).toEqual([[3120, true], [0.06, true]]);
+    expect(body.checks.map((c: { key: string; yes: boolean | null }) => [c.key, c.yes])).toEqual([['fast', false], ['qualifies', null], ['books', null], ['confirms', null], ['logs', true]]);
+
+    await t.math(t.rep, true);
+    const seen = (await t.screen()).body;
+    expect(seen.funnel.map((f: { key: string }) => f.key)).toEqual(['enquiries', 'workdays', 'reached', 'closed']);
+    expect(Object.keys(seen.said)).toEqual(['sale']);
+    expect(JSON.stringify(seen)).not.toMatch(/recovery|revenue|restate|3120|eighty|CRM/);
+    const s = await t.live().state(t.org.id, 'call1', await t.ref());
+    expect(promptFor(s, s.transcript.length)).toContain('Still to ask, in order: booked, showed\n');
+  });
+
+  it('adds up the work done by hand, ranks the fix for it on that cost, and shows the prospect the sum without the price', async () => {
+    const t = await setup({ services: [{ id: 'ad', name: 'Admin Automation', lever: 'margin', price: 4000 }] });
+    await t.post('call1', REP('Who types the quotes up today?', 1));
+    await t.post('call1', PROSPECT('Two people spend about ten hours a week each re-typing quotes, at about $30 an hour.', 6));
+    await t.math(t.rep, true);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    // The model also reported tools nobody mentioned.
+    expect(body.work.parts.map((p: { key: string; value: number }) => [p.key, p.value])).toEqual([['people', 2], ['hours', 10], ['hourly', 30]]);
+    expect(body.work.total).toEqual({ hours: 20, cost: { week: 600, month: 2600, year: 31_200, threeYears: 93_600 } });
+    expect(body.work.price).toBe(3120);
+    expect(body.offers.find((o: { offer: { id: string } }) => o.offer.id === 'ad')).toMatchObject({ value: 31_200, fromWork: true, fit: 'possible', estimated: false, paybackDays: null });
+    const seen = (await t.screen()).body;
+    expect(seen.work.total.cost.year).toBe(31_200);
+    expect(JSON.stringify(seen)).not.toMatch(/price|\b3120\b|Admin|tools/);
   });
 
   it('streams each change to the rep', async () => {
@@ -334,12 +384,13 @@ describe('prospect screen', () => {
     }
     const off = await t.screen();
     expect(off.status).toBe(200);
-    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, goal: null, gap: null });
+    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null });
 
     expect((await t.math(t.rep, true)).status).toBe(200);
     const on = (await t.screen()).body;
-    expect(Object.keys(on).sort()).toEqual(['gap', 'goal', 'prospect', 'said', 'showMath']);
-    expect(Object.keys(on.said).sort()).toEqual(['conv', 'leads', 'margin', 'sale']);
+    expect(Object.keys(on).sort()).toEqual(['funnel', 'gap', 'goal', 'prospect', 'said', 'showMath', 'work']);
+    expect(Object.keys(on.said).sort()).toEqual(['conv', 'margin', 'sale']);
+    expect(on.funnel).toEqual([{ key: 'enquiries', value: 60, per: 'month', quote: 'around 60 calls a month' }]);
     // Nothing the prospect did not say: no estimates, offers, prices, coaching or transcript.
     const text = JSON.stringify(on);
     for (const word of ['offers', 'board', 'price', 'askNext', 'transcript', 'estimated', 'talkTime', 'Missed-Call', 'gain']) expect(text).not.toContain(word);
