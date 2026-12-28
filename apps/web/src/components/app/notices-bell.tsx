@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Bot, CalendarX, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleAlert, Eye, FileText, Gauge, Handshake, Hourglass, type LucideIcon } from "lucide-react";
+import { Bell, Bot, CalendarX, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleAlert, Eye, FileText, Gauge, Handshake, Hourglass, type LucideIcon, Sprout } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,6 +23,8 @@ const ICONS: Record<string, LucideIcon> = {
   calendar_disconnected: CalendarX,
   usage_cap: Gauge,
   trial_ending: Hourglass,
+  deal_quiet: Hourglass,
+  next_offer: Sprout,
   results_due: ChartNoAxesColumnIncreasing,
 };
 

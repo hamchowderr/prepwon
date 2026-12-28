@@ -74,6 +74,18 @@ it('fills the Deals page with open, won and lost calls and one still to record',
   expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND datetime(b.starts_at) < datetime('now', '-1 hour')")).toHaveLength(1);
 });
 
+it('has one deal gone quiet, with an email from its call', async () => {
+  expect(await rows('SELECT kind, body FROM later_emails WHERE about IS NULL')).toEqual([{ kind: 'quiet', body: expect.stringContaining('We do not have a list to call.') }]);
+  expect(await rows("SELECT text FROM notices WHERE kind = 'deal_quiet'")).toHaveLength(1);
+});
+
+it('has one client ready for a service they have not bought', async () => {
+  const [offer, ...more] = await rows("SELECT about, booking_id FROM later_emails WHERE kind = 'next_offer'");
+  expect(more).toEqual([]);
+  expect(offer!.about).toBe('Speed to Lead');
+  expect(await rows("SELECT link FROM notices WHERE kind = 'next_offer'")).toEqual([{ link: `/app/report/${offer!.booking_id}` }]);
+});
+
 it('writes notes, a review and a follow-up page for the recorded calls', async () => {
   const notes = await rows('SELECT status, review_status, follow_up, error FROM call_notes');
   expect(notes.filter((n) => n.status === 'ready')).toHaveLength(8);
@@ -84,7 +96,7 @@ it('writes notes, a review and a follow-up page for the recorded calls', async (
     for (const p of (JSON.parse(String(review)) as { problems: { question: string; found: { rep: string } }[] }).problems) expect(p.found.rep).toBe(p.question);
   const pages = await rows('SELECT status, accepted_name, email_subject FROM follow_ups');
   expect(pages.filter((p) => p.status === 'published').length).toBeGreaterThanOrEqual(4);
-  expect(pages.filter((p) => p.accepted_name)).toHaveLength(1);
+  expect(pages.filter((p) => p.accepted_name)).toHaveLength(2);
   expect(pages.every((p) => p.email_subject)).toBe(true);
 });
 
