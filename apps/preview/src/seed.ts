@@ -4,6 +4,7 @@ import { type Closeness, type ContactCounts, industryOwner, monthlyOf, NO_AUDIT_
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
+import { keepsStore } from '@prepwon/server/src/company/keeps.ts';
 import { lookStore } from '@prepwon/server/src/company/look.ts';
 import { followUpStore } from '@prepwon/server/src/followup/store.ts';
 import { nextOffers } from '@prepwon/server/src/notices/next-offer.ts';
@@ -151,6 +152,12 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   await company.approve(me);
   await lookStore(db).save({ logo: null, brand: '#0b5563', hot: '#ffb84d', contactName: EXAMPLE_USER.name, contactEmail: EXAMPLE_USER.email });
   await auditFeeStore(db).save({ amount: 500, days: 30 });
+  await keepsStore(db).save({
+    accounts: 'Yours. The phone number, the software and the domain are bought in your name, and we are added as guests.',
+    data: 'Every contact, message and booking comes out as a spreadsheet. Ask and you have it the same day.',
+    cancel: 'Write to us 30 days ahead. What we built stays switched on until then, and there is no fee.',
+    cover: 'A second builder knows your setup and answers the same number when one of us is away.',
+  });
   accounts.add(`${orgId}:crm`, 'ac_hubspot');
   accounts.add(`${orgId}:payments`, 'ac_stripe');
 

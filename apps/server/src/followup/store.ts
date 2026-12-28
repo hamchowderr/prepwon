@@ -1,10 +1,11 @@
 import type { Client } from '@libsql/client';
 import { liveCallOf, orgLibrary } from '@prepwon/db';
-import { type CallState, demoFor, type FollowUpPage, agreedPage, type OptionKey, type Report } from '@prepwon/domain';
+import { type CallState, demoFor, type FollowUpPage, agreedPage, withKeeps, type OptionKey, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
 import type { CallNotes } from '../aftercall/notes.ts';
+import { keepsStore } from '../company/keeps.ts';
 import type { FollowUpInput } from './draft.ts';
 
 /** Where page files are kept: the org's workspace (R2 in production, a folder otherwise). */
@@ -100,6 +101,8 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       page = null;
     }
     if (!page) return null;
+    // The agency's answers as they are now, until the prospect accepts: `accept` saves them with the page.
+    if (page.blocks && !row.accepted_at) page = { ...page, blocks: withKeeps(page.blocks, await keepsStore(db).get()) };
     const opens = (
       await db.execute({ sql: "SELECT COUNT(*) AS n, MAX(at) AS last FROM follow_up_events WHERE booking_id = ? AND kind = 'open'", args: [bookingId] })
     ).rows[0]!;
@@ -226,15 +229,16 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
      */
     async accept(bookingId: string, name: string, choice: { serviceIds?: string[]; option?: OptionKey } = {}): Promise<boolean> {
       const at = now().toISOString();
+      const page = (await read(bookingId))?.page;
       const r = await db.execute({
         sql: 'UPDATE follow_ups SET accepted_at = ?, accepted_name = ?, updated_at = ? WHERE booking_id = ? AND accepted_at IS NULL',
         args: [at, name, at, bookingId],
       });
       if (r.rowsAffected === 0) return false;
       await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'accept', ?)", args: [bookingId, at] });
-      const page = (await read(bookingId))?.page;
+      // Saved as they saw it, so what they agreed to does not change with the agency's settings.
       const kept = page && agreedPage(page, choice);
-      if (kept && kept !== page) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
+      if (kept) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
       const agreed = kept ?? page;
       for (const { serviceId, name: service, trial } of agreed?.lines ?? [])

@@ -12,7 +12,7 @@ import { withoutAmounts } from './followup.ts'
 import { FUNNEL_STAGES } from './funnel.ts'
 import type { DemoKind } from './library.ts'
 
-export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'] as const
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'keeps', 'questions', 'steps'] as const
 export type BlockKey = (typeof BLOCK_KEYS)[number]
 
 export const BLOCK_NAMES: Record<BlockKey, string> = {
@@ -25,6 +25,7 @@ export const BLOCK_NAMES: Record<BlockKey, string> = {
   tryIt: 'Try It As A Customer',
   people: 'What Changes For Each Person',
   leftOut: 'What You Left Out',
+  keeps: 'What The Client Keeps',
   questions: 'What They May Be Wondering',
   steps: 'What Happens After Yes',
 }
@@ -69,6 +70,8 @@ export type PageBlocks = {
   tryIt?: (Sourced & Demo)[]
   people?: (Sourced & { role: PersonRole; scene: Scene; who: string; stops: string; starts: string })[]
   leftOut?: (Sourced & { name: string; why: string })[]
+  /** The agency's own answers from its settings, word for word (`withKeeps`). */
+  keeps?: (Sourced & { question: string; answer: string })[]
   /** `answer` is null when nobody has one yet. */
   questions?: (Sourced & { question: string; answer: string | null })[]
   steps?: (Sourced & { when: string | null; title: string; detail: string })[]

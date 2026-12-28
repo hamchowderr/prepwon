@@ -572,4 +572,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   )`,
   // The service a next offer is for.
   'ALTER TABLE later_emails ADD COLUMN about TEXT',
+  // What the company tells every client about accounts, data, cancelling and cover, as JSON in its own words.
+  `CREATE TABLE client_keeps (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    answers TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
