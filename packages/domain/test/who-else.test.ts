@@ -3,7 +3,7 @@ import { applyExtraction, type CallState, type Extraction, type HeardDecider, ty
 
 const line = (rep: boolean, text: string, at: number): Line => ({ speaker: rep ? 'Sam' : 'Dana', text, at, rep })
 const lines = [line(true, WHO_ELSE.ask, 10), line(false, 'My brother, he owns half.', 14), line(true, 'So your accountant decides?', 20), line(false, 'In the end it is up to me.', 24)]
-const heard = (decider: HeardDecider | null, step = 3): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], decider, step, askNext: { question: 'Thursday?', reason: '', alternates: [] } })
+const heard = (decider: HeardDecider | null, step = 3): Extraction => ({ numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], decider, step, askNext: { question: 'Thursday?', reason: '', alternates: [] } })
 const call = (): CallState => ({ ...newCall({ repName: 'Sam', prospect: 'Dana' }), transcript: lines, showMath: true })
 const brother = { role: 'brother', quote: 'My brother, he owns half' }
 
