@@ -3,6 +3,7 @@
  * The server writes it; the app reads it.
  */
 import type { FixStage, Lever, NumberKey } from './levers.ts'
+import type { Worksheet, WorkStage } from './worksheet.ts'
 
 /** What a running report is doing, in order. */
 export type ReportStep = 'read' | 'answer' | 'rankings' | 'problems'
@@ -22,6 +23,8 @@ export const RUN_STALLED_MS = 15 * 60 * 1000
 /** A likely problem to confirm on the call, tied to a lever and a quote from the research. */
 export interface Problem {
   lever: Lever
+  /** The part of the business it sits in. Null when the lever has several and none fits; left out on older reports. */
+  stage?: WorkStage | null
   problem: string
   quote: string
   source: string
@@ -73,14 +76,13 @@ export interface Report {
   notFound: string[]
   /** A question for the call for each field the research found nothing for, with what was checked. */
   openQuestions?: { field: string; label: string; question: string; checked: string | null }[]
-  /** Likely problems to confirm on the call, the focus lever's first. */
+  /** Likely problems to confirm on the call, the focus stage's first. */
   problems: Problem[]
   /**
-   * Where the profit formula says to start, from the playbook's usual numbers.
-   * Null without a playbook for the industry. `gain` is an estimate a year, and null
-   * when a usual number is not published.
+   * Where to look first: the stage the problems point to, else the industry's weakest.
+   * Null when there is neither. Older reports have no `stage` or `from`, and start on a lever.
    */
-  focus: { lever: Lever; name: string; gain: number | null; playbook: string; source: string } | null
+  focus: { lever: Lever; stage?: WorkStage; name: string; from?: 'problems' | 'usual'; playbook: string | null } | null
   /** The kind of business within the playbook's industry, by name, when the research shows which one it is. */
   variant?: string | null
   /** Asked before anything else: how the work splits, when the industry covers several businesses and the site does not show which. */
@@ -92,12 +94,14 @@ export interface Report {
   /** The words owners in this industry use, and what puts them off. */
   talk?: { words: { word: string; means: string }[]; putsOff: string[] }
   /**
-   * The org's services that work on the focus lever, cheapest first, to weigh
+   * The org's services that work on the focus, cheapest first, to weigh
    * once the call confirms the problem. Empty without a focus.
    */
   fixes: ServiceOption[]
-  /** The numbers to ask for, so the formula can run on what the owner says. */
-  numbersToAsk: {
+  /** The numbers to confirm on the call, and what an enquiry and a customer are worth on the usual ones. Left out on older reports, which have `numbersToAsk`. */
+  worksheet?: Worksheet
+  /** The numbers to ask for, on reports from before the worksheet. */
+  numbersToAsk?: {
     lever: NumberKey
     name: string
     question: string
@@ -109,3 +113,6 @@ export interface Report {
   /** What went wrong while making the report, in plain words. */
   notes: string[]
 }
+
+/** Every question a report asks to get a number. */
+export const numberQuestions = (report: Pick<Report, 'worksheet' | 'numbersToAsk'>): string[] => (report.worksheet?.rows ?? report.numbersToAsk ?? []).map((n) => n.question)
