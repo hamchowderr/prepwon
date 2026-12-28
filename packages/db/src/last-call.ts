@@ -12,8 +12,8 @@ function parse<T>(v: unknown): T | null {
   }
 }
 
-/** What this booking's own call kept while it ran. A calendar event's bot keeps the live call under its own id. */
-export async function liveState(db: Client, bookingId: string): Promise<CallState | null> {
+/** What was heard on a booking's call, or null when none ran. A calendar event's bot keeps the live call under its own id. */
+export async function liveCallOf(db: Client, bookingId: string): Promise<CallState | null> {
   const { rows } = await db.execute({
     sql: `SELECT state FROM live_calls WHERE id IN (SELECT id FROM calls WHERE booking_id = ? UNION SELECT id FROM calendar_bots WHERE booking_id = ?)
           ORDER BY updated_at DESC LIMIT 1`,
@@ -45,7 +45,7 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
     const id = String(b.id);
     const [noted, call, followUp, saved] = await Promise.all([
       db.execute({ sql: "SELECT notes FROM call_notes WHERE booking_id = ? AND status = 'ready' ORDER BY updated_at DESC LIMIT 1", args: [id] }),
-      liveState(db, id),
+      liveCallOf(db, id),
       db.execute({
         sql: `SELECT f.accepted_name, COUNT(e.id) AS opens, MAX(e.at) AS opened_at FROM follow_ups f
               LEFT JOIN follow_up_events e ON e.booking_id = f.booking_id AND e.kind = 'open'

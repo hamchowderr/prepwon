@@ -159,6 +159,7 @@ export function blockEvidence(input: FollowUpInput, services: BlockEvidence['ser
   return {
     owner: [...ownerTurns(call?.transcript ?? []), ...ownerTurnsFrom(input.transcript ?? '', input.prospect.name)],
     capacity: sums && { sums, worth: room.worth ?? null, unit, quote: call!.capacity!.empty!.quote, at: call!.capacity!.empty!.at },
+    waiting: call?.funnel && call.said.sale ? { funnel: call.funnel, sale: call.said.sale } : null,
     example: notes?.example ?? call?.example?.quote ?? null,
     comparisons: comparisonsFor(input),
     putsOff: input.report?.talk?.putsOff ?? [],

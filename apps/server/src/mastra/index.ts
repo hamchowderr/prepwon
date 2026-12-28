@@ -21,11 +21,14 @@ import { createAfterCallWorkflow, runAfterCall } from '../aftercall/workflow.ts'
 import { dueResults } from '../followup/results.ts';
 import { endingTrials } from '../followup/trials.ts';
 import { createDailyWorkflow } from '../notices/daily.ts';
+import { nextOffers } from '../notices/next-offer.ts';
+import { quietDeals } from '../notices/quiet.ts';
 import { appNotifier } from '../notices/store.ts';
 import { noticeChannels, noticeChannelsConfigFromEnv } from '../notices/channels.ts';
 import { MastraStateAdapter } from '@mastra/core/channels';
 import { followUpAgent } from '../followup/draft.ts';
 import { followUpEmailAgent } from '../followup/email.ts';
+import { type LaterDeps, laterEmailAgent } from '../followup/later.ts';
 import { callNotesAgent } from '../aftercall/notes.ts';
 import { callReviewAgent } from '../aftercall/review.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
@@ -148,6 +151,16 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   live: (control) => liveCalls({ control, extract: (s, to) => agentExtractor(mastra.getAgent('liveCall'))(s, to), findPlaybook: libraryFinder((orgId) => control.openOrgDb(orgId)) }),
 });
 
+// Emails drafted by the daily check, for reps to send themselves.
+const later: LaterDeps = {
+  control,
+  files: pageFilesFromEnv(process.env, config.dataDir),
+  emailAgent: laterEmailAgent,
+  secret: config.authSecret,
+  appUrl,
+  metered: (orgId, fn) => withModelMeter(meterFor(orgId), fn),
+};
+
 export const mastra = createMastra(handlers, {
   meterFor,
   port: Number(process.env.PORT ?? 4111),
@@ -162,7 +175,7 @@ export const mastra = createMastra(handlers, {
     // FluentCRM on the company's own site, or COMPOSIO_API_KEY with COMPOSIO_AUTH_CONFIG_HUBSPOT / _GOHIGHLEVEL / _SALESFORCE; tool versions pinned by COMPOSIO_TOOLKIT_VERSION_*.
     crmFor: crmFromEnv(process.env, control, config.authSecret),
   }),
-  dailyWorkflow: createDailyWorkflow({ control, notify: notifierFor(control), checks: [endingTrials, dueResults] }),
+  dailyWorkflow: createDailyWorkflow({ control, notify: notifierFor(control), checks: [endingTrials, quietDeals(later), nextOffers(later), dueResults] }),
   afterCallWorkflow: createAfterCallWorkflow({
     control,
     recall: recall ?? undefined,
