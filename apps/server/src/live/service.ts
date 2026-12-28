@@ -104,7 +104,8 @@ export function liveCalls(deps: LiveDeps) {
     const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
     const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
     const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
-    return { ...newCall({ repName, prospect, unit }), said };
+    const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
+    return { ...newCall({ repName, prospect, unit }), said, funnel };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
