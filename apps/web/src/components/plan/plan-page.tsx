@@ -8,9 +8,11 @@ import { AgencyBar } from "@/components/plan/agency";
 import { CapacityPicture } from "@/components/plan/capacity";
 import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
+import { Keeps } from "@/components/plan/keeps";
 import { LeftOut } from "@/components/plan/left-out";
 import { Band, H, usd } from "@/components/plan/parts";
 import { People } from "@/components/plan/people";
+import { Proof } from "@/components/plan/proof";
 import { TwoWays } from "@/components/plan/two-ways";
 import { TryIt } from "@/components/plan/try-it";
 import CountUp from "@/components/react-bits/count-up";
@@ -184,21 +186,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
       {proof && (
         <Band>
           <H>A Business Like Yours</H>
-          <figure className="mt-6 mb-0 ml-0 grid gap-4 md:grid-cols-2 md:items-center md:gap-12">
-            <p className="m-0 text-3xl leading-tight font-extrabold tracking-tight break-words text-brand-text md:text-4xl">{proof.result}</p>
-            <div className="min-w-0 text-lg">
-              <strong className="block break-words">{proof.business}</strong>
-              <p className="mt-1 mb-0 break-words text-muted-foreground">{proof.did}</p>
-              <figcaption className="mt-3">
-                {proof.own ? "Our own work. " : `Published by ${proof.publisher}. This was not our work. `}
-                {proof.url && (
-                  <a href={proof.url} target="_blank" rel="noreferrer noopener" className="font-semibold text-brand-text underline underline-offset-4">
-                    Read The Case Study
-                  </a>
-                )}
-              </figcaption>
-            </div>
-          </figure>
+          <Proof proof={proof} />
         </Band>
       )}
 
@@ -220,14 +208,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
       {keeps && keeps.length > 0 && (
         <Band className={chooseTint ? "" : tint}>
           <H>What You Keep</H>
-          <dl className={`mt-6 mb-0 grid gap-x-12 gap-y-6 ${keeps.length > 1 ? "md:grid-cols-2" : "max-w-xl"}`}>
-            {keeps.map((k) => (
-              <div key={k.question} className="min-w-0">
-                <dt className="text-xl font-bold">{k.question}</dt>
-                <dd className="mt-1 mb-0 ml-0 break-words whitespace-pre-line text-muted-foreground">{k.answer}</dd>
-              </div>
-            ))}
-          </dl>
+          <Keeps items={keeps} />
         </Band>
       )}
 
