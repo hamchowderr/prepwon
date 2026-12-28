@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { createClient } from '@libsql/client';
@@ -5,6 +6,7 @@ import { PLAYBOOK_TEMPLATES } from '@prepwon/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { CONTROL_MIGRATIONS, migrate, ORG_MIGRATIONS } from '../src/index.ts';
+import { withoutComments } from '../src/migrate.ts';
 import { tempDir } from './helpers.ts';
 
 const clients: { close(): void }[] = [];
@@ -82,6 +84,25 @@ describe('migrate', () => {
 
     await expect(migrate(client, ['CREATE TABLE t (id INTEGER)', 'CREATE TABLE u (id TEXT)'])).rejects.toThrow(/append-only/);
     await expect(migrate(client, ['CREATE TABLE t (id TEXT)'])).rejects.toThrow(/2 migrations applied/);
+  });
+
+  it('opens a database whose statement differs only in a comment line', async () => {
+    const client = open(tempDir());
+    const table = (note: string) => `CREATE TABLE t (\n    id TEXT,\n${note}    name TEXT\n  )`;
+    await migrate(client, [table('    -- what the name is for\n')]);
+
+    expect(await migrate(client, [table('')])).toBe(0);
+    expect(await migrate(client, [table('    -- other words\n'), 'CREATE TABLE u (id TEXT)'])).toBe(1);
+    await expect(migrate(client, [table('    x TEXT,\n'), 'CREATE TABLE u (id TEXT)'])).rejects.toThrow(/append-only/);
+  });
+
+  // Live databases already ran these. Add new statements at the end of the list; never edit or move one of these.
+  it.each([
+    ['control', CONTROL_MIGRATIONS, 27, '84524c8e5b4a51cc097e9f466e0114d80aceb7e149f7f6d836cc95fdb2a941ba'],
+    ['org', ORG_MIGRATIONS, 79, '6101c6879b2c5cf3e7f797ddefc25a46f4c873b09f326b37da70998df4a822c8'],
+  ])('keeps the %s statements live databases already ran', (_name, list, ran, hash) => {
+    const applied = list.slice(0, ran).map(withoutComments);
+    expect(createHash('sha256').update(JSON.stringify(applied)).digest('hex')).toBe(hash);
   });
 
   it('applies nothing when a statement fails', async () => {

@@ -11,6 +11,7 @@ import { isPublicAddress, publicLookup } from '@prepwon/crm';
 import { pagespeedonline } from '@googleapis/pagespeedonline';
 
 import { firecrawlClient, withFirecrawlRetry } from '../firecrawl-client.ts';
+import { webSearch } from './web-search.ts';
 
 /** One page read in full. */
 export interface Page {
@@ -159,13 +160,6 @@ export const freshSources = (sources: Sources): Sources => ({
 
 const SCRAPE_TIMEOUT_MS = 30_000;
 
-interface WebItem {
-  url?: string;
-  title?: string;
-  markdown?: string;
-  metadata?: { url?: string; sourceURL?: string; title?: string };
-}
-
 /** {@link Sources} on the Firecrawl API, with the engine's retry rules, plus link checks and PageSpeed. */
 export function firecrawlSources(): Sources {
   return {
@@ -199,20 +193,6 @@ export function firecrawlSources(): Sources {
       const first = res.alexandria[0];
       return !first || first.error ? null : first.data;
     },
-    async search(query, { location, includeDomains, limit, fresh }) {
-      const res = await withFirecrawlRetry(
-        () =>
-          firecrawlClient().search(query, {
-            limit,
-            ...(location && { location }),
-            ...(includeDomains?.length && { includeDomains }),
-            scrapeOptions: { formats: ['markdown'], ...(fresh && { maxAge: 0 }) },
-          }),
-        { label: `search "${query}"` },
-      );
-      return ((res.web ?? []) as WebItem[])
-        .map((i) => ({ url: i.url || i.metadata?.url || i.metadata?.sourceURL || '', title: i.title || i.metadata?.title || '', markdown: i.markdown ?? '' }))
-        .filter((p) => p.url && p.markdown);
-    },
+    search: webSearch,
   };
 }
