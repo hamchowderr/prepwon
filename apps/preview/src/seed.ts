@@ -6,6 +6,7 @@ import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
 import { lookStore } from '@prepwon/server/src/company/look.ts';
 import { followUpStore } from '@prepwon/server/src/followup/store.ts';
+import { quietDeals } from '@prepwon/server/src/notices/quiet.ts';
 import { noticeStore } from '@prepwon/server/src/notices/store.ts';
 import { findInPractice } from '@prepwon/server/src/practice/review.ts';
 
@@ -13,7 +14,7 @@ import { practiceLines, type PreviewApi } from './api.ts';
 import { type Business, BUSINESSES, emailOf, siteOf } from './businesses.ts';
 import type { ExampleAccounts } from './composio.ts';
 import { callScript } from './script.ts';
-import { callReader } from './writers.ts';
+import { callReader, laterEmailWriter } from './writers.ts';
 
 /** Who the filled-in account signs in as. */
 export const EXAMPLE_USER = { name: 'Alex Morgan', email: 'alex@northline.example' };
@@ -51,7 +52,7 @@ const PAST: Past[] = [
   { business: BUSINESSES[8]!, daysAgo: 2, deal: { stage: 'open', next: ['Walk through the plan', 1], value: 3700, monthly: 450 }, page: 'opened' },
   { business: BUSINESSES[9]!, daysAgo: 4, deal: { stage: 'open', next: ['Send two dates for the kickoff', 2], value: 6700, monthly: 750 }, page: 'published' },
   { business: BUSINESSES[10]!, daysAgo: 6, page: 'accepted' },
-  { business: BUSINESSES[11]!, daysAgo: 9, deal: { stage: 'open', next: ['Call back after their slow week', -1], value: 1600, monthly: 200 }, notes: 'typed' },
+  { business: BUSINESSES[11]!, daysAgo: 9, deal: { stage: 'open', next: ['Call back after their slow week', -2], value: 1600, monthly: 200 }, notes: 'typed' },
   { business: BUSINESSES[12]!, daysAgo: 13, deal: { stage: 'won', reason: 'Wanted quotes followed up without the owner doing it', value: 5700, monthly: 500 }, page: 'opened' },
   { business: BUSINESSES[13]!, daysAgo: 20, deal: { stage: 'lost', reason: 'Went with a cousin who builds websites' }, notes: 'none' },
   { business: BUSINESSES[14]!, daysAgo: 27, deal: { stage: 'won', reason: 'The usual numbers matched theirs', value: 3400, monthly: 270 } },
@@ -175,6 +176,14 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
         [bookingId, stage, reason ?? null, next?.[0] ?? null, nextAt, value ?? null, monthly ?? null, report.focus?.playbook ?? null, report.focus?.lever ?? null, me, ended, ended],
       );
     }
+  }
+
+  // One deal's next step has passed: the daily check finds it, as it does on the live app.
+  const now = new Date();
+  const later = { control, files: api.files, emailAgent: laterEmailWriter, secret: api.authSecret, appUrl: api.publicUrl };
+  for (const due of await quietDeals(later)({ db, orgId, now, today: new Date(now.getTime() - 8 * 3_600_000).toISOString().slice(0, 10) })) {
+    await due.prepare?.();
+    await noticeStore(control).add(orgId, due);
   }
 
   for (const c of PRACTICE) {

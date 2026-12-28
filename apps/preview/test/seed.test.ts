@@ -74,6 +74,11 @@ it('fills the Deals page with open, won and lost calls and one still to record',
   expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND datetime(b.starts_at) < datetime('now', '-1 hour')")).toHaveLength(1);
 });
 
+it('has one deal gone quiet, with an email from its call', async () => {
+  expect(await rows('SELECT kind, body FROM later_emails')).toEqual([{ kind: 'quiet', body: expect.stringContaining('We do not have a list to call.') }]);
+  expect(await rows("SELECT text FROM notices WHERE kind = 'deal_quiet'")).toHaveLength(1);
+});
+
 it('writes notes, a review and a follow-up page for the recorded calls', async () => {
   const notes = await rows('SELECT status, review_status, follow_up, error FROM call_notes');
   expect(notes.filter((n) => n.status === 'ready')).toHaveLength(8);

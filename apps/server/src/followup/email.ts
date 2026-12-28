@@ -54,21 +54,22 @@ export interface FollowUpEmail {
   body: string;
 }
 
-const safe = (t: string) => t.replace(/<\/?(call|outcome|page)\b[^>]*>?/gi, '');
+/** Untrusted text, unable to close the tags it sits in. */
+export const fenced = (t: string) => t.replace(/<\/?(call|outcome|page|notes|last-email)\b[^>]*>?/gi, '');
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 
 /** What the model reads. */
 export function followUpEmailPrompt(input: FollowUpEmailInput): string {
-  const parts = [`Rep: ${safe(input.rep)} at ${safe(input.agency)}`, `Owner: ${safe(input.prospect.name)} of ${safe(input.prospect.company)}`];
-  const sections = input.page.sections.map((s) => `${s.heading}: ${safe(s.body)}`).join('\n');
-  parts.push(`<page>\nHeadline: ${safe(input.page.headline)}\n${sections}\n</page>`);
+  const parts = [`Rep: ${fenced(input.rep)} at ${fenced(input.agency)}`, `Owner: ${fenced(input.prospect.name)} of ${fenced(input.prospect.company)}`];
+  const sections = input.page.sections.map((s) => `${s.heading}: ${fenced(s.body)}`).join('\n');
+  parts.push(`<page>\nHeadline: ${fenced(input.page.headline)}\n${sections}\n</page>`);
   if (input.outcome) {
-    const next = input.outcome.nextStep ? `\nNext step: ${safe(input.outcome.nextStep)}${input.outcome.nextAt ? ` on ${input.outcome.nextAt}` : ''}` : '';
+    const next = input.outcome.nextStep ? `\nNext step: ${fenced(input.outcome.nextStep)}${input.outcome.nextAt ? ` on ${input.outcome.nextAt}` : ''}` : '';
     parts.push(`<outcome>\nStage: ${input.outcome.stage}${next}\n</outcome>`);
   }
   if (input.call && input.call.transcript.length > 0) {
-    const lines = input.call.transcript.slice(-30).map((l) => `${l.rep ? 'Rep' : 'Owner'}: ${safe(l.text)}`);
+    const lines = input.call.transcript.slice(-30).map((l) => `${l.rep ? 'Rep' : 'Owner'}: ${fenced(l.text)}`);
     parts.push(`<call>\n${lines.join('\n')}\n</call>`);
   }
   return parts.join('\n\n');

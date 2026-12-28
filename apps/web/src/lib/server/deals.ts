@@ -77,6 +77,27 @@ export async function dealFor(db: Client, bookingId: string): Promise<Deal | nul
   return r ? toDeal(r as Row) : null;
 }
 
+/** An email drafted some time after a call, for the rep to send. */
+export interface LaterEmail {
+  to: string | null;
+  subject: string;
+  body: string;
+}
+
+/** The email drafted when this deal went quiet, until the rep records what happened next or the page is accepted. */
+export async function quietEmailFor(db: Client, bookingId: string): Promise<LaterEmail | null> {
+  const r = (
+    await db.execute({
+      sql: `SELECT l.subject, l.body, b.prospect_email FROM later_emails l JOIN bookings b ON b.id = l.booking_id
+            LEFT JOIN deals d ON d.booking_id = l.booking_id LEFT JOIN follow_ups f ON f.booking_id = l.booking_id
+            WHERE l.booking_id = ? AND l.kind = 'quiet' AND f.accepted_at IS NULL AND COALESCE(d.stage, 'open') = 'open'
+              AND (d.updated_at IS NULL OR datetime(l.created_at) >= datetime(d.updated_at))`,
+      args: [bookingId],
+    })
+  ).rows[0];
+  return r ? { to: str(r.prospect_email), subject: String(r.subject), body: String(r.body) } : null;
+}
+
 /** Every recorded deal, last changed first. */
 export async function listDeals(db: Client, limit = 500): Promise<Deal[]> {
   const rows = (await db.execute({ sql: `${SELECT} ORDER BY d.updated_at DESC LIMIT ?`, args: [limit] })).rows;

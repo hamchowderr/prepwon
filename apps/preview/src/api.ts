@@ -218,7 +218,7 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
     return booking(orgId, bookingId);
   };
 
-  return { control, app, calendars, meetings, connectUrl, authSecret: config.authSecret, live, usage, pastBooking, afterCall, files, listen: (port: number) => serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }) };
+  return { control, app, calendars, meetings, connectUrl, authSecret: config.authSecret, publicUrl, live, usage, pastBooking, afterCall, files, listen: (port: number) => serve({ fetch: app.fetch, port, hostname: '127.0.0.1' }) };
 }
 
 export type PreviewApi = Awaited<ReturnType<typeof openApi>>;

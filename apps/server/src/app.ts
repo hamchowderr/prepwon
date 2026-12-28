@@ -44,6 +44,7 @@ import type { PracticeAudio } from './practice/audio.ts';
 import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
+import { laterEmailAgent } from './followup/later.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
 import { type CallRecordingDeps, type CallRecordingHandlers, createCallRecordingHandlers } from './aftercall/recording.ts';
@@ -946,7 +947,7 @@ export function createMastra(handlers: Handlers, options: MastraOptions = {}): M
   const routes = apiRoutes(handlers, options.meterFor);
   const mastra = new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
+    agents: { reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, laterEmail: laterEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
       ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),
