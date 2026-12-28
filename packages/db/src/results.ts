@@ -1,7 +1,7 @@
 import type { Client } from '@libsql/client';
 import { bestResult, type CallState, type DealResults, matchPlaybook, NUMBER_KEYS, type PastWork, PLAYBOOK_TEMPLATES, type ResultNumber, resultSentence } from '@prepwon/domain';
 
-import { lastCallFor, liveSaid } from './last-call.ts';
+import { lastCallFor, liveState } from './last-call.ts';
 import { pastWorkInput, pastWorkStore } from './past-work.ts';
 
 const dayOf = (at: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
@@ -11,7 +11,7 @@ export function resultsStore(db: Client, now: () => Date = () => new Date()) {
   /** What the owner said on this booking's call, then on earlier calls with them, each with its day. */
   async function fromCalls(bookingId: string): Promise<ResultNumber[]> {
     const startsAt = (await db.execute({ sql: 'SELECT starts_at FROM bookings WHERE id = ?', args: [bookingId] })).rows[0]?.starts_at;
-    const said: CallState['said'] = startsAt ? await liveSaid(db, bookingId) : {};
+    const said: CallState['said'] = (startsAt && (await liveState(db, bookingId))?.said) || {};
     const earlier = (await lastCallFor(db, bookingId))?.numbers ?? [];
     return NUMBER_KEYS.flatMap((key) => {
       const here = said[key];
