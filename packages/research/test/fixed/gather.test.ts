@@ -56,6 +56,8 @@ describe('gather', () => {
     const { sources } = replay();
     const g = await gather('https://www.example-roofing.com/', sources, { directoriesFor });
     expect(g).toMatchObject({ domain: 'example-roofing.com', name: 'Example Roofing', location: 'Springfield, IL', searches: 1 });
+    // What finds the business again among the places a Maps search shows.
+    expect(g.place).toEqual({ featureId: '0x8:0x9', placeId: 'ChIJours', latitude: 39.78, longitude: -89.65, location: 'Springfield, IL' });
     expect(g.docs.map((d) => [d.kind, d.url])).toEqual([
       ['site', 'https://www.example-roofing.com/'],
       ['site', 'https://www.example-roofing.com/about'],

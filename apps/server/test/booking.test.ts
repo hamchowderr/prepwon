@@ -215,6 +215,7 @@ describe('booking workflow', () => {
       'Booking And Contact Links',
       'Mobile Site Speed',
       'Search Rankings By Service',
+      'Map Pack Position By Service',
       'Rating And Reviews',
       'Owner Replies To Reviews',
       'Tools They Use',

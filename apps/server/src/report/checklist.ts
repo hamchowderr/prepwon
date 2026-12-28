@@ -1,7 +1,7 @@
 import { Agent } from '@mastra/core/agent';
 import { createTool } from '@mastra/core/tools';
 import { resolveModel } from '@prepwon/models';
-import type { CompanyContextType, Doc, EnrichmentResult, Gathered, Sources } from '@prepwon/research';
+import type { CompanyContextType, Doc, EnrichmentResult, Gathered, Place, Sources } from '@prepwon/research';
 import { z } from 'zod';
 
 import { MODEL_CHECKLIST, REPORT_CHECKLIST } from './plan.ts';
@@ -115,6 +115,8 @@ export interface ReportResearch {
   unknown: { field: string; reason: string; checked?: string }[];
   /** The start of each page of the business's own site, to tell which kind of business it is. */
   siteText?: string;
+  /** The business's Maps listing, to find it among the places a search shows. */
+  place?: Place;
 }
 
 /**
@@ -173,5 +175,6 @@ export function toResearch(answer: ChecklistAnswer, g: Gathered, docs: Doc[]): R
     },
     enrichments,
     unknown,
+    ...(g.place && { place: g.place }),
   };
 }

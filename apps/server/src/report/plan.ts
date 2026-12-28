@@ -86,6 +86,14 @@ export const REPORT_CHECKLIST: ChecklistItem[] = [
     measured: true,
   },
   {
+    name: 'map_pack',
+    displayName: 'Map Pack Position By Service',
+    description: "Each service found, with the business's position among the top 20 on Maps when it is searched for in its city, or not in the top 20",
+    type: 'array',
+    ask: 'When you search for your own services on Google Maps, where do you come up?',
+    measured: true,
+  },
+  {
     name: 'rating',
     displayName: 'Rating And Reviews',
     description: 'The Maps rating and number of reviews, and whether the monthly trend is rising or falling',
