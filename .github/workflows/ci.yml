@@ -53,6 +53,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Tests keep their databases in the temp folder and flush to disk on every write;
+      # the runner's C: drive takes about 40 ms per flush, so they run on D:.
+      - run: Add-Content $env:GITHUB_ENV "TEMP=$env:RUNNER_TEMP`nTMP=$env:RUNNER_TEMP"
       - run: npm ci
       - run: npm run check
       - run: npx playwright install chromium
