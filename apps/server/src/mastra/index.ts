@@ -27,7 +27,7 @@ import { callNotesAgent } from '../aftercall/notes.ts';
 import { callReviewAgent } from '../aftercall/review.ts';
 import { configFromEnv, openMastraStore, openServer, recallFromEnv } from '../server.ts';
 import { type UsageMeter, usageLimitsFromEnv, usageMeter } from '../usage/caps.ts';
-import { withModelMeter } from '@prepwon/models';
+import { transcribeAudio, withModelMeter } from '@prepwon/models';
 
 /**
  * Prepwon's server. Routes:
@@ -45,6 +45,7 @@ import { withModelMeter } from '@prepwon/models';
  * - POST /notices/slack|discord/finish    links it, for the person who started the sign-in
  * - GET  /orgs/:orgId/notices      the signed-in member's notices
  * - /orgs/:orgId/bookings/:bookingId/practice   whether a practice call can start (GET); starts one, with a room token for the rep's browser (POST)
+ * - POST /orgs/:orgId/bookings/:bookingId/audio   turns an audio file of a call recorded elsewhere into a transcript, keeping neither
  * - POST /orgs/:orgId/bookings/:bookingId/call-review   runs a real call's failed review again
  * - /orgs/:orgId/practice   whether practice is on (GET); starts a call with an owner made up from an industry, no booking needed (POST)
  * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
@@ -126,6 +127,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
     : undefined,
   startAfterCall,
   recordings: recall,
+  transcribe: transcribeAudio,
   // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),
   // PRACTICE_AUDIO_R2_*: their sound, recorded by LiveKit into Cloudflare R2.
