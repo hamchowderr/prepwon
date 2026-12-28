@@ -32,6 +32,10 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // Step one: the leads number arrives without a reload.
   await step();
   await expect(page.getByTestId("ask-next")).toContainText("what happens to that call?");
+  // "We miss a lot of calls" is a habit, so the last time it happened is asked for first.
+  await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Ask For A Real Example");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“When was the last time that happened? Walk me through it, step by step.”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-ask.png` });
   await expect(page.locator('[data-lever="leads"]').getByText("Said")).toBeVisible();
   await expect(page.locator('[data-lever="leads"] [data-testid="board-value"]')).toHaveText("600");
   await expect(page.getByText("Hire a second crew next spring")).toBeVisible();
@@ -44,6 +48,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
+  await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
   // The fix is being picked and nobody said who else decides, so that question comes first.
@@ -81,7 +86,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think", "brother", "Decides", "No Next Step"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think", "brother", "Decides", "leak", "Real Example", "No Next Step"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

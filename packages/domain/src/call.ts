@@ -7,6 +7,7 @@
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
+import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
@@ -46,6 +47,9 @@ export type CallState = {
   pushbacks?: Pushback[]
   /** Who else has a say, once the prospect said. Calls saved before it was heard have none. */
   decider?: Decider | null
+  /** A problem they told in general terms, and one real time it happened. Calls saved before these were heard have neither. */
+  problem?: OwnerWords | null
+  example?: OwnerWords | null
   /** The day or definite next step both agreed on. Calls saved before it was heard have none. */
   nextStep?: NextStep | null
   talk: Talk
@@ -70,6 +74,10 @@ export type Extraction = {
   moneyQuestion: string | null
   pushbacks: HeardPushback[]
   decider?: HeardDecider | null
+  /** The owner's words for a problem told in general terms. */
+  problem?: string | null
+  /** The owner's words for one real time it happened. */
+  example?: string | null
   /** The words that agreed a next step. */
   nextStep?: string | null
   step: number
@@ -91,6 +99,8 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     moneyQuestion: null,
     pushbacks: [],
     decider: null,
+    problem: null,
+    example: null,
     nextStep: null,
     talk: {},
     talkAt: 0,
@@ -176,6 +186,8 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
     pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
+    problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
+    example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
@@ -219,8 +231,10 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
 /** The fixed question to ask now in place of the model's, or null. `left`: minutes of the booked time, null when not known. */
 export function askNow(s: CallState, left: number | null = null): { name: string; ask: string; why: string } | null {
   if (!s.nextStep && left !== null && left <= NEARLY_OVER_MINUTES) return SET_A_DAY
+  // An example belongs to finding the gap; once the fix is being picked the call has moved on.
+  if (s.step < CALL_STEPS.indexOf('Pick The Fix')) return s.problem && !s.example ? REAL_EXAMPLE : null
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
-  return !known && s.step >= CALL_STEPS.indexOf('Pick The Fix') ? WHO_ELSE : null
+  return known ? null : WHO_ELSE
 }
 
 /**

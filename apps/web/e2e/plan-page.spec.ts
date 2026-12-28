@@ -53,6 +53,8 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await expect(p.getByText("$197/mo").first()).toBeVisible();
   await expect(p.getByText("$2,597")).toHaveCount(0);
 
+  await expect(p.getByText("You, telling us about one time it happened")).toBeVisible();
+
   // The people turn by themselves once, and stay where the prospect puts them.
   await p.getByRole("heading", { name: "What Changes For Each Person" }).scrollIntoViewIfNeeded();
   await p.getByRole("tab", { name: "Today" }).click();

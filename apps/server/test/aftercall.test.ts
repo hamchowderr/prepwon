@@ -197,6 +197,7 @@ describe('notes after the call', () => {
     expect(notes.goal).toBe('Book more roofing jobs without hiring another office person.');
     expect(notes.nextSteps[0]).toEqual({ step: 'Send the follow-up page with prices', owner: 'rep', when: 'today' });
     expect(notes.decider).toBe('business partner');
+    expect(notes.example).toBe('Half our calls go to voicemail');
     expect(row.follow_up).toBe('drafted');
     expect(row.crm).toBe('written');
 
@@ -205,11 +206,13 @@ describe('notes after the call', () => {
     expect(row.review_status).toBe('ready');
     const review = JSON.parse(String(row.review));
     expect(review.problems).toMatchObject([{ lever: 'conv', text: 'Calls during jobs may go to voicemail.', found: { rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' } }]);
+    expect(review.example).toEqual({ rep: 'Thanks for your time, Dana.', owner: 'Half our calls go to voicemail.' });
     expect(review.numbers.map((n: any) => n.found)).toEqual([null, null, null, null, null]);
     expect(review.repPercent).toBe(45);
 
     // The follow-up page is a draft with the org's own prices.
     const page = JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' })));
+    expect(page.blocks.example.quote).toBe('Half our calls go to voicemail');
     expect(page.lines).toMatchObject([{ serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500 }]);
     const saved = (await t.db.execute("SELECT status, email_subject, email_body FROM follow_ups WHERE booking_id = 'bk1'")).rows[0]!;
     expect(saved.status).toBe('draft');
@@ -224,6 +227,7 @@ describe('notes after the call', () => {
     const note = t.log[1]!.args[1] as { title: string; html: string; kind: string };
     expect(note.kind).toBe('meeting');
     expect(note.html).toContain('<li>Us: Send the follow-up page with prices (today)</li>');
+    expect(note.html).toContain('<strong>A time it happened:</strong> “Half our calls go to voicemail”');
     expect(note.html).toContain('<strong>Also decides:</strong> business partner');
 
     // A booking's call has no single rep: every member sees the notice.

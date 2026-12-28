@@ -148,6 +148,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
       decider: "business partner",
+      example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.",
     };
     const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
     const review = {
@@ -163,6 +164,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
         ask("sale", "What does a typical sale come to?", "What does a roof usually come to?", "Around twelve thousand."),
         ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
       ],
+      example: { rep: "When was the last time that happened?", owner: "Last Tuesday. A lady rang about a leak, and when we called at six she had booked someone else." },
       nextStep: nextStep ? { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." } : null,
       pushbacks: [{ kind: "decider", line: 1, owner: "I would have to ask my brother, he owns half of it.", rep: null }],
     };
