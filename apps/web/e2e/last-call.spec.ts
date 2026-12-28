@@ -30,7 +30,7 @@ test("a second call's report has the last call and asks nothing already answered
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/last-call-${width}.png`, fullPage: true });
   }
 
-  const numbers = page.getByRole("list", { name: "Numbers To Ask For" });
+  const numbers = page.getByRole("list", { name: "Numbers To Confirm" });
   await numbers.getByRole("button", { name: "Conversion" }).click();
   await expect(numbers.getByText("Out of ten enquiries, how many become customers?")).toBeVisible();
   await expect(page.getByText("About how many enquiries do you get in a month?")).toHaveCount(0);

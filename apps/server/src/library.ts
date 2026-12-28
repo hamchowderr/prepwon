@@ -1,6 +1,6 @@
 import type { Client } from '@libsql/client';
 import { orgLibrary } from '@prepwon/db';
-import { LEVERS, matchPlaybook, mixQuestion, pickVariant } from '@prepwon/domain';
+import { matchPlaybook, mixQuestion, pickVariant } from '@prepwon/domain';
 
 import type { FindPlaybook, Playbook } from './report/build.ts';
 
@@ -18,11 +18,12 @@ export function libraryFinder(openOrgDb: (orgId: string) => Promise<Client>): Fi
     const playbook: Playbook | null = p
       ? {
           name: p.name,
+          templateId: p.templateId,
+          kind: variant?.id ?? null,
           values: variant?.values ?? p.numbers,
           sources,
           variant: variant?.name ?? null,
           askFirst: variant ? null : mixQuestion(variants),
-          source: LEVERS.every((l) => sources?.[l]) ? 'Published figures' : 'Usual figures, some estimated',
         }
       : null;
     return { playbook, services };

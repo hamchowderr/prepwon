@@ -93,6 +93,62 @@ test("a call nobody recorded asks for what was said, then writes the notes and o
   await expect(page.getByRole("button", { name: "Write The Follow-Up Page" })).toBeVisible();
 });
 
+test("a call recorded elsewhere is added as a transcript or a file, once the rep says who they are", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Elsewhere Agency ${Date.now()}`;
+  await signUp(page, `elsewhere-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  const form = page.getByRole("region", { name: "What Was Said On The Call" });
+  const shot = async (name: string) => {
+    if (!process.env.SHOTS_DIR) return;
+    for (const [width, height] of [[1440, 900], [360, 780]] as const) {
+      await page.setViewportSize({ width, height });
+      await form.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/elsewhere-${name}-${width}.png` });
+    }
+  };
+  const fits = async (step: string) => {
+    for (const width of [360, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${step} at ${width}px`).toBe(true);
+    }
+  };
+
+  await form.getByRole("tab", { name: "Paste Transcript" }).click();
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Paste the transcript first.");
+  await form.getByLabel("Transcript", { exact: true }).fill("we talked about the phones for a while");
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("alert")).toContainText("Two speakers were not found.");
+  const said = "Sam Rivera  0:05\nThanks for your time, Dana.\nDana Ortiz  0:09\nHalf our calls go to voicemail.";
+  await form.getByLabel("Transcript", { exact: true }).fill(said);
+  await fits("transcript");
+  await shot("transcript");
+  await form.getByRole("button", { name: "Next" }).click();
+  await expect(form.getByRole("checkbox")).toHaveCount(2);
+  await expect(form.getByText("“Half our calls go to voicemail.”")).toBeVisible();
+  await form.getByRole("button", { name: "Back" }).click();
+
+  // What was pasted is still there; a file asks the same question.
+  await expect(form.getByLabel("Transcript", { exact: true })).toHaveValue(said);
+  await form.getByRole("tab", { name: "Add Recording" }).click();
+  await fits("recording");
+  await shot("recording");
+  await form.getByLabel("Call Recording").setInputFiles({ name: "cat.png", mimeType: "image/png", buffer: Buffer.from("noise") });
+  await expect(form.getByRole("alert")).toHaveText("That file could not be read. Use an MP3, M4A, WAV or MP4 file of the call.");
+  await form.getByLabel("Call Recording").setInputFiles({ name: "call.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("audio") });
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Pick which speaker is you.");
+  await form.getByRole("checkbox", { name: /Speaker 1/ }).check();
+  await fits("speakers");
+  await shot("speakers");
+  await form.getByRole("button", { name: "Write The Notes And The Page" }).click();
+  const notes = page.getByRole("region", { name: "Call Notes" });
+  await expect(notes.getByText("The transcript is being turned into notes.", { exact: false })).toBeVisible();
+  await expect(form).toHaveCount(0);
+});
+
 test("a real call's failed review can be written again, and says so when it cannot start", async ({ page }) => {
   const company = `Review Agency ${Date.now()}`;
   await signUp(page, `review-${Date.now()}@agency.example`, company);
