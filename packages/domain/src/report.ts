@@ -4,6 +4,7 @@
  */
 import type { FixStage } from './fix-rank.ts'
 import type { Lever, NumberKey } from './levers.ts'
+import type { LikelyPushback } from './likely-pushback.ts'
 import type { Worksheet, WorkStage } from './worksheet.ts'
 
 /** What a running report is doing, in order. */
@@ -92,6 +93,8 @@ export interface Report {
   questions?: ReportQuestion[]
   /** The question about who else has a say. Null once an earlier call answered it, and left out on older reports. */
   whoElse?: { ask: string; why: string } | null
+  /** The three pushbacks most likely from this business, each with its reason. Left out on older reports. */
+  pushbacks?: LikelyPushback[]
   /** The words owners in this industry use, and what puts them off. */
   talk?: { words: { word: string; means: string }[]; putsOff: string[] }
   /**

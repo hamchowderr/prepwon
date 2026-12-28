@@ -99,6 +99,8 @@ export function liveCalls(deps: LiveDeps) {
     let repName: string | null = null;
     let prospect: string | null = null;
     let unit: CapacityUnit | null = null;
+    const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
+    const likely = bookingId ? (await reportOf(orgId, bookingId))?.pushbacks : undefined;
     if (ref.userId) {
       const u = (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [ref.userId] })).rows[0];
       repName = (u?.name as string | undefined) || null;
@@ -111,12 +113,11 @@ export function liveCalls(deps: LiveDeps) {
       unit = match && unitOf(match);
     }
     // What they said on an earlier call still counts, so the coach does not ask for it again.
-    const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
     const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
     const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
     const told = last?.answered.find((a) => a.question === WHO_ELSE.ask)?.answer;
     const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
-    return { ...newCall({ repName, prospect, unit }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
+    return { ...newCall({ repName, prospect, unit, likely }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {

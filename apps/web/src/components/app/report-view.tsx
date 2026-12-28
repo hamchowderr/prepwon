@@ -1,5 +1,5 @@
-import { amountsText, basisText, type Estimate, fmt, type LastCall, type Lever, rangeText, worthText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow } from "@prepwon/domain";
-import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, Mic, MousePointerClick, Search, Star, Wrench } from "lucide-react";
+import { amountsText, basisText, type Estimate, fmt, type LastCall, type Lever, likelyIn, rangeText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow, worthText } from "@prepwon/domain";
+import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Search, Star, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
@@ -124,7 +124,7 @@ function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; ba
 }
 
 /** Tiles in one even row, or in even rows on a narrower screen. */
-const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4"];
+const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"];
 
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
@@ -263,6 +263,7 @@ function ReportBody({ report, missed, last }: { report: Report; missed: Practice
   const missedNumber = (n: { key: string }) => !!missed?.numbers.some((m) => m.lever === n.key || (m.lever === "conv" && n.key === "closed"));
   const [firstNumbers, moreNumbers] = fold(missedFirst(numberRows(report), missedNumber), 7);
   const [firstPoints, morePoints] = fold(missedFirst(points, missedPoint), 5);
+  const likely = likelyIn(report);
   const toGet = missed ? missedRows(missed) : [];
   const tiles = [
     last && (
@@ -276,6 +277,22 @@ function ReportBody({ report, missed, last }: { report: Report; missed: Practice
     report.talk && (
       <PartTile key="talk" icon={MessageCircle} badge="bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" title="How They Talk" line="Words they use and what puts them off">
         <Talk talk={report.talk} />
+      </PartTile>
+    ),
+    likely.length > 0 && (
+      <PartTile key="likely" icon={MessageCircleQuestionMark} badge="bg-violet-500/15 text-violet-800 dark:text-violet-300" title="Likely Pushback" line={likely.map((p) => p.name).join(" · ")}>
+        <p className="m-0 text-sm text-pw-ink2">Settle these early, before you name a price.</p>
+        <ul aria-label="Likely Pushback" className="m-0 flex list-none flex-col gap-4 p-0">
+          {likely.map((p) => (
+            <li key={p.kind} className="flex flex-col gap-1.5 border-t border-pw-line pt-4 first:border-t-0 first:pt-0">
+              <h3 className="m-0 text-sm font-bold text-pw-ink">{p.name}</h3>
+              <p className="m-0 text-sm break-words text-pw-ink2">{p.why}</p>
+              <p className="m-0 text-sm text-pw-ink2">
+                Ask early: <span className="font-serif text-lg leading-snug text-pw-ink">“{p.early}”</span>
+              </p>
+            </li>
+          ))}
+        </ul>
       </PartTile>
     ),
     missed && (
