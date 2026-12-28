@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedPastCall, seedPushbacks, signUp } from "./helpers";
+import { base, seedMissedCall, seedPastCall, seedPushbacks, signUp } from "./helpers";
 
 test("a call's outcome saved on its report shows on the Deals screen with its playbook", async ({ page }) => {
   test.setTimeout(90_000);
@@ -66,6 +66,47 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
     }
   }
   expect(errors).toEqual([]);
+});
+
+test("a call nobody came to is suggested as a no-show, and counts as booked but not lost", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `No-Show Agency ${Date.now()}`;
+  await signUp(page, `no-show-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedMissedCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Call Outcome", level: 2 }) });
+  await expect(card).toContainText("Only your side joined this call.");
+  await expect(card.getByRole("button").first()).toHaveText("Didn't Show");
+  if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/missed-card.png` });
+  await card.getByRole("button", { name: "Didn't Show" }).click();
+  const form = page.getByRole("form", { name: "Call Outcome" });
+  await expect(form.getByLabel("Deal Value")).toHaveCount(0);
+  if (process.env.SHOTS_DIR) await page.waitForTimeout(400), await page.screenshot({ path: `${process.env.SHOTS_DIR}/missed-panel.png` });
+  await form.getByRole("button", { name: "Save Outcome" }).click();
+  await expect(card).toContainText("Didn't Show");
+
+  await page.goto(`${base()}/app/deals`);
+  const calls = page.getByRole("region", { name: "The Team's Calls" });
+  await expect(calls.locator("dl")).toHaveText("Booked1Showed0A Fit0Won0");
+  await expect(page.getByRole("region", { name: "Every Deal" })).toContainText("Didn't Show");
+  await expect(page.getByText("0 decided")).toBeVisible();
+
+  // They came to the next one, and it was not for them.
+  await page.goto(`${base()}/app/report/bk1`);
+  await card.getByRole("button", { name: "Change Outcome" }).click();
+  await form.getByText("Not A Fit", { exact: true }).click();
+  await form.getByLabel("Why They Were Not A Fit").fill("One van, and no more work wanted");
+  await form.getByRole("button", { name: "Save Outcome" }).click();
+  await expect(card).toContainText("One van, and no more work wanted");
+  await page.goto(`${base()}/app/deals`);
+  await calls.getByRole("link", { name: "90 Days" }).click();
+  await expect(calls.getByRole("link", { name: "90 Days" })).toHaveAttribute("aria-current", "true");
+  await expect(calls.locator("dl")).toHaveText("Booked1Showed1A Fit0Won0");
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+  }
 });
 
 test("pushbacks from every call come together by kind, and a reply that worked becomes the team's answer", async ({ page }) => {

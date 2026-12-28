@@ -33,7 +33,7 @@ const WHSEC = `whsec_${Buffer.from('recall-test-secret-0123456789abcd').toString
 const AT = '2026-12-17T10:00:00Z';
 
 /** A Recall API stub: makes transcript tr-async, serves its download link and the recorded download. */
-function stubRecall(options: { downloadFails?: boolean } = {}) {
+function stubRecall(options: { downloadFails?: boolean; joined?: { name: string | null; is_host?: boolean }[]; silent?: boolean } = {}) {
   const requests: string[] = [];
   const fetchStub: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -41,6 +41,9 @@ function stubRecall(options: { downloadFails?: boolean } = {}) {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     if (url.endsWith('/create_transcript/')) return reply({ id: 'tr-async' });
     if (url.includes('/transcript/tr-async/')) return reply({ id: 'tr-async', data: { download_url: 'https://recall-downloads.test/tr-async.json' } });
+    if (url.endsWith('/recording/rec-1/') && options.joined) return reply({ id: 'rec-1', media_shortcuts: { participant_events: { data: { participants_download_url: 'https://recall-downloads.test/people.json' } } } });
+    if (url.endsWith('/people.json')) return reply(options.joined!.map((p, i) => ({ id: i + 1, is_host: false, platform: 'desktop', extra_data: null, ...p })));
+    if (url.startsWith('https://recall-downloads.test/') && options.silent) return reply([]);
     if (url.startsWith('https://recall-downloads.test/')) return options.downloadFails ? reply({}, 500) : reply(download);
     return reply({ detail: 'not found' }, 404);
   };
@@ -65,7 +68,7 @@ function recordingCrm(fail = false) {
   return { crm, log };
 }
 
-async function setup(options: { downloadFails?: boolean; crmFails?: boolean; noCrm?: boolean; emailFails?: boolean; callReader?: CallReader; transcribe?: typeof transcribeAudio } = {}) {
+async function setup(options: { downloadFails?: boolean; joined?: { name: string | null; is_host?: boolean }[]; silent?: boolean; crmFails?: boolean; noCrm?: boolean; emailFails?: boolean; callReader?: CallReader; transcribe?: typeof transcribeAudio } = {}) {
   const dir = tempDir();
   const files = new LocalFilesystem({ basePath: join(dir, 'workspace') });
   const { recall, requests } = stubRecall(options);
@@ -265,6 +268,35 @@ describe('notes after the call', () => {
     expect(await agreed(live({ nextStep: { quote: 'Thursday at two', at: 60 } }))).not.toContain('No next step');
     expect(await agreed(live({ nextStep: null }))).toContain(NO_NEXT_STEP);
     expect(await agreed((t) => t.db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('bk1', 'won', 'rep', ?, ?)", args: [AT, AT] }))).not.toContain('No next step');
+  });
+
+  it('suggests a no-show only when nobody but the rep and notetakers joined', async () => {
+    const missed = async (joined?: { name: string | null; is_host?: boolean }[]) => {
+      const t = await setup({ joined });
+      await t.webhook(recordingDone);
+      // Whoever joined, the transcript is still asked for.
+      expect(t.requests).toContain('POST /api/v1/recording/rec-1/create_transcript/');
+      return (await t.notesRow())!.missed === 1;
+    };
+    const rep = { name: 'Sam Rivera' };
+    expect(await missed([rep, { name: 'Acme Automation Notetaker' }])).toBe(true);
+    expect(await missed([{ name: "Sam's iPhone" }, { name: 'Olive Owner' }])).toBe(true);
+    // The rep joined under another name, as the meeting's host.
+    expect(await missed([{ name: 'Front Desk', is_host: true }])).toBe(true);
+    expect(await missed([rep, { name: 'Dana Owner' }])).toBe(false);
+    expect(await missed([rep, { name: 'Pat Abbott' }])).toBe(false);
+    expect(await missed([rep, { name: null }])).toBe(false);
+    // Nobody came, the rep included, or Recall has no list.
+    expect(await missed([{ name: 'Acme Automation Notetaker' }])).toBe(false);
+    expect(await missed()).toBe(false);
+  });
+
+  it('says why a call nobody else joined has no notes', async () => {
+    const t = await setup({ joined: [{ name: 'Sam Rivera' }], silent: true });
+    await t.webhook(recordingDone);
+    await t.webhook(transcriptDone);
+    expect((await t.notesRow())!.status).toBe('failed');
+    expect((await t.notices(t.rep)).map((x) => [x.kind, x.text])).toEqual([['notes_failed', "Only your side joined your call, so it has no notes. Open it to say they didn't show."]]);
   });
 
   it('tells the reps once when the notetaker joins the call', async () => {

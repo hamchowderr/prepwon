@@ -32,6 +32,8 @@ export interface CallNotes {
   crm: "written" | "skipped" | "failed" | null;
   /** The bot recorded it, and nobody deleted that. */
   recorded: boolean;
+  /** Nobody but the rep's side joined the call. */
+  missed: boolean;
   /** Everything said, with each side marked. Empty before the recording is done, and on calls from before lines were kept. */
   lines: Line[];
   /** The call checked for what practice checks. Null before it starts, and on calls from before there were reviews. */
@@ -69,6 +71,7 @@ export async function callNotesFor(db: Client, bookingId: string, now = Date.now
     followUp: str(r.follow_up) as CallNotes["followUp"],
     crm: str(r.crm) as CallNotes["crm"],
     recorded: r.recording_id !== null && r.recording_deleted_at === null,
+    missed: r.missed === 1,
     lines: parse<Line[]>(r.lines) ?? [],
     review: reviewOf(r, now),
   };

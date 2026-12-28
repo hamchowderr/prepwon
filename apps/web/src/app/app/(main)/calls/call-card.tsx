@@ -1,5 +1,6 @@
 "use client";
 
+import { STAGE_NAMES } from "@prepwon/domain";
 import { CircleHelp, Clock, Eye, FileText, Mail, MessageSquareText, Mic, RefreshCw, Target, TriangleAlert, Trophy, User } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -13,6 +14,7 @@ import { CARD_PROBLEMS, type CallFacts, type CallPeek, startsIn } from "@/lib/ca
 import type { CardShape } from "@/lib/call-fit";
 import type { CallOwner, CallRowData, RowBot } from "@/lib/call-name";
 import { LEVER_NAMES } from "@/lib/levers";
+import { STAGE_TONES } from "@/lib/stage";
 import { cn } from "@/lib/utils";
 import { BotButton } from "./bot-button";
 import { CallMenu } from "./call-menu";
@@ -168,8 +170,12 @@ function DealChip({ facts }: { facts: CallFacts }) {
   if (!facts.deal) return <Chip>No Outcome Yet</Chip>;
   const { stage, value } = facts.deal;
   const amount = value === null ? "" : ` · ${money(value)}`;
-  if (stage === "won") return <Chip tone="good">Won{amount}</Chip>;
-  return stage === "lost" ? <Chip tone="warn">Lost{amount}</Chip> : <Chip tone="accent">Open{amount}</Chip>;
+  return (
+    <Chip tone={STAGE_TONES[stage]}>
+      {stage === "open" ? "Open" : STAGE_NAMES[stage]}
+      {amount}
+    </Chip>
+  );
 }
 
 /**

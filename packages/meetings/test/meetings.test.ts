@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RecallClient, RecallError, createBotBody, isMeetingLink, meetingPlatform, readableTranscript, signRecallWebhook, speechFrom, utteranceFrom, verifyRecallWebhook } from '../src'
+import { RecallClient, RecallError, createBotBody, isMeetingLink, isNotetaker, meetingPlatform, readableTranscript, signRecallWebhook, speechFrom, utteranceFrom, verifyRecallWebhook } from '../src'
 import createBotResponse from './fixtures/create-bot.response.json'
 
 const SECRET = 'whsec_' + Buffer.from('test-secret-bytes-0123456789abcdef').toString('base64')
@@ -45,6 +45,23 @@ describe('createBot', () => {
     const body = createBotBody(input)
     expect(body.recording_config.transcript.provider.recallai_streaming).toEqual({ mode: 'prioritize_low_latency', language_code: 'en' })
     expect(body.recording_config.realtime_endpoints).toEqual([{ type: 'webhook', url: 'https://x/hook', events: ['transcript.data', 'participant_events.speech_on', 'participant_events.speech_off'] }])
+  })
+})
+
+describe('who joined', () => {
+  it('reads the list behind the recording without the API key, and gives null when there is none', async () => {
+    const people = [{ id: 1, name: 'Dana Owner', is_host: false }]
+    const { fn, seen } = fakeFetch([json({ id: 'r', media_shortcuts: { participant_events: { data: { participants_download_url: 'https://files.test/p' } } } }), json(people), json({ id: 'r', media_shortcuts: { participant_events: null } })])
+    const c = new RecallClient({ apiKey: 'k', fetch: fn })
+    expect(await c.getParticipants('r')).toEqual(people)
+    expect(seen[1]!.url).toBe('https://files.test/p')
+    expect(JSON.stringify(seen[1]!.init ?? {})).not.toContain('k')
+    expect(await c.getParticipants('r')).toBeNull()
+  })
+
+  it('knows a notetaker by a whole word, not by letters in a name', () => {
+    for (const name of ['Acme Notetaker', "Sam's Otter.ai", 'Read.ai', 'tl;dv Recorder']) expect(isNotetaker(name), name).toBe(true)
+    for (const name of ['Pat Abbott', 'Dana Owner', '']) expect(isNotetaker(name), name).toBe(false)
   })
 })
 

@@ -78,6 +78,30 @@ describe('migrate', () => {
     );
   });
 
+  it('keeps every deal when no-shows and poor fits join the outcomes', async () => {
+    const client = open(tempDir());
+    await migrate(client, ORG_MIGRATIONS.slice(0, ORG_MIGRATIONS.findIndex((s) => s.startsWith('CREATE TABLE deals_next'))));
+    const add = async (id: string, stage: string, value: number | null = null) => {
+      await client.execute({ sql: "INSERT INTO bookings (id, created_at, payload) VALUES (?, 'x', '{}')", args: [id] });
+      await client.execute({
+        sql: "INSERT INTO deals (booking_id, stage, reason, next_step, next_at, value, playbook, lever, updated_by, created_at, updated_at, monthly) VALUES (?, ?, 'why', 'next', '2026-12-20', ?, 'Roofing', 'conv', 'u1', 'c', 'u', 497)",
+        args: [id, stage, value],
+      });
+    };
+    await add('a', 'won', 4500.5);
+    await add('b', 'lost');
+    await expect(add('c', 'no_show')).rejects.toThrow(/CHECK/);
+    const before = (await client.execute('SELECT * FROM deals ORDER BY booking_id')).rows.map((r) => ({ ...r }));
+
+    await migrate(client, ORG_MIGRATIONS);
+    expect((await client.execute('SELECT * FROM deals ORDER BY booking_id')).rows.map((r) => ({ ...r }))).toEqual(before);
+    await add('d', 'no_show');
+    await add('e', 'not_fit');
+    // The rest of the table's rules still hold: one deal a call, and no amount below zero.
+    await expect(client.execute("INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('a', 'won', 'u', 'c', 'u')")).rejects.toThrow(/UNIQUE/);
+    await expect(add('f', 'won', -1)).rejects.toThrow(/CHECK/);
+  });
+
   it('refuses a list whose applied statements were edited or removed', async () => {
     const client = open(tempDir());
     await migrate(client, ['CREATE TABLE t (id TEXT)', 'CREATE TABLE u (id TEXT)']);

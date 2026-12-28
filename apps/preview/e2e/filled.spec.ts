@@ -41,6 +41,8 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(page.getByText('Coastal Shine Cleaning').filter({ visible: true }).first()).toBeVisible();
 
     await page.goto('/app/deals');
+    await expect(page.getByRole('region', { name: "The Team's Calls" })).toContainText('2 with no outcome yet');
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-deals-${size}.png`, fullPage: true });
     // The filled-in page fits a laptop, with the older deals a page away.
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
     await page.goto('/app/deals/answers');

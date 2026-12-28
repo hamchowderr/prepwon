@@ -35,7 +35,9 @@ describe("call notes", () => {
       sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
       args: [JSON.stringify(NOTES), "2026-12-17T16:00:00Z", "2026-12-17T16:05:00Z"],
     });
-    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, typed: null, notes: NOTES, followUp: "drafted", crm: "written", recorded: false, lines: [], review: null });
+    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, typed: null, notes: NOTES, followUp: "drafted", crm: "written", recorded: false, missed: false, lines: [], review: null });
+    await db.execute("UPDATE call_notes SET missed = 1");
+    expect(await callNotesFor(db, "bk1")).toMatchObject({ missed: true });
   });
 
   it("reads the call's review, and counts one cut off while being written as failed", async () => {

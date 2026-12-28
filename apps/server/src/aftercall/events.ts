@@ -3,6 +3,7 @@ import type { RecallClient } from '@prepwon/meetings';
 
 import type { Notify } from '../notices/store.ts';
 import type { UsageMeter } from '../usage/caps.ts';
+import { nobodyElseJoined, noNotesText } from './missed.ts';
 import { notesLink } from './workflow.ts';
 
 /** The Recall events the call path reads: the bot getting in, then the recording and its transcript. */
@@ -99,7 +100,7 @@ export function afterCallEvents(deps: AfterCallEventDeps) {
               VALUES (?, ?, ?, ?, ?, 'transcribing', ?, ?) ON CONFLICT (id) DO NOTHING`,
         args: [call.id, call.source, call.bookingId, call.userId, botId, at, at],
       });
-      const row = (await db.execute({ sql: 'SELECT status, recording_id, transcript_id FROM call_notes WHERE id = ?', args: [call.id] })).rows[0]!;
+      const row = (await db.execute({ sql: 'SELECT status, transcript_id, missed FROM call_notes WHERE id = ?', args: [call.id] })).rows[0]!;
       const ours = (row.transcript_id as string | null) ?? null;
 
       if (type === 'recording.done') {
@@ -107,6 +108,8 @@ export function afterCallEvents(deps: AfterCallEventDeps) {
         // Once per recording: Recall retries a webhook until it gets a 2xx.
         if (!recordingId || ours) return;
         await db.execute({ sql: 'UPDATE call_notes SET recording_id = ?, updated_at = ? WHERE id = ?', args: [recordingId, at, call.id] });
+        if (call.bookingId && (await nobodyElseJoined(deps, orgId, call.bookingId, recordingId)))
+          await db.execute({ sql: 'UPDATE call_notes SET missed = 1 WHERE id = ?', args: [call.id] });
         const t = await deps.recall.createTranscript(recordingId);
         await db.execute({ sql: 'UPDATE call_notes SET transcript_id = ?, updated_at = ? WHERE id = ? AND transcript_id IS NULL', args: [t.id, now().toISOString(), call.id] });
         return;
@@ -122,7 +125,7 @@ export function afterCallEvents(deps: AfterCallEventDeps) {
           sql: "UPDATE call_notes SET status = 'failed', transcript_id = ?, error = ?, updated_at = ? WHERE id = ?",
           args: [transcriptId, `Recall could not transcribe the recording (${reason}).`, at, call.id],
         });
-        await deps.notify(orgId, { userId: call.userId, kind: 'notes_failed', text: 'The recording of your call could not be transcribed, so it has no notes.', link: notesLink(call.bookingId) });
+        await deps.notify(orgId, { userId: call.userId, kind: 'notes_failed', text: noNotesText(row.missed, 'The recording of your call could not be transcribed, so it has no notes.'), link: notesLink(call.bookingId) });
         return;
       }
 
