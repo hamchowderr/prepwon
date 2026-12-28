@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, cpSync, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { closeSync, cpSync, existsSync, mkdtempSync, openSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeDir } from "../../../packages/db/test/remove-dir.ts";
 import { startApiStub } from "./api-stub";
 
 const APP = join(import.meta.dirname, "..");
@@ -81,7 +82,7 @@ export default async function globalSetup() {
   delete env.TOSEND_API_KEY;
   const server = spawn(process.execPath, ["server.js"], { cwd: STANDALONE, env, stdio: ["ignore", log, log] });
   const exited = new Promise((resolve) => server.once("exit", resolve));
-  // Windows cannot delete the data folder while the server or this process still has a file in it open.
+  // Windows cannot delete the data folder while the server or its log is open.
   async function stop() {
     if (server.exitCode === null && server.signalCode === null) {
       server.kill();
@@ -103,6 +104,6 @@ export default async function globalSetup() {
   }
   return async () => {
     await stop();
-    if (!process.env.E2E_KEEP_DATA) rmSync(data, { recursive: true, force: true });
+    if (!process.env.E2E_KEEP_DATA) await removeDir(data);
   };
 }
