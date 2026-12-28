@@ -1,4 +1,4 @@
-import { funnelNumbersFor, type IndustryMatch, type Lever, type NumberKey, pickQuestions, type Problem, type Report, type ReportFact, type ServiceOption, STAGE_INFO, stageFor, stageOfProblems, type UsualValues, weakestStage, WORK_STAGES, worksheet } from '@prepwon/domain';
+import { funnelNumbersFor, type IndustryMatch, type Lever, type NumberKey, pastCustomers, pickQuestions, type Problem, publishedValues, type Report, type ReportFact, type ServiceOption, STAGE_INFO, stageFor, stageOfProblems, type UsualValues, weakestStage, WORK_STAGES, worksheet } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -35,7 +35,7 @@ export type { Report, ServiceOption };
 
 export interface ReportInput {
   prospect: Report['prospect'];
-  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult>; unknown?: { field: string; reason: string; checked?: string }[] } | null;
+  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult>; unknown?: { field: string; reason: string; checked?: string }[]; yearsInBusiness?: number | null } | null;
   problems: Problem[];
   playbook: Playbook | null;
   services?: ServiceOption[];
@@ -66,6 +66,17 @@ export function buildReport({ prospect, research, problems, playbook, services =
   });
   if (!prospect.website) openQuestions.unshift({ field: 'website', label: 'Website', question: 'What is the address of your business website?', checked: null });
 
+  const usual = playbook && publishedValues(playbook.values);
+  const years = research?.yearsInBusiness ?? null;
+  // How many people a win-back could reach, beside the years it rests on.
+  const perYear = (usual?.leads ?? 0) * (usual?.conv ?? 0);
+  const past = years === null ? null : pastCustomers({ years, customersPerYear: perYear });
+  const age = facts.find((f) => f.field === 'years_in_business');
+  if (past && age) {
+    const n = (x: number) => Math.round(x).toLocaleString('en-US');
+    age.value = [...[age.value].flat().map(String), `Estimate: about ${n(past.low)} to ${n(past.high)} past customers, from ${years} ${years === 1 ? 'year' : 'years'} and up to ${n(perYear)} customers a year in your ${playbook!.name} playbook`];
+  }
+
   // The org's own playbook has no library numbers behind it; without one, the industry's are used.
   const library = playbook ? { playbookId: playbook.templateId ?? null, kind: playbook.kind ?? null } : { playbookId: industry?.id ?? null, kind: industry?.kind ?? null };
   const numbers = library.playbookId === null ? null : funnelNumbersFor(library.playbookId, library.kind);
@@ -89,6 +100,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     },
     industry: text(enrichments.industry?.value),
     facts,
+    yearsInBusiness: years,
     notFound,
     openQuestions,
     problems: sorted,
