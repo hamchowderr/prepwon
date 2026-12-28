@@ -67,6 +67,8 @@ export interface Report {
   company: { name: string | null; domain: string | null; description: string | null }
   industry: string | null
   facts: ReportFact[]
+  /** Years in business, or null when no start year was found. Left out on older reports. */
+  yearsInBusiness?: number | null
   /** Fields the research found nothing for. */
   notFound: string[]
   /** A question for the call for each field the research found nothing for, with what was checked. */

@@ -1,4 +1,4 @@
-import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type NumberKey, type Problem, publishedValues, hasFive, type IndustryMatch, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever, WHO_ELSE } from '@prepwon/domain';
+import { BASE_INFO, LEVER_INFO, LEVERS, type Lever, liftGain, NUMBER_KEYS, NUMBER_QUESTIONS, type NumberKey, type Problem, publishedValues, hasFive, type IndustryMatch, pastCustomers, pickQuestions, type Report, type ReportFact, type ServiceOption, type UsualValues, weakestLever, WHO_ELSE } from '@prepwon/domain';
 import type { CompanyContextType, EnrichmentResult } from '@prepwon/research';
 
 import { FIELD_LABELS, REPORT_CHECKLIST } from './plan.ts';
@@ -34,7 +34,7 @@ export type { Report, ServiceOption };
 
 export interface ReportInput {
   prospect: Report['prospect'];
-  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult>; unknown?: { field: string; reason: string; checked?: string }[] } | null;
+  research: { company: CompanyContextType; enrichments: Record<string, EnrichmentResult>; unknown?: { field: string; reason: string; checked?: string }[]; yearsInBusiness?: number | null } | null;
   problems: Problem[];
   playbook: Playbook | null;
   services?: ServiceOption[];
@@ -67,6 +67,15 @@ export function buildReport({ prospect, research, problems, playbook, services =
 
   const usual = playbook && publishedValues(playbook.values);
   const values = usual && hasFive(usual) ? usual : null;
+  const years = research?.yearsInBusiness ?? null;
+  // How many people a win-back could reach, beside the years it rests on.
+  const perYear = (usual?.leads ?? 0) * (usual?.conv ?? 0);
+  const past = years === null ? null : pastCustomers({ years, customersPerYear: perYear });
+  const age = facts.find((f) => f.field === 'years_in_business');
+  if (past && age) {
+    const n = (x: number) => Math.round(x).toLocaleString('en-US');
+    age.value = [...[age.value].flat().map(String), `Estimate: about ${n(past.low)} to ${n(past.high)} past customers, from ${years} ${years === 1 ? 'year' : 'years'} and up to ${n(perYear)} customers a year in your ${playbook!.name} playbook`];
+  }
   // The formula multiplies the five, so an unpublished one changes the size of every gain but not which is largest.
   const focusLever = usual ? weakestLever({ leads: 1, conv: 1, tx: 1, sale: 1, margin: 1, ...usual }, playbook.lifts) : null;
   const focus =
@@ -94,6 +103,7 @@ export function buildReport({ prospect, research, problems, playbook, services =
     },
     industry: text(enrichments.industry?.value),
     facts,
+    yearsInBusiness: years,
     notFound,
     openQuestions,
     problems: sorted,
