@@ -46,6 +46,15 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
+  // Their funnel: said back in one line, and the gap worked out from it. 300 a year unreached, a fifth won back, a quarter buy.
+  await expect(page.getByTestId("restate")).toContainText("So about 50 a month, you get back to about 50%, and about 25% of those buy?");
+  await expect(page.getByTestId("funnel")).toContainText("Show UpAsk");
+  await expect(page.getByTestId("funnel-gap")).toContainText("About 25 a month never hear back. Say fixing it brings in about $7,500 a month, half of the realistic case.");
+  await expect(page.getByTestId("funnel-gap").getByRole("row", { name: /^A Year/ })).toHaveText("A Year$90,000$180K$297K");
+  await expect(page.getByTestId("checks")).toContainText("Answered In Seconds · No");
+  await expect(page.getByTestId("checks")).toContainText("Saved In A CRM · Yes");
+  await expect(page.getByText("Urgency: 8 out of 10")).toBeVisible();
+
   // Step three: the customers they already have show as their own rows.
   await expect(page.getByTestId("base").locator("li")).toHaveCount(1);
   await expect(page.getByTestId("base")).toContainText("Past Customers14 years in business × the customers a year they said");
@@ -56,6 +65,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
+  await expect(page.getByTestId("work")).toContainText("Costs them $600 a week, $2,600 a month, $31,200 a year and $93,600 over three years. A tenth of a year is $3,120");
+  await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("What the work by hand costs them today");
+  await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("$31,200/yr");
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
   // Step four: they push back, and the one question to ask back takes the place of the next one.
@@ -69,12 +81,14 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
   await expect(page.getByRole("button", { name: "Hide The Numbers" })).toHaveAttribute("aria-pressed", "true");
-  await expect(prospect.getByTestId("said")).toContainText("600");
+  await expect(prospect.getByTestId("said")).toContainText("50 A Month");
+  await expect(prospect.getByTestId("said")).toContainText("We get back to about half");
   await expect(prospect.getByTestId("said")).toContainText("About fifty a month");
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
+  await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
