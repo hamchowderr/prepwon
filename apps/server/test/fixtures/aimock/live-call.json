@@ -98,6 +98,15 @@
       "response": {
         "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 10, \"per\": \"day\", \"quote\": \"ten calls a day\"}, {\"lever\": \"workdays\", \"value\": 6, \"per\": null, \"quote\": \"six days a week\"}, {\"lever\": \"reached\", \"value\": 0.3, \"per\": null, \"quote\": \"we get to maybe 30%\"}, {\"lever\": \"closed\", \"value\": 0.2, \"per\": null, \"quote\": \"close about one in five\"}, {\"lever\": \"sale\", \"value\": 20000, \"per\": null, \"quote\": \"a floor is about twenty grand\"}, {\"lever\": \"showed\", \"value\": 0.8, \"per\": null, \"quote\": \"eighty percent of them show\"}], \"checks\": [{\"check\": \"fast\", \"yes\": false, \"quote\": \"nobody answers after five\"}, {\"check\": \"logs\", \"yes\": true, \"quote\": \"it all goes in the CRM\"}], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"Of the ones you get back to, how many book a visit?\", \"reason\": \"Follow the enquiry to the next stage.\", \"alternates\": []}}"
       }
+    },
+    {
+      "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): Who types the quotes up today",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [{\"lever\": \"people\", \"value\": 2, \"per\": null, \"quote\": \"Two people\"}, {\"lever\": \"hours\", \"value\": 10, \"per\": null, \"quote\": \"about ten hours a week each\"}, {\"lever\": \"hourly\", \"value\": 30, \"per\": null, \"quote\": \"about $30 an hour\"}, {\"lever\": \"tools\", \"value\": 200, \"per\": \"month\", \"quote\": \"two hundred a month on software\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"decider\": null, \"nextStep\": null, \"step\": 2, \"askNext\": {\"question\": \"How often does a quote go out wrong and get redone?\", \"reason\": \"Time spent on mistakes is part of the cost.\", \"alternates\": []}}"
+      }
     }
   ]
 }
