@@ -27,6 +27,7 @@ import {
   NO_AUDIT_INPUTS,
   type Offer,
   type PageLook,
+  parseTranscript,
   priceLines,
   prospectView,
   repView,
@@ -179,7 +180,7 @@ const REPLAY: Step[] = [
 ];
 
 const STUB_SERVICES = [
-  { id: "sv1", name: "Missed-Call Text Back", price: 1500, monthly: 197, does: "Every caller you miss gets a text with your booking link within a minute." },
+  { id: "sv1", name: "Missed-Call Text Back", price: 1500, monthly: 197, does: "Every caller you miss gets a text with your booking link within a minute.", runningNote: "Texts, billed to you by the phone company", runningLimit: 40 },
   { id: "sv2", name: "Review Requests", price: 900, does: "A review request goes out the evening a job is done." },
   { id: "sv3", name: "Online Booking", price: null, does: "Visitors pick an open time without waiting for a call back." },
 ];
@@ -702,7 +703,13 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(202, { status: "researching" });
     }
-    // Typed notes: the real server marks the call's notes as being written, then drafts the page from them.
+    // A recording's words. The file is read as text here: "noise" stands for one that is not audio.
+    if (req.method === "POST" && /^\/orgs\/[^/]+\/bookings\/[^/]+\/audio$/.test(url.pathname)) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (body === "noise") return send(200, { error: "unreadable", message: "That file could not be read. Use an MP3, M4A, WAV or MP4 file of the call." });
+      return send(200, { transcript: "Speaker 1 0:00\nThanks for your time, Dana.\nSpeaker 2 0:04\nHalf our calls go to voicemail." });
+    }
+    // Typed notes or a transcript: the real server marks the call's notes as being written, then drafts the page from them.
     const typed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/notes$/);
     if (req.method === "POST" && typed) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -711,9 +718,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
       try {
         const at = new Date().toISOString();
+        const given = JSON.parse(body) as { text?: string; transcript?: string; reps?: string[] };
+        const lines = given.transcript ? parseTranscript(given.transcript).map((t) => ({ ...t, rep: given.reps!.includes(t.speaker) })) : null;
         await (await control.openOrgDb(org)).execute({
-          sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, typed, created_at, updated_at) VALUES (?, 'booking', ?, '', 'writing', ?, ?, ?)",
-          args: [`typed-${bookingId}`, bookingId, (JSON.parse(body) as { text: string }).text, at, at],
+          sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, typed, lines, created_at, updated_at) VALUES (?, 'booking', ?, '', 'writing', ?, ?, ?, ?)",
+          args: [`typed-${bookingId}`, bookingId, given.text ?? null, lines && JSON.stringify(lines), at, at],
         });
       } finally {
         control.close();

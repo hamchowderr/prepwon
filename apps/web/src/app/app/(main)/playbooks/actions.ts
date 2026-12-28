@@ -25,13 +25,18 @@ export async function addService(form: FormData): Promise<void> {
   done();
 }
 
-/** Sets a service's one-time or monthly price; an empty box clears it. */
-export async function setServicePrice(form: FormData): Promise<void> {
+const TEXT_TERMS = ["runningNote"];
+const AMOUNT_TERMS = ["price", "monthly", "runningLimit"];
+
+/** Sets one of a service's prices or running costs; an empty box clears it. */
+export async function setServiceTerm(form: FormData): Promise<void> {
   const lib = await ownerLibrary();
-  const kind = form.has("monthly") ? "monthly" : "price";
-  const raw = String(form.get(kind) ?? "").replace(/[$,\s]/g, "");
-  const patch = servicePatch.safeParse({ [kind]: raw === "" ? null : Number(raw) });
-  if (!lib || !patch.success) return;
+  const term = [...TEXT_TERMS, ...AMOUNT_TERMS].find((t) => form.has(t));
+  if (!lib || !term) return;
+  const typed = String(form.get(term) ?? "");
+  const amount = typed.replace(/[$,\s]/g, "");
+  const patch = servicePatch.safeParse({ [term]: TEXT_TERMS.includes(term) ? typed : amount === "" ? null : Number(amount) });
+  if (!patch.success) return;
   await lib.updateService(String(form.get("service") ?? ""), patch.data);
   done();
 }

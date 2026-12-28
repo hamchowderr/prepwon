@@ -52,6 +52,10 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await expect(p.getByText("$2,400").first()).toBeVisible();
   await expect(p.getByText("$197/mo").first()).toBeVisible();
   await expect(p.getByText("$2,597")).toHaveCount(0);
+  // Running costs are said under their service and are in neither total.
+  await expect(p.getByText("Running costs: Texts, billed to you by the phone company. Up to $40 a month. Not part of this price.")).toHaveCount(1);
+  await expect(p.getByTestId("plan-total")).toContainText("$197Every month");
+  await expect(p.getByText("Running costs")).toHaveCount(1);
 
   await expect(p.getByText("You, telling us about one time it happened")).toBeVisible();
 

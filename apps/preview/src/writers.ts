@@ -20,7 +20,7 @@ const about = (prompt: string): Business => businessIn(prompt) ?? BUSINESSES[0]!
 const first = (b: Business) => b.person.split(' ')[0]!;
 
 export const problemsWriter = writer((prompt) => ({
-  problems: about(prompt).problems.map((p) => ({ lever: p.lever, problem: p.problem, quote: p.quote, source: `${siteOf(about(prompt))}${p.page}`, ask: p.ask, usual: null })),
+  problems: about(prompt).problems.map((p) => ({ lever: p.lever, stage: p.stage ?? null, problem: p.problem, quote: p.quote, source: `${siteOf(about(prompt))}${p.page}`, ask: p.ask, usual: null })),
 }));
 
 /** Reads practice calls and real calls: both prompts number the lines the same way. */

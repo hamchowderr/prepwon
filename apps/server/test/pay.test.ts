@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cents, lineItems, payLinksFromComposio, stripePayLinks } from '../src/followup/pay.ts';
 
 const lines = [
-  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5, monthly: 497 },
+  { serviceId: 'sv1', name: 'Missed-Call Text Back', price: 1500.5, monthly: 497, runningNote: 'Texts, billed to you', runningLimit: 40 },
   { serviceId: 'sv2', name: 'Review Requests', price: null, monthly: 99 },
   { serviceId: 'sv3', name: 'Free Audit', price: 0 },
 ];

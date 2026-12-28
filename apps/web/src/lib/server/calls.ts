@@ -216,20 +216,20 @@ export async function rerunReport(
   return { error: "The report could not be started again. Try again in a moment." };
 }
 
-/** Sends what the rep typed about a call with no recording; the API server writes the notes and the page in the background. */
-export async function sendTypedNotes(
+/** Sends what the rep gave for a call with no recording: typed notes, or a transcript with their speakers marked. The API server writes the notes and the page in the background. */
+export async function sendCallWords(
   orgId: string,
   bookingId: string,
-  text: string,
+  words: { text: string } | { transcript: string; reps: string[] },
   cookie: string | null,
   env: Env = process.env,
   fetcher: typeof fetch = fetch,
 ): Promise<{ ok: true } | { error: string }> {
-  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/notes`, { method: "POST", cookie, body: JSON.stringify({ text }) }, env, fetcher);
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/notes`, { method: "POST", cookie, body: JSON.stringify(words) }, env, fetcher);
   if (res.ok) return { ok: true };
   const body = (await res.json().catch(() => ({}))) as { message?: string };
   // A too long note and a second press say what is wrong; anything else is worth another try.
-  return { error: [400, 409].includes(res.status) && body.message ? `${body.message}.` : "Your notes could not be saved. Try again in a moment." };
+  return { error: [400, 409].includes(res.status) && body.message ? `${body.message}.` : "That could not be saved. Try again in a moment." };
 }
 
 export type AddedBot = { ok: true } | { error: string };
