@@ -6,7 +6,7 @@
  */
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
 import { closeOfAll, FUNNEL_KEYS, type FunnelKey, funnelGap, funnelToAsk, restate, type SaidChecks, type SaidFunnel, type SaidPeriod, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, type SystemCheck, yearly } from './call-funnel.ts'
-import { FUNNEL_STAGES } from './funnel.ts'
+import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
@@ -276,13 +276,19 @@ function funnelView(f: SaidFunnel, sale: number | null) {
   }
 }
 
+function pastCustomersOf(used: Partial<Values>, said: Partial<Values>, years: number | null) {
+  const range = years === null ? null : pastCustomers({ years, customersPerYear: (used.leads ?? 0) * (used.conv ?? 0) })
+  return range && { ...range, years: years!, said: said.leads !== undefined && said.conv !== undefined }
+}
+
 /**
  * What the rep sees: the transcript's last lines, what was said, the next
  * question, talk time, and the org's offers ranked on the numbers. Until all five
  * numbers are said, money figures rest on `estimates` (the playbook's usual
  * numbers). While a number is neither said nor published there are none.
+ * `years` is how long the business has run, from its report.
  */
-export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null) {
+export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, years: number | null = null) {
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
@@ -304,6 +310,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
     base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],
+    /** How many customers they may have had, from their years in business. `said` when both numbers it rests on are theirs. */
+    pastCustomers: pastCustomersOf(used, said, years),
     /** Their room for more work: shown once the industry is known or one is said. Never estimated. */
     capacity: s.unit || Object.keys(room).length ? { unit, rows: CAPACITY_KEYS.map((key) => ({ key, value: room[key] ?? null })), sums: capacitySums(room, unit) } : null,
     /** Their enquiries stage by stage, their numbers to say back, and what the gap is worth. Never estimated. */
