@@ -537,6 +537,9 @@ export const ORG_MIGRATIONS: readonly string[] = [
     key TEXT PRIMARY KEY,
     sent_at TEXT NOT NULL
   )`,
+  // What a service costs to run, billed by others: the owner's note, and the most it comes to in a month.
+  `ALTER TABLE services ADD COLUMN running_note TEXT`,
+  `ALTER TABLE services ADD COLUMN running_limit REAL`,
   // Emails drafted some time after a call, for the rep to send from their own mail. `kind` says why: LaterKind in the server's followup/later.ts.
   `CREATE TABLE later_emails (
     booking_id TEXT NOT NULL REFERENCES bookings(id),
