@@ -12,9 +12,8 @@ export const MAIN_NAV: SiteLink[] = [
 
 export const SIGN_IN_HREF = "/sign-in";
 export const START_HREF = `${SITE_URL}/start`;
-/** prepwon is made by Otaku Solutions; its privacy policy and terms cover the site. */
-export const PRIVACY_HREF = "https://otakusolutions.io/privacy";
-export const TERMS_HREF = "https://otakusolutions.io/terms";
+export const PRIVACY_HREF = `${SITE_URL}/privacy`;
+export const TERMS_HREF = `${SITE_URL}/terms`;
 
 export const FOOTER_COLUMNS: { title: string; links: SiteLink[] }[] = [
   {
