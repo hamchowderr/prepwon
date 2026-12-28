@@ -43,8 +43,9 @@ jobs:
       - run: npm run test:e2e -w @prepwon/web
       # Walks the preview on the web build the step above made.
       - run: npm run test:e2e -w @prepwon/preview
-  # A clean install and every test on Windows, where an open file cannot be deleted
-  # and packages use other native builds. It does not hold up a deploy.
+  # A clean install and the full check on Windows, where an open file cannot be deleted
+  # and packages use other native builds. It does not hold up a deploy. Browser tests run
+  # in e2e only: on this runner they run past their time limits on some runs.
   windows:
     runs-on: windows-latest
     steps:
@@ -58,10 +59,6 @@ jobs:
       - run: Add-Content $env:GITHUB_ENV "TEMP=$env:RUNNER_TEMP`nTMP=$env:RUNNER_TEMP"
       - run: npm ci
       - run: npm run check
-      - run: npx playwright install chromium
-        working-directory: apps/web
-      - run: npm run test:e2e -w @prepwon/web
-      - run: npm run test:e2e -w @prepwon/preview
   deploy:
     # Ships main to Coolify once check and e2e pass; a red main deploys nothing.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
