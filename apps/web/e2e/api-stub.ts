@@ -39,6 +39,9 @@ import {
   type KeepAnswers,
   servicesOn,
   withKeeps,
+  withProof,
+  exampleFor,
+  type PastWork,
 } from "@prepwon/domain";
 
 /**
@@ -286,7 +289,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   /** A page with the agency's answers as they are now, until it is accepted. */
   const followUpOf = (key: string) => {
     const f = followUps.get(key);
-    if (f?.page.blocks && !f.acceptedAt) f.page = { ...f.page, blocks: withKeeps(f.page.blocks, keeps.get(key.split("/")[0]!) ?? {}) };
+    if (f?.page.blocks && !f.acceptedAt) {
+      const org = key.split("/")[0]!;
+      const example = exampleOf(org);
+      f.page = { ...f.page, blocks: withProof(withKeeps(f.page.blocks, keeps.get(org) ?? {}), example?.own || f.page.addExample ? example : null) };
+    }
     return f;
   };
   const forRep = (org: string, bookingId: string) => {
@@ -296,6 +303,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       stripe: payments(org) ? "connected" : "not-connected",
       sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, servicesOn(f.page))) : [],
+      example: f?.page.blocks && !f.acceptedAt ? exampleOf(org) : null,
     };
   };
 
@@ -340,6 +348,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const looks = new Map<string, PageLook>();
   const fees = new Map<string, AuditFee | null>();
   const keeps = new Map<string, KeepAnswers>();
+  const pastWork = new Map<string, PastWork[]>();
+  const exampleOf = (org: string) => exampleFor("Roofing", pastWork.get(org) ?? []);
   const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
   const auditNow = (key: string) => {
     const a = audits.get(key)!;
@@ -727,6 +737,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           sections: { kind: SectionKind; body: string }[];
           serviceIds: string[];
           trialIds?: string[];
+          addExample?: boolean;
           second?: { names: [string, string]; serviceIds: string[]; trialIds: string[]; payUrl: string } | null;
           payUrl?: string;
           hidden?: BlockKey[];
@@ -743,6 +754,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           monthly: undefined,
           ...priceLines(edit.serviceIds, STUB_SERVICES, { trialIds: edit.trialIds }),
           hidden: edit.hidden,
+          addExample: edit.addExample,
           second: edit.second ? { names: edit.second.names, ...priceLines(edit.second.serviceIds, STUB_SERVICES, { trialIds: edit.second.trialIds }), ...(edit.second.payUrl && { payUrl: edit.second.payUrl }) } : undefined,
         };
         if (edit.email && f.email) f.email = { ...f.email, ...edit.email };
@@ -761,6 +773,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       if (req.method === "PUT") keeps.set(kept[1]!, (JSON.parse(body) as { answers: KeepAnswers }).answers);
       return send(200, { answers: keeps.get(kept[1]!) ?? {} });
+    }
+    const done = url.pathname.match(/^\/orgs\/([^/]+)\/company\/past-work$/);
+    if (done) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") pastWork.set(done[1]!, (JSON.parse(body) as { work: PastWork[] }).work);
+      return send(200, { work: pastWork.get(done[1]!) ?? [] });
     }
     const au = url.pathname.match(/^\/orgs\/([^/]+)\/audits\/([^/]+)(?:\/(make|publish))?$/);
     if (au) {

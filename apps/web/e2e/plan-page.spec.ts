@@ -316,6 +316,67 @@ test("the agency answers what clients keep once, and the page shows it word for 
   await p.context().close();
 });
 
+test("the published example is on the page only when the rep adds it, and the agency's own work takes its place", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Proof Agency ${Date.now()}`;
+  await signUp(page, `proof-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("tab", { name: "Report" }).click();
+  await page.getByRole("button", { name: /Proof To Mention/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Published by ServiceTitan. This is someone else’s work");
+  await expect(page.getByRole("link", { name: "Read The Case Study" })).toHaveAttribute("href", /servicetitan\.com/);
+  await shot(page, "proof-report");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("tab", { name: "After The Call" }).click();
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+  const p = await visit(browser, link, 1280);
+  const proof = p.getByRole("figure").filter({ hasText: "Read The Case Study" });
+  await expect(p.getByRole("heading", { name: "What We Will Build" })).toBeVisible();
+  await expect(proof).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
+  const add = page.getByRole("switch", { name: "An Example From Their Industry" });
+  await expect(add).not.toBeChecked();
+  await add.click();
+  await add.scrollIntoViewIfNeeded();
+  await shot(page, "proof-rep");
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("button", { name: "Update The Page" })).toHaveCount(0);
+  await p.reload();
+  await expect(proof).toContainText("Summit Roofing");
+  await expect(proof).toContainText("Published by ServiceTitan. This was not our work.");
+  await shot(p, "proof-1280");
+
+  await page.goto(`${base()}/app/settings?tab=page`);
+  await page.getByRole("button", { name: "Past Work: None" }).click();
+  await page.getByRole("combobox", { name: "Industry" }).click();
+  await page.getByRole("option", { name: "Roofing" }).click();
+  await page.getByLabel("Business", { exact: true }).fill("A roofer in Ohio");
+  await page.getByLabel("What You Automated").fill("Missed calls get a text with a booking link.");
+  await page.getByLabel("The Result").fill("12 more jobs in the first month");
+  await page.getByRole("button", { name: "Add This Work" }).click();
+  await expect(page.getByRole("list", { name: "Your Past Work" })).toContainText("12 more jobs in the first month");
+  await shot(page, "proof-settings");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Past Work: 1" })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+
+  await p.setViewportSize({ width: 360, height: 780 });
+  await p.reload();
+  await expect(p.getByRole("figure").filter({ hasText: "Our own work." })).toContainText("12 more jobs in the first month");
+  await expect(p.getByText("Summit Roofing")).toHaveCount(0);
+  expect(await sideways(p)).toBeLessThanOrEqual(0);
+  await p.context().close();
+});
+
 test("a trial shows its length and terms, charges its own price, and can be taken off the page", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const company = `Trial Agency ${Date.now()}`;

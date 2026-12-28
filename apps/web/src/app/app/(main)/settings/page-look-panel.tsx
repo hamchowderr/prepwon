@@ -1,6 +1,6 @@
 "use client";
 
-import { type AuditFee as AuditFeeAmount, DEFAULT_LOOK, type KeepAnswers, type PageLook, toHex } from "@prepwon/domain";
+import { type AuditFee as AuditFeeAmount, DEFAULT_LOOK, type KeepAnswers, type PageLook, type PastWork as Work, toHex } from "@prepwon/domain";
 import { Globe, ImageUp } from "lucide-react";
 import { useId, useRef, useState, useTransition } from "react";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
@@ -13,12 +13,13 @@ import { lookStyle } from "@/lib/page-look";
 import { cn } from "@/lib/utils";
 import { AuditFee } from "./audit-fee";
 import { ClientKeeps } from "./client-keeps";
+import { PastWork } from "./past-work";
 import { readLookAction, saveLookAction } from "./look-actions";
 
 const field = "min-h-11 rounded-pw-8 border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
 
 /** The logo, two colours and contact on the page a prospect gets, with that page's top beside them as they change. Owners save. */
-export function PageLookPanel({ company, website, owner, saved, fee, keeps, me }: {
+export function PageLookPanel({ company, website, owner, saved, fee, keeps, work, me }: {
   company: string;
   website: string | null;
   owner: boolean;
@@ -27,6 +28,8 @@ export function PageLookPanel({ company, website, owner, saved, fee, keeps, me }
   fee: { fee: AuditFeeAmount | null } | null;
   /** What clients keep; null when it could not be loaded. */
   keeps: KeepAnswers | null;
+  /** The company's own finished work; null when it could not be loaded. */
+  work: Work[] | null;
   me: { name: string | null; email: string };
 }) {
   const id = useId();
@@ -88,6 +91,7 @@ export function PageLookPanel({ company, website, owner, saved, fee, keeps, me }
       <PanelHead title="Prospect Page" aside={owner ? (
         <span className="flex flex-wrap gap-x-6 gap-y-2">
           {keeps && <ClientKeeps saved={keeps} />}
+          {work && <PastWork saved={work} />}
           {fee && <AuditFee saved={fee.fee} />}
         </span>
       ) : "Only Owners Change This"} />

@@ -53,7 +53,7 @@ async function setup(payLinks?: PayLinksFor) {
 describe('follow-up pages', () => {
   it('drafts a page with the org prices, publishes it, records opens and turns an accept into a won deal', async () => {
     const { org, db, rep_, page, accept, token } = await setup();
-    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable', sources: [] });
+    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable', sources: [], example: null });
 
     const drafted = await rep_('POST', '/draft');
     expect(drafted.status).toBe(201);
@@ -231,6 +231,46 @@ describe('follow-up pages', () => {
     await keeps('PUT', { answers: { ...all, cancel: 'A year of notice' } });
     expect(await seen()).toEqual([{ question: 'How Do You Cancel?', answer: 'Any day.\nYou owe us $0.' }]);
     expect(await db.execute('SELECT answers FROM client_keeps')).toMatchObject({ rows: [{ answers: '{"cancel":"A year of notice"}' }] });
+  });
+
+  it("shows the published example only once the rep adds it, and the agency's own work in its place", async () => {
+    const { server, org, rep_, rep, page, accept } = await setup();
+    const owner = await signIn(server, 'pat@acme-automation.test', 'Pat');
+    await server.control.addMember(org.id, owner.userId, 'owner');
+    const save = async (work: unknown, who = owner) => {
+      const r = await server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${org.id}/company/past-work`, { method: 'PUT', headers: { cookie: who.cookie }, body: JSON.stringify({ work }) }), org.id, 'past-work');
+      return { status: r.status, body: (await r.json()) as any };
+    };
+    const seen = async () => ((await (await page()).json()) as any).page;
+    const forRep = async () => (await (await rep_('GET')).json()) as any;
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'], hidden: [] };
+    const own = { playbook: 'roofing', business: 'A roofer in Ohio', did: 'Missed calls get a text.', result: '12 more jobs worth $90,000', url: null };
+
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect((await seen()).blocks.proof).toBeUndefined();
+    expect((await forRep()).example).toMatchObject({ business: 'Summit Roofing', publisher: 'ServiceTitan', own: false });
+    await rep_('PUT', '', { ...edit, addExample: true });
+    expect((await seen()).blocks.proof).toMatchObject({ business: 'Summit Roofing', publisher: 'ServiceTitan', url: expect.stringContaining('https://www.servicetitan.com/') });
+    expect(await seen()).not.toHaveProperty('addExample');
+    await rep_('PUT', '', { ...edit, addExample: false });
+    expect((await seen()).blocks.proof).toBeUndefined();
+
+    expect((await save([own], rep)).status).toBe(403);
+    for (const bad of [{ playbook: 'nope' }, { result: ' ' }, { url: 'http://site.test' }, { url: 'javascript:alert(1)' }]) expect((await save([{ ...own, ...bad }])).status).toBe(400);
+    expect((await save([{ ...own, playbook: 'dental' }])).status).toBe(200);
+    expect((await seen()).blocks.proof).toBeUndefined();
+    expect((await save([own])).body).toEqual({ work: [own] });
+    expect((await seen()).blocks.proof).toEqual({ business: own.business, did: own.did, result: own.result, url: null, publisher: null, own: true });
+    await rep_('PUT', '', { ...edit, hidden: ['proof'] });
+    expect((await seen()).blocks.proof).toBeUndefined();
+
+    // Accepted with it on the page, it stays as it was.
+    await rep_('PUT', '', edit);
+    await accept('Dana Owner');
+    await save([]);
+    expect((await seen()).blocks.proof).toMatchObject({ business: own.business });
+    expect((await forRep()).example).toBeNull();
   });
 
   it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {

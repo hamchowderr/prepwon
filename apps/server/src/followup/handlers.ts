@@ -77,6 +77,8 @@ export const followUpEdit = z.strictObject({
   payUrl: payLink.optional(),
   /** Parts of the page the prospect does not get. Left out, it stays as it is. */
   hidden: z.array(z.enum(BLOCK_KEYS)).optional(),
+  /** Shows the published example from their industry. */
+  addExample: z.boolean().optional(),
   /** The email as the rep changed it. Left out, it stays as it is. */
   email: z.strictObject({ subject: body(120), body: body(4000) }).optional(),
 });
@@ -97,7 +99,7 @@ const optionOf = ({ names, serviceIds, trialIds, payUrl }: NonNullable<z.infer<t
 };
 
 /** The page as the prospect gets it: no hidden parts, and nothing on where a part came from. */
-const publicPage = ({ hidden, blocks, second, ...page }: FollowUpPage) => {
+const publicPage = ({ hidden, blocks, second, addExample: _rep, ...page }: FollowUpPage) => {
   const { payUrl: _own, ...option } = second ?? {};
   return { ...page, ...(second && { second: option }), ...(blocks && { blocks: forProspect(withDemosOf(blocks, servicesOn({ lines: page.lines, second })), hidden) }) };
 };
@@ -139,7 +141,9 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
 
   async function forRep(orgId: string, f: FollowUp | null, payError?: string) {
     const { state } = await stripeFor(orgId);
-    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, servicesOn(f.page))) : [], ...(payError ? { payError } : {}) };
+    // Once accepted, the page keeps the example it had, so there is none to add.
+    const example = f && files && f.page.blocks && !f.acceptedAt ? await followUpStore(await control.openOrgDb(orgId), files, orgId).exampleOf(f.bookingId) : null;
+    return { followUp: f, url: f ? link(orgId, f.bookingId) : null, stripe: state, sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, servicesOn(f.page))) : [], example, ...(payError ? { payError } : {}) };
   }
 
   /**
@@ -227,6 +231,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         const page: FollowUpPage = {
           ...current.page,
           second,
+          addExample: parsed.data.addExample ?? current.page.addExample,
           headline: withoutAmounts(parsed.data.headline) || current.page.headline,
           intro: withoutAmounts(parsed.data.intro),
           sections: parsed.data.sections

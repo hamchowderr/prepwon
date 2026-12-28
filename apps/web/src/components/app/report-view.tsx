@@ -1,5 +1,5 @@
-import { amountsText, fmt, type LastCall, type Report } from "@prepwon/domain";
-import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, Mic, MousePointerClick, Search, Star, Wrench } from "lucide-react";
+import { amountsText, type Example, fmt, type LastCall, type Report } from "@prepwon/domain";
+import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, Mic, MousePointerClick, Search, Star, Trophy, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
 import { IconTitle } from "@/components/app/icon-title";
@@ -125,7 +125,7 @@ function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; ba
 }
 
 /** Tiles in one even row, or in even rows on a narrower screen. */
-const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4"];
+const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "lg:grid-cols-6 lg:*:col-span-2 lg:*:nth-[n+4]:col-span-3"];
 
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
@@ -142,6 +142,7 @@ export function ReportView({
   missed = null,
   website: askWebsite,
   afterCall,
+  example = null,
   last,
 }: {
   call: BookedCall;
@@ -154,6 +155,8 @@ export function ReportView({
   afterCall?: React.ReactNode;
   /** What the last call with this prospect settled. */
   last?: LastCall | null;
+  /** One finished job in their industry to mention, with whose work it was. */
+  example?: Example | null;
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
@@ -161,7 +164,7 @@ export function ReportView({
   const title = report?.company.name || call.prospect.name;
   const joinable = !!call.meetingUrl && !call.over && !call.cancelledAt;
   const ahead = call.cancelledAt || call.over ? null : missed;
-  const body = report ? <ReportBody report={report} missed={ahead} last={last ?? null} /> : <NoReport call={call} />;
+  const body = report ? <ReportBody report={report} missed={ahead} last={last ?? null} example={example} /> : <NoReport call={call} />;
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +260,7 @@ export function ReportView({
  * What a rep needs on the call fits one screen: where to start, what to ask, which numbers to get. Why to ask something and
  * where it was read open on a tap; who they are, how they talk and what came before open beside the page.
  */
-function ReportBody({ report, missed, last }: { report: Report; missed: PracticeMisses | null; last: LastCall | null }) {
+function ReportBody({ report, missed, last, example }: { report: Report; missed: PracticeMisses | null; last: LastCall | null; example: Example | null }) {
   const points = talkingPoints(report);
   const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
   const missedNumber = (n: { lever: string }) => !!missed?.numbers.some((m) => m.lever === n.lever);
@@ -275,6 +278,23 @@ function ReportBody({ report, missed, last }: { report: Report; missed: Practice
     report.talk && (
       <PartTile key="talk" icon={MessageCircle} badge="bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" title="How They Talk" line="Words they use and what puts them off">
         <Talk talk={report.talk} />
+      </PartTile>
+    ),
+    example && (
+      <PartTile key="example" icon={Trophy} badge="bg-violet-500/15 text-violet-800 dark:text-violet-300" title="Proof To Mention" line={`${example.business}: ${example.result}`}>
+        <p className="m-0 font-serif text-xl leading-snug text-pw-ink">{example.result}</p>
+        <div className="text-[0.9375rem]">
+          <p className="m-0 font-bold text-pw-ink">{example.business}</p>
+          <p className="m-0 mt-1 text-pw-ink2">{example.did}</p>
+        </div>
+        <p className="m-0 border-t border-pw-line pt-4 text-sm text-pw-ink2">
+          {example.own ? "Your own work." : `Published by ${example.publisher}. This is someone else’s work, so say so when you mention it.`}{" "}
+          {example.url && (
+            <a href={example.url} target="_blank" rel="noreferrer noopener" className="font-bold text-pw-accent underline underline-offset-4">
+              Read The Case Study
+            </a>
+          )}
+        </p>
       </PartTile>
     ),
     missed && (

@@ -2,6 +2,7 @@ import { type AuditFinding, type AuditPage, NO_AUDIT_INPUTS } from "@prepwon/dom
 import { describe, expect, it } from "vitest";
 import { evenRows, fixCovers, fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
 import { loadAuditFee, saveAuditFee } from "@/lib/server/audit-fee";
+import { loadPastWork, savePastWork } from "@/lib/server/past-work";
 import { loadKeeps, saveKeeps } from "@/lib/server/keeps";
 
 const form = toAuditForm(NO_AUDIT_INPUTS);
@@ -67,5 +68,14 @@ describe("what the company sets for its pages", () => {
     expect(await loadKeeps("o1", "c", env, answer(500, {}))).toBeNull();
     expect(await saveKeeps("o1", "c", { ...none, data: "Ask us" }, env, answer(200, { answers: { data: "Ask us" } }))).toEqual({ ok: true, answers: { data: "Ask us" } });
     expect(await saveKeeps("o1", "c", none, env, answer(400, { message: "answers.data: Keep each answer under 600 characters" }))).toEqual({ ok: false, error: "Keep each answer under 600 characters" });
+  });
+
+  it("reads and saves past work, and passes the server's words on", async () => {
+    const work = [{ playbook: "dental", business: "A dentist", did: "Texts", result: "12 more visits", url: null }];
+    expect(await loadPastWork("o1", "c", {})).toBeNull();
+    expect(await loadPastWork("o1", "c", env, answer(200, { work }))).toEqual(work);
+    expect(await loadPastWork("o1", "c", env, answer(500, {}))).toBeNull();
+    expect(await savePastWork("o1", "c", work, env, answer(200, { work }))).toEqual({ ok: true, work });
+    expect(await savePastWork("o1", "c", work, env, answer(400, { message: "work.0.playbook: Pick an industry" }))).toEqual({ ok: false, error: "Pick an industry" });
   });
 });

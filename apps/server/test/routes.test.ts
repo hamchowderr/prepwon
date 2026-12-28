@@ -202,6 +202,7 @@ describe('apiRoutes', () => {
       ['POST', '/company/research', false],
       ['ALL', '/orgs/:orgId/company/audit-fee', false],
       ['ALL', '/orgs/:orgId/company/keeps', false],
+      ['ALL', '/orgs/:orgId/company/past-work', false],
       ['ALL', '/orgs/:orgId/audits/:bookingId', false],
       ['POST', '/orgs/:orgId/audits/:bookingId/make', false],
       ['POST', '/orgs/:orgId/audits/:bookingId/publish', false],
@@ -241,9 +242,9 @@ describe('apiRoutes', () => {
     for (const i of [45, 46]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[47]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[52]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [55, 56, 57, 58, 59, 60]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    for (const i of [55, 56, 57, 58, 59, 60, 61]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
-    for (const i of [41, 42, 48, 49, 50, 51, 53, 61, 62, 63]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
+    for (const i of [41, 42, 48, 49, 50, 51, 53, 62, 63, 64]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
     expect(metered.length).toBe(orgCalls);
     expect(new Set(metered)).toEqual(new Set(['o1']));
@@ -289,6 +290,7 @@ describe('apiRoutes', () => {
       'remove calls o1',
       'company o1 audit-fee',
       'company o1 keeps',
+      'company o1 past-work',
       'audit o1 b1 -',
       'audit o1 b1 make',
       'audit o1 b1 publish',

@@ -27,7 +27,7 @@ const FIGURES = 48;
  * gave nothing for is not there.
  */
 export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
-  const { goal, capacity = null, leak, compare, tryIt, people, leftOut, keeps, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, compare, tryIt, people, leftOut, proof, keeps, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
@@ -48,7 +48,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
   const tint = "bg-tint";
   const tryTint = people_ ? "" : tint;
   const compareTint = (tryIt?.length ? tryTint : people_) ? "" : tint;
-  const before = leftOut?.length ? "" : people_ ? tint : tryIt?.length ? tryTint : compare?.length ? compareTint : "";
+  const before = leftOut?.length || proof ? "" : people_ ? tint : tryIt?.length ? tryTint : compare?.length ? compareTint : "";
   const chooseTint = before ? "" : tint;
 
   return (
@@ -184,6 +184,27 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
               </div>
             ))}
           </div>
+        </Band>
+      )}
+
+      {proof && (
+        <Band>
+          <H>A Business Like Yours</H>
+          <figure className="mt-6 mb-0 ml-0 grid gap-4 md:grid-cols-2 md:items-center md:gap-12">
+            <p className="m-0 text-3xl leading-tight font-extrabold tracking-tight break-words text-brand-text md:text-4xl">{proof.result}</p>
+            <div className="min-w-0 text-lg">
+              <strong className="block break-words">{proof.business}</strong>
+              <p className="mt-1 mb-0 break-words text-muted-foreground">{proof.did}</p>
+              <figcaption className="mt-3">
+                {proof.own ? "Our own work. " : `Published by ${proof.publisher}. This was not our work. `}
+                {proof.url && (
+                  <a href={proof.url} target="_blank" rel="noreferrer noopener" className="font-semibold text-brand-text underline underline-offset-4">
+                    Read The Case Study
+                  </a>
+                )}
+              </figcaption>
+            </div>
+          </figure>
         </Band>
       )}
 

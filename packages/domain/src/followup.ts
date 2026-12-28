@@ -53,6 +53,8 @@ export type FollowUpPage = {
   /** Every line on offer, kept once the prospect accepts only some of them. */
   offered?: PriceLine[]
   second?: SecondOption
+  /** The rep added the published example. The agency's own work needs no adding. */
+  addExample?: boolean
   /** The name of the way to start the prospect accepted, once there were two. */
   picked?: string
 }
