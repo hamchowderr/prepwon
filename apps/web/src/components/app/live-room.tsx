@@ -155,6 +155,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
           )}
 
           {v.funnel && <CallFunnel funnel={v.funnel} />}
+          {v.work && <ManualWork work={v.work} />}
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
@@ -258,8 +259,6 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               ) : null}
             </section>
           )}
-
-          {v.work && <ManualWork work={v.work} />}
 
           <section>
             <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
