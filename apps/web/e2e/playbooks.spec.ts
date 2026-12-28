@@ -2,6 +2,10 @@ import { expect, type Page, test } from "@playwright/test";
 import { PLAYBOOK_TEMPLATES, SERVICE_TEMPLATES } from "@prepwon/domain";
 import { base, seedPastCall, signUp } from "./helpers";
 
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, animations: "disabled" });
+};
+
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 /** Elements inside the page that scroll on their own. */
@@ -111,6 +115,19 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   await expect(reviews).toContainText("$1,200 + $297/mo");
   await page.reload();
   await expect(reviews).toContainText("$1,200 + $297/mo");
+
+  // Running costs sit beside the prices and never change them.
+  await reviews.click();
+  await page.getByLabel("Review Requests running costs").fill("Texts, billed to you");
+  await page.getByLabel("Review Requests running cost limit").fill("$40");
+  await shot(page, "service-details");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.reload();
+  await expect(reviews).toContainText("$1,200 + $297/mo");
+  await reviews.click();
+  await expect(page.getByLabel("Review Requests running costs")).toHaveValue("Texts, billed to you");
+  await expect(page.getByLabel("Review Requests running cost limit")).toHaveValue("40");
+  await page.keyboard.press("Escape");
 
   // A press outside closes the details and still saves the price.
   await reviews.click();

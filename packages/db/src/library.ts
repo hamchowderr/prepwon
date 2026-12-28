@@ -33,7 +33,17 @@ export interface OrgService {
   price: number | null;
   /** Paid every month. */
   monthly: number | null;
+  /** What it costs to run and who bills it, in the org's words; the org does not charge it. */
+  runningNote: string | null;
+  /** The most the running costs come to in a month. */
+  runningLimit: number | null;
 }
+
+/** What an owner sets on a service, each in its own column. */
+const TERMS = { price: 'price', monthly: 'monthly', runningNote: 'running_note', runningLimit: 'running_limit' } as const;
+type Term = keyof typeof TERMS;
+type Terms = Pick<OrgService, Term>;
+const TERM_KEYS = Object.keys(TERMS) as Term[];
 
 const share = z.number().gt(0).max(1);
 const numbers = z.object({ leads: z.number().positive(), conv: share, tx: z.number().positive(), sale: z.number().positive(), margin: share.nullable(), existing: z.number().min(0).optional(), stay: z.number().min(0).max(1).optional() });
@@ -50,14 +60,16 @@ export const playbookInput = z.union([
 export const playbookPatch = z.strictObject({ name: text(100).optional(), match: z.array(text(60)).max(20).optional(), numbers: numbers.partial().optional() });
 
 const amount = z.number().min(0).nullable().optional();
+const note = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullable().optional();
+const terms = { price: amount, monthly: amount, runningNote: note(160), runningLimit: amount };
 
-/** A new service: from a template, or the org's own; both prices are optional. */
+/** A new service: from a template, or the org's own; its prices and running costs are optional. */
 export const serviceInput = z.union([
-  z.strictObject({ templateId: z.enum(SERVICE_TEMPLATES.map((t) => t.id) as [string, ...string[]]), price: amount, monthly: amount }),
-  z.strictObject({ name: text(100), lever: z.enum(LEVERS), does: text(300), price: amount, monthly: amount }),
+  z.strictObject({ templateId: z.enum(SERVICE_TEMPLATES.map((t) => t.id) as [string, ...string[]]), ...terms }),
+  z.strictObject({ name: text(100), lever: z.enum(LEVERS), does: text(300), ...terms }),
 ]);
 
-export const servicePatch = z.strictObject({ name: text(100).optional(), does: text(300).optional(), price: amount, monthly: amount });
+export const servicePatch = z.strictObject({ name: text(100).optional(), does: text(300).optional(), ...terms });
 
 const json = <T>(v: unknown) => JSON.parse(String(v)) as T;
 const toPlaybook = (r: Record<string, unknown>): OrgPlaybook => ({
@@ -79,6 +91,8 @@ const toService = (r: Record<string, unknown>): OrgService => ({
   does: String(r.does),
   price: r.price == null ? null : Number(r.price),
   monthly: r.monthly == null ? null : Number(r.monthly),
+  runningNote: r.running_note == null ? null : String(r.running_note),
+  runningLimit: r.running_limit == null ? null : Number(r.running_limit),
 });
 
 const fromTemplate = (t: (typeof PLAYBOOK_TEMPLATES)[number]): OrgPlaybook => ({
@@ -143,14 +157,15 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
 
     async addService(input: z.infer<typeof serviceInput>): Promise<OrgService> {
       const t = 'templateId' in input ? SERVICE_TEMPLATES.find((x) => x.id === input.templateId)! : null;
+      const set = Object.fromEntries(TERM_KEYS.map((k) => [k, input[k] ?? null])) as unknown as Terms;
       const s: OrgService =
         t || 'templateId' in input
-          ? { id: randomUUID(), templateId: t!.id, name: t!.name, lever: t!.lever, stage: stageOf(t!.id), does: t!.does, price: input.price ?? null, monthly: input.monthly ?? null }
-          : { id: randomUUID(), templateId: null, name: input.name, lever: input.lever, stage: null, does: input.does, price: input.price ?? null, monthly: input.monthly ?? null };
+          ? { id: randomUUID(), templateId: t!.id, name: t!.name, lever: t!.lever, stage: stageOf(t!.id), does: t!.does, ...set }
+          : { id: randomUUID(), templateId: null, name: input.name, lever: input.lever, stage: null, does: input.does, ...set };
       const at = now().toISOString();
       await db.execute({
-        sql: 'INSERT INTO services (id, template_id, name, lever, does, price, monthly, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        args: [s.id, s.templateId, s.name, s.lever, s.does, s.price, s.monthly, at, at],
+        sql: `INSERT INTO services (id, template_id, name, lever, does, created_at, updated_at, ${Object.values(TERMS).join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?${', ?'.repeat(TERM_KEYS.length)})`,
+        args: [s.id, s.templateId, s.name, s.lever, s.does, at, at, ...TERM_KEYS.map((k) => s[k])],
       });
       return s;
     },
@@ -159,10 +174,11 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const { rows } = await db.execute({ sql: 'SELECT * FROM services WHERE id = ?', args: [id] });
       if (!rows[0]) return null;
       const s = toService(rows[0]);
-      const next = { ...s, name: patch.name ?? s.name, does: patch.does ?? s.does, price: patch.price === undefined ? s.price : patch.price, monthly: patch.monthly === undefined ? s.monthly : patch.monthly };
+      const set = Object.fromEntries(TERM_KEYS.map((k) => [k, patch[k] === undefined ? s[k] : patch[k]])) as unknown as Terms;
+      const next = { ...s, name: patch.name ?? s.name, does: patch.does ?? s.does, ...set };
       await db.execute({
-        sql: 'UPDATE services SET name = ?, does = ?, price = ?, monthly = ?, updated_at = ? WHERE id = ?',
-        args: [next.name, next.does, next.price, next.monthly, now().toISOString(), id],
+        sql: `UPDATE services SET name = ?, does = ?, updated_at = ?, ${Object.values(TERMS).map((c) => `${c} = ?`).join(', ')} WHERE id = ?`,
+        args: [next.name, next.does, now().toISOString(), ...TERM_KEYS.map((k) => next[k]), id],
       });
       return next;
     },
