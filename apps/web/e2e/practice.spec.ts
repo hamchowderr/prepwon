@@ -242,6 +242,27 @@ test("a rep practices with an owner from any industry", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Dental", exact: true })).toBeVisible();
 });
 
+test("the Practice page stands still while nothing happens, so leaving it is never held up", async ({ page }) => {
+  await ready(page);
+  // React reports every update to this hook, as it does to its browser extension.
+  await page.addInitScript(() => {
+    const w = window as unknown as { updates: number; __REACT_DEVTOOLS_GLOBAL_HOOK__: object };
+    w.updates = 0;
+    w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), inject: () => 1, onCommitFiberRoot: () => w.updates++, onCommitFiberUnmount: () => {} };
+  });
+  await page.goto(`${base()}/app/practice`);
+  await expect(page.getByRole("region", { name: "Ridge Roofing Co" }).locator("canvas")).toBeVisible();
+  const updates = () => page.evaluate(() => (window as unknown as { updates: number }).updates);
+  expect(await updates()).toBeGreaterThan(0);
+  await expect
+    .poll(async () => {
+      const before = await updates();
+      await page.waitForTimeout(1000);
+      return (await updates()) - before;
+    }, "updates in a second")
+    .toBeLessThan(5);
+});
+
 test("a rep practices with a prospect on the calendar", async ({ page }) => {
   const company = await ready(page);
   await seedProspects(company, 14);
