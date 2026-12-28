@@ -18,8 +18,11 @@ export const SECTION_HEADINGS: Record<SectionKind, string> = {
   next: 'Next Step',
 }
 
+/** What a service costs to run and who bills it, typed by the org, and the most that comes to in a month. The org does not charge it, so it is in no total. */
+export type RunningCosts = { runningNote?: string | null; runningLimit?: number | null }
+
 /** `price` is paid once, `monthly` every month. `does` and `fixes` are for the page: what the service does, and which of their problems it answers. */
-export type PriceLine = { serviceId: string; name: string; price: number | null; monthly?: number | null; does?: string; fixes?: string }
+export type PriceLine = { serviceId: string; name: string; price: number | null; monthly?: number | null; does?: string; fixes?: string } & RunningCosts
 
 export type FollowUpPage = {
   version: 1
@@ -43,7 +46,7 @@ export type FollowUpPage = {
 }
 
 /** The org's services by id, as priced in its own database. */
-export type PricedService = { id: string; name: string; price: number | null; monthly?: number | null; does?: string }
+export type PricedService = { id: string; name: string; price: number | null; monthly?: number | null; does?: string } & RunningCosts
 
 export type PricedLines = Pick<FollowUpPage, 'lines' | 'total' | 'monthly'>
 
@@ -56,7 +59,16 @@ export function priceLines(serviceIds: string[], services: PricedService[], fixe
     const s = byId.get(id)
     if (!s || seen.has(id)) continue
     seen.add(id)
-    lines.push({ serviceId: s.id, name: s.name, price: s.price, ...(s.monthly != null && { monthly: s.monthly }), ...(s.does && { does: s.does }), ...(fixes[id] && { fixes: fixes[id] }) })
+    lines.push({
+      serviceId: s.id,
+      name: s.name,
+      price: s.price,
+      ...(s.monthly != null && { monthly: s.monthly }),
+      ...(s.does && { does: s.does }),
+      ...(fixes[id] && { fixes: fixes[id] }),
+      ...(s.runningNote && { runningNote: s.runningNote }),
+      ...(s.runningLimit != null && { runningLimit: s.runningLimit }),
+    })
   }
   return { lines, ...totalsOf(lines) }
 }
@@ -82,6 +94,13 @@ export function monthlyOf(lines: PriceLine[]): number | null {
 export function amountsText({ price, monthly }: { price: number | null; monthly?: number | null }, none: string): string {
   const parts = [price === null || (price === 0 && monthly) ? null : money(price), monthly == null ? null : `${money(monthly)}/mo`]
   return parts.filter(Boolean).join(' + ') || none
+}
+
+/** A service's running costs in words, apart from its price; null when the org typed none. */
+export function runningText({ runningNote, runningLimit }: RunningCosts): string | null {
+  if (!runningNote && runningLimit == null) return null
+  const note = runningNote && (/[.!?]$/.test(runningNote) ? runningNote : `${runningNote}.`)
+  return ['Running costs:', note, runningLimit != null && `Up to ${money(runningLimit)} a month.`, 'Not part of this price.'].filter(Boolean).join(' ')
 }
 
 /** What a pay link charges: `once` at payment, `monthly` at payment and every month after. 0 when it charges none. */

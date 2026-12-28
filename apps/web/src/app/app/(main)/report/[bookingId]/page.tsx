@@ -19,7 +19,7 @@ import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { lastCallFor } from "@prepwon/db";
+import { lastCallFor, orgLibrary } from "@prepwon/db";
 import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
@@ -55,12 +55,7 @@ export default async function BookingReportPage({
   const notes = await callNotesFor(db, bookingId);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
-  const orgServices = (await db.execute("SELECT id, name, price, monthly FROM services ORDER BY name")).rows.map((r) => ({
-    id: String(r.id),
-    name: String(r.name),
-    price: typeof r.price === "number" ? r.price : null,
-    monthly: typeof r.monthly === "number" ? r.monthly : null,
-  }));
+  const orgServices = await orgLibrary(db).services();
   const cookie = (await headers()).get("cookie");
   const [res, auditRes, practice] = await Promise.all([
     forward(`/orgs/${org.id}/follow-ups/${bookingId}`, { cookie }),

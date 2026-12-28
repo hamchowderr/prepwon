@@ -31,6 +31,11 @@ const SERVICES: [id: string, price: number | null, monthly: number | null][] = [
   ['review-requests', 900, 120],
   ['admin-automation', 3500, 250],
 ];
+/** What some of them cost to run, billed by others. */
+const RUNNING: Record<string, { runningNote: string; runningLimit: number }> = {
+  'missed-call-text': { runningNote: 'Texts, billed to you by the phone company', runningLimit: 40 },
+  'voice-agent': { runningNote: 'Call minutes, billed to you by the phone company', runningLimit: 150 },
+};
 const PLAYBOOKS = ['roofing', 'dental', 'hvac', 'property', 'medspa', 'moving', 'law', 'gym', 'cleaning', 'plumbing', 'detailing', 'salon', 'contractor', 'clinic', 'restaurant', 'pest'];
 
 const DAY = 86_400_000;
@@ -116,7 +121,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   const run = (sql: string, args: (string | number | null)[]) => db.execute({ sql, args });
 
   const library = orgLibrary(db);
-  for (const [templateId, price, monthly] of SERVICES) await library.addService({ templateId, price, monthly });
+  for (const [templateId, price, monthly] of SERVICES) await library.addService({ templateId, price, monthly, ...RUNNING[templateId] });
   for (const templateId of PLAYBOOKS) await library.addPlaybook({ templateId });
   const company = companyStore(db);
   const services = await library.services();
