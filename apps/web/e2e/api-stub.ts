@@ -52,6 +52,7 @@ export const CALL_ID = "call1";
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
 const OFFERS: Offer[] = [
   { id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500, value: (v) => liftGain(v, "conv", 0.1) },
+  { id: "sv4", name: "Admin Automation", lever: "margin", price: 2500, value: (v) => liftGain(v, "margin", 0.1) },
   { id: "sv2", name: "Review Requests", lever: "leads", price: 900, value: (v) => liftGain(v, "leads", 0.04) },
 ];
 
@@ -146,7 +147,7 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. My brother decides with me.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. Two people spend ten hours a week each typing quotes, at thirty dollars an hour. My brother decides with me.", rep: false }],
     extraction: {
       numbers: [
         { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
@@ -154,6 +155,9 @@ const REPLAY: Step[] = [
         { lever: "room", value: 5, quote: "five roofs a week" },
         { lever: "empty", value: 2, quote: "two of those are open" },
         { lever: "worth", value: 9000, quote: "A roof is about nine grand" },
+        { lever: "people", value: 2, quote: "Two people" },
+        { lever: "hours", value: 10, quote: "ten hours a week each" },
+        { lever: "hourly", value: 30, quote: "thirty dollars an hour" },
       ],
       checks: [],
       goal: null,

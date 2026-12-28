@@ -532,6 +532,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
     drafts TEXT NOT NULL CHECK (json_valid(drafts)),
     updated_at TEXT NOT NULL
   )`,
+  // What the daily check has told reps, by what each notice was about, so none is sent twice.
+  `CREATE TABLE reminders_sent (
+    key TEXT PRIMARY KEY,
+    sent_at TEXT NOT NULL
+  )`,
   // When the event is booked to end, so the live screen knows the time is nearly over.
   'ALTER TABLE calendar_bots ADD COLUMN ends_at TEXT',
 ];

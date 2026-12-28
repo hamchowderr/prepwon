@@ -380,6 +380,23 @@ describe('live call replay', () => {
     expect(promptFor(s, s.transcript.length)).toContain('Still to ask, in order: booked, showed\n');
   });
 
+  it('adds up the work done by hand, ranks the fix for it on that cost, and shows the prospect the sum without the price', async () => {
+    const t = await setup({ services: [{ id: 'ad', name: 'Admin Automation', lever: 'margin', price: 4000 }] });
+    await t.post('call1', REP('Who types the quotes up today?', 1));
+    await t.post('call1', PROSPECT('Two people spend about ten hours a week each re-typing quotes, at about $30 an hour.', 6));
+    await t.math(t.rep, true);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    // The model also reported tools nobody mentioned.
+    expect(body.work.parts.map((p: { key: string; value: number }) => [p.key, p.value])).toEqual([['people', 2], ['hours', 10], ['hourly', 30]]);
+    expect(body.work.total).toEqual({ hours: 20, cost: { week: 600, month: 2600, year: 31_200, threeYears: 93_600 } });
+    expect(body.work.price).toBe(3120);
+    expect(body.offers.find((o: { offer: { id: string } }) => o.offer.id === 'ad')).toMatchObject({ value: 31_200, fromWork: true, fit: 'possible', estimated: false, paybackDays: null });
+    const seen = (await t.screen()).body;
+    expect(seen.work.total.cost.year).toBe(31_200);
+    expect(JSON.stringify(seen)).not.toMatch(/price|\b3120\b|Admin|tools/);
+  });
+
   it('streams each change to the rep', async () => {
     const t = await setup();
     const abort = new AbortController();
@@ -451,11 +468,11 @@ describe('prospect screen', () => {
     }
     const off = await t.screen();
     expect(off.status).toBe(200);
-    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], goal: null, gap: null });
+    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null });
 
     expect((await t.math(t.rep, true)).status).toBe(200);
     const on = (await t.screen()).body;
-    expect(Object.keys(on).sort()).toEqual(['funnel', 'gap', 'goal', 'prospect', 'said', 'showMath']);
+    expect(Object.keys(on).sort()).toEqual(['funnel', 'gap', 'goal', 'prospect', 'said', 'showMath', 'work']);
     expect(Object.keys(on.said).sort()).toEqual(['conv', 'margin', 'sale']);
     expect(on.funnel).toEqual([{ key: 'enquiries', value: 60, per: 'month', quote: 'around 60 calls a month' }]);
     // Nothing the prospect did not say: no estimates, offers, prices, coaching or transcript.

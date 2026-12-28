@@ -16,6 +16,8 @@
     { "file": "apps/web/src/hooks/use-timezone-label.ts", "exports": ["*"] },
     { "file": "apps/web/src/lib/{availability,event-utils,people,recurrence}.ts", "exports": ["*"] }
   ],
+  // The Mastra code inside the built server imports these; our own code does not.
+  "ignoreDependencies": ["@mastra/mcp", "typescript"],
   // Next.js serves one handler as both GET and POST.
   "rules": { "duplicate-export-alias": "off" }
 }

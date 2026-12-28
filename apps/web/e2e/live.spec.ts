@@ -87,6 +87,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
+  await expect(page.getByTestId("work")).toContainText("Costs them $600 a week, $2,600 a month, $31,200 a year and $93,600 over three years. A tenth of a year is $3,120");
+  await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("What the work by hand costs them today");
+  await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("$31,200/yr");
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
   // Step four: they push back, and the one question to ask back takes the place of the next one.
@@ -104,9 +107,10 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("We get back to about half");
   await expect(prospect.getByTestId("said")).toContainText("About fifty a month");
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
+  await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "600", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
