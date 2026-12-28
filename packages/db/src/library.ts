@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Client } from '@libsql/client';
-import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, type PlaybookValues, type PlaybookVariant, SERVICE_TEMPLATES } from '@prepwon/domain';
+import { type FixStage, LEVERS, type Lever, type NumberKey, PLAYBOOK_TEMPLATES, type PlaybookValues, type PlaybookVariant, SERVICE_TEMPLATES, type Trial } from '@prepwon/domain';
 import { z } from 'zod';
 
 /** One of the org's playbooks, as stored in its database. */
@@ -37,13 +37,17 @@ export interface OrgService {
   runningNote: string | null;
   /** The most the running costs come to in a month. */
   runningLimit: number | null;
+  /** Its paid trial, when the org offers one. */
+  trial: Trial | null;
 }
 
 /** What an owner sets on a service, each in its own column. */
-const TERMS = { price: 'price', monthly: 'monthly', runningNote: 'running_note', runningLimit: 'running_limit' } as const;
+const TERMS = { price: 'price', monthly: 'monthly', runningNote: 'running_note', runningLimit: 'running_limit', trial: 'trial' } as const;
 type Term = keyof typeof TERMS;
 type Terms = Pick<OrgService, Term>;
 const TERM_KEYS = Object.keys(TERMS) as Term[];
+/** Every term as its column holds it. */
+const termArgs = (s: Terms) => TERM_KEYS.map((k) => (k === 'trial' ? s.trial && JSON.stringify(s.trial) : s[k]));
 
 const share = z.number().gt(0).max(1);
 const numbers = z.object({ leads: z.number().positive(), conv: share, tx: z.number().positive(), sale: z.number().positive(), margin: share.nullable(), existing: z.number().min(0).optional(), stay: z.number().min(0).max(1).optional() });
@@ -61,9 +65,10 @@ export const playbookPatch = z.strictObject({ name: text(100).optional(), match:
 
 const amount = z.number().min(0).nullable().optional();
 const note = (max: number) => z.string().trim().max(max).transform((v) => v || null).nullable().optional();
-const terms = { price: amount, monthly: amount, runningNote: note(160), runningLimit: amount };
+const trial = z.strictObject({ price: z.number().min(0), days: z.number().int().min(1).max(365), works: text(200), after: text(200) }).nullable().optional();
+const terms = { price: amount, monthly: amount, runningNote: note(160), runningLimit: amount, trial };
 
-/** A new service: from a template, or the org's own; its prices and running costs are optional. */
+/** A new service: from a template, or the org's own; its prices, running costs and trial are optional. */
 export const serviceInput = z.union([
   z.strictObject({ templateId: z.enum(SERVICE_TEMPLATES.map((t) => t.id) as [string, ...string[]]), ...terms }),
   z.strictObject({ name: text(100), lever: z.enum(LEVERS), does: text(300), ...terms }),
@@ -93,6 +98,7 @@ const toService = (r: Record<string, unknown>): OrgService => ({
   monthly: r.monthly == null ? null : Number(r.monthly),
   runningNote: r.running_note == null ? null : String(r.running_note),
   runningLimit: r.running_limit == null ? null : Number(r.running_limit),
+  trial: r.trial == null ? null : json(r.trial),
 });
 
 const fromTemplate = (t: (typeof PLAYBOOK_TEMPLATES)[number]): OrgPlaybook => ({
@@ -165,7 +171,7 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const at = now().toISOString();
       await db.execute({
         sql: `INSERT INTO services (id, template_id, name, lever, does, created_at, updated_at, ${Object.values(TERMS).join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?${', ?'.repeat(TERM_KEYS.length)})`,
-        args: [s.id, s.templateId, s.name, s.lever, s.does, at, at, ...TERM_KEYS.map((k) => s[k])],
+        args: [s.id, s.templateId, s.name, s.lever, s.does, at, at, ...termArgs(s)],
       });
       return s;
     },
@@ -178,7 +184,7 @@ export function orgLibrary(db: Client, now: () => Date = () => new Date()) {
       const next = { ...s, name: patch.name ?? s.name, does: patch.does ?? s.does, ...set };
       await db.execute({
         sql: `UPDATE services SET name = ?, does = ?, updated_at = ?, ${Object.values(TERMS).map((c) => `${c} = ?`).join(', ')} WHERE id = ?`,
-        args: [next.name, next.does, now().toISOString(), ...TERM_KEYS.map((k) => next[k]), id],
+        args: [next.name, next.does, now().toISOString(), ...termArgs(next), id],
       });
       return next;
     },
