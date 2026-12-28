@@ -129,10 +129,30 @@ test("a company with a booking sees its own deals and playbooks, never the sampl
   await expect(page.getByLabel("Review Requests running cost limit")).toHaveValue("40");
   await page.keyboard.press("Escape");
 
+  // A trial is saved whole, says so in its heading, and leaves the prices as they are.
+  await reviews.click();
+  const form = page.getByRole("region", { name: "Review Requests trial" });
+  const trial = form.getByRole("heading");
+  await expect(trial).toHaveText("Paid Trial Not Offered");
+  await form.getByLabel("Trial Price ($)").fill("200");
+  await form.getByLabel("Days").fill("14");
+  await form.getByLabel("It Works When").fill("Ten new reviews are in");
+  await form.getByRole("button", { name: "Save Trial" }).click();
+  await expect(trial).toHaveText("Paid Trial Not Offered");
+  await form.getByLabel("Afterwards").fill("Keep it at the full price, or stop");
+  await shot(page, "service-trial");
+  await form.getByRole("button", { name: "Save Trial" }).click();
+  await expect(trial).toHaveText("Paid Trial $200 For 14 Days");
+  await expect(form.getByLabel("It Works When")).toHaveValue("Ten new reviews are in");
+  await form.getByRole("button", { name: "Stop Trial" }).click();
+  await expect(trial).toHaveText("Paid Trial Not Offered");
+  await page.keyboard.press("Escape");
+  await expect(reviews).toContainText("$1,200 + $297/mo");
+
   // A press outside closes the details and still saves the price.
   await reviews.click();
   await page.getByLabel("Review Requests price").fill("1300");
-  await page.mouse.click(700, 880);
+  await page.mouse.click(300, 600);
   await expect(page.getByLabel("Review Requests price")).toHaveCount(0);
   await expect(reviews).toContainText("$1,300 + $297/mo");
 

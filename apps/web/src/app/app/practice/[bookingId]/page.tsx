@@ -1,3 +1,4 @@
+import { numberQuestions } from "@prepwon/domain";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -36,7 +37,7 @@ export default async function PracticePage({ params }: { params: Promise<{ booki
         title: "Questions From The Report",
         problemsTitle: "Problems To Confirm",
         problems: report.problems.map((p) => p.ask),
-        numbers: report.numbersToAsk.map((n) => n.question),
+        numbers: numberQuestions(report),
       }}
     />
   );

@@ -540,6 +540,18 @@ export const ORG_MIGRATIONS: readonly string[] = [
   // What a service costs to run, billed by others: the owner's note, and the most it comes to in a month.
   `ALTER TABLE services ADD COLUMN running_note TEXT`,
   `ALTER TABLE services ADD COLUMN running_limit REAL`,
+  // A service's paid trial as JSON: price, days, what counts as working, what happens after.
+  `ALTER TABLE services ADD COLUMN trial TEXT`,
+  // Trials prospects accepted, for the reminder before each ends.
+  `CREATE TABLE trials (
+    booking_id TEXT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+    service_id TEXT NOT NULL,
+    service TEXT NOT NULL,
+    who TEXT NOT NULL,
+    days INTEGER NOT NULL,
+    ends_at TEXT NOT NULL,
+    PRIMARY KEY (booking_id, service_id)
+  )`,
   // Emails drafted some time after a call, for the rep to send from their own mail. `kind` says why: LaterKind in the server's followup/later.ts.
   `CREATE TABLE later_emails (
     booking_id TEXT NOT NULL REFERENCES bookings(id),

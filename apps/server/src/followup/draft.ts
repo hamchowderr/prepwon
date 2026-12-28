@@ -208,7 +208,7 @@ const clean = (t: string, max: number) => withoutAmounts(t.trim()).slice(0, max)
 /** The page: the model's words without amounts, the org's services priced by code. */
 export function buildPage(answer: FollowUpAnswer, input: FollowUpInput): FollowUpPage {
   const fixes = Object.fromEntries(answer.services.map((s) => [s.id, clean(s.fixes, 100)]));
-  const priced = priceLines(answer.services.map((s) => s.id), input.services, fixes);
+  const priced = priceLines(answer.services.map((s) => s.id), input.services, { fixes });
   const { lines } = priced;
   const blocks = checkBlocks(answer, blockEvidence(input, lines.map((l) => ({ id: l.serviceId, name: l.name, demo: input.services.find((s) => s.id === l.serviceId)?.demo ?? null }))));
   return {

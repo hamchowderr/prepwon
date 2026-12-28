@@ -22,6 +22,7 @@ const ICONS: Record<string, LucideIcon> = {
   page_accepted: Handshake,
   calendar_disconnected: CalendarX,
   usage_cap: Gauge,
+  trial_ending: Hourglass,
   deal_quiet: Hourglass,
 };
 
