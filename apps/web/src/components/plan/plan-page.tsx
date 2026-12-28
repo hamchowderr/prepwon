@@ -8,6 +8,7 @@ import { AgencyBar } from "@/components/plan/agency";
 import { CapacityPicture } from "@/components/plan/capacity";
 import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
+import { LeftOut } from "@/components/plan/left-out";
 import { Band, H, usd } from "@/components/plan/parts";
 import { People } from "@/components/plan/people";
 import { TwoWays } from "@/components/plan/two-ways";
@@ -190,14 +191,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
       {leftOut && leftOut.length > 0 && (
         <Band>
           <H>What We Left Out</H>
-          <div className={`mt-6 grid gap-6 md:gap-10 ${["", "max-w-xl", "md:grid-cols-2", "md:grid-cols-3"][leftOut.length]}`}>
-            {leftOut.map((x) => (
-              <div key={x.name}>
-                <h3 className="m-0 text-xl font-bold">{x.name}</h3>
-                <p className="mt-1 mb-0 text-muted-foreground">{x.why}</p>
-              </div>
-            ))}
-          </div>
+          <LeftOut items={leftOut} />
         </Band>
       )}
 

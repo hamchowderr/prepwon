@@ -80,7 +80,7 @@ export const followUpWriter = writer((prompt): FollowUpAnswer => {
     comparisons: [],
     demos: demo ? [{ service: demo.id, kind: 'text', words: `Hi, this is ${b.company}. Sorry we missed you. Would you like us to set up a time?`, replies: ['Yes, please', 'Not right now'], answer: 'Great, we will text you two times that work.' }] : [],
     people: [{ role: 'owner', scene: 'phone', who: 'You', quote: main!.answer, stops: 'Chasing people by hand', starts: 'Seeing who needs you today' }],
-    leftOut: [{ name: 'A New Website', why: 'Yours brings in enough people. The gap is what happens after they get in touch.', putsOff: null, quote: null }],
+    leftOut: [{ name: 'A New Website', picture: 'website', why: 'Yours brings in enough people. The gap is what happens after they get in touch.', putsOff: null, quote: null }],
     questions: [{ question: 'Who on the team would use this every day?', answer: null, quote: null, open: 0 }],
     steps: [{ next: 0, title: 'We send the plan', detail: 'You get this page with prices.' }, { next: 1, title: 'We walk through it', detail: 'Thirty minutes to agree what goes first.' }],
   };

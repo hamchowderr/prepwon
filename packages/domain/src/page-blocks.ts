@@ -42,6 +42,10 @@ export type PersonRole = (typeof PERSON_ROLES)[number]
 export const SCENES = ['pile', 'gaps', 'number', 'phone'] as const
 export type Scene = (typeof SCENES)[number]
 
+/** What a thing left out is drawn as. `other` fits anything. */
+export const LEFT_OUT_PICTURES = ['ads', 'website', 'phone', 'assistant', 'hire', 'software', 'social', 'other'] as const
+export type LeftOutPicture = (typeof LEFT_OUT_PICTURES)[number]
+
 export type Demo = { serviceId: string; service: string } & (
   | {
       kind: 'text'
@@ -71,7 +75,8 @@ export type PageBlocks = {
   /** What their customer would get, for a service on the page. Nothing in it sends or books. */
   tryIt?: (Sourced & Demo)[]
   people?: (Sourced & { role: PersonRole; scene: Scene; who: string; stops: string; starts: string })[]
-  leftOut?: (Sourced & { name: string; why: string })[]
+  /** `picture` is missing on pages saved before there were any. */
+  leftOut?: (Sourced & { name: string; why: string; picture?: LeftOutPicture })[]
   /** One example of such work and who it belongs to (`withProof`). */
   proof?: Sourced & Example
   /** The agency's own answers from its settings, word for word (`withKeeps`). */
@@ -88,7 +93,7 @@ export type ProposedBlocks = {
   comparisons: { id: string; share: number; quote: string }[]
   demos: { service: string; kind: DemoKind; words: string; replies: string[] | null; answer: string | null }[]
   people: { role: PersonRole; scene: Scene; who: string; quote: string; stops: string; starts: string }[]
-  leftOut: { name: string; why: string; putsOff: number | null; quote: string | null }[]
+  leftOut: { name: string; why: string; picture: LeftOutPicture; putsOff: number | null; quote: string | null }[]
   questions: { question: string; answer: string | null; quote: string | null; open: number | null }[]
   steps: { next: number; title: string; detail: string }[]
 }
@@ -303,7 +308,7 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
     const puts = x.putsOff === null ? undefined : e.putsOff[x.putsOff]
     const from = said(x.quote) ?? (puts ? `What puts owners in this industry off: ${puts}` : null)
     const [name, why] = [text(x.name, 60), text(x.why, 240)]
-    return from && name && why && !onPage.has(name.toLowerCase()) ? [{ name, why, source: from }] : []
+    return from && name && why && !onPage.has(name.toLowerCase()) ? [{ name, why, picture: x.picture, source: from }] : []
   })
   if (leftOut.length) out.leftOut = leftOut.slice(0, 3)
 

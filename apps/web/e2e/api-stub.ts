@@ -292,8 +292,8 @@ function draftPage(): FollowUpPage {
         { role: "crew", scene: "gaps", who: "Both Crews", stops: "Standing by when a job falls through", starts: "Knowing the night before that the day is full", source: "Call 15:20" },
       ],
       leftOut: [
-        { name: "More Ads", why: "More calls do not help until the ones you already get are answered.", source: "What puts owners in this industry off: Paying for leads" },
-        { name: "A New Phone System", why: "Yours works. The gap is what happens after the ring.", source: "Call 18:00" },
+        { name: "More Ads", picture: "ads", why: "More calls do not help until the ones you already get are answered.", source: "What puts owners in this industry off: Paying for leads" },
+        { name: "A New Phone System", picture: "phone", why: "Yours works. The gap is what happens after the ring.", source: "Call 18:00" },
       ],
       questions: [
         { question: "Will it text people twice?", answer: "No. One text for each missed call, and they can stop them with one word.", source: "Call 21:40" },
