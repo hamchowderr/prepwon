@@ -59,7 +59,7 @@ export type IndustryTalk = {
 }
 
 /** An industry's talk, with the kind of business this one is (a variant id), or the question that finds it, and the published numbers it can be held beside. */
-export type IndustryMatch = { talk: IndustryTalk; kind: string | null; mix: string | null; comparisons: Comparison[] }
+export type IndustryMatch = { /** The playbook it was matched to, by id. */ id: string; talk: IndustryTalk; kind: string | null; mix: string | null; comparisons: Comparison[] }
 
 /**
  * The talk for a researched industry, or null when the library has none. It reads
@@ -71,7 +71,7 @@ export function matchIndustry(industry: string | null, siteText = ''): IndustryM
   if (!talk) return null
   const variants = template.variants ?? []
   const kind = pickVariant(variants, industry, siteText)
-  return { talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants), comparisons: comparisonsFor(template.id, kind?.id ?? null) }
+  return { id: template.id, talk, kind: kind?.id ?? null, mix: kind ? null : mixQuestion(variants), comparisons: comparisonsFor(template.id, kind?.id ?? null) }
 }
 
 /** What a saved report's business can be compared on. Its kind is the one the report found, so no site text is needed. */
@@ -93,7 +93,7 @@ export const MAX_QUESTIONS = 5
  * then whether staff or capacity is the limit, then the problems the research
  * found evidence for (this business's own first), then the usual ones for its kind and its industry.
  */
-export function pickQuestions({ talk, kind, mix }: Omit<IndustryMatch, 'comparisons'>, found: Problem[]): ReportQuestion[] {
+export function pickQuestions({ talk, kind, mix }: Omit<IndustryMatch, 'comparisons' | 'id'>, found: Problem[]): ReportQuestion[] {
   const evidence = [...found.filter((p) => p.basis === 'business'), ...found.filter((p) => p.basis !== 'business')]
   const asked = new Set(evidence.map((p) => p.usual))
   const left = talk.problems.filter((p) => !asked.has(p.id) && !(kind !== null && p.except?.includes(kind)))

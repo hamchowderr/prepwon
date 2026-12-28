@@ -160,9 +160,9 @@ describe('the report uses the org library', () => {
     await t.call(t.owner, 'POST', 'services', { templateId: 'reactivation', price: 500 });
 
     const first = await report();
-    const roofing = PLAYBOOK_TEMPLATES.find((p) => p.id === 'roofing')!.values as Values;
-    expect(first.focus).toMatchObject({ lever: 'conv', playbook: 'Roofing', gain: Math.round(liftGain(roofing, 'conv')) });
-    // Only fixes for the focus lever, cheapest first.
+    // No problem was found, so it starts where the industry is usually weakest.
+    expect(first.focus).toEqual({ lever: 'conv', stage: 'reached', name: 'Getting Back To Enquiries', from: 'usual', playbook: 'Roofing' });
+    // Only fixes that work there, cheapest first.
     expect(first.fixes.map((f) => [f.name, f.price])).toEqual([
       ['Quote Follow-Up', 900],
       ['Speed to Lead', 2000],
@@ -184,28 +184,25 @@ describe('the report uses the org library', () => {
     expect(added.variants).toEqual(cleaning.variants);
 
     const commercial = await report('commercial cleaning', '');
-    expect(commercial).toMatchObject({ variant: 'Commercial Cleaning', askFirst: null, focus: { playbook: cleaning.name, gain: null } });
+    expect(commercial).toMatchObject({ variant: 'Commercial Cleaning', askFirst: null, focus: { playbook: cleaning.name, stage: 'reached' } });
     const values = cleaning.variants!.find((v) => v.name === 'Commercial Cleaning')!.values;
+    const row = (r: Awaited<ReturnType<typeof report>>, key: string) => r.worksheet!.rows.find((x) => x.key === key)!;
+    expect(row(commercial, 'sale').usual).toEqual({ low: values.sale, high: values.sale, basis: 'library', sources: [{ label: 'getjobber.com', url: expect.stringMatching(/^https:/) }] });
     // An unpublished number is a null to ask for, never a made-up one.
-    expect(commercial.numbersToAsk.slice(0, 5).map((n) => n.usual)).toEqual([values.leads, values.conv, values.tx, values.sale, values.margin]);
-    expect(commercial.numbersToAsk.some((n) => n.usual === null)).toBe(true);
-    // Each published number names its page; one with no page names none.
-    const { sources } = cleaning.variants!.find((v) => v.name === 'Commercial Cleaning')!;
-    expect(commercial.numbersToAsk.slice(0, 5).map((n) => n.usualSource ?? null)).toEqual([sources.leads, sources.conv, sources.tx, sources.sale, sources.margin]);
-    expect(commercial.numbersToAsk.some((n) => n.usualSource)).toBe(true);
-    expect(commercial.focus!.lever).toBe('conv');
+    expect(row(commercial, 'leads').usual).toBeNull();
+    expect(commercial.worksheet).toMatchObject({ enquiryValue: null, customerValue: { low: 18300, firstYear: true } });
 
     const unclear = await report('cleaning service', 'We clean. Call us.');
     expect(unclear).toMatchObject({
       variant: null,
       askFirst: 'How does your work split between home cleaning and commercial cleaning?',
-      // No page gives a cleaning margin before overhead, so there is no estimate to show.
-      focus: { lever: 'conv', gain: null },
     });
     await t.call(t.owner, 'PATCH', 'playbooks', { numbers: { margin: 0.5 } }, added.id);
-    expect((await report('cleaning service', '')).focus!.gain).toBe(Math.round(liftGain({ ...cleaning.values, margin: 0.5 }, 'conv')));
-    expect(unclear.numbersToAsk.find((n) => n.lever === 'margin')).toMatchObject({ name: 'Kept From Each Sale Before Overhead', question: expect.stringContaining('labor and materials') });
-    expect(unclear.numbersToAsk[0]).not.toHaveProperty('usual');
+    // The number the org set is its own; the rest stay the industry's.
+    const edited = await report('cleaning service', '');
+    expect(row(edited, 'margin').usual).toMatchObject({ low: 0.5, basis: 'playbook' });
+    expect(row(edited, 'sale').usual).toMatchObject({ basis: 'library' });
+    expect(row(unclear, 'margin')).toMatchObject({ usual: null, question: expect.stringContaining('labor and materials') });
 
     await t.call(t.owner, 'POST', 'playbooks', { templateId: 'detailing' });
     expect((await report('car detailing', 'Ceramic coating. Paint protection film. Window tint. Ceramic coating packages.')).variant).toBe('Coating And Film');
