@@ -58,7 +58,8 @@ export function withoutAnswered(report: Report, last: Pick<LastCall, 'numbers' |
     askFirst: report.askFirst && done.has(report.askFirst) ? null : report.askFirst,
     ...(report.openQuestions && { openQuestions: report.openQuestions.filter((q) => !done.has(q.question)) }),
     problems: (report.problems ?? []).filter((p) => !done.has(p.ask)),
-    numbersToAsk: (report.numbersToAsk ?? []).filter((n) => !known.has(n.lever) && !done.has(n.question)),
+    ...(report.worksheet && { worksheet: { ...report.worksheet, rows: report.worksheet.rows.filter((n) => !known.has(n.key) && !done.has(n.question)) } }),
+    ...(report.numbersToAsk && { numbersToAsk: report.numbersToAsk.filter((n) => !known.has(n.lever) && !done.has(n.question)) }),
   }
 }
 

@@ -185,9 +185,9 @@ export function auditEvidence(report: Report | null, call: CallState | null): Au
   const playbook = matchPlaybook(report?.industry ?? null, PLAYBOOK_TEMPLATES)
   const usual = (key: 'conv' | 'sale'): UsualNumber | null => {
     // The kind of business the report found has its own numbers; the industry's are for when it found none.
-    const asked = report?.variant ? report.numbersToAsk?.find((n) => n.lever === key) : null
-    const value = report?.variant ? asked?.usual : playbook?.values[key]
-    const source = report?.variant ? asked?.usualSource : playbook?.sources[key]
+    const kind = report?.variant ? playbook?.variants?.find((v) => v.name === report.variant) : playbook
+    const value = kind?.values[key]
+    const source = kind?.sources[key]
     return positive(value) && source ? { value, source } : null
   }
   const gap = call?.gap

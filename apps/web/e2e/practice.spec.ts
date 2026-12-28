@@ -140,7 +140,7 @@ test("a report lists its practice calls, and a review shows what was found and m
   await page.keyboard.press("Escape");
   // The missed question and the missed numbers carry the mark too, with the missed number moved above the one that was found.
   await expect(page.getByRole("region", { name: "Questions To Ask" }).getByText("Missed In Practice")).toHaveCount(1);
-  const toAsk = page.getByRole("region", { name: "Numbers To Ask For" }).getByRole("listitem");
+  const toAsk = page.getByRole("region", { name: "Numbers To Confirm" }).getByRole("listitem");
   await expect(toAsk.filter({ hasText: "Missed" })).toHaveCount(1);
   await expect(toAsk.first()).toContainText("Average SaleMissed");
   await expect(toAsk.nth(1)).toContainText("Leads");
