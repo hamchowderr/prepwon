@@ -274,6 +274,48 @@ test("with two ways to start, the prospect picks one and pays only for that", as
   await expect(page.getByLabel("After The Call").getByText("Full Plan")).toBeVisible();
 });
 
+test("the agency answers what clients keep once, and the page shows it word for word", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Keeps Agency ${Date.now()}`;
+  await signUp(page, `keeps-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/settings?tab=page`);
+  await page.getByRole("button", { name: "What The Client Keeps: 0 Of 4" }).click();
+  await page.getByLabel("Whose Name Are The Accounts In?").fill("Yours, from day one.\nWe are guests in them.");
+  await page.getByLabel("How Do You Cancel?").fill("Write to us. 30 days, no fee.");
+  await page.getByLabel("Who Covers When We Are Away?").fill("Our partner agency answers within the hour.");
+  await shot(page, "keeps-settings");
+  await page.getByRole("button", { name: "Save The Answers" }).click();
+  await expect(page.getByRole("button", { name: "What The Client Keeps: 3 Of 4" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+  await shot(page, "keeps-tab");
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await shot(page, "keeps-tab-360");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+  const p = await visit(browser, link, 1280);
+  await expect(p.getByRole("heading", { name: "What You Keep" })).toBeVisible();
+  await expect(p.getByRole("definition").first()).toHaveText("Yours, from day one.\nWe are guests in them.", { useInnerText: true });
+  await expect(p.getByText("How Do You Get Your Data Out?")).toHaveCount(0);
+  await shot(p, "keeps-1280");
+
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
+  await page.getByRole("switch", { name: "What The Client Keeps" }).click();
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("button", { name: "Update The Page" })).toHaveCount(0);
+  await p.reload();
+  await expect(p.getByRole("heading", { name: "What You Keep" })).toHaveCount(0);
+  await p.context().close();
+});
+
 test("a trial shows its length and terms, charges its own price, and can be taken off the page", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const company = `Trial Agency ${Date.now()}`;

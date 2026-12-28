@@ -23,11 +23,11 @@ const FIGURES = 48;
 /**
  * The page a prospect gets after the call, in the order an owner thinks: what
  * they want, what is in the way, how they compare, what a customer would get, what changes, what was left
- * out, the price, their questions and what happens after yes. A part the call
+ * out, the price, what they keep, their questions and what happens after yes. A part the call
  * gave nothing for is not there.
  */
 export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
-  const { goal, capacity = null, leak, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, compare, tryIt, people, leftOut, keeps, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
@@ -199,6 +199,20 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
               <p className="mt-4 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("plan")}</p>
             </>
           )}
+        </Band>
+      )}
+
+      {keeps && keeps.length > 0 && (
+        <Band className={chooseTint ? "" : tint}>
+          <H>What You Keep</H>
+          <dl className={`mt-6 mb-0 grid gap-x-12 gap-y-6 ${keeps.length > 1 ? "md:grid-cols-2" : "max-w-xl"}`}>
+            {keeps.map((k) => (
+              <div key={k.question} className="min-w-0">
+                <dt className="text-xl font-bold">{k.question}</dt>
+                <dd className="mt-1 mb-0 ml-0 break-words whitespace-pre-line text-muted-foreground">{k.answer}</dd>
+              </div>
+            ))}
+          </dl>
         </Band>
       )}
 

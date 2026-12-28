@@ -9,6 +9,7 @@ import {
   type FollowUpPage,
   forProspect,
   keepLines,
+  withKeeps,
   ownerTurns,
   ownerTurnsFrom,
   type ProposedBlocks,
@@ -192,5 +193,25 @@ describe('the page', () => {
     expect(reportComparisons({ industry: 'HVAC', variant: 'New System Installs' }).map((c) => c.id)).toEqual(['calls-booked', 'installs-closed'])
     expect(reportComparisons({ industry: 'HVAC', variant: null }).map((c) => c.id)).toEqual(['calls-booked'])
     expect(reportComparisons({ industry: null })).toEqual([])
+  })
+})
+
+describe('withKeeps', () => {
+  it("shows the agency's answers word for word, in one order, and leaves out what it did not answer", () => {
+    const answers = { cancel: 'Any time.\nIt costs $0, no notice.', accounts: '  Yours.' }
+    const blocks = withKeeps({ goal: { quote: 'Full crews', source: 's' } }, answers)
+    expect(forProspect(blocks)).toEqual({
+      goal: { quote: 'Full crews' },
+      keeps: [
+        { question: 'Whose Name Are The Accounts In?', answer: '  Yours.' },
+        { question: 'How Do You Cancel?', answer: 'Any time.\nIt costs $0, no notice.' },
+      ],
+    })
+    expect(forProspect(blocks, ['keeps'])).not.toHaveProperty('keeps')
+    expect(blockSources(blocks).find((b) => b.key === 'keeps')).toMatchObject({ name: 'What The Client Keeps' })
+  })
+
+  it('has no such part without an answer, even where an old one was', () => {
+    expect(withKeeps(withKeeps({}, { data: 'As a file' }), {})).toEqual({})
   })
 })

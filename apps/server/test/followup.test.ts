@@ -201,6 +201,38 @@ describe('follow-up pages', () => {
     }
   });
 
+  it("shows the agency's own answers on what the client keeps, until the rep takes them off or the prospect accepts", async () => {
+    const { server, org, db, rep_, rep, page, accept } = await setup();
+    const owner = await signIn(server, 'pat@acme-automation.test', 'Pat');
+    await server.control.addMember(org.id, owner.userId, 'owner');
+    const keeps = async (method: string, body?: unknown, who = owner) => {
+      const r = await server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${org.id}/company/keeps`, { method, headers: { cookie: who.cookie }, body: body === undefined ? undefined : JSON.stringify(body) }), org.id, 'keeps');
+      return { status: r.status, body: (await r.json()) as any };
+    };
+    const seen = async () => ((await (await page()).json()) as any).page.blocks.keeps;
+    const all = { accounts: '', data: '', cancel: '', cover: '' };
+    expect((await keeps('GET')).body).toEqual({ answers: {} });
+    expect((await keeps('PUT', { answers: { ...all, data: 'Ask' } }, rep)).status).toBe(403);
+    expect((await keeps('PUT', { answers: { ...all, data: 'x'.repeat(601) } })).status).toBe(400);
+
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect(await seen()).toBeUndefined();
+    expect((await keeps('PUT', { answers: { ...all, cancel: ' Any day.\nYou owe us $0. ' } })).body).toEqual({ answers: { cancel: 'Any day.\nYou owe us $0.' } });
+    expect((await keeps('GET', undefined, rep)).body).toEqual({ answers: { cancel: 'Any day.\nYou owe us $0.' } });
+    expect(await seen()).toEqual([{ question: 'How Do You Cancel?', answer: 'Any day.\nYou owe us $0.' }]);
+    expect(((await (await rep_('GET')).json()) as any).sources.map((s: any) => s.key)).toContain('keeps');
+
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'] };
+    await rep_('PUT', '', { ...edit, hidden: ['keeps'] });
+    expect(await seen()).toBeUndefined();
+    await rep_('PUT', '', { ...edit, hidden: [] });
+    await accept('Dana Owner');
+    await keeps('PUT', { answers: { ...all, cancel: 'A year of notice' } });
+    expect(await seen()).toEqual([{ question: 'How Do You Cancel?', answer: 'Any day.\nYou owe us $0.' }]);
+    expect(await db.execute('SELECT answers FROM client_keeps')).toMatchObject({ rows: [{ answers: '{"cancel":"A year of notice"}' }] });
+  });
+
   it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {
     const t = await setup();
     await t.db.execute({ sql: "UPDATE services SET trial = ? WHERE id IN ('sv1', 'sv3')", args: [JSON.stringify(TRIAL)] });

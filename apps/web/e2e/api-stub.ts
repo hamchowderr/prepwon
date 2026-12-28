@@ -36,6 +36,9 @@ import {
   type SectionKind,
   type Values,
   withDemosOf,
+  type KeepAnswers,
+  servicesOn,
+  withKeeps,
 } from "@prepwon/domain";
 
 /**
@@ -280,13 +283,19 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     const { once, monthly } = chargeOf(f.page);
     f.pay = { url: `https://buy.stripe.example/${once}-${monthly}`, source: "stripe", linkId: "plink", amount: once, monthly: monthly || null };
   };
+  /** A page with the agency's answers as they are now, until it is accepted. */
+  const followUpOf = (key: string) => {
+    const f = followUps.get(key);
+    if (f?.page.blocks && !f.acceptedAt) f.page = { ...f.page, blocks: withKeeps(f.page.blocks, keeps.get(key.split("/")[0]!) ?? {}) };
+    return f;
+  };
   const forRep = (org: string, bookingId: string) => {
-    const f = followUps.get(`${org}/${bookingId}`);
+    const f = followUpOf(`${org}/${bookingId}`);
     return {
       followUp: f ? { bookingId, publishedAt: null, ...f } : null,
       url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       stripe: payments(org) ? "connected" : "not-connected",
-      sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [],
+      sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, servicesOn(f.page))) : [],
     };
   };
 
@@ -330,6 +339,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
 
   const looks = new Map<string, PageLook>();
   const fees = new Map<string, AuditFee | null>();
+  const keeps = new Map<string, KeepAnswers>();
   const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
   const auditNow = (key: string) => {
     const a = audits.get(key)!;
@@ -746,6 +756,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (req.method === "PUT") fees.set(fee[1]!, (JSON.parse(body) as { fee: AuditFee | null }).fee);
       return send(200, { fee: fees.get(fee[1]!) ?? null });
     }
+    const kept = url.pathname.match(/^\/orgs\/([^/]+)\/company\/keeps$/);
+    if (kept) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") keeps.set(kept[1]!, (JSON.parse(body) as { answers: KeepAnswers }).answers);
+      return send(200, { answers: keeps.get(kept[1]!) ?? {} });
+    }
     const au = url.pathname.match(/^\/orgs\/([^/]+)\/audits\/([^/]+)(?:\/(make|publish))?$/);
     if (au) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -771,7 +787,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     }
     const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
     if (pub) {
-      const f = followUps.get(pub[1]!);
+      const f = followUpOf(pub[1]!);
       if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f) return send(404, { error: "not_found" });
       if (f.status !== "published" && (pub[2] || !/better-auth/.test(req.headers.cookie ?? ""))) return send(404, { error: "not_found" });
       if (pub[2]) {

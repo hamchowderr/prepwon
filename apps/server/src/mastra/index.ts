@@ -60,6 +60,7 @@ import { withModelMeter } from '@prepwon/models';
  * - /orgs/:orgId/audits/:bookingId[/make|/publish]   a booking's lead leak audit (members read and write)
  * - GET  /audit/:orgId/:bookingId   the audit as the owner gets it (signed link)
  * - /orgs/:orgId/company/audit-fee   what the company charges for an audit (owners write)
+ * - /orgs/:orgId/company/keeps   what clients keep, in the company's own words (owners write)
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();

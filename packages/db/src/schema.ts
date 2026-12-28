@@ -530,4 +530,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
     ends_at TEXT NOT NULL,
     PRIMARY KEY (booking_id, service_id)
   )`,
+  // What the company tells every client about accounts, data, cancelling and cover, as JSON in its own words.
+  `CREATE TABLE client_keeps (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    answers TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

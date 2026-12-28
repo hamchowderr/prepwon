@@ -2,6 +2,7 @@ import { type AuditFinding, type AuditPage, NO_AUDIT_INPUTS } from "@prepwon/dom
 import { describe, expect, it } from "vitest";
 import { evenRows, fixCovers, fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
 import { loadAuditFee, saveAuditFee } from "@/lib/server/audit-fee";
+import { loadKeeps, saveKeeps } from "@/lib/server/keeps";
 
 const form = toAuditForm(NO_AUDIT_INPUTS);
 const env = { PREPWON_API_URL: "http://api.test" };
@@ -56,5 +57,14 @@ describe("the audit fee", () => {
     expect(await saveAuditFee("o1", "c", { amount: 500, days: 30 }, env, answer(200, { fee: { amount: 500, days: 30 } }))).toEqual({ ok: true, fee: { amount: 500, days: 30 } });
     expect(await saveAuditFee("o1", "c", null, env, answer(400, { message: "fee.days: Give whole days" }))).toEqual({ ok: false, error: "Give whole days" });
     expect(calls[2]).toEqual(["http://api.test/orgs/o1/company/audit-fee", "PUT", '{"fee":{"amount":500,"days":30}}']);
+  });
+
+  it("reads and saves what clients keep, and passes the server's words on", async () => {
+    const none = { accounts: "", data: "", cancel: "", cover: "" };
+    expect(await loadKeeps("o1", "c", {})).toBeNull();
+    expect(await loadKeeps("o1", "c", env, answer(200, { answers: { data: "Ask us" } }))).toEqual({ data: "Ask us" });
+    expect(await loadKeeps("o1", "c", env, answer(500, {}))).toBeNull();
+    expect(await saveKeeps("o1", "c", { ...none, data: "Ask us" }, env, answer(200, { answers: { data: "Ask us" } }))).toEqual({ ok: true, answers: { data: "Ask us" } });
+    expect(await saveKeeps("o1", "c", none, env, answer(400, { message: "answers.data: Keep each answer under 600 characters" }))).toEqual({ ok: false, error: "Keep each answer under 600 characters" });
   });
 });
