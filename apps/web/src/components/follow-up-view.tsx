@@ -1,4 +1,4 @@
-import { amountsText } from "@prepwon/domain";
+import { amountsText, runningText } from "@prepwon/domain";
 import type { ProspectPage } from "@/lib/follow-up";
 
 /** A follow-up page saved before pages had parts (`page.blocks`): its words and its prices. */
@@ -26,7 +26,10 @@ export function FollowUpView({ page, children }: { page: ProspectPage; children?
           <ul className="m-0 mt-2 list-none p-0">
             {page.lines.map((l) => (
               <li key={l.serviceId} className="flex items-baseline justify-between gap-4 border-t border-pw-line py-2.5 first:border-t-0">
-                <span className="min-w-0 text-[0.9375rem] text-pw-ink">{l.name}</span>
+                <span className="min-w-0 text-[0.9375rem] text-pw-ink">
+                  {l.name}
+                  {runningText(l) && <span className="block text-sm text-pw-ink2">{runningText(l)}</span>}
+                </span>
                 <span className="flex-none text-[0.9375rem] text-pw-ink2 tabular-nums">{amountsText(l, "Price On Request")}</span>
               </li>
             ))}
