@@ -1,0 +1,13 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Later email. Rep:",
+        "systemMessage": "You write a short email a rep at an automation agency sends"
+      },
+      "response": {
+        "content": "{\"subject\": \"The calls on Fridays\", \"body\": \"Hi Dana,\\n\\nYou said the phone rings out on Fridays while the whole crew is on a roof, and nobody calls those people back.\\n\\nWho picks up on Fridays now?\\n\\nSam\"}"
+      }
+    }
+  ]
+}

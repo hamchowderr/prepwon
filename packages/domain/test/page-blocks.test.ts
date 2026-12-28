@@ -14,6 +14,7 @@ import {
   ownerTurnsFrom,
   type ProposedBlocks,
   reportComparisons,
+  type SaidFunnel,
   sharesIn,
   weekItAddsUp,
   withDemosOf,
@@ -29,6 +30,7 @@ const evidence = (over: Partial<BlockEvidence> = {}): BlockEvidence => ({
     { text: 'My front desk spends the day on phone tag. No robots on my phones.', at: 900 },
   ],
   capacity: { sums: capacitySums({ room: 80, empty: 14 }, unit)!, worth: 210, unit, quote: 'Fourteen, maybe, out of eighty', at: 588 },
+  waiting: null,
   comparisons: comparisonsFor('dental', null),
   putsOff: ['Being sold to'],
   openQuestions: ['Does online booking work with their system?'],
@@ -165,6 +167,60 @@ describe("the owner's turns", () => {
     expect(ownerTurnsFrom(t, 'Dana Owner')).toEqual([{ text: 'We miss half.', at: null }, { text: 'Yes: half.', at: null }])
     expect(ownerTurnsFrom(t, 'Priya')).toEqual([])
     expect(ownerTurnsFrom(t, '')).toEqual([])
+  })
+})
+
+describe('what waiting costs', () => {
+  const said = (value: number, quote: string, at = 60) => ({ value, quote, at })
+  const words = 'Ten calls a day, five days a week. We get back to 60%, and one in four of those buys. A roof is about twelve grand.'
+  const funnel = {
+    enquiries: { ...said(10, 'Ten calls a day'), per: 'day' as const },
+    workdays: said(5, 'five days a week'),
+    reached: said(0.6, 'We get back to 60%'),
+    closed: said(0.25, 'one in four of those buys'),
+  }
+  const sale = said(12000, 'A roof is about twelve grand')
+  const waiting = (w: SaidFunnel, s = sale, owner = words) =>
+    checkBlocks(nothing, evidence({ capacity: null, owner: [{ text: owner, at: 60 }], waiting: { funnel: w, sale: s } })).waiting
+
+  it('multiplies the owner’s numbers and nothing else', () => {
+    // 10 × 40% × 25% × $12,000 = $12,000 a day.
+    const w = waiting(funnel)!
+    expect(w).toMatchObject({ stage: 'reached', enquiries: 10, per: 'day', before: [], after: [{ stage: 'closed', share: 0.25 }], sale: 12000, days: 5 })
+    expect(w.lost).toBeCloseTo(0.4)
+    expect(w.amount.day).toBeCloseTo(12000)
+    expect(w.amount.week).toBeCloseTo(60000)
+    expect(w.amount.month).toBeCloseTo(260000)
+    expect(w.source).toBe('Call 01:00: “Ten calls a day”. Call 01:00: “five days a week”. Call 01:00: “We get back to 60%”. Call 01:00: “one in four of those buys”. Call 01:00: “A roof is about twelve grand”')
+  })
+
+  it('is left out when any number is missing or is not the one in its quote', () => {
+    for (const key of ['enquiries', 'workdays', 'reached', 'closed'] as const) expect(waiting({ ...funnel, [key]: undefined }), key).toBeUndefined()
+    expect(waiting({ ...funnel, enquiries: { ...funnel.enquiries, value: 12 } })).toBeUndefined()
+    expect(waiting({ ...funnel, closed: said(0.3, 'one in four of those buys') })).toBeUndefined()
+    expect(waiting(funnel, said(15000, 'A roof is about twelve grand'))).toBeUndefined()
+    expect(waiting(funnel, sale, 'Ten calls a day.')).toBeUndefined()
+    // Nobody is lost before the sale.
+    expect(waiting({ ...funnel, reached: said(1, 'We get back to everyone') })).toBeUndefined()
+  })
+
+  it('gives no day until they say how many days they are open', () => {
+    const monthly = { ...funnel, enquiries: { ...said(50, 'fifty calls a month'), per: 'month' as const }, workdays: undefined }
+    // 50 × 40% × 25% × $12,000 = $60,000 a month.
+    expect(waiting(monthly)!.amount).toEqual({ day: null, week: expect.closeTo(13846.15, 1), month: expect.closeTo(60000) })
+    expect(waiting({ ...funnel, workdays: said(6, 'Monday to Saturday') })!.days).toBe(6)
+  })
+
+  it('says when a number is from an earlier call', () => {
+    expect(waiting({ ...funnel, reached: said(0.6, 'we answer six in ten', 0) })!.source).toContain('An earlier call: “we answer six in ten”')
+  })
+
+  it('reads prices said in thousands', () => {
+    const at = (value: number, quote: string) => waiting(funnel, said(value, quote), quote)?.sale
+    expect(at(4500, 'four thousand five hundred')).toBe(4500)
+    expect(at(12000, '$12k')).toBe(12000)
+    expect(at(1200, 'twelve hundred')).toBe(1200)
+    expect(at(8000, '$8,000 a job')).toBe(8000)
   })
 })
 

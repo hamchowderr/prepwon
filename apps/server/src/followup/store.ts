@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client';
-import { orgLibrary } from '@prepwon/db';
+import { liveCallOf, orgLibrary } from '@prepwon/db';
 import { type CallState, demoFor, type FollowUpPage, agreedPage, withKeeps, type OptionKey, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
@@ -137,15 +137,14 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
     async input(bookingId: string): Promise<FollowUpInput | null> {
       const b = (
         await db.execute({
-          sql: `SELECT b.payload, b.prospect_email, r.content AS report, c.id AS call_id
-                FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id WHERE b.id = ?`,
+          sql: `SELECT b.payload, b.prospect_email, r.content AS report
+                FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?`,
           args: [bookingId],
         })
       ).rows[0];
       if (!b) return null;
       const report = parse<Report>(b.report);
       const payload = parse<{ prospectName?: string }>(b.payload) ?? {};
-      const live = b.call_id ? (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [String(b.call_id)] })).rows[0] : undefined;
       const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
       const approved = parse<{ summary?: string }>(profile?.approved);
       const services = (await orgLibrary(db).services()).map((s) => ({ ...s, demo: demoFor(s.templateId) }));
@@ -157,7 +156,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         company: { name: '', summary: approved?.summary ?? null },
         prospect: { name: prospectName, company: report?.company.name || prospectName },
         report,
-        call: parse<CallState>(live?.state),
+        call: await liveCallOf(db, bookingId),
         services,
         notes: parse<CallNotes>(recorded?.notes),
         transcript: str(recorded?.transcript),
@@ -187,12 +186,9 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
 
     /** The call and the rep's recorded outcome, for the follow-up email. */
     async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null; decider: string | null }> {
-      const call = (
-        await db.execute({ sql: 'SELECT l.state FROM calls c JOIN live_calls l ON l.id = c.id WHERE c.booking_id = ?', args: [bookingId] })
-      ).rows[0];
       const deal = (await db.execute({ sql: 'SELECT stage, next_step, next_at FROM deals WHERE booking_id = ?', args: [bookingId] })).rows[0];
       const noted = (await db.execute({ sql: "SELECT notes FROM call_notes WHERE booking_id = ? ORDER BY updated_at DESC LIMIT 1", args: [bookingId] })).rows[0];
-      const heard = parse<CallState>(call?.state);
+      const heard = await liveCallOf(db, bookingId);
       return {
         call: heard,
         decider: parse<{ decider?: string | null }>(noted?.notes)?.decider ?? heard?.decider?.role ?? null,
