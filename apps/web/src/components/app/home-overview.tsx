@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, CircleCheck, ClipboardCheck, FileText, Handshake, SquareLibrary, Trophy } from "lucide-react";
+import { CalendarDays, CalendarPlus, CircleCheck, ClipboardCheck, FileText, Handshake, SquareLibrary, Trophy, Users } from "lucide-react";
 import { amountsText } from "@prepwon/domain";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -127,11 +127,14 @@ export function HomeOverviewView({ overview }: { overview: HomeOverview }) {
 export interface FirstStepsDone {
   calendar: boolean;
   services: boolean;
+  /** The signed-in person has contacts on their First Clients list. */
+  people: boolean;
 }
 
 const STEPS: { icon: typeof Trophy; title: string; body: string; href: string; done?: keyof FirstStepsDone }[] = [
   { icon: CalendarPlus, title: "Connect Your Calendar", body: "Sales calls on it get a report and a notetaker.", href: "/app/calendar", done: "calendar" },
   { icon: SquareLibrary, title: "Add Your Services", body: "Reports point to the service that fits, at your price.", href: "/app/playbooks", done: "services" },
+  { icon: Users, title: "Find Your First Client", body: "Messages to people you know, asking who they know.", href: "/app/first-clients", done: "people" },
   { icon: Handshake, title: "See A Sample Report", body: "What a report looks like before your first call.", href: "/app/report" },
 ];
 
@@ -156,7 +159,7 @@ export function HomeFirstSteps({ done }: { done: FirstStepsDone }) {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-none">
-          <ul className="m-0 grid w-full list-none gap-3 p-0 lg:grid-cols-3" aria-label="First Steps">
+          <ul className="m-0 grid w-full list-none gap-3 p-0 sm:grid-cols-2 xl:grid-cols-4" aria-label="First Steps">
             {STEPS.map((s) => (
               <li key={s.title}>
                 <Link href={s.href} className="flex h-full gap-3 rounded-pw-12 border border-pw-line p-4 text-left hover:border-pw-ink3">

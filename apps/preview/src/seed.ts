@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { betaStore, orgLibrary } from '@prepwon/db';
-import { type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { betaStore, contactStore, orgLibrary } from '@prepwon/db';
+import { type Closeness, type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
@@ -78,6 +78,24 @@ const PRACTICE: { industry: PracticeIndustry; hoursAgo: number; mate?: boolean; 
   { industry: 'dental', hoursAgo: 30, mate: true, leaveOut: 4 },
   { industry: 'cleaning', hoursAgo: 54, mate: true },
   { industry: 'salon', hoursAgo: 80, mate: true, leaveOut: 2 },
+];
+
+/** People the example user knows, and how many days ago they wrote, followed up and heard back. */
+const PEOPLE: { name: string; closeness?: Closeness; wrote?: number; followedUp?: number; replied?: number }[] = [
+  { name: 'Nina Castillo', closeness: 'close', wrote: 12 },
+  { name: 'Owen Pratt', closeness: 'know', wrote: 11 },
+  { name: 'Grace Lindqvist', closeness: 'close', wrote: 9, replied: 8 },
+  { name: 'Darnell Hughes', closeness: 'close', wrote: 9, replied: 9 },
+  { name: 'Mei Tanaka', closeness: 'know', wrote: 14, followedUp: 3, replied: 2 },
+  { name: 'Victor Almeida', closeness: 'know', wrote: 15, followedUp: 4 },
+  { name: 'Hannah Boyle', closeness: 'know', wrote: 6 },
+  { name: 'Terrence Cole', closeness: 'while', wrote: 5 },
+  { name: 'Ruth Okafor', closeness: 'while', wrote: 0 },
+  { name: 'Paul Sorensen', closeness: 'close', wrote: 0 },
+  ...['Amara Osei', 'Ben Whitaker', 'Carla Mendes'].map((name) => ({ name, closeness: 'close' as const })),
+  ...['Dev Patel', 'Elena Rossi', 'Frank Dubois', 'Imani Brooks', 'Jonas Weber'].map((name) => ({ name, closeness: 'know' as const })),
+  ...['Kira Novak', 'Luis Herrera', 'Monica Hale', 'Nate Fielding'].map((name) => ({ name, closeness: 'while' as const })),
+  ...['Adele Fontaine', 'Bruce Tillman', 'Chloe Zhang', 'Dominic Ferro', 'Esther Kamau', 'Felix Brandt', 'Gina Moretti', 'Harold Yates', 'Isabel Cruz', 'Jamal Carter', 'Kathleen Doyle'].map((name) => ({ name })),
 ];
 
 /** `hour` o'clock Pacific standard time about `daysAgo` days back, never on a weekend. */
@@ -198,6 +216,22 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       [randomUUID(), c.mate ? mate : me, JSON.stringify(owner), JSON.stringify(said), said.at(-1)!.at + 6, at, at, at, c.result ?? 'ready', review, at],
     );
   }
+
+  for (const { name, closeness, wrote, followedUp, replied } of PEOPLE) {
+    const on = (days = 0) => contactStore(db, me, () => new Date(Date.now() - days * DAY));
+    const email = `${name.toLowerCase().replace(' ', '.')}@contacts.example`;
+    await on(20).add([{ name, emails: [email], phones: [], link: null }], closeness ?? null);
+    if (wrote === undefined) continue;
+    const { id } = (await on().list()).find((c) => c.email === email)!;
+    await on(wrote).wrote(id, 'first');
+    if (followedUp !== undefined) await on(followedUp).wrote(id, 'follow');
+    if (replied !== undefined) await on(replied).replied(id);
+  }
+  await contactStore(db, me).saveAbout({
+    what: 'automations that answer new inquiries right away and follow up on every quote',
+    why: 'I kept seeing good local companies lose work because nobody had time to reply.',
+    who: 'home service companies with 5 to 50 people',
+  });
 
   // The example user owns only this company, so signing in always opens it.
   await control.client.execute({ sql: 'DELETE FROM org_members WHERE user_id IN (?, ?)', args: [me, mate] });

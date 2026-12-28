@@ -39,12 +39,15 @@ const errorText = "m-0 text-[14px] font-semibold text-[#f2b89a]";
 export function SignInForm({
   initialEmail,
   website,
+  next = "",
   autoJoin = false,
   referral = "",
   answers = {},
 }: {
   initialEmail: string;
   website: string;
+  /** The app page to open after sign-in. */
+  next?: string;
   autoJoin?: boolean;
   /** A friend's share code from their link. */
   referral?: string;
@@ -101,7 +104,7 @@ export function SignInForm({
     }
     // Before setup makes their company: after that they no longer count as new.
     await creditFriend(referral);
-    router.replace(afterSignInPath(website));
+    router.replace(afterSignInPath(website, next));
     router.refresh();
   }
 
