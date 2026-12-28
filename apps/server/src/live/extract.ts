@@ -18,9 +18,9 @@ export const extractionSchema = z.object({
         value: z
           .number()
           .describe(
-            'Normalized: leads = the count they said, for the period in per, conv = 0-1 share of ALL enquiries that become customers, margin = 0-1 share of a sale left after the labor and materials for that job, tx purchases per customer per year, sale in dollars, existing = customers they have today, stay = 0-1 share of customers still there a year later, leaveMonthly = 0-1 share of customers who leave each MONTH, room = how much work they can take when full, empty = how much of that room sits empty now, worth = dollars one of those brings in. Count room and empty in the unit you are given, for a WEEK unless it says at one time. workdays = days a week they are open, reached = 0-1 share of enquiries they answer or get back to, booked = 0-1 share of those who book, showed = 0-1 share of those who turn up, closed = 0-1 share of the people they talk to or quote who buy, contacts = people in their list or database, urgency = how urgent fixing it is to them, 0 to 10',
+            'Normalized: leads = the count they said, for the period in per, conv = 0-1 share of ALL enquiries that become customers, margin = 0-1 share of a sale left after the labor and materials for that job, tx purchases per customer per year, sale in dollars, existing = customers they have today, stay = 0-1 share of customers still there a year later, leaveMonthly = 0-1 share of customers who leave each MONTH, room = how much work they can take when full, empty = how much of that room sits empty now, worth = dollars one of those brings in. Count room and empty in the unit you are given, for a WEEK unless it says at one time. workdays = days a week they are open, reached = 0-1 share of enquiries they answer or get back to, booked = 0-1 share of those who book, showed = 0-1 share of those who turn up, closed = 0-1 share of the people they talk to or quote who buy, contacts = people in their list or database, urgency = how urgent fixing it is to them, 0 to 10. For work done by hand: people = how many do it, hours = hours a WEEK each of them spends, teamHours = hours a WEEK all together when they give one figure for everyone, hourly = dollars an hour costs, rework = hours a WEEK spent putting mistakes right, tools = dollars paid for tools that work needs, for the period in per',
           ),
-        per: z.enum(SAID_PERIODS).nullable().describe('For leads: the period the count is for, as they said it. Null for every other number'),
+        per: z.enum(SAID_PERIODS).nullable().describe('For leads and tools: the period the figure is for, as they said it. Null for every other number'),
         quote: z.string().describe("The prospect's own words, short"),
       }),
     )
@@ -76,6 +76,8 @@ Rules:
   "we close about one in five" = closed 0.2; "2,000 people in our system" = contacts 2000; "it's an eight" when asked how urgent = urgency 8.
   closed is out of the people they talk to or quote; conv is out of every enquiry. When it is not clear which they mean, leave it out and ask.
   The quote for each of these, and for leads, must be the prospect's exact words, copied from the transcript.
+- Work done by hand is priced from its parts: "two people spend about ten hours a week each retyping quotes, at about $30 an hour" =
+  people 2, hours 10, hourly 30. Never multiply or add them yourself. Their quotes must be the prospect's exact words too.
 - A share said per month goes in leaveMonthly as said. Never turn it into a yearly share yourself.
 - Never invent a number. If unsure, leave it out.
 - A pushback is the prospect holding back from buying or from a next step. Its kinds:
@@ -87,6 +89,8 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
   In Find The Gap, follow an enquiry: ask for the first thing in "Still to ask" below, one at a time, in that order, in words that fit
   the business. Owners think by the day or the week, so let them pick the period. Say their own number back before the next question.
+  When they mention work done by hand, ask for its parts one at a time: who does it, how many hours a week each, what an hour costs,
+  the time spent putting mistakes right, and the tools they pay for.
   Then go through the system check, then the rest of the five numbers. Close the gap by asking how urgent fixing it is, out of 10. When customers keep buying (members, patients, tenants, plans, regular visits), also ask
   how many customers they have today and how many stay each year. Skip both when customers buy once.
   When staff or space may be the limit, ask how many they can take when full and how many sit empty.
@@ -104,7 +108,7 @@ export const liveCallAgent = new Agent({
 export function promptFor(s: CallState, to: number): string {
   const known = {
     step: CALL_STEPS[s.step],
-    numbers: Object.fromEntries(Object.entries({ ...s.said, ...s.capacity, ...s.funnel }).map(([k, v]) => [k, v.value])),
+    numbers: Object.fromEntries(Object.entries({ ...s.said, ...s.capacity, ...s.funnel, ...s.work }).map(([k, v]) => [k, v.value])),
     enquiriesPer: s.funnel?.enquiries?.per,
     checks: Object.fromEntries(Object.entries(s.checks ?? {}).map(([k, v]) => [k, v.yes])),
     goal: s.goal,
