@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import type { Client } from '@libsql/client';
 import type { ControlDb } from '@prepwon/db';
-import { AUDIT_PERIODS, auditFindings, auditInputProblem, type AuditPage, auditPage } from '@prepwon/domain';
+import { AUDIT_PERIODS, auditFindings, auditInputProblem, type AuditPage, auditPage, isServiceName, MAX_CONTACT_SERVICES } from '@prepwon/domain';
 import { z } from 'zod';
 
 import { lookStore } from '../company/look.ts';
@@ -32,13 +32,29 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 /** Its own purpose, so a follow-up page's link does not open the audit. */
 export const auditToken = (secret: string, orgId: string, bookingId: string) => createHmac('sha256', secret).update(`audit:${orgId}:${bookingId}`).digest('base64url');
 
-const counted = z.number().int().min(0).max(100_000).nullable();
+const whole = (most: number) => z.number().int().min(0).max(most);
+const counted = whole(100_000).nullable();
+const people = whole(10_000_000);
+const stages = { interested: people, active: people, past: people, unsorted: people };
+/** Counts and service names only: no field here can hold a contact, and a name with an address or a number in it is refused. */
+const contacts = z.strictObject({
+  people,
+  stages: z.strictObject(stages),
+  services: z.array(z.strictObject({ name: z.string().refine(isServiceName, 'A service name cannot hold an email address or a phone number'), ...stages })).max(MAX_CONTACT_SERVICES),
+  oldLeads: people.nullable(),
+  pastQuiet: people.nullable(),
+  conflicts: people.nullable(),
+  loneTags: people.nullable(),
+  duplicates: people.nullable(),
+  emailedNoSignup: people.nullable(),
+});
 
 export const auditEdit = z.strictObject({
   phone: z.strictObject({ from: z.enum(['log', 'test']), agreed: z.boolean(), period: z.enum(AUDIT_PERIODS), total: counted, missed: counted, slow: counted }).nullable(),
   quiet: counted,
   rate: z.number().positive('The share of enquiries must be more than 0').max(1, 'The share of enquiries cannot be more than 100%').nullable(),
   sale: z.number().positive('The average sale must be more than 0').max(100_000_000).nullable(),
+  contacts: contacts.nullable().default(null),
   serviceId: z.string().max(100).nullable(),
   leakId: z.string().max(100).nullable(),
   removed: z.array(z.string().max(100)).max(100),
