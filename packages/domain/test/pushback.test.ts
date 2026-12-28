@@ -3,7 +3,7 @@ import { addPushbacks, applyExtraction, type CallState, type Extraction, type He
 
 const line = (rep: boolean, text: string, at: number): Line => ({ speaker: rep ? 'Sam' : 'Dana', text, at, rep })
 const lines = [line(true, 'It is three thousand to set up.', 10), line(false, 'Okay. Let me think', 14), line(false, 'about it, Sam.', 17), line(true, 'That is too expensive for some.', 20)]
-const heard = (...pushbacks: HeardPushback[]): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks, step: 4, askNext: { question: 'Thursday?', reason: '', alternates: [] } })
+const heard = (...pushbacks: HeardPushback[]): Extraction => ({ numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks, step: 4, askNext: { question: 'Thursday?', reason: '', alternates: [] } })
 const call = (transcript = lines): CallState => ({ ...newCall({ repName: 'Sam', prospect: 'Dana' }), transcript, showMath: true })
 
 describe('a pushback on a live call', () => {

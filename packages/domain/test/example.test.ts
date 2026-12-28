@@ -3,7 +3,7 @@ import { applyExtraction, type CallState, type Extraction, type Line, newCall, p
 
 const line = (rep: boolean, text: string, at: number): Line => ({ speaker: rep ? 'Sam' : 'Dana', text, at, rep })
 const lines = [line(true, 'So people give up on you?', 10), line(false, 'We miss a lot of calls.', 14), line(true, REAL_EXAMPLE.ask, 20), line(false, 'Last Tuesday. A lady rang about a leak, and we called back at six.', 26)]
-const heard = (over: Partial<Extraction>): Extraction => ({ numbers: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 2, askNext: { question: 'Who answers after five?', reason: '', alternates: [] }, ...over })
+const heard = (over: Partial<Extraction>): Extraction => ({ numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 2, askNext: { question: 'Who answers after five?', reason: '', alternates: [] }, ...over })
 const call = (): CallState => ({ ...newCall({ repName: 'Sam', prospect: 'Dana' }), transcript: lines, showMath: true })
 const problem = 'We miss a lot of calls'
 const example = 'A lady rang about a leak, and we called back at six'

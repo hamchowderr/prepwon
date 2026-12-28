@@ -31,3 +31,4 @@ export { answerStore } from './answers.ts';
 export { lastCallFor } from './last-call.ts';
 export { subAccountStore } from './sub-accounts.ts';
 export { fluentCrmStore } from './fluentcrm-connection.ts';
+export { contactStore, foundContacts, MAX_CONTACTS } from './contacts.ts';
