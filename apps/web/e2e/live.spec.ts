@@ -96,11 +96,23 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("$31,200/yr");
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
+  // What they keep of a sale is not said yet, so nothing weighs the price against their work.
+  await expect(page.getByTestId("payoff")).toHaveCount(0);
+
   // The fix is agreed and no price is said: how the plan sounds is asked once, and the answer stays on the panel.
   await step();
   await expect(next).toContainText("Ask Next · Check Before The Price");
   await expect(next.getByRole("heading")).toHaveText("“Before we get to the price, how does this plan sound to you, out of 10?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/price-check-ask.png` });
+  // $1,500 over a year against $3,600 kept from a roof; 25 of 50 enquiries never hear back and a quarter would buy.
+  const textBack = page.getByTestId("offers").locator("li").filter({ hasText: "Missed-Call Text Back" });
+  await expect(textBack.getByTestId("payoff")).toHaveText("Its first year is covered by less than 1 more customer a month. About 25 enquiries a month are lost now. At their own rates, 6 of those would have bought.");
+  await expect(page.getByTestId("offers").locator("li").filter({ hasText: "Admin Automation" }).getByTestId("payoff")).toHaveCount(0);
+  if (process.env.SHOTS_DIR) {
+    await textBack.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS_DIR}/enough-work.png` });
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
   await step();
   await expect(page.getByTestId("plan-sounds")).toHaveText("How The Plan Sounds7 out of 10 “Probably a seven”To make it a 10 “I want to know the crews will use it”");
   await expect(next).not.toContainText("Check Before The Price");
@@ -143,7 +155,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "first year", "would have bought", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
