@@ -40,6 +40,10 @@ export const extractionSchema = z.object({
   pushbacks: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each time the PROSPECT held back from agreeing in the newest lines. Empty if they did not.'),
+  vague: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT wanted to think about it, the REP asked what about, and the answer in the newest lines still does not say what. Null otherwise'),
   settled: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each likely pushback listed as still to settle that the PROSPECT just answered about, without holding back. Empty if none, or if none are listed.'),
@@ -116,6 +120,8 @@ Rules:
 ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   Its quote must be the prospect's exact words, copied from the transcript. A plain question, a detail about the business, or asking
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
+- vague is only for the answer after they want to think about it: "I just need some time", "nothing in particular", "it's a big decision".
+  An answer that names the price, the timing, a person or a doubt is not vague: report it as the pushback it is.
 - settled is for the likely pushbacks still to settle: the rep brought the subject up and the prospect answered. Its quote is the prospect's answer, word for word.
 - decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
   Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.

@@ -8,7 +8,7 @@ import { wasSaid } from './capacity.ts'
 import type { Line } from './call.ts'
 import { WHO_ELSE } from './who-else.ts'
 
-export const PUSHBACK_KINDS = ['think', 'price', 'decider', 'email', 'later', 'cheaper', 'trust', 'staff', 'rely'] as const
+export const PUSHBACK_KINDS = ['think', 'price', 'decider', 'email', 'later', 'cheaper', 'trust', 'staff', 'rely', 'comparing', 'crm', 'breakdown'] as const
 export type PushbackKind = (typeof PUSHBACK_KINDS)[number]
 
 export interface PushbackInfo {
@@ -17,6 +17,8 @@ export interface PushbackInfo {
   means: string
   /** What the rep asks back. */
   ask: string
+  /** What the rep asks when the answer to that is vague. Only some kinds have one. */
+  then?: string
   /** What the rep asks before it comes up, so it is settled before a price is named. */
   early: string
   /** How an owner in practice says it, and what is behind it. */
@@ -29,6 +31,7 @@ export const PUSHBACKS: Record<PushbackKind, PushbackInfo> = {
     name: 'Wants To Think About It',
     means: 'they want to think about it or get back to the rep',
     ask: 'Of course. What do you want to think over: the price, the timing, or whether it will work for you?',
+    then: 'If you had to say right now, are you leaning toward yes or no, and what is behind that?',
     early: 'What would you need to know to feel sure, whichever way you decide?',
     says: 'Let me think about it.',
     behind: 'You are not sure your team would use it.',
@@ -67,7 +70,7 @@ export const PUSHBACKS: Record<PushbackKind, PushbackInfo> = {
   },
   cheaper: {
     name: 'Has A Cheaper Way',
-    means: 'a cheaper tool does it, their own person will do it, or they will do it themselves',
+    means: 'a cheaper tool would do it, their own person will do it, or they will do it themselves',
     ask: 'That could work. What has kept it from being set up so far?',
     early: 'What have you already tried for this, and who set it up?',
     says: 'I have a guy who can probably set that up for me.',
@@ -97,37 +100,87 @@ export const PUSHBACKS: Record<PushbackKind, PushbackInfo> = {
     says: 'What happens to all of this if you disappear?',
     behind: 'Someone who did your website stopped answering, and you lost access to it.',
   },
+  comparing: {
+    name: 'Comparing Companies',
+    means: 'they are talking to other companies that would do this for them, or want more quotes first. A cheaper tool, their own person or doing it themselves is cheaper, not this',
+    ask: 'That makes sense. Who have you looked at, and what did you like and not like?',
+    early: 'Have you looked at anyone else for this? What did you like, and what did you not?',
+    says: 'I am talking to two other companies about this.',
+    behind: 'You have one other quote. It costs less, but it does not say what you would get for it.',
+  },
+  crm: {
+    name: 'Says Their CRM Does It',
+    means: 'the CRM or other software they already pay for does this. A new tool that costs less is cheaper, not this',
+    ask: 'Good. Is that part switched on, and what happened to the last enquiry that came in after hours?',
+    early: 'Which software do you use for enquiries today, and what does it do on its own?',
+    says: 'Our CRM already does that.',
+    behind: 'You were told it can do this when you bought it. Nobody has switched it on, and you are not sure how.',
+  },
+  breakdown: {
+    name: 'Wants The Price Broken Down',
+    means: 'after a price was said, they ask what each part costs or for the price line by line. This one counts even though it is a question',
+    ask: 'Happy to. Before the parts, what result would make the whole price worth it to you?',
+    early: 'When you look at a price, what do you need to see in it to feel sure?',
+    says: 'Can you break that price down for me?',
+    behind: 'A company you hired before added charges you did not expect, so you want to know what each part is for.',
+  },
 }
 
-/** One pushback on a live call: the owner's words, and when they were said (seconds into the recording). */
-export type Pushback = { kind: PushbackKind; quote: string; at: number }
+/** One pushback on a live call: the owner's words, and when they were said (seconds into the recording). `vague` when it answers the question back without saying what holds them back. */
+export type Pushback = { kind: PushbackKind; quote: string; at: number; vague?: true }
 
 /** What a model heard, before its words are checked. */
 export type HeardPushback = Pick<Pushback, 'kind' | 'quote'>
 
-/** The call's pushbacks with the new ones. One is kept only when the owner said its words, and once however often it is reported. */
-export function addPushbacks(have: Pushback[], heard: HeardPushback[], lines: Line[]): Pushback[] {
-  const theirs = lines.filter((l) => !l.rep)
-  const out = [...have]
-  for (const { kind, quote } of heard) {
-    // The newest line the words start in, because an owner may say the same thing twice.
-    let from = theirs.length - 1
-    while (from >= 0 && !wasSaid(quote, theirs.slice(from).map((l) => l.text))) from--
-    if (from < 0 || !PUSHBACK_KINDS.includes(kind)) continue
-    const { at } = theirs[from]!
-    if (!out.some((p) => p.kind === kind && p.at === at)) out.push({ kind, quote, at })
-  }
-  return out.sort((a, b) => a.at - b.at)
-}
-
 /** How long the rep's screen keeps a pushback up, in seconds of the call. */
 export const PUSHBACK_SECONDS = 90
 
-/** The pushback to answer now, with the org's own answer when it saved one, else the question to ask back. Null once the call has moved on. */
+/** Whether words said at `at` answer a question back that has a second one: the pushback before them is that kind and still on the screen, and the rep spoke in between. */
+function answersFirst(all: Pushback[], at: number, lines: Line[]): boolean {
+  const before = all.filter((p) => p.at < at).at(-1)
+  return !!before && !!PUSHBACKS[before.kind].then && at - before.at <= PUSHBACK_SECONDS && lines.some((l) => l.rep && l.at > before.at && l.at <= at)
+}
+
+/**
+ * The call's pushbacks with the new ones. One is kept only when the owner said
+ * its words, and once however often it is reported. `vague` is the owner's
+ * words that answered a question back without saying what holds them back; it
+ * counts only as such an answer. Saying the same thing again is vague too,
+ * unless another reason came with it.
+ */
+export function addPushbacks(have: Pushback[], heard: HeardPushback[], lines: Line[], vague?: string | null): Pushback[] {
+  const theirs = lines.filter((l) => !l.rep)
+  const out = [...have]
+  // The newest line the words start in, because an owner may say the same thing twice.
+  const saidAt = (quote: string) => {
+    let from = theirs.length - 1
+    while (from >= 0 && !wasSaid(quote, theirs.slice(from).map((l) => l.text))) from--
+    return theirs[from]?.at ?? null
+  }
+  for (const { kind, quote } of heard) {
+    const at = saidAt(quote)
+    if (at === null || !PUSHBACK_KINDS.includes(kind)) continue
+    if (!out.some((p) => p.kind === kind && p.at === at)) out.push({ kind, quote, at })
+  }
+  out.sort((a, b) => a.at - b.at)
+  const at = vague ? saidAt(vague) : null
+  // Any reason heard in the same line makes the answer a clear one.
+  if (vague && at !== null && !out.some((p) => p.at === at) && answersFirst(out, at, lines)) {
+    out.push({ kind: out.filter((p) => p.at < at).at(-1)!.kind, quote: vague, at })
+    out.sort((a, b) => a.at - b.at)
+  }
+  return out.map((p) => {
+    const again = out.filter((o) => o.at < p.at).at(-1)?.kind === p.kind && !out.some((o) => o.at === p.at && o.kind !== p.kind) && answersFirst(out, p.at, lines)
+    return again ? { ...p, vague: true as const } : p
+  })
+}
+
+/** The pushback to answer now, with the org's own answer when it saved one, else the question to ask back. After a vague answer to that, the second question. Null once the call has moved on. */
 export function openPushback(pushbacks: Pushback[], now: number, answers: TeamAnswers = {}) {
   const last = pushbacks.at(-1)
   if (!last || now - last.at > PUSHBACK_SECONDS) return null
-  const { name, ask } = PUSHBACKS[last.kind]
+  const { name, ask, then } = PUSHBACKS[last.kind]
+  if (last.vague && then) return { ...last, name, ask: then, team: false }
   const team = answers[last.kind]
   return { ...last, name, ask: team ?? ask, team: !!team }
 }

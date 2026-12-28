@@ -213,6 +213,13 @@ const REPLAY: Step[] = [
     },
   },
   {
+    lines: [
+      { speaker: "Sam Rivera", text: "Of course. What do you want to think over?", rep: true },
+      { speaker: "Dana Ortiz", text: "I just need some time with it.", rep: false },
+    ],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], vague: "I just need some time with it", step: 4, askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] } },
+  },
+  {
     lines: [{ speaker: "Dana Ortiz", text: "I have to get back on the roof soon.", rep: false }],
     extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 4, askNext: { question: "What would you want to see first?", reason: "Keep it going.", alternates: [] } },
   },
@@ -324,7 +331,7 @@ const SUB_ACCOUNTS = [
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let answers: TeamAnswers = {};
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }], better: BETTER });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER });
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 4 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });

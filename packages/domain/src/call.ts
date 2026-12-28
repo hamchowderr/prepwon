@@ -94,6 +94,8 @@ export type Extraction = HeardPriceCheck & {
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
   pushbacks: HeardPushback[]
+  /** The owner's words when they answered a question back without saying what holds them back. */
+  vague?: string | null
   /** Likely pushbacks the owner just answered about before raising them, with their words. */
   settled?: HeardPushback[]
   decider?: HeardDecider | null
@@ -253,7 +255,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     step: Math.max(s.step, Math.min(CALL_STEPS.length - 1, Math.max(0, Math.round(x.step)))),
     askNext: x.askNext,
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
-    pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
+    pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to), x.vague),
     settled: [...new Set([...(s.settled ?? []), ...(x.settled ?? []).filter((p) => wasSaid(p.quote, theirs)).map((p) => p.kind)])],
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
