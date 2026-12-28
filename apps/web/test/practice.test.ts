@@ -85,7 +85,7 @@ describe("practice calls in the web app", () => {
 
   it("leaves out what an earlier real call already answered", () => {
     const missed = practiceMisses("booking", [reviewed(["leads"], { nextStep: true })]);
-    const said = (key: "conv" | "tx" | "sale" | "margin") => ({ key, value: 1, quote: "Q" });
+    const said = (key: "conv" | "tx" | "sale" | "margin") => ({ key, value: 1, quote: "Q", on: "2026-12-10T15:00:00Z" });
     expect(missesLeft(missed, null)).toBe(missed);
     expect(missesLeft(missed, { numbers: [said("conv")], answered: [{ question: "Ask tx?", answer: "A" }, { question: "Ask the problem?", answer: "A" }] })).toMatchObject({ numbers: [{ lever: "sale" }, { lever: "margin" }], problem: null });
     expect(missesLeft(missed, { numbers: [said("conv"), said("tx"), said("sale"), said("margin")], answered: [{ question: "Ask the problem?", answer: "A" }] })).toBeNull();

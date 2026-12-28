@@ -584,4 +584,14 @@ export const ORG_MIGRATIONS: readonly string[] = [
     work TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // A won client's numbers before and after the work, as JSON, and the day they agreed to share the result.
+  `CREATE TABLE deal_results (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    numbers TEXT NOT NULL CHECK (json_valid(numbers)),
+    business TEXT NOT NULL,
+    did TEXT NOT NULL,
+    agreed_on TEXT,
+    won_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

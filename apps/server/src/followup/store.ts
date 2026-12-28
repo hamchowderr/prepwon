@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client';
-import { liveCallOf, orgLibrary, pastWorkStore } from '@prepwon/db';
+import { liveCallOf, orgLibrary, pastWorkStore, resultsStore } from '@prepwon/db';
 import { type CallState, demoFor, type FollowUpPage, agreedPage, type Example, exampleFor, withKeeps, withProof, type OptionKey, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
@@ -266,6 +266,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
               WHERE deals.stage = 'open'`,
         args: [bookingId, `Accepted the follow-up page (${name})${agreed?.picked ? `: ${agreed.picked}` : ''}`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
+      await resultsStore(db, now).keep(bookingId);
       return true;
     },
   };

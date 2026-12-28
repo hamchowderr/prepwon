@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { betaStore, contactStore, orgLibrary, pastWorkStore } from '@prepwon/db';
+import { betaStore, contactStore, orgLibrary, pastWorkStore, resultsStore } from '@prepwon/db';
 import { type Closeness, type ContactCounts, industryOwner, monthlyOf, NO_AUDIT_INPUTS, type PracticeIndustry, type PracticeOwner, practiceReview, SERVICE_TEMPLATES, totalOf } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
@@ -66,6 +66,8 @@ type Past = {
   /** The one service they accepted on the page, by its template. All of them when left out. */
   bought?: string;
   notes?: 'none' | 'failed' | 'typed';
+  /** How many times more leads became customers a month after the work, which the owner agreed to share. */
+  after?: number;
 };
 
 const PAST: Past[] = [
@@ -78,7 +80,7 @@ const PAST: Past[] = [
   { business: BUSINESSES[13]!, daysAgo: 20, deal: { stage: 'lost', reason: 'Went with a cousin who builds websites' }, notes: 'none' },
   { business: BUSINESSES[14]!, daysAgo: 27, deal: { stage: 'won', reason: 'The usual numbers matched theirs', value: 3400, monthly: 270 } },
   { business: BUSINESSES[15]!, daysAgo: 41, deal: { stage: 'lost', reason: 'No budget until next year' }, notes: 'failed' },
-  { business: BUSINESSES[3]!, daysAgo: 48, page: 'accepted', bought: 'admin-automation' },
+  { business: BUSINESSES[3]!, daysAgo: 48, page: 'accepted', bought: 'admin-automation', after: 1.4 },
 ];
 
 const PRACTICE: { industry: PracticeIndustry; hoursAgo: number; mate?: boolean; result?: 'failed' | 'short'; leaveOut?: number }[] = [
@@ -236,6 +238,17 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [bookingId, stage, reason ?? null, next?.[0] ?? null, nextAt, value ?? null, monthly ?? null, report.focus?.playbook ?? null, report.focus?.lever ?? null, me, ended, ended],
       );
+    }
+    const before = b.said.conv?.value;
+    if ((p.deal?.stage === 'won' || p.after) && before !== undefined) {
+      const day = (at: string | number) => new Date(at).toISOString().slice(0, 10);
+      const failed = await resultsStore(db, () => new Date(ended)).save(bookingId, {
+        numbers: [{ key: 'conv', before, beforeAt: day(startsAt), after: p.after ? before * p.after : null, afterAt: p.after ? day(start + 35 * DAY) : null }],
+        business: p.after ? b.company : '',
+        did: p.after ? 'Every enquiry gets a reply and a time to visit within minutes.' : '',
+        agreedOn: p.after ? day(start + 36 * DAY) : null,
+      });
+      if (failed) throw new Error(failed);
     }
   }
 

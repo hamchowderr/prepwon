@@ -59,7 +59,7 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
     // How urgent it was belongs to that call.
     const { urgency: _then, ...funnel } = call?.funnel ?? {};
     const page = followUp.rows[0];
-    const numbers = NUMBER_KEYS.flatMap((key) => (said[key] ? [{ key, value: said[key].value, quote: said[key].quote }] : []));
+    const numbers = NUMBER_KEYS.flatMap((key) => (said[key] ? [{ key, value: said[key].value, quote: said[key].quote, on: String(b.starts_at) }] : []));
     // A meeting nobody joined says nothing about the next one.
     if (!notes && !numbers.length && !page) continue;
 

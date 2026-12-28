@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
+import { dueResults } from '../src/followup/results.ts';
 import { endingTrials } from '../src/followup/trials.ts';
 import { runDailyChecks } from '../src/notices/daily.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
@@ -296,6 +297,37 @@ describe('follow-up pages', () => {
     await t.db.execute('DELETE FROM reminders_sent');
     await t.db.execute("UPDATE deals SET stage = 'lost'");
     expect(await on(15)).toBe(0);
+  });
+
+  it('asks once, 30 days after the yes, for the numbers now, and for one from before when none was said', async () => {
+    const t = await setup();
+    await t.rep_('POST', '/draft');
+    await t.rep_('POST', '/publish');
+    await t.accept('Dana Owner');
+    const start = Date.parse(String((await t.db.execute('SELECT won_at FROM deal_results')).rows[0]!.won_at));
+    const on = (days: number) => runDailyChecks({ control: t.server.control, notify: noticeStore(t.server.control).add, checks: [dueResults], now: () => new Date(start + days * 86_400_000) });
+    const numbers = (list: object[]) => t.db.execute({ sql: 'UPDATE deal_results SET numbers = ?', args: [JSON.stringify(list)] });
+    const again = () => t.db.execute('DELETE FROM reminders_sent');
+    const due = async () => (await t.notices()).filter((n) => n[0] === 'results_due').map((n) => n[1]);
+    const conv = { key: 'conv', before: 0.3, beforeAt: '2026-11-02', after: null, afterAt: null };
+
+    await numbers([]);
+    expect(await on(29.9)).toBe(0);
+    expect(await on(30)).toBe(1);
+    expect(await on(31)).toBe(0);
+    expect(await due()).toEqual([expect.stringMatching(/^Ridge Roofing Co said yes a month ago, and no number was kept/)]);
+
+    await again();
+    await numbers([conv]);
+    expect(await on(31)).toBe(1);
+    expect(await due()).toContain('Ridge Roofing Co said yes a month ago. Ask for their numbers now and add what changed.');
+
+    await again();
+    await numbers([{ ...conv, after: 0.42, afterAt: '2026-12-08' }]);
+    expect(await on(31)).toBe(0);
+    await numbers([conv]);
+    await t.db.execute("UPDATE deals SET stage = 'lost'");
+    expect(await on(31)).toBe(0);
   });
 
   it('tells the team once when the prospect first opens the page and once when they accept', async () => {

@@ -8,7 +8,7 @@ type Work = { business: string; /** What was automated. */ did: string; result: 
 type CaseStudy = Work & { publisher: string; url: string }
 
 /** Work the agency did itself, by playbook id. */
-export type PastWork = Work & { playbook: string; url: string | null }
+export type PastWork = Work & { playbook: string; url: string | null; /** The won deal whose results this is, when it was not typed in Settings. */ from?: string }
 
 /** One example to show. `publisher` is null only for the agency's own work. */
 export type Example = Work & { own: boolean; publisher: string | null; url: string | null }

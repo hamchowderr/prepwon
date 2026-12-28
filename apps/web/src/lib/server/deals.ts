@@ -1,4 +1,4 @@
-import type { ControlDb } from "@prepwon/db";
+import { type ControlDb, resultsStore } from "@prepwon/db";
 import type { DealStage, Outcome, Report } from "@prepwon/domain";
 
 type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
@@ -68,6 +68,7 @@ export async function saveOutcome(db: Client, bookingId: string, outcome: Outcom
         next_at = excluded.next_at, value = excluded.value, monthly = excluded.monthly, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
     args: [bookingId, outcome.stage, outcome.reason, outcome.nextStep, outcome.nextAt, outcome.value, outcome.monthly, focus?.playbook ?? null, focus?.lever ?? null, userId, at, at],
   });
+  if (outcome.stage === "won") await resultsStore(db, () => now).keep(bookingId);
   return true;
 }
 
