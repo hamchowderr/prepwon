@@ -460,7 +460,7 @@ describe('prospect screen', () => {
     expect(await t.better(t.stranger, true)).toBe(404);
     expect(await t.better(t.rep, 'yes')).toBe(400);
     expect(await t.better(t.rep, true)).toBe(200);
-    expect((await t.screen()).body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, goal: null, gap: null, better: shown });
+    expect((await t.screen()).body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, funnel: [], goal: null, gap: null, better: shown });
     expect(await t.better(t.rep, false)).toBe(200);
     expect((await t.screen()).body.better).toBeNull();
   });
