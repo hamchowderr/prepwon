@@ -74,7 +74,16 @@ export interface Share {
   friends: number;
 }
 
-export class BetaError extends Error {}
+export class BetaError extends Error {
+  override name = 'BetaError';
+}
+
+/**
+ * Whether a waitlist change was refused, with a message for the person. Goes by
+ * name, not class: the built web app holds two copies of this file, one for
+ * pages and one for API routes, and an error from one is no instance of the other's.
+ */
+export const isBetaError = (error: unknown): error is BetaError => error instanceof Error && error.name === 'BetaError';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_WEBSITE = 200;

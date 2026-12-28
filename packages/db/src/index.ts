@@ -17,12 +17,12 @@ export { orgDbOptionsFromEnv, type TursoDatabases, tursoDbName, tursoOrgDbProvis
 export { CONTROL_MIGRATIONS, ORG_MIGRATIONS } from './schema.ts';
 export {
   adminEmailsFromEnv,
-  BetaError,
   BETA_QUESTIONS,
   type BetaPlace,
   type BetaSignup,
   type BetaStore,
   betaStore,
+  isBetaError,
   rankWaiting,
 } from './beta.ts';
 export { type Invite, type Member, TeamError, teamStore } from './team.ts';
