@@ -1,5 +1,6 @@
 import type { CallNotes } from "@/lib/server/call-notes";
 import { Chip, Panel, PanelHead, secondaryAction } from "./parts";
+import { ProposeTimes } from "./propose-times";
 import { RealCallPlayer } from "./real-call-sound";
 import { Refresh } from "./refresh";
 import { SidePanel } from "./side-panel";
@@ -26,7 +27,7 @@ function List({ title, items }: { title: string; items: string[] }) {
 }
 
 /** The notes written from the call's recording, on its report: the summary and next steps, the rest beside the page. The recording plays from here until there is a review to play it from. */
-export function CallNotesPanel({ notes }: { notes: CallNotes }) {
+export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to write to when the call ended with no next step. */ open: { name: string; email: string | null } | null }) {
   const s = STATUS[notes.status];
   const n = notes.notes;
   const more = !!n && !!(n.goal || n.problems.length || n.agreed.length || n.openQuestions.length);
@@ -57,7 +58,7 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
             <List title="Next Steps" items={n.nextSteps.map((x) => `${x.owner === "rep" ? "You" : "Them"}: ${x.step}${x.when ? ` (${x.when})` : ""}`)} />
           </>
         )}
-        {(more || notes.crm === "written") && (
+        {(more || open || notes.crm === "written") && (
           <div className="mt-auto flex flex-wrap items-center gap-3">
             {more && (
               <SidePanel
@@ -78,6 +79,7 @@ export function CallNotesPanel({ notes }: { notes: CallNotes }) {
                 <List title="Still Open" items={n.openQuestions} />
               </SidePanel>
             )}
+            {open && <ProposeTimes {...open} />}
             {notes.crm === "written" && <Chip>Saved To CRM</Chip>}
           </div>
         )}

@@ -133,7 +133,7 @@ export async function finishTypedNotes(company: string) {
 }
 
 /** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. `recorded`: Recall still has the call. */
-export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready", recorded = false) {
+export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready", recorded = false, nextStep = true) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -163,7 +163,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
         ask("sale", "What does a typical sale come to?", "What does a roof usually come to?", "Around twelve thousand."),
         ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
       ],
-      nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
+      nextStep: nextStep ? { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." } : null,
       pushbacks: [{ kind: "decider", line: 1, owner: "I would have to ask my brother, he owns half of it.", rep: null }],
     };
     const lines = [

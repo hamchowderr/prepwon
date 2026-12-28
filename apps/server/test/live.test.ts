@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PUSHBACKS, WHO_ELSE } from '@prepwon/domain';
+import { PUSHBACKS, SET_A_DAY, WHO_ELSE } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -59,11 +59,11 @@ const playbookWith = (...extra: ServiceOption[]): FindPlaybook => async (_orgId,
   ],
 });
 
-async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[]; findPlaybook?: FindPlaybook } = {}) {
+async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extract']; services?: ServiceOption[]; findPlaybook?: FindPlaybook; now?: () => Date } = {}) {
   const findPlaybook = options.findPlaybook ?? playbookWith(...(options.services ?? []));
   let live!: LiveCalls;
   const server = await testServer({
-    live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, debounceMs: 60_000 })),
+    live: (control: ControlDb) => (live = liveCalls({ control, extract: options.extract ?? agentExtractor(), findPlaybook, now: options.now, debounceMs: 60_000 })),
   });
   const org = await server.control.createOrg({ name: 'Acme Automation', website: 'https://www.acme-automation.test' });
   const owner = await signIn(server, 'owner@acme-automation.test');
@@ -199,6 +199,31 @@ describe('live call replay', () => {
     expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"decider":"brother"');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/brother|say in a decision/);
+  });
+
+  it('asks for a day when five minutes are left and none is agreed', async () => {
+    let now = new Date('2026-12-17T10:24:00Z');
+    const t = await setup({ now: () => now });
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await t.post('call1', PROSPECT('That sounds about right.', 5));
+    // The calendar gave no end, so nothing is said about time.
+    now = new Date('2026-12-17T10:26:00Z');
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
+    await db.execute("UPDATE calendar_bots SET booking_id = 'bk1', ends_at = '2026-12-17T10:30:00Z' WHERE id = 'cb1'");
+    expect((await t.view(t.rep)).body.askNow).toEqual(SET_A_DAY);
+    expect((await t.view(t.rep, 'cb1')).body.askNow).toEqual(SET_A_DAY);
+    now = new Date('2026-12-17T10:20:00Z');
+    expect((await t.view(t.rep)).body.askNow).toBeNull();
+    await t.math(t.rep, true);
+    now = new Date('2026-12-17T10:26:00Z');
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/next step|pick this up/i);
+
+    await t.post('call1', REP('Can I walk you through the plan on Thursday at two?', 9));
+    await t.post('call1', PROSPECT('Thursday at two works.', 13));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body.nextStep).toEqual({ quote: 'Thursday at two works', at: 13 });
+    expect(body.askNow).not.toEqual(SET_A_DAY);
   });
 
   it('knows who else decides from an earlier call', async () => {

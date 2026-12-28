@@ -134,9 +134,9 @@ export function createLiveHandlers({ live, access, screenSecret, appUrl }: LiveH
         return json(prospectView(s));
       }
       if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-      const ctx: LiveContext = await live.context(orgId, ref);
+      const ctx: LiveContext = await live.context(orgId, callId, ref);
       const screenUrl = `${appUrl}/screen/${orgId}/${callId}?token=${screenToken(screenSecret, orgId, callId)}`;
-      const view = (s: CallState) => ({ ...repView(s, ctx.offers, ctx.estimates), source: ref.source, screenUrl });
+      const view = (s: CallState) => ({ ...repView(s, ctx.offers, ctx.estimates, ctx.left()), source: ref.source, screenUrl });
       const state = await live.state(orgId, callId, ref);
       return action === 'stream' ? sse(request, live, orgId, callId, state, view) : json(view(state));
     },

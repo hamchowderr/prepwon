@@ -90,6 +90,7 @@ export function readLines(b: Business, lines: Line[], from: number, to: number):
       return kind ? [{ kind, quote: l.text }] : [];
     }),
     decider: heard(PARTNER) ? { role: 'business partner', quote: 'My business partner' } : null,
+    nextStep: fresh.find((l, i) => !l.rep && fresh[i - 1]?.text === NEXT_STEP)?.text ?? null,
     step,
     askNext: { question: open[0] ?? NEXT_STEP, reason: open.length ? 'You do not have this number yet.' : 'You have what you need. Agree the next step.', alternates: open.slice(1, 3) },
   };

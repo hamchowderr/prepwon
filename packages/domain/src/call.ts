@@ -7,6 +7,7 @@
 import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAULT_UNIT, wasSaid } from './capacity.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
+import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 
@@ -45,6 +46,8 @@ export type CallState = {
   pushbacks?: Pushback[]
   /** Who else has a say, once the prospect said. Calls saved before it was heard have none. */
   decider?: Decider | null
+  /** The day or definite next step both agreed on. Calls saved before it was heard have none. */
+  nextStep?: NextStep | null
   talk: Talk
   /** Recording-relative time of the newest speech event; closes open turns. */
   talkAt: number
@@ -67,6 +70,8 @@ export type Extraction = {
   moneyQuestion: string | null
   pushbacks: HeardPushback[]
   decider?: HeardDecider | null
+  /** The words that agreed a next step. */
+  nextStep?: string | null
   step: number
   askNext: { question: string; reason: string; alternates: string[] }
 }
@@ -86,6 +91,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     moneyQuestion: null,
     pushbacks: [],
     decider: null,
+    nextStep: null,
     talk: {},
     talkAt: 0,
     showMath: false,
@@ -170,6 +176,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
     pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
+    nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
   }
@@ -209,8 +216,9 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
   return { repPercent: Math.round((rep / total) * 100), speakers: speakers.sort((a, b) => b.seconds - a.seconds) }
 }
 
-/** The fixed question to ask now in place of the model's, or null. */
-export function askNow(s: CallState): { name: string; ask: string; why: string } | null {
+/** The fixed question to ask now in place of the model's, or null. `left`: minutes of the booked time, null when not known. */
+export function askNow(s: CallState, left: number | null = null): { name: string; ask: string; why: string } | null {
+  if (!s.nextStep && left !== null && left <= NEARLY_OVER_MINUTES) return SET_A_DAY
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
   return !known && s.step >= CALL_STEPS.indexOf('Pick The Fix') ? WHO_ELSE : null
 }
@@ -221,7 +229,7 @@ export function askNow(s: CallState): { name: string; ask: string; why: string }
  * numbers are said, money figures rest on `estimates` (the playbook's usual
  * numbers). While a number is neither said nor published there are none.
  */
-export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null) {
+export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, left: number | null = null) {
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
@@ -235,7 +243,7 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
     /** What they just pushed back with, and the question to ask back. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0),
-    askNow: askNow(s),
+    askNow: askNow(s, left),
     offers: input
       ? rankOffers(input).map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } }))
       : [],

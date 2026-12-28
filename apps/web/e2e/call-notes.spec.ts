@@ -23,6 +23,8 @@ test("notes written after a call show on its report, and the notice links there"
   await expect(notes.getByText("You: Send the follow-up page with prices (today)")).toBeVisible();
   await expect(notes.getByText("Also Decides: business partner")).toBeVisible();
   await expect(notes.getByText("Saved To CRM")).toBeVisible();
+  // A day was agreed, so there is nothing to propose.
+  await expect(notes.getByRole("button", { name: "Propose Two Times" })).toHaveCount(0);
 
   // The same things practice looks for, with both results side by side.
   const review = page.getByRole("region", { name: "Real Call Review" });
@@ -150,4 +152,29 @@ test("a call with no recording shows no player", async ({ page }) => {
   await page.getByRole("button", { name: "Read What Was Said" }).click();
   await expect(page.getByRole("dialog", { name: "What Was Said" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Play The Call|Hear It)/ })).toHaveCount(0);
+});
+
+test("a call that ended with no next step has a short email proposing two times", async ({ page }) => {
+  const company = `Open Agency ${Date.now()}`;
+  await signUp(page, `open-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company, "ready", false, false);
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("region", { name: "Call Notes" }).getByRole("button", { name: "Propose Two Times" }).click();
+  const panel = page.getByRole("dialog", { name: "Propose Two Times" });
+  await panel.getByLabel("First Time").fill("2027-03-02T09:30");
+  await panel.getByLabel("Second Time").fill("2027-03-03T15:00");
+  const email = panel.getByRole("region", { name: "Email" });
+  await expect(email).toContainText("Hi Dana,");
+  await expect(email).toContainText("- Tuesday, March 2 at 9:30 AM");
+  await expect(email).toContainText("- Wednesday, March 3 at 3:00 PM");
+  const href = decodeURIComponent((await panel.getByRole("link", { name: "Open In Email" }).getAttribute("href"))!);
+  expect(href).toContain("mailto:dana@");
+  expect(href).toContain("Tuesday, March 2 at 9:30 AM");
+  const shots = process.env.SHOTS_DIR;
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (shots) await page.screenshot({ path: `${shots}/two-times-${width}.png` });
+  }
 });

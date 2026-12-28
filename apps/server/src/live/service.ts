@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { type ControlDb, lastCallFor } from '@prepwon/db';
 import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
-import { isRep, WHO_ELSE } from '@prepwon/domain';
+import { isRep, minutesLeft, WHO_ELSE } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import type { FindPlaybook, Report } from '../report/build.ts';
@@ -22,6 +22,8 @@ export interface LiveCallRef {
 export interface LiveContext {
   offers: Offer[];
   estimates: UsualValues | null;
+  /** Minutes left of the booked time now; null when the calendar gave no end. */
+  left: () => number | null;
 }
 
 export interface LiveDeps {
@@ -82,6 +84,13 @@ export function liveCalls(deps: LiveDeps) {
     const db = await deps.control.openOrgDb(orgId);
     const r = (await db.execute({ sql: 'SELECT booking_id FROM calendar_bots WHERE id = ?', args: [callId] })).rows[0];
     return (r?.booking_id as string | null | undefined) ?? null;
+  }
+
+  /** When the meeting is booked to end, from the calendar event the call or its booking came from. */
+  async function endOf(orgId: string, callId: string, ref: LiveCallRef): Promise<string | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT ends_at FROM calendar_bots WHERE (id = ? OR booking_id = ?) AND ends_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1', args: [callId, ref.bookingId] })).rows[0];
+    return (r?.ends_at as string | undefined) ?? null;
   }
 
   /** A new call's state: the rep's name from their account, the prospect's from the booking, and their industry's unit from the report. */
@@ -222,8 +231,10 @@ export function liveCalls(deps: LiveDeps) {
     },
 
     /** The org's priced services as offers, and the playbook's numbers for a booking's researched industry. */
-    async context(orgId: string, ref: LiveCallRef): Promise<LiveContext> {
-      if (!deps.findPlaybook) return { offers: [], estimates: null };
+    async context(orgId: string, callId: string, ref: LiveCallRef): Promise<LiveContext> {
+      const endsAt = await endOf(orgId, callId, ref);
+      const left = () => minutesLeft(endsAt, now());
+      if (!deps.findPlaybook) return { offers: [], estimates: null, left };
       let industry: string | null = null;
       let variant: string | null = null;
       if (ref.bookingId) {
@@ -236,7 +247,7 @@ export function liveCalls(deps: LiveDeps) {
         sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, left };
     },
   };
 }
