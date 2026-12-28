@@ -12,7 +12,7 @@ export interface FactGroup {
 
 /** The boxes, in the order every report shows them, whatever the industry, and the report fields in each. */
 const GROUPS: { id: FactGroupId; title: string; fields: string[] }[] = [
-  { id: "company", title: "The Company", fields: ["services", "target_customers", "location", "hiring"] },
+  { id: "company", title: "The Company", fields: ["services", "target_customers", "location", "years_in_business", "hiring"] },
   { id: "found", title: "Getting Found", fields: ["search_rankings", "map_pack", "google_ads", "runs_ads", "profile_upkeep", "services_not_promoted"] },
   { id: "website", title: "Website And Booking", fields: ["website", "clear_next_step", "how_customers_buy", "booking_tool", "site_links", "site_speed", "prices_payment"] },
   { id: "reviews", title: "Reviews", fields: ["rating", "review_themes", "owner_replies", "reviews_on_site"] },

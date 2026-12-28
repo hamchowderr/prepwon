@@ -6,7 +6,7 @@ import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "
 
 /** Every field a report lists under The Business. */
 const FIELDS = [
-  "services", "target_customers", "location", "how_customers_buy", "site_links", "site_speed", "search_rankings", "map_pack", "rating", "review_themes", "owner_replies",
+  "services", "target_customers", "location", "years_in_business", "how_customers_buy", "site_links", "site_speed", "search_rankings", "map_pack", "rating", "review_themes", "owner_replies",
   "tools_used", "google_ads", "prices_payment", "clear_next_step", "services_not_promoted", "reviews_on_site", "lead_tracking", "reply_speed", "profile_upkeep", "hiring",
 ];
 

@@ -117,6 +117,8 @@ export interface ReportResearch {
   siteText?: string;
   /** The business's Maps listing, to find it among the places a search shows. */
   place?: Place;
+  /** Years in business, when a start year was found. */
+  yearsInBusiness?: number | null;
 }
 
 /**
@@ -176,5 +178,6 @@ export function toResearch(answer: ChecklistAnswer, g: Gathered, docs: Doc[]): R
     enrichments,
     unknown,
     ...(g.place && { place: g.place }),
+    yearsInBusiness: g.yearsInBusiness ?? null,
   };
 }
