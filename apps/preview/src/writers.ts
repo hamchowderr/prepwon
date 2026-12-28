@@ -91,6 +91,12 @@ export const emailWriter = writer((prompt) => {
   return { subject: `Your plan for ${b.company}`, body: `Hi ${first(b)},\n\nThanks for talking today. I put what we covered on one page, with a price for each part.\n\n${LINK}\n\nHave a look before Thursday and tell me what you would change.` };
 });
 
+export const laterEmailWriter = writer((prompt) => {
+  const b = about(prompt);
+  const p = b.problems[1]!;
+  return { subject: `One thing you said, ${first(b)}`, body: `Hi ${first(b)},\n\nI keep coming back to something you said on our call: "${p.answer.replace(/\.$/, '')}." We never settled who takes care of it.\n\nWould you walk me through the last time it happened?` };
+});
+
 /** What the web research would bring back: each field with the page and words it came from. */
 export function researchOf(b: Business): ReportResearch {
   const site = siteOf(b);
