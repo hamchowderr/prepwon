@@ -196,13 +196,16 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
     },
 
     /** The call and the rep's recorded outcome, for the follow-up email. */
-    async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null }> {
+    async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null; decider: string | null }> {
       const call = (
         await db.execute({ sql: 'SELECT l.state FROM calls c JOIN live_calls l ON l.id = c.id WHERE c.booking_id = ?', args: [bookingId] })
       ).rows[0];
       const deal = (await db.execute({ sql: 'SELECT stage, next_step, next_at FROM deals WHERE booking_id = ?', args: [bookingId] })).rows[0];
+      const noted = (await db.execute({ sql: "SELECT notes FROM call_notes WHERE booking_id = ? ORDER BY updated_at DESC LIMIT 1", args: [bookingId] })).rows[0];
+      const heard = parse<CallState>(call?.state);
       return {
-        call: parse<CallState>(call?.state),
+        call: heard,
+        decider: parse<{ decider?: string | null }>(noted?.notes)?.decider ?? heard?.decider?.role ?? null,
         outcome: deal ? { stage: String(deal.stage), nextStep: str(deal.next_step), nextAt: str(deal.next_at) } : null,
       };
     },

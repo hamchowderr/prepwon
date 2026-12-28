@@ -35,6 +35,13 @@ describe("forwarding to the API server", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
+  it("sends a file up as a stream", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response("{}"));
+    const body = new Blob(["audio"]).stream();
+    await forward("/orgs/o/bookings/b/audio", { method: "POST", body }, env, fetcher);
+    expect(fetcher).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body, duplex: "half", headers: { "content-type": "application/octet-stream" } }));
+  });
+
   it("sends no cookie for the prospect's screen", async () => {
     const fetcher = vi.fn(async () => new Response("{}"));
     await forward("/orgs/o/calls/c/screen?token=t", {}, env, fetcher);

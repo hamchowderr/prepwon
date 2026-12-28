@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { rerunCallReview } from "@/lib/server/call-notes";
-import { rerunReport, sendTypedNotes } from "@/lib/server/calls";
+import { rerunReport, sendCallWords } from "@/lib/server/calls";
 import { saveOutcome } from "@/lib/server/deals";
 import { chooseVersion } from "@/lib/server/report-versions";
 import { services } from "@/lib/server/services";
@@ -55,10 +55,22 @@ export async function writeFromNotes(_: { error: string | null; text: string }, 
   const bookingId = String(form.get("bookingId") ?? "");
   const text = String(form.get("text") ?? "").trim();
   if (!text) return { error: "Write what was said on the call first.", text };
-  const done = await sendTypedNotes(org.id, bookingId, text, (await headers()).get("cookie"));
+  const done = await sendCallWords(org.id, bookingId, { text }, (await headers()).get("cookie"));
   if ("error" in done) return { error: done.error, text };
   revalidatePath(`/app/report/${bookingId}`);
   return { error: null, text };
+}
+
+/** Writes the call's notes, its review and its page from a transcript, with the rep's side marked. */
+export async function writeFromTranscript(_: { error: string | null }, form: FormData): Promise<{ error: string | null }> {
+  const { org } = await requireOrg();
+  const bookingId = String(form.get("bookingId") ?? "");
+  const reps = form.getAll("rep").map(String);
+  if (!reps.length) return { error: "Pick which speaker is you." };
+  const done = await sendCallWords(org.id, bookingId, { transcript: String(form.get("transcript") ?? ""), reps }, (await headers()).get("cookie"));
+  if ("error" in done) return { error: done.error };
+  revalidatePath(`/app/report/${bookingId}`);
+  return { error: null };
 }
 
 /** Runs a booking's report again, for a report with gaps; the page shows Researching until it is done. */

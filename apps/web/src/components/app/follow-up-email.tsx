@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { primaryAction, secondaryAction } from "@/components/app/parts";
 import { cn } from "@/lib/utils";
 
-const field =
+export const field =
   "w-full rounded-pw-8 border border-pw-ink3 bg-pw-surface px-3.5 py-2.5 text-left text-base text-pw-ink outline-none focus-visible:border-pw-accent";
 
 /** A mailto link: opens the draft in the rep's own mail app. Prepwon sends nothing. */

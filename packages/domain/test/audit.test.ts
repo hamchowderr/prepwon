@@ -212,4 +212,26 @@ describe('the lead leak audit', () => {
     expect(compare(REPORT, { rate: 0.4 }).map((c) => c.id)).toEqual(['site_speed'])
     expect(compare(dental, { removed: ['site_speed'] })).toEqual([])
   })
+
+  it('adds the contact list as counts, and lists what its columns could not answer', () => {
+    const contacts: AuditInputs['contacts'] = { people: 900, stages: { interested: 500, active: 100, past: 250, unsorted: 50 }, services: [{ name: 'Roof Repair', interested: 300, active: 60, past: 90, unsorted: 10 }], oldLeads: 212, pastQuiet: 1, conflicts: 14, loneTags: 1, duplicates: 0, emailedNoSignup: null }
+    const e = auditEvidence(null, null)
+    const { findings, notChecked } = auditFindings(e, inputs({ contacts }))
+    const of = (id: string) => findings.find((f) => f.id === id)
+    expect(of('old-leads')).toMatchObject({ stage: 'book', label: 'confirmed', leak: true, cost: null, detail: '212 people asked over 90 days ago, never bought and got no contact in the last 90 days.', source: { name: 'Your contact list, 900 people' } })
+    expect(of('past-customers')!.detail).toBe('1 person stopped being a customer and got no contact in the last 90 days.')
+    expect(of('mixed-tags')).toMatchObject({ leak: false, detail: '14 people have tags that disagree with each other or with what they bought. 1 tag is on one person only.' })
+    expect(of('duplicates')).toMatchObject({ leak: false, detail: '0 records repeat someone already in the list.' })
+    expect(of('emailed-no-signup')).toBeUndefined()
+    expect(notChecked).toContainEqual({ name: 'Emailed Without Signing Up', looked: 'Your contact list has no record of both emails sent and who signed up.' })
+    // None found is nothing lost.
+    expect(auditFindings(e, inputs({ contacts: { ...contacts, oldLeads: 0 } })).findings.find((f) => f.id === 'old-leads')).toMatchObject({ leak: false, detail: 'Nobody asked over 90 days ago, never bought and got no contact in the last 90 days.' })
+
+    const services: AuditService[] = [...SERVICES, { id: 'r', name: 'Win-Back', price: 900, templateId: 'reactivation', lever: 'tx' }]
+    const page = auditPage(e, inputs({ contacts }), { ...about, services })
+    expect(page.list).toEqual({ people: 900, stages: contacts.stages, services: contacts.services })
+    expect(page.fix).toMatchObject({ name: 'Win-Back', leak: { id: 'old-leads' } })
+    // A page shared before lists existed still compares as unchanged.
+    expect('list' in auditPage(e, NO_AUDIT_INPUTS, about)).toBe(false)
+  })
 })
