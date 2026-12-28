@@ -283,7 +283,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }], better: BETTER });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, step === REPLAY.length ? 5 : 20, answers), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : 20, answers), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);

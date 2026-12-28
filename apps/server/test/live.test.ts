@@ -131,6 +131,17 @@ describe('live call replay', () => {
     expect(body.offers).toEqual([]);
   });
 
+  it('estimates past customers from the years the report found, and shows none when it found no start year', async () => {
+    const t = await setup({
+      findPlaybook: async () => ({ playbook: { name: 'Roofing', values: { leads: 600, conv: 0.2, tx: 1, sale: 9000, margin: 0.3 }, source: 'Published figures' }, services: [] }),
+    });
+    expect((await t.view(t.rep)).body.pastCustomers).toBeNull();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute({ sql: "UPDATE reports SET content = ? WHERE id = 'r1'", args: [JSON.stringify({ industry: 'Roofing', yearsInBusiness: 14 })] });
+    expect((await t.view(t.rep)).body.pastCustomers).toEqual({ low: 840, high: 1700, years: 14, said: false });
+    expect(JSON.stringify((await t.screen()).body)).not.toContain('pastCustomers');
+  });
+
   it('updates the numbers, the gap and the next question as a recorded call plays', async () => {
     const t = await setup();
     const seen: Record<string, any>[] = [];
