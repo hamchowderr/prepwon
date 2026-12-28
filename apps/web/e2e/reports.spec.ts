@@ -6,7 +6,7 @@ import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "
 
 /** Every field a report lists under The Business. */
 const FIELDS = [
-  "services", "target_customers", "location", "how_customers_buy", "site_links", "site_speed", "search_rankings", "rating", "review_themes", "owner_replies",
+  "services", "target_customers", "location", "how_customers_buy", "site_links", "site_speed", "search_rankings", "map_pack", "rating", "review_themes", "owner_replies",
   "tools_used", "google_ads", "prices_payment", "clear_next_step", "services_not_promoted", "reviews_on_site", "lead_tracking", "reply_speed", "profile_upkeep", "hiring",
 ];
 
@@ -153,7 +153,7 @@ test("a booked call's report replaces the samples on Home, Report and Calls", as
   await expect(run.locator("[aria-current=step]")).toContainText("Reading Their Website And Google");
   await expect(page.getByRole("region", { name: "Questions To Ask" })).toBeVisible();
   await setRun(company, "researching", { was: "ready", step: "rankings" });
-  await expect(run.locator("[aria-current=step]")).toContainText("Checking Search Rankings", { timeout: 15_000 });
+  await expect(run.locator("[aria-current=step]")).toContainText("Checking Google And Maps Rankings", { timeout: 15_000 });
   await page.getByRole("tab", { name: "After The Call" }).click();
   await expect(run).toBeVisible();
   if (shots) await page.screenshot({ path: `${shots}/run-390.png` });
@@ -322,7 +322,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     const panel = page.getByRole("dialog", { name: "The Business" });
     await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["The Company", "Getting Found", "Website And Booking", "Reviews", "Tools And Follow-Up"]);
     const website = panel.getByRole("region", { name: "Website And Booking" });
-    await expect(website.getByText("Fact 13:")).toBeVisible();
+    await expect(website.getByText(`Fact ${FIELDS.indexOf("prices_payment") + 1}:`)).toBeVisible();
     await expect(website.getByRole("link")).toHaveCount(5);
     await expect(website.getByText("Payment Plans: Can customers pay over time?")).toBeVisible();
     await expect.poll(async () => { const b = (await panel.boundingBox())!; return Math.round(b.x + b.width); }).toBe(width);
