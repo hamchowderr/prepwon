@@ -2,6 +2,7 @@ import { type AuditFinding, type AuditPage, NO_AUDIT_INPUTS } from "@prepwon/dom
 import { describe, expect, it } from "vitest";
 import { evenRows, fixCovers, fromAuditForm, readContacts, stageNote, toAuditForm } from "@/lib/audit";
 import { loadAuditFee, saveAuditFee } from "@/lib/server/audit-fee";
+import { loadOpening, saveOpening } from "@/lib/server/opening";
 import { loadPastWork, savePastWork } from "@/lib/server/past-work";
 import { loadKeeps, saveKeeps } from "@/lib/server/keeps";
 
@@ -83,6 +84,15 @@ describe("what the company sets for its pages", () => {
     expect(await loadKeeps("o1", "c", env, answer(500, {}))).toBeNull();
     expect(await saveKeeps("o1", "c", { ...none, data: "Ask us" }, env, answer(200, { answers: { data: "Ask us" } }))).toEqual({ ok: true, answers: { data: "Ask us" } });
     expect(await saveKeeps("o1", "c", none, env, answer(400, { message: "answers.data: Keep each answer under 600 characters" }))).toEqual({ ok: false, error: "Keep each answer under 600 characters" });
+  });
+
+  it("reads and saves the opening lines, and passes the server's words on", async () => {
+    const lines = { purpose: "", pen: "", booked: "Why now?" };
+    expect(await loadOpening("o1", "c", {})).toBeNull();
+    expect(await loadOpening("o1", "c", env, answer(200, { lines: { booked: "Why now?" } }))).toEqual({ booked: "Why now?" });
+    expect(await loadOpening("o1", "c", env, answer(500, {}))).toBeNull();
+    expect(await saveOpening("o1", "c", lines, env, answer(200, { lines: { booked: "Why now?" } }))).toEqual({ ok: true, lines: { booked: "Why now?" } });
+    expect(await saveOpening("o1", "c", lines, env, answer(400, { message: "lines.pen: Keep each line under 300 characters" }))).toEqual({ ok: false, error: "Keep each line under 300 characters" });
   });
 
   it("reads and saves past work, and passes the server's words on", async () => {

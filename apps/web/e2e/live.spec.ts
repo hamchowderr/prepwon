@@ -16,7 +16,11 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
 
   await page.goto(`${base()}/app/live/${CALL_ID}`);
-  await expect(page.getByRole("heading", { name: "Waiting For The Call" })).toBeVisible();
+  // Before the first step: three lines to open with, and room for the next question.
+  await expect(page.getByTestId("ask-next")).toContainText("Open The Call");
+  await expect(page.getByTestId("ask-next").getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByTestId("ask-next").getByRole("listitem").last()).toHaveText("What Made Them Book“Before we start, what made you book this call?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/opening-1440.png` });
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
   await expect(page.locator('[data-lever="leads"]').getByText("Est")).toBeVisible();
   await expect(page.locator('[data-lever="margin"]')).toContainText("Kept From Each Sale Before Overhead");
@@ -34,6 +38,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("ask-next")).toContainText("what happens to that call?");
   // "We miss a lot of calls" is a habit, so the last time it happened is asked for first.
   await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Ask For A Real Example");
+  await expect(page.getByTestId("ask-next")).not.toContainText("Open The Call");
   await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“When was the last time that happened? Walk me through it, step by step.”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-ask.png` });
   await expect(page.locator('[data-lever="leads"]').getByText("Said")).toBeVisible();

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
+import { OPENING, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -206,6 +206,30 @@ describe('live call replay', () => {
     const { status, body } = await t.screen();
     expect(status).toBe(200);
     expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
+  });
+
+  it("opens with the team's three lines until the call moves on, and an edit counts from the next call", async () => {
+    const t = await setup();
+    const opening = async (method: string, who: { cookie: string }, lines?: object) => {
+      const res = await t.server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${t.org.id}/company/opening`, { method, headers: { cookie: who.cookie }, body: lines && JSON.stringify({ lines }) }), t.org.id, 'opening');
+      return { status: res.status, body: (await res.json()) as any };
+    };
+    const own = { purpose: OPENING.purpose.line, pen: ' ', booked: ' What was going on when you booked? ' };
+    expect((await opening('PUT', t.rep, own)).status).toBe(403);
+    expect((await opening('PUT', t.owner, { ...own, pen: 'x'.repeat(301) })).status).toBe(400);
+    // The booking's call has begun with the standard lines.
+    await t.post('call1', RECORDING[0]![0]!);
+    expect((await opening('PUT', t.owner, own)).body).toEqual({ lines: { booked: 'What was going on when you booked?' } });
+    expect((await opening('GET', t.rep)).body).toEqual({ lines: { booked: 'What was going on when you booked?' } });
+    const lines = async (callId: string) => (await t.view(t.rep, callId)).body.opening?.map((l: { line: string }) => l.line) ?? null;
+    expect(await lines('call1')).toEqual([OPENING.purpose.line, OPENING.pen.line, OPENING.booked.line]);
+    expect(await lines('cb1')).toEqual([OPENING.purpose.line, OPENING.pen.line, 'What was going on when you booked?']);
+
+    await t.post('call1', RECORDING[0]![1]!);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect(await lines('call1')).toBeNull();
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/pen and paper|opening/);
   });
 
   it('suggests asking who else decides, keeps the answer, and never suggests it again', async () => {

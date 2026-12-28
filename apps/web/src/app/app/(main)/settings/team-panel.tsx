@@ -1,5 +1,6 @@
 "use client";
 
+import type { OwnOpening } from "@prepwon/domain";
 import { useActionState } from "react";
 import { Pager } from "@/components/app/pager";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
@@ -8,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import type { pageOf } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 import { type TeamState, teamAction } from "./actions";
+import { OpeningLines } from "./opening-lines";
 
 export interface TeamMember {
   userId: string;
@@ -44,9 +46,16 @@ function Initial({ of }: { of: string }) {
 
 /**
  * Who is on the team, with the invite form under the list. Owners invite by
- * email, change roles and remove people; members see the list only.
+ * email, change roles, remove people and word how calls open; members see the list only.
  */
-export function TeamPanel({ me, owner, members, invites }: { me: string; owner: boolean; members: Page<TeamMember>; invites: Page<TeamInvite> }) {
+export function TeamPanel({ me, owner, opening, members, invites }: {
+  me: string;
+  owner: boolean;
+  /** The team's own first lines for a call; null when they could not be loaded. */
+  opening: OwnOpening | null;
+  members: Page<TeamMember>;
+  invites: Page<TeamInvite>;
+}) {
   const [state, action, pending] = useActionState<TeamState, FormData>(teamAction, { result: null });
   const result = state.result;
   const query = {
@@ -56,7 +65,7 @@ export function TeamPanel({ me, owner, members, invites }: { me: string; owner: 
   };
   return (
     <Panel className="flex min-w-0 flex-col">
-      <PanelHead title="Team" aside={owner ? undefined : "Only Owners Change The Team"} />
+      <PanelHead title="Team" aside={owner ? opening && <OpeningLines saved={opening} /> : "Only Owners Change The Team"} />
       {result && (
         <p role="status" className={cn("m-0 px-4 pb-2 text-sm font-semibold sm:px-5", result.ok ? "text-pw-ink" : "text-pw-warn")}>
           {result.ok ? (result.message ?? "Saved.") : result.error}
