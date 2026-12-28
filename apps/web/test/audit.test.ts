@@ -1,6 +1,6 @@
 import { type AuditFinding, type AuditPage, NO_AUDIT_INPUTS } from "@prepwon/domain";
 import { describe, expect, it } from "vitest";
-import { evenRows, fixCovers, fromAuditForm, stageNote, toAuditForm } from "@/lib/audit";
+import { evenRows, fixCovers, fromAuditForm, readContacts, stageNote, toAuditForm } from "@/lib/audit";
 import { loadAuditFee, saveAuditFee } from "@/lib/server/audit-fee";
 import { loadPastWork, savePastWork } from "@/lib/server/past-work";
 import { loadKeeps, saveKeeps } from "@/lib/server/keeps";
@@ -19,6 +19,21 @@ describe("the audit form", () => {
     expect(fromAuditForm({ ...form, sale: "lots" })).toEqual({ problem: "Average Sale must be a number." });
     expect(fromAuditForm({ ...form, from: "log", missed: "2.5" })).toEqual({ problem: "Missed Calls must be a whole number." });
     expect(fromAuditForm({ ...form, from: "test", total: "5", missed: "3" })).toEqual({ problem: "A test counts only when the owner agreed to it on the call." });
+  });
+});
+
+describe("the owner's contact list", () => {
+  it("is counted from a CSV file, with commas and line breaks inside a cell", async () => {
+    const csv = '\uFEFFName,Email,Tags,Notes\n"Ortiz, Dana",a@mail.example,"Lead, Trade Show","met\nat a show"\nSam,b@mail.example,Former Customer,\n,,,\n';
+    const read = await readContacts(new File([csv], "contacts.csv"));
+    expect(read).toMatchObject({ counts: { people: 2, stages: { interested: 1, active: 0, past: 1, unsorted: 0 } } });
+    expect(JSON.stringify(read)).not.toMatch(/dana|ortiz|@/i);
+  });
+
+  it("says why a file cannot be counted", async () => {
+    expect(await readContacts(new File(["x"], "contacts.xlsx"))).toEqual({ error: "Save the list as a CSV file first." });
+    expect(await readContacts(new File([""], "contacts.csv"))).toEqual({ error: "There is nobody in that file." });
+    expect(await readContacts(new File(["Company,City\nA,B"], "contacts.csv"))).toMatchObject({ error: expect.stringContaining("no email or phone column") });
   });
 });
 

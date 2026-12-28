@@ -5,9 +5,6 @@
 export const LEVERS = ['leads', 'conv', 'tx', 'sale', 'margin'] as const
 export type Lever = (typeof LEVERS)[number]
 
-/** A stage a fix works on beside its lever: keeping the customers a business already has. */
-export type FixStage = 'stay'
-
 /**
  * The customers a business already has: how many today, and the share still there
  * a year later. Both are optional, and the formula counts them only when both are known.
@@ -86,14 +83,6 @@ export function liftGain(v: Values, lever: Lever, pct = 0.1): number {
 export function keepGain(v: Values, pct = 0.1): number | null {
   if (!hasBase(v)) return null
   return calc({ ...v, stay: v.stay + (1 - v.stay) * pct }).profit - calc(v).profit
-}
-
-/**
- * What a fix adds a year. One that keeps customers is valued on the existing
- * customers once they are known; any other, and any before then, on its lever.
- */
-export function fixGain(v: Values, fix: { lever: Lever; stage?: FixStage | null }, pct = 0.1): number {
-  return (fix.stage === 'stay' ? keepGain(v, pct) : null) ?? liftGain(v, fix.lever, pct)
 }
 
 /** Merge numbers a user said over caller-supplied estimates. */

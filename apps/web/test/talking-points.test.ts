@@ -27,6 +27,13 @@ describe("talkingPoints", () => {
     expect(points.map((t) => [t.ask, t.from])).toEqual([["How does the work split?", "mix"], ["A?", "business"], ["B?", "industry"]]);
   });
 
+  it("puts who else decides fourth, or last on a short list", () => {
+    const whoElse = { ask: "Who else has a say?", why: "They can stop it." };
+    const at = (n: number) => talkingPoints({ whoElse, problems: Array.from({ length: n }, (_, i) => problem(`${i}?`)) }).findIndex((t) => t.from === "decider");
+    expect([at(6), at(3), at(1), at(0)]).toEqual([3, 3, 1, 0]);
+    expect(talkingPoints({ whoElse: null, problems: [] })).toEqual([]);
+  });
+
   it("opens an older report with the mix question, then its problems", () => {
     expect(talkingPoints({ askFirst: "Which work is most?", problems: [problem("A?")] }).map((t) => t.ask)).toEqual(["Which work is most?", "A?"]);
     expect(talkingPoints({ askFirst: null, problems: [] })).toEqual([]);

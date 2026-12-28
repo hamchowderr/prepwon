@@ -159,6 +159,7 @@ export function blockEvidence(input: FollowUpInput, services: BlockEvidence['ser
   return {
     owner: [...ownerTurns(call?.transcript ?? []), ...ownerTurnsFrom(input.transcript ?? '', input.prospect.name)],
     capacity: sums && { sums, worth: room.worth ?? null, unit, quote: call!.capacity!.empty!.quote, at: call!.capacity!.empty!.at },
+    example: notes?.example ?? call?.example?.quote ?? null,
     comparisons: comparisonsFor(input),
     putsOff: input.report?.talk?.putsOff ?? [],
     openQuestions: notes?.openQuestions ?? [],
@@ -186,15 +187,17 @@ export function followUpPrompt(input: FollowUpInput): string {
     const lines = safe(all.slice(-MAX_TRANSCRIPT_CHARS));
     const goal = call?.goal?.why ? `Goal they gave: ${safe(call.goal.why)}\n` : '';
     const gap = call?.gap ? `Gap found: (${call.gap.lever}) ${safe(call.gap.evidence)}\n` : '';
-    parts.push(`<call>\n${goal}${gap}${lines}\n</call>`);
+    const example = call?.example ? `A time it happened, in their words: ${safe(call.example.quote)}\n` : '';
+    parts.push(`<call>\n${goal}${gap}${example}${lines}\n</call>`);
   }
   if (input.typed) parts.push(`<call>\nTyped by the agency after the call, from memory. None of it is the owner's exact words, so quote nothing from it:\n${safe(input.typed)}\n</call>`);
   if (input.notes) {
     const n = input.notes;
     const steps = n.nextSteps.map((x) => `- (${x.owner === 'rep' ? 'Agency' : 'Owner'}) ${safe(x.step)}${x.when ? ` (${safe(x.when)})` : ''}`);
     const goal = n.goal ? `Goal: ${safe(n.goal)}\n` : '';
+    const example = n.example ? `\nA time it happened, in their words: ${safe(n.example)}` : '';
     const problems = n.problems.map((p) => `- ${safe(p)}`).join('\n');
-    parts.push(`<call>\nNotes from the whole call:\n${safe(n.summary)}\n${goal}Problems they described:\n${problems || '- none'}\nNext steps:\n${steps.join('\n') || '- none'}\n</call>`);
+    parts.push(`<call>\nNotes from the whole call:\n${safe(n.summary)}\n${goal}Problems they described:\n${problems || '- none'}${example}\nNext steps:\n${steps.join('\n') || '- none'}\n</call>`);
   }
   const numbered = (items: string[]) => items.map((x, i) => `${i}: ${safe(x)}`).join('\n');
   const comparisons = comparisonsFor(input);
