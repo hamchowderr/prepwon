@@ -216,6 +216,25 @@ describe('live call replay', () => {
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|leak/);
   });
 
+  it('settles the report’s likely pushbacks one at a time before a price is named', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    const pushbacks = [{ kind: 'cheaper', why: 'They already use Jobber.' }, { kind: 'staff', why: 'They are hiring now.' }];
+    await db.execute({ sql: "UPDATE reports SET content = json_set(content, '$.pushbacks', json(?)) WHERE booking_id = 'bk1'", args: [JSON.stringify(pushbacks)] });
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body.askNow?.ask;
+    };
+    expect(await part(REP('So most of the calls ring out?', 1), PROSPECT('Yes, most of them.', 5))).toBe(PUSHBACKS.cheaper.early);
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 2)).toContain('Likely pushbacks still to settle:\ncheaper: ');
+    // The owner answered about the first; the words given for the second were never said.
+    expect(await part(REP('Has anyone tried to fix this before?', 9), PROSPECT('My nephew set up an app and nobody opened it.', 13))).toBe(PUSHBACKS.staff.early);
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).not.toContain('cheaper: ');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/Jobber|hiring|cheaper/);
+  });
+
   it('asks for a day when five minutes are left and none is agreed', async () => {
     let now = new Date('2026-12-17T10:24:00Z');
     const t = await setup({ now: () => now });

@@ -507,6 +507,7 @@ describe('report pieces', () => {
     const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, industry, notes: [] });
     expect(report.problems).toEqual([]);
     expect(report.questions!.map((q) => q.from)).toEqual(['limit', 'usual', 'usual', 'usual', 'usual']);
+    expect(report.pushbacks).toContainEqual({ kind: 'cheaper', why: 'What puts owners in this industry off: Being told to replace their scheduling software.' });
   });
 
   it('builds a report with no research as empty and incomplete in its parts', () => {
@@ -514,6 +515,7 @@ describe('report pieces', () => {
     expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
     expect(report).not.toHaveProperty('questions');
     // Every report asks who else has a say, whatever the research found.
+    expect(report.pushbacks).toHaveLength(3);
     expect(report.whoElse?.ask).toBe('Besides you, who else has a say in a decision like this?');
   });
 

@@ -105,14 +105,26 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "Honestly most go to voicemail, and maybe one in ten of those call back. Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.", rep: false }],
+    extraction: {
+      numbers: [],
+      goal: null,
+      gap: { lever: "conv", evidence: "Calls during jobs go to voicemail and few call back." },
+      moneyQuestion: null,
+      pushbacks: [],
+      example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else",
+      step: 2,
+      askNext: { question: "How many of those calls go to voicemail?", reason: "Put a number on the gap.", alternates: [] },
+    },
+  },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "Honestly most go to voicemail, and maybe one in ten of those call back.", rep: false }],
     extraction: {
       numbers: [{ lever: "conv", value: 0.15, quote: "we close maybe fifteen percent" }],
       goal: null,
       gap: { lever: "conv", evidence: "Calls during jobs go to voicemail and few call back." },
       moneyQuestion: "What would fixing that be worth?",
       pushbacks: [],
-      example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else",
       step: 3,
       askNext: { question: "If every missed call got a text in a minute, how many would book?", reason: "The gap is confirmed; weigh the fix.", alternates: [] },
     },
@@ -257,7 +269,7 @@ const SUB_ACCOUNTS = [
 ];
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" } });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }] });
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, step === REPLAY.length ? 5 : 20), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });

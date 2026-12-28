@@ -8,8 +8,9 @@ import { CAPACITY_KEYS, type CapacityKey, type CapacityUnit, capacitySums, DEFAU
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
+import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
-import { addPushbacks, type HeardPushback, openPushback, type Pushback } from './pushback.ts'
+import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 
 /** The call's steps, in order. The fix comes only after the gap is found. */
@@ -45,6 +46,9 @@ export type CallState = {
   moneyQuestion: { text: string; at: number } | null
   /** Each time they held back instead of saying yes, oldest first. Calls saved before these were heard have none. */
   pushbacks?: Pushback[]
+  /** The report's likely pushbacks, and the ones the owner has already answered about. Calls saved before these were kept have neither. */
+  likely?: LikelyPushback[]
+  settled?: PushbackKind[]
   /** Who else has a say, once the prospect said. Calls saved before it was heard have none. */
   decider?: Decider | null
   /** A problem they told in general terms, and one real time it happened. Calls saved before these were heard have neither. */
@@ -73,6 +77,8 @@ export type Extraction = {
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
   pushbacks: HeardPushback[]
+  /** Likely pushbacks the owner just answered about before raising them, with their words. */
+  settled?: HeardPushback[]
   decider?: HeardDecider | null
   /** The owner's words for a problem told in general terms. */
   problem?: string | null
@@ -84,7 +90,7 @@ export type Extraction = {
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[] } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
@@ -98,6 +104,8 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     askNext: null,
     moneyQuestion: null,
     pushbacks: [],
+    likely: input.likely ?? [],
+    settled: [],
     decider: null,
     problem: null,
     example: null,
@@ -185,6 +193,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     askNext: x.askNext,
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
     pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
+    settled: [...new Set([...(s.settled ?? []), ...(x.settled ?? []).filter((p) => wasSaid(p.quote, theirs)).map((p) => p.kind)])],
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
@@ -232,9 +241,11 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
 export function askNow(s: CallState, left: number | null = null): { name: string; ask: string; why: string } | null {
   if (!s.nextStep && left !== null && left <= NEARLY_OVER_MINUTES) return SET_A_DAY
   // An example belongs to finding the gap; once the fix is being picked the call has moved on.
-  if (s.step < CALL_STEPS.indexOf('Pick The Fix')) return s.problem && !s.example ? REAL_EXAMPLE : null
+  if (s.step < CALL_STEPS.indexOf('Pick The Fix') && s.problem && !s.example) return REAL_EXAMPLE
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
-  return known ? null : WHO_ELSE
+  if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
+  // A likely pushback is settled between finding the gap and naming a price: after that, it is answered when it comes.
+  return s.gap && !s.moneyQuestion && s.step < CALL_STEPS.indexOf('Next Step') ? settleEarly(s) : null
 }
 
 /**
@@ -249,7 +260,7 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null }
   const room = saidCapacity(s)
   const unit = s.unit ?? DEFAULT_UNIT
-  const { extractedTo: _read, unit: _unit, pushbacks, ...rest } = s
+  const { extractedTo: _read, unit: _unit, pushbacks, likely: _likely, settled: _settled, ...rest } = s
   return {
     ...rest,
     steps: CALL_STEPS,

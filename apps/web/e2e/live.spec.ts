@@ -41,14 +41,22 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("Hire a second crew next spring")).toBeVisible();
   await expect(page.getByLabel("Transcript")).toContainText("About fifty a month");
 
-  // Step two: the gap is found and the fix that fits it ranks first.
+  // The gap is found and no price is named yet: a pushback the report expects is settled first.
+  await step();
+  await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
+  await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Before They Say It: Has A Cheaper Way");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“What have you already tried for this, and who set it up?”");
+  await expect(page.getByTestId("ask-next")).toContainText("They already use Jobber");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/likely-live.png` });
+
+  // Step two: the gap is measured and the fix that fits it ranks first.
   await step();
   await expect(page.getByTestId("gap")).toContainText("Gap Found · Conversion");
   await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
-  await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
+  await expect(page.getByTestId("ask-next")).not.toContainText("Before They Say It");
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
   // The fix is being picked and nobody said who else decides, so that question comes first.
@@ -86,7 +94,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think", "brother", "Decides", "leak", "Real Example", "No Next Step"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
