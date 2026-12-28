@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
+import { ManualWork } from "@/components/app/manual-work";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
@@ -158,6 +159,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
           )}
 
           {v.funnel && <CallFunnel funnel={v.funnel} />}
+          {v.work && <ManualWork work={v.work} />}
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
@@ -318,6 +320,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                         {LEVER_NAMES[o.offer.lever]} · {amountsText(o.offer, "No Price Set")}
                         {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
                       </span>
+                      {o.fromWork && <span className="block text-sm text-pw-ink2">What the work by hand costs them today</span>}
                       {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
                     </span>
                     <span className="flex flex-col items-end gap-1">
@@ -330,7 +333,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 ))}
               </ol>
             )}
-            {v.estimated && v.offers.length > 0 && (
+            {v.offers.some((o) => o.estimated) && (
               <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>
             )}
           </section>
