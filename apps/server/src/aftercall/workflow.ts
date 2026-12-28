@@ -2,7 +2,7 @@ import type { Agent } from '@mastra/core/agent';
 import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
-import type { ControlDb } from '@prepwon/db';
+import { type ControlDb, endedOpen } from '@prepwon/db';
 import { markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
 import { readableTranscript, type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
@@ -55,6 +55,9 @@ const parse = <T>(v: unknown): T | null => {
     return null;
   }
 };
+
+/** Added to the notice when a call ended with nothing agreed. The email is on the booking's page. */
+export const NO_NEXT_STEP = ' No next step was agreed. A short email proposing two times is on the page.';
 
 /** Where the rep reads the notes: the booking's report, else the calls list. */
 export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report/${bookingId}` : '/app/calls');
@@ -223,12 +226,13 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     execute: async ({ inputData, getStepResult }) => {
       const { orgId, callId } = inputData;
       const loaded = getStepResult(load) as z.infer<typeof Loaded>;
+      const open = !!loaded.bookingId && (await endedOpen(await deps.control.openOrgDb(orgId), loaded.bookingId));
       await set(orgId, callId, { status: 'ready', error: null });
       const extra = [inputData.followUp === 'drafted' && 'a follow-up page draft', inputData.crm === 'written' && 'a note in your CRM'].filter(Boolean).join(' and ');
       await deps.notify(orgId, {
         userId: loaded.userId,
         kind: 'notes_ready',
-        text: `Notes from your call are ready${extra ? `, with ${extra}` : ''}.`,
+        text: `Notes from your call are ready${extra ? `, with ${extra}` : ''}.${open ? NO_NEXT_STEP : ''}`,
         link: notesLink(loaded.bookingId),
       });
       return inputData;

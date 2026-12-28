@@ -47,6 +47,10 @@ export const extractionSchema = z.object({
     })
     .nullable()
     .describe('Only when the PROSPECT says in the newest lines who else has a say in buying, or that nobody else does. Null otherwise.'),
+  nextStep: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when both sides just agreed on something definite to do next with a day or a time. Null otherwise'),
   step: z
     .number()
     .int()
@@ -93,6 +97,7 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
 - decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
   Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
+- nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
@@ -123,6 +128,7 @@ export function promptFor(s: CallState, to: number): string {
     goal: s.goal,
     gap: s.gap,
     decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
+    nextStep: s.nextStep?.quote ?? null,
   };
   const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;
   const unit = s.unit ?? DEFAULT_UNIT;

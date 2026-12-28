@@ -552,4 +552,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
     ends_at TEXT NOT NULL,
     PRIMARY KEY (booking_id, service_id)
   )`,
+  // When the event is booked to end, so the live screen knows the time is nearly over.
+  'ALTER TABLE calendar_bots ADD COLUMN ends_at TEXT',
 ];

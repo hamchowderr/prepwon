@@ -16,7 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { afterCallEvents, type AfterCallEvents } from '../src/aftercall/events.ts';
 import { callNotesAgent, callNotesPrompt } from '../src/aftercall/notes.ts';
 import { type CallReader, callReviewAgent, callReviewPrompt } from '../src/aftercall/review.ts';
-import { createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
+import { NO_NEXT_STEP, createAfterCallWorkflow, runAfterCall } from '../src/aftercall/workflow.ts';
 import { createMastra } from '../src/app.ts';
 import { followUpAgent } from '../src/followup/draft.ts';
 import { followUpEmailAgent } from '../src/followup/email.ts';
@@ -238,7 +238,7 @@ describe('notes after the call', () => {
     // A booking's call has no single rep: every member sees the notice.
     for (const who of [t.rep, t.owner]) {
       expect((await t.notices(who)).map((x) => [x.kind, x.text, x.link])).toEqual([
-        ['notes_ready', 'Notes from your call are ready, with a follow-up page draft and a note in your CRM.', '/app/report/bk1'],
+        ['notes_ready', `Notes from your call are ready, with a follow-up page draft and a note in your CRM.${NO_NEXT_STEP}`, '/app/report/bk1'],
       ]);
     }
 
@@ -246,6 +246,21 @@ describe('notes after the call', () => {
     expect(await t.webhook(transcriptDone)).toBe(202);
     expect(t.log).toHaveLength(2);
     expect(await t.notices(t.rep)).toHaveLength(1);
+  });
+
+  it('leaves the reminder out of the notice when a next step was agreed', async () => {
+    const agreed = async (before: (t: Awaited<ReturnType<typeof setup>>) => Promise<unknown>) => {
+      const t = await setup();
+      await before(t);
+      await t.webhook(recordingDone);
+      await t.webhook(transcriptDone);
+      return (await t.notices(t.rep))[0].text;
+    };
+    const live = (state: object) => (t: Awaited<ReturnType<typeof setup>>) =>
+      t.db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call-1', 'booking', ?, ?, ?)", args: [JSON.stringify(state), AT, AT] });
+    expect(await agreed(live({ nextStep: { quote: 'Thursday at two', at: 60 } }))).not.toContain('No next step');
+    expect(await agreed(live({ nextStep: null }))).toContain(NO_NEXT_STEP);
+    expect(await agreed((t) => t.db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('bk1', 'won', 'rep', ?, ?)", args: [AT, AT] }))).not.toContain('No next step');
   });
 
   it('tells the reps once when the notetaker joins the call', async () => {
@@ -303,7 +318,7 @@ describe('notes after the call', () => {
     const row = (await t.notesRow())!;
     expect([row.status, row.follow_up, row.crm]).toEqual(['ready', 'kept', 'failed']);
     expect(JSON.parse(String(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`, { encoding: 'utf-8' }))).headline).toBe('Mine');
-    expect((await t.notices(t.rep))[0].text).toBe('Notes from your call are ready.');
+    expect((await t.notices(t.rep))[0].text).toBe(`Notes from your call are ready.${NO_NEXT_STEP}`);
   });
 
   it("tells only the calendar's rep about a calendar meeting's notes", async () => {

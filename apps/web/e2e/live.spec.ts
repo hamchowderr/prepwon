@@ -97,7 +97,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "No Next Step"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
@@ -111,6 +111,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Step five: five minutes are left and no day is set.
+  await step();
+  await expect(ask).toContainText("Ask Next · No Next Step Yet");
+  await expect(ask.getByRole("heading")).toHaveText("“Before we finish, which day can we pick this up again?”");
+  await ask.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/no-next-step.png` });
+  expect(await prospect.locator("body").innerText()).not.toMatch(/Next Step|pick this up/);
   await page.getByRole("button", { name: "Hide The Numbers" }).click();
   await expect(prospect.getByTestId("waiting")).toBeVisible();
   expect(errors).toEqual([]);

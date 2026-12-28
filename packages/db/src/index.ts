@@ -11,6 +11,7 @@ export {
   type OrgRole,
   type UserOrg,
 } from './control.ts';
+export { endedOpen } from './ended-open.ts';
 export { migrate } from './migrate.ts';
 export { orgDbOptionsFromEnv, type TursoDatabases, tursoDbName, tursoOrgDbProvisioner } from './turso.ts';
 export { CONTROL_MIGRATIONS, ORG_MIGRATIONS } from './schema.ts';

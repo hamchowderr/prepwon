@@ -170,6 +170,10 @@ const REPLAY: Step[] = [
       askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] },
     },
   },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "I have to get back on the roof soon.", rep: false }],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 4, askNext: { question: "What would you want to see first?", reason: "Keep it going.", alternates: [] } },
+  },
 ];
 
 /** The trial of the Voice Agent; `seedPastCall` gives the company the same one when asked. */
@@ -278,7 +282,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" } });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : 20), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
@@ -377,7 +381,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
-      const at = state.transcript.length * 5;
+      // The last lines come once the pushback's question has left the screen.
+      const at = state.transcript.length * 5 + (step === REPLAY.length ? 120 : 0);
       state = { ...state, transcript: [...state.transcript, ...s.lines.map((l, i) => ({ ...l, at: at + i * 5 }))] };
       state = applyExtraction(state, s.extraction, state.transcript.length);
       push();
