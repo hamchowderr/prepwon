@@ -67,3 +67,62 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
   }
   expect(errors).toEqual([]);
 });
+
+test("a won deal keeps numbers before and after, and shares the result only once the client agrees", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Results Agency ${Date.now()}`;
+  await signUp(page, `results-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Call Outcome", level: 2 }) });
+  await page.getByRole("button", { name: "Won", exact: true }).click();
+  const form = page.getByRole("form", { name: "Call Outcome" });
+  await form.getByLabel("What Closed It").fill("They saw the missed calls.");
+  await form.getByRole("button", { name: "Save Outcome" }).click();
+
+  // Nobody said a number, so the card asks for one.
+  await expect(card).toContainText("No number was given on the call. Ask for one from before the work.");
+  await card.getByRole("button", { name: "Add Results" }).click();
+  const panel = page.getByRole("dialog", { name: "Results" });
+  await panel.getByRole("combobox", { name: "Add A Number" }).click();
+  await page.getByRole("option", { name: "Conversion" }).click();
+  await panel.getByRole("button", { name: "Save Results" }).click();
+  await expect(panel.getByRole("alert")).toHaveText("Conversion: enter the number from before the work.");
+  await panel.getByLabel("Before (%)").fill("30");
+  await panel.getByLabel("Day Before").fill("2026-11-02");
+  await expect(panel.getByText("The Client Agreed To Share This")).toHaveCount(0);
+  await panel.getByLabel("After (%)").fill("42");
+  await panel.getByLabel("Day After").fill("2026-12-08");
+  await expect(panel).toContainText("up 40%");
+  await expect(panel).toContainText("Leads who become customers went from 30% to 42% in 36 days");
+  await panel.getByRole("button", { name: "Save Results" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(card).toContainText("Conversion: 30% (Nov 2, 2026) to 42% (Dec 8, 2026), up 40%");
+
+  const pastWork = async (business: string) => {
+    await page.goto(`${base()}/app/report/bk1`);
+    await page.getByRole("tab", { name: "Report", exact: true }).click();
+    await expect(page.getByRole("button", { name: /Proof To Mention/ })).toContainText(business);
+  };
+  await pastWork("Summit Roofing");
+
+  await page.getByRole("tab", { name: "After The Call" }).click();
+  await card.getByRole("button", { name: "Change Results" }).click();
+  await panel.getByRole("switch", { name: "The Client Agreed To Share This" }).click();
+  await panel.getByLabel("Business", { exact: true }).fill("A roofer in Ohio");
+  await panel.getByLabel("What You Automated").fill("Missed calls get a text with a booking link.");
+  const shots = process.env.SHOTS_DIR;
+  if (shots) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${shots}/plan-results-panel.png` });
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  if (shots) await page.screenshot({ path: `${shots}/plan-results-phone.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await panel.getByRole("button", { name: "Save Results" }).click();
+  await expect(panel).toHaveCount(0);
+  if (shots) await page.screenshot({ path: `${shots}/plan-results-card.png` });
+  await pastWork("A roofer in Ohio");
+});

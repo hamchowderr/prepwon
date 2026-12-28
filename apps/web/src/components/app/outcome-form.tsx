@@ -1,7 +1,8 @@
 "use client";
 
-import { amountsText, type DealStage, type OutcomeFields, STAGE_NAMES } from "@prepwon/domain";
+import { amountsText, type DealResults, type DealStage, type OutcomeFields, STAGE_NAMES } from "@prepwon/domain";
 import { useActionState, useId, useState } from "react";
+import { ResultsPanel, resultLine } from "@/components/app/results-form";
 import { primaryAction, secondaryAction } from "@/components/app/parts";
 import { SidePanel } from "@/components/app/side-panel";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,7 @@ const toFields = (deal: Deal | null): OutcomeFields => ({
 });
 
 /** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. */
-export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal | null }) {
+export function OutcomeForm({ bookingId, deal, results = null }: { bookingId: string; deal: Deal | null; results?: DealResults | null }) {
   const [open, setOpen] = useState(false);
   // Typed but not saved. Kept here, so closing the panel by mistake loses nothing.
   const [typed, setTyped] = useState<OutcomeFields | null>(null);
@@ -49,7 +50,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
   return (
     <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
       {deal ? (
-        <Summary deal={deal} />
+        <Summary deal={deal} results={results} />
       ) : (
         <p className="m-0 text-sm text-pw-ink2">Pick how the call went, then add what decided it, the next step and what the deal is worth.</p>
       )}
@@ -79,6 +80,7 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
             </button>
           ))
         )}
+        {results && <ResultsPanel key={JSON.stringify(results)} bookingId={bookingId} results={results} />}
       </div>
       <SidePanel title="Call Outcome" open={open} onOpenChange={setOpen}>
         <Fields bookingId={bookingId} fields={fields} errors={state.errors} change={change} action={action} pending={pending} />
@@ -87,12 +89,13 @@ export function OutcomeForm({ bookingId, deal }: { bookingId: string; deal: Deal
   );
 }
 
-function Summary({ deal }: { deal: Deal }) {
+function Summary({ deal, results }: { deal: Deal; results: DealResults | null }) {
   const by = deal.nextAt && new Date(`${deal.nextAt}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const rows = [
     [REASON_LABEL[deal.stage], deal.reason],
     ["Next Step", deal.nextStep && by ? `${deal.nextStep} (by ${by})` : (deal.nextStep ?? (by && `By ${by}`))],
     ["Deal Value", amountsText({ price: deal.value, monthly: deal.monthly }, "")],
+    ["Results", results && resultLine(results)],
   ].filter(([, text]) => text);
   return (
     <dl className="m-0 flex flex-col gap-3 text-sm">

@@ -17,7 +17,7 @@ export type LastCall = {
   /** What the call left open. */
   open: string[]
   /** The numbers they gave on any earlier call, the newest of each. */
-  numbers: { key: NumberKey; value: number; quote: string }[]
+  numbers: { key: NumberKey; value: number; quote: string; /** When that call was. */ on: string }[]
   /** The report questions they answered on any earlier call. */
   answered: Answered[]
   /** Usual problems those questions were about, by id, because the next report may word the question differently. */

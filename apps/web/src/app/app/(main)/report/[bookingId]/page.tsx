@@ -19,7 +19,7 @@ import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { lastCallFor, orgLibrary, pastWorkStore } from "@prepwon/db";
+import { lastCallFor, orgLibrary, pastWorkStore, resultsStore } from "@prepwon/db";
 import { exampleFor, STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
@@ -52,6 +52,7 @@ export default async function BookingReportPage({
   const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
+  const results = deal?.stage === "won" ? await resultsStore(db).read(bookingId) : null;
   const notes = await callNotesFor(db, bookingId);
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
@@ -71,7 +72,7 @@ export default async function BookingReportPage({
         title="Call Outcome"
         aside={deal && <Chip tone={deal.stage === "won" ? "good" : deal.stage === "lost" ? "warn" : "accent"}>{STAGE_NAMES[deal.stage]}</Chip>}
       />
-      <OutcomeForm bookingId={bookingId} deal={deal} />
+      <OutcomeForm bookingId={bookingId} deal={deal} results={results} />
     </Panel>
   );
   // An owner sees the whole company's practice calls, so another person's says whose it is.

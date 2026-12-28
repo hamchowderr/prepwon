@@ -58,7 +58,7 @@ describe('lastCallFor', () => {
       goal: 'Full crews',
       agreed: ['We send a plan'],
       open: ['Who signs?'],
-      numbers: [{ key: 'leads', value: 720, quote: '60 a month' }],
+      numbers: [{ key: 'leads', value: 720, quote: '60 a month', on: '2026-12-10T15:00:00Z' }],
       answered: [{ question: 'Who answers?', answer: 'Nobody' }],
       settled: ['missed-calls'],
       page: { opens: 2, lastOpenedAt: '2026-12-12', acceptedBy: null },

@@ -18,6 +18,7 @@ export const pastWorkInput = z.strictObject({
           .max(500)
           .refine((u) => URL.canParse(u) && u.startsWith('https://'), 'The link must start with https://')
           .nullable(),
+        from: z.string().max(200).optional(),
       }),
     )
     .max(50, 'Keep up to 50 examples'),
@@ -28,7 +29,11 @@ export function pastWorkStore(db: Client, now: () => Date = () => new Date()) {
   return {
     async list(): Promise<PastWork[]> {
       const r = (await db.execute('SELECT work FROM past_work WHERE id = 1')).rows[0];
-      return r ? (JSON.parse(String(r.work)) as PastWork[]) : [];
+      const work = r ? (JSON.parse(String(r.work)) as PastWork[]) : [];
+      if (!work.some((w) => w.from)) return work;
+      // A client's result stays only while their permission stands, whatever was saved here since.
+      const agreed = new Set((await db.execute('SELECT booking_id FROM deal_results WHERE agreed_on IS NOT NULL')).rows.map((d) => String(d.booking_id)));
+      return work.filter((w) => !w.from || agreed.has(w.from));
     },
     async save(work: PastWork[]): Promise<PastWork[]> {
       await db.execute({

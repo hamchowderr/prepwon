@@ -1,6 +1,7 @@
 "use server";
 
-import { type OutcomeErrors, type OutcomeFields, parseOutcome } from "@prepwon/domain";
+import { type OutcomeErrors, type OutcomeFields, parseOutcome, parseResults, type ResultFields } from "@prepwon/domain";
+import { resultsStore } from "@prepwon/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -33,6 +34,19 @@ export async function recordOutcome(prev: OutcomeState, form: FormData): Promise
   revalidatePath(`/app/report/${bookingId}`);
   revalidatePath("/app/deals");
   return { errors: {}, fields, saved: true };
+}
+
+/** Saves a won client's numbers and their permission to share the result. `today` is the rep's own day. Returns why not, or null. */
+export async function saveResults(bookingId: string, fields: ResultFields, today: string): Promise<string | null> {
+  const { org } = await requireOrg();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return "That was not saved. Try again in a moment.";
+  const { control } = await services();
+  const store = resultsStore(await control.openOrgDb(org.id));
+  const parsed = parseResults(fields, today, (await store.read(String(bookingId))).agreedOn);
+  if (!parsed.ok) return parsed.error;
+  const error = await store.save(String(bookingId), parsed.results);
+  if (!error) revalidatePath(`/app/report/${bookingId}`);
+  return error;
 }
 
 /** Writes the call's notes and its page from what the rep typed. */

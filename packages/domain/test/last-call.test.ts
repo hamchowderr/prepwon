@@ -26,7 +26,7 @@ describe('the next report after an earlier call', () => {
 
   it('asks nothing already answered, in the report or as a number', () => {
     const left = withoutAnswered(report, {
-      numbers: [{ key: 'leads', value: 720, quote: '60 a month' }],
+      numbers: [{ key: 'leads', value: 720, quote: '60 a month', on: '2026-12-10T15:00:00Z' }],
       answered: [{ question: 'Repairs or new roofs?', answer: 'New roofs' }, { question: 'Do you show prices?', answer: 'No' }, { question: 'How many become customers?', answer: 'About one in five' }],
       settled: [],
     })
