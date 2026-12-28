@@ -771,6 +771,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ['live', 'GET', 'view'],
       ['live/stream', 'GET', 'stream'],
       ['math', 'POST', 'math'],
+      ['better', 'POST', 'better'],
     ] as const).map(([path, method, action]: readonly [string, 'GET' | 'POST', LiveAction]) =>
       registerApiRoute(`/orgs/:orgId/calls/:callId/${path}`, {
         method,

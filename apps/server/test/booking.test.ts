@@ -489,6 +489,12 @@ describe('report pieces', () => {
     // Kept: the first (its number is in its quote) and the last. Dropped: a reused quote, the wrong page,
     // a quote under three words, a loss claim, and a number in the question that its quote lacks.
     expect(kept.map((p) => p.problem)).toEqual(['Replies may take 2 days.', 'Since 2009 they may rely on referrals.']);
+    // The first finding and a service that answers it make the example to show on the call.
+    const service = { id: 's1', name: 'Speed to Lead', lever: 'conv' as const, price: 1500, templateId: 'speed-to-lead', does: 'Replies to every new enquiry.' };
+    const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: recorded, problems: kept, playbook: PLAYBOOK, services: [service], notes: [] });
+    expect(report.better).toMatchObject({ service: 'Speed to Lead', before: { quote, source: 'https://www.example-roofing.com/contact' }, after: { kind: 'text' } });
+    expect(JSON.stringify(report.better)).not.toContain('1500');
+    expect(buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: recorded, problems: kept, playbook: PLAYBOOK, notes: [] }).better).toBeNull();
     expect(kept[0]).toEqual({ lever: 'conv', problem: 'Replies may take 2 days.', quote, source: 'https://www.example-roofing.com/contact', ask: 'What happens next?', basis: 'business' });
   });
 

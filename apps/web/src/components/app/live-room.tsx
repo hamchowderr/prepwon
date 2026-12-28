@@ -26,26 +26,27 @@ const FIT: Record<RepView["offers"][number]["fit"], { text: string; tone: "good"
  */
 export function LiveRoom({ callId, initial }: { callId: string; initial: RepView }) {
   const { value: v, status } = useLiveStream<RepView>(`/api/live/${callId}/stream`, initial);
-  const [showMath, setShowMath] = useState<boolean | null>(null);
-  const [mathError, setMathError] = useState(false);
+  const [showing, setShowing] = useState<{ math?: boolean; better?: boolean }>({});
+  const [showError, setShowError] = useState(false);
   const [copied, setCopied] = useState(false);
-  const shown = showMath ?? v.showMath;
+  const shown = showing.math ?? v.showMath;
+  const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
+  const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
   const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
 
-  async function toggleMath() {
-    const next = !shown;
-    setShowMath(next);
-    setMathError(false);
-    const res = await fetch(`/api/live/${callId}/math`, {
+  async function show(what: "math" | "better", next: boolean) {
+    setShowing((s) => ({ ...s, [what]: next }));
+    setShowError(false);
+    const res = await fetch(`/api/live/${callId}/${what}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ show: next }),
     }).catch(() => null);
     if (!res?.ok) {
-      setShowMath(null);
-      setMathError(true);
+      setShowing((s) => ({ ...s, [what]: undefined }));
+      setShowError(true);
     }
   }
 
@@ -329,8 +330,8 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
       <footer className="flex flex-wrap items-center gap-3 border-t border-pw-line bg-pw-surface px-5 py-3">
         <p className="m-0 text-sm text-pw-ink2" data-testid="prospect-sees">
           {prospectFirst} sees:{" "}
-          <b className="text-pw-ink">{shown ? "The numbers they said" : "Nothing yet"}</b>
-          {mathError && <span className="text-pw-warn"> · That didn&apos;t save. Try again.</span>}
+          <b className="text-pw-ink">{sees || "Nothing yet"}</b>
+          {showError && <span className="text-pw-warn"> · That didn&apos;t save. Try again.</span>}
         </p>
         <span className="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
           <button type="button" onClick={copyLink} className={secondaryAction}>
@@ -341,7 +342,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             <ExternalLink className="size-4" aria-hidden="true" />
             <span>Preview Their Screen</span>
           </a>
-          <button type="button" onClick={toggleMath} aria-pressed={shown} className={primaryAction}>
+          {v.better && (
+            <button type="button" onClick={() => show("better", !betterShown)} aria-pressed={betterShown} title={v.better.service} className={secondaryAction}>
+              {betterShown ? "Hide The Example" : "Show Them The Example"}
+            </button>
+          )}
+          <button type="button" onClick={() => show("math", !shown)} aria-pressed={shown} className={primaryAction}>
             {shown ? "Hide The Numbers" : "Show Them The Numbers"}
           </button>
         </span>

@@ -99,12 +99,19 @@ async function setup(options: { extract?: Parameters<typeof liveCalls>[0]['extra
       callId,
       'math',
     );
+  const better = async (who: { cookie: string }, show: unknown) =>
+    (await server.handlers.call(
+      new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/call1/better`, { method: 'POST', headers: { cookie: who.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ show }) }),
+      org.id,
+      'call1',
+      'better',
+    )).status;
   const screen = async (token = screenToken(SECRET, org.id, 'call1'), callId = 'call1') => {
     const res = await server.handlers.screen(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/screen?token=${encodeURIComponent(token)}`), org.id, callId, false);
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
   const ref = async (callId = 'call1') => (await live.find(org.id, callId))!;
-  return { server, org, owner, rep, otherRep, stranger, post, view, math, screen, live: () => live, ref };
+  return { server, org, owner, rep, otherRep, stranger, post, view, math, better, screen, live: () => live, ref };
 }
 
 describe('live call replay', () => {
@@ -399,6 +406,21 @@ describe('live call replay', () => {
 });
 
 describe('prospect screen', () => {
+  it('shows the report’s before and after only while the rep shows it, with nothing else', async () => {
+    const t = await setup();
+    const shown = { business: 'Ridge Roofing Co', service: 'Missed-Call Text Back', before: { quote: 'Leave a message', source: 'https://ridgeroofing.example/contact' }, after: { kind: 'words', does: 'Texts back.' } };
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await db.execute({ sql: "UPDATE reports SET content = json_set(content, '$.better', json(?)) WHERE booking_id = 'bk1'", args: [JSON.stringify(shown)] });
+    expect((await t.view(t.rep)).body).toMatchObject({ better: shown, showBetter: false });
+    expect((await t.screen()).body.better).toBeNull();
+    expect(await t.better(t.stranger, true)).toBe(404);
+    expect(await t.better(t.rep, 'yes')).toBe(400);
+    expect(await t.better(t.rep, true)).toBe(200);
+    expect((await t.screen()).body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, goal: null, gap: null, better: shown });
+    expect(await t.better(t.rep, false)).toBe(200);
+    expect((await t.screen()).body.better).toBeNull();
+  });
+
   it('shows only what the prospect said, and only while the rep shows the math', async () => {
     const t = await setup();
     for (const part of RECORDING) {
@@ -407,11 +429,11 @@ describe('prospect screen', () => {
     }
     const off = await t.screen();
     expect(off.status).toBe(200);
-    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, goal: null, gap: null });
+    expect(off.body).toEqual({ prospect: 'Dana Owner', showMath: false, said: {}, goal: null, gap: null, better: null });
 
     expect((await t.math(t.rep, true)).status).toBe(200);
     const on = (await t.screen()).body;
-    expect(Object.keys(on).sort()).toEqual(['gap', 'goal', 'prospect', 'said', 'showMath']);
+    expect(Object.keys(on).sort()).toEqual(['better', 'gap', 'goal', 'prospect', 'said', 'showMath']);
     expect(Object.keys(on.said).sort()).toEqual(['conv', 'leads', 'margin', 'sale']);
     // Nothing the prospect did not say: no estimates, offers, prices, coaching or transcript.
     const text = JSON.stringify(on);

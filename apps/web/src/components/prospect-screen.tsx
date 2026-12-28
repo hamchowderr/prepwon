@@ -1,17 +1,19 @@
 "use client";
 
 import { fmt, money, NUMBER_KEYS } from "@prepwon/domain";
+import { BetterVersion } from "@/components/better-version";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
 import type { ProspectView } from "@/lib/live";
 
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 
-const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, goal: null, gap: null };
+const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, goal: null, gap: null, better: null };
 
 /**
  * What the prospect sees on a shared link during the call: only the numbers
- * they said, their goal and the gap, and only while the rep shows them.
+ * they said, their goal and the gap, and an example of the service that fits,
+ * each only while the rep shows it.
  * The API server strips everything else before it reaches this page.
  */
 export function ProspectScreen({ stream, initial }: { stream: string; initial: ProspectView | null }) {
@@ -26,14 +28,16 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
         </span>
       </header>
       <main id="main" className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 p-5">
-        <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium text-pw-ink">
-          {v.prospect ? `${v.prospect}'s Numbers` : "Your Numbers"}
-        </h1>
-        {!v.showMath ? (
+        {v.better && <BetterVersion better={v.better} heading={v.showMath ? "h2" : "h1"} className="md:grid-cols-2" />}
+        {(v.showMath || !v.better) && (
+          <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium text-pw-ink">{v.prospect ? `${v.prospect}'s Numbers` : "Your Numbers"}</h1>
+        )}
+        {!v.showMath && !v.better && (
           <p className="m-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink2" data-testid="waiting">
             The numbers from your conversation show here when they are shared with you.
           </p>
-        ) : (
+        )}
+        {v.showMath && (
           <>
             {v.goal && (v.goal.amount || v.goal.why) && (
               <section className="rounded-[14px] bg-pw-surface p-5">

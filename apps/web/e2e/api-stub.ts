@@ -28,6 +28,7 @@ import {
   type Offer,
   type PageLook,
   priceLines,
+  betterVersion,
   prospectView,
   repView,
   type Report,
@@ -47,6 +48,14 @@ import {
 const SITE_LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><circle cx="40" cy="40" r="28" fill="#fff"/><rect x="84" y="26" width="200" height="28" rx="6" fill="#fff"/></svg>').toString("base64")}`;
 export const FOLLOW_UP_TOKEN = "follow-up-token-for-tests";
 export const SCREEN_TOKEN = "screen-token-for-tests";
+
+/** The before and after the report of the live call prepared. */
+export const BETTER = betterVersion({
+  business: "Ridge Roofing Co",
+  lever: "conv",
+  problems: [{ lever: "conv", problem: "Calls during jobs may go to voicemail.", quote: "Leave a message and we will call you back within one business day", source: "https://ridgeroofing.example/contact", ask: "What happens to a call while you are on a roof?", basis: "business" }],
+  services: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500, templateId: "missed-call-text", does: "Texts anyone whose call was missed." }],
+});
 export const CALL_ID = "call1";
 
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
@@ -269,7 +278,7 @@ const SUB_ACCOUNTS = [
 ];
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }] });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }], better: BETTER });
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, step === REPLAY.length ? 5 : 20), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
@@ -802,17 +811,17 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const { blocks, hidden, ...rest } = f.page;
       return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
     }
-    const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|screen|screen\/stream)$/);
+    const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|better|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });
     const callId = m[2]!;
     const action = m[3]!;
-    const rep = action === "live" || action === "live/stream" || action === "math";
+    const rep = action === "live" || action === "live/stream" || action === "math" || action === "better";
     if (rep) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
     } else if (url.searchParams.get("token") !== SCREEN_TOKEN) return send(401, { error: "unauthorized" });
     if (callId !== CALL_ID) return send(404, { error: "not_found" });
-    if (action === "math") {
-      state = { ...state, showMath: (JSON.parse(body) as { show: boolean }).show };
+    if (action === "math" || action === "better") {
+      state = { ...state, [action === "math" ? "showMath" : "showBetter"]: (JSON.parse(body) as { show: boolean }).show };
       push();
       return send(200, prospectView(state));
     }

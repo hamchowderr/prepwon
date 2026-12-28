@@ -108,6 +108,35 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+
+  // The example goes up beside the numbers, or on its own, when the rep chooses. The prospect tries it.
+  await expect(prospect.getByTestId("better")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show Them The Example" }).click();
+  await expect(page.getByTestId("prospect-sees")).toHaveText("Dana sees: The example and the numbers they said");
+  await expect(prospect.getByRole("heading", { level: 2, name: "What Your Customer Could Get" })).toBeVisible();
+  await page.getByRole("button", { name: "Hide The Numbers" }).click();
+  await expect(prospect.getByTestId("said")).toHaveCount(0);
+  const better = prospect.getByTestId("better");
+  await expect(better.getByRole("heading", { level: 1 })).toHaveText("What Your Customer Could Get");
+  await expect(better).toContainText("Example");
+  await expect(better.getByTestId("better-before")).toHaveText("Today“Leave a message and we will call you back within one business day”From ridgeroofing.example");
+  await expect(better.getByTestId("better-after")).toContainText("With Missed-Call Text Back");
+  await expect(better.getByTestId("better-after")).toContainText("Hi, this is Ridge Roofing Co. Sorry we missed your call.");
+  await better.getByRole("button", { name: "Tuesday at 11:00 AM" }).click();
+  await expect(better.getByRole("status")).toHaveText("Thank you, that time is yours. See you then.");
+  await expect(better.getByRole("status")).toHaveCSS("opacity", "1");
+  await expect(better).not.toContainText(/[$€£]|price|estimate/i);
+  for (const width of [360, 390, 768, 1440]) {
+    await prospect.setViewportSize({ width, height: 900 });
+    expect(await prospect.evaluate(noSideScroll), `the example at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await prospect.screenshot({ path: `${process.env.SHOTS_DIR}/better-screen-${width}.png`, fullPage: true });
+  }
+  await expect(page.getByTestId("prospect-sees")).toHaveText("Dana sees: The example");
+  await page.getByRole("button", { name: "Hide The Example" }).click();
+  await expect(prospect.getByTestId("waiting")).toBeVisible();
+  await page.getByRole("button", { name: "Show Them The Numbers" }).click();
+  await expect(prospect.getByTestId("said")).toBeVisible();
+
   // Step five: five minutes are left and no day is set.
   await step();
   await expect(ask).toContainText("Ask Next · No Next Step Yet");

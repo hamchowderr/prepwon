@@ -2,6 +2,7 @@
  * The pre-call report, as the booking workflow stores it in `reports.content`.
  * The server writes it; the app reads it.
  */
+import type { Better } from './better.ts'
 import type { LikelyPushback } from './likely-pushback.ts'
 import type { FixStage, Lever, NumberKey } from './levers.ts'
 
@@ -48,6 +49,10 @@ export interface ServiceOption {
   lever: Lever
   /** 'stay' when the service keeps existing customers. */
   stage?: FixStage | null
+  /** The template it came from, null for the org's own. Left out on older reports, like `does`. */
+  templateId?: string | null
+  /** What it does for the client, in one sentence. */
+  does?: string
   /** Paid once. */
   price: number | null
   /** Paid every month. Reports from before monthly prices have none. */
@@ -90,6 +95,8 @@ export interface Report {
   whoElse?: { ask: string; why: string } | null
   /** The three pushbacks most likely from this business, each with its reason. Left out on older reports. */
   pushbacks?: LikelyPushback[]
+  /** The before and after to show on the call. Null when no service fits, and left out on older reports. */
+  better?: Better | null
   /** The words owners in this industry use, and what puts them off. */
   talk?: { words: { word: string; means: string }[]; putsOff: string[] }
   /**
