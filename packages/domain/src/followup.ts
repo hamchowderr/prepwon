@@ -7,6 +7,7 @@
 
 import { money } from './format.ts'
 import type { BlockKey, PageBlocks } from './page-blocks.ts'
+import type { Trial } from './trial.ts'
 
 export const SECTION_KINDS = ['goal', 'gap', 'plan', 'next'] as const
 export type SectionKind = (typeof SECTION_KINDS)[number]
@@ -21,8 +22,8 @@ export const SECTION_HEADINGS: Record<SectionKind, string> = {
 /** What a service costs to run and who bills it, typed by the org, and the most that comes to in a month. The org does not charge it, so it is in no total. */
 export type RunningCosts = { runningNote?: string | null; runningLimit?: number | null }
 
-/** `price` is paid once, `monthly` every month. `does` and `fixes` are for the page: what the service does, and which of their problems it answers. */
-export type PriceLine = { serviceId: string; name: string; price: number | null; monthly?: number | null; does?: string; fixes?: string } & RunningCosts
+/** `price` is paid once, `monthly` every month. With a `trial`, only the trial's price is paid. `does` and `fixes` are for the page: what the service does, and which of their problems it answers. */
+export type PriceLine = { serviceId: string; name: string; price: number | null; monthly?: number | null; does?: string; fixes?: string; trial?: Trial } & RunningCosts
 
 export type FollowUpPage = {
   version: 1
@@ -46,12 +47,16 @@ export type FollowUpPage = {
 }
 
 /** The org's services by id, as priced in its own database. */
-export type PricedService = { id: string; name: string; price: number | null; monthly?: number | null; does?: string } & RunningCosts
+export type PricedService = { id: string; name: string; price: number | null; monthly?: number | null; does?: string; trial?: Trial | null } & RunningCosts
 
 export type PricedLines = Pick<FollowUpPage, 'lines' | 'total' | 'monthly'>
 
-/** The chosen services' lines, priced from the org's services. Unknown and repeated ids are dropped. */
-export function priceLines(serviceIds: string[], services: PricedService[], fixes: Record<string, string> = {}): PricedLines {
+/**
+ * The chosen services' lines, priced from the org's services. Unknown and
+ * repeated ids are dropped. `trialIds` are the ones offered as their trial;
+ * left out, every service that has one.
+ */
+export function priceLines(serviceIds: string[], services: PricedService[], { fixes = {}, trialIds }: { fixes?: Record<string, string>; trialIds?: string[] } = {}): PricedLines {
   const byId = new Map(services.map((s) => [s.id, s]))
   const seen = new Set<string>()
   const lines: PriceLine[] = []
@@ -68,6 +73,7 @@ export function priceLines(serviceIds: string[], services: PricedService[], fixe
       ...(fixes[id] && { fixes: fixes[id] }),
       ...(s.runningNote && { runningNote: s.runningNote }),
       ...(s.runningLimit != null && { runningLimit: s.runningLimit }),
+      ...(s.trial && (trialIds?.includes(id) ?? true) && { trial: s.trial }),
     })
   }
   return { lines, ...totalsOf(lines) }
@@ -78,17 +84,19 @@ function totalsOf(lines: PriceLine[]): Pick<FollowUpPage, 'total' | 'monthly'> {
   return { total: totalOf(lines), ...(monthly !== null && { monthly }) }
 }
 
-/** Sum of the one-time prices; null when no line has one. */
-export function totalOf(lines: PriceLine[]): number | null {
-  const priced = lines.filter((l) => l.price !== null)
-  return priced.length ? priced.reduce((n, l) => n + (l.price ?? 0), 0) : null
+/** What a line charges: a trial's own price in place of the service's two. */
+export const lineCharge = ({ price, monthly, trial }: Pick<PriceLine, 'price' | 'monthly' | 'trial'>) => (trial ? { price: trial.price, monthly: null } : { price, monthly: monthly ?? null })
+
+const sum = (amounts: (number | null)[]) => {
+  const priced = amounts.filter((n) => n !== null)
+  return priced.length ? priced.reduce((n, a) => n + a, 0) : null
 }
 
+/** Sum of the one-time prices; null when no line has one. */
+export const totalOf = (lines: PriceLine[]) => sum(lines.map((l) => lineCharge(l).price))
+
 /** Sum of the monthly prices; null when no line has one. */
-export function monthlyOf(lines: PriceLine[]): number | null {
-  const priced = lines.filter((l) => l.monthly != null)
-  return priced.length ? priced.reduce((n, l) => n + (l.monthly ?? 0), 0) : null
-}
+export const monthlyOf = (lines: PriceLine[]) => sum(lines.map((l) => lineCharge(l).monthly))
 
 /** A one-time and a monthly amount side by side, never summed. `none` when neither is set. */
 export function amountsText({ price, monthly }: { price: number | null; monthly?: number | null }, none: string): string {

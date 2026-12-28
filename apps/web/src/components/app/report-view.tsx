@@ -1,4 +1,4 @@
-import { amountsText, fmt, type LastCall, type Report } from "@prepwon/domain";
+import { amountsText, basisText, type Estimate, fmt, type LastCall, type Lever, rangeText, worthText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow } from "@prepwon/domain";
 import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, Mic, MousePointerClick, Search, Star, Wrench } from "lucide-react";
 import Link from "next/link";
 import { CategoryTag } from "@/components/app/category-tag";
@@ -11,14 +11,12 @@ import { SidePanel } from "@/components/app/side-panel";
 import { type BookedCall, platformName } from "@/lib/server/calls";
 import { NEXT_STEP_QUESTION, type PracticeMisses } from "@/lib/practice";
 import { type FactGroup, type FactGroupId, factGroups } from "@/lib/fact-groups";
-import { CATEGORY_COLORS, categoryOf, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
+import { CATEGORY_COLORS, categoryOf, LEVER_NAMES, NUMBER_NAMES, rowCategory } from "@/lib/levers";
 import { hostOf, sourceHref, websiteHref } from "@/lib/source-link";
 import { type TalkingPoint, talkingPoints } from "@/lib/talking-points";
 import { cn } from "@/lib/utils";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Math.round(n));
 
 /** Text that opens the page it was read on, at the quoted words. Plain text when there is no page. */
 function Sourced({ source, quote, showHost = true, children }: { source: string | null | undefined; quote?: string | null; showHost?: boolean; children: React.ReactNode }) {
@@ -260,7 +258,9 @@ export function ReportView({
 function ReportBody({ report, missed, last }: { report: Report; missed: PracticeMisses | null; last: LastCall | null }) {
   const points = talkingPoints(report);
   const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
-  const missedNumber = (n: { lever: string }) => !!missed?.numbers.some((m) => m.lever === n.lever);
+  // Who buys is asked stage by stage, so a missed conversion is the last of them.
+  const missedNumber = (n: { key: string }) => !!missed?.numbers.some((m) => m.lever === n.key || (m.lever === "conv" && n.key === "closed"));
+  const [firstNumbers, moreNumbers] = fold(missedFirst(numberRows(report), missedNumber), 7);
   const [firstPoints, morePoints] = fold(missedFirst(points, missedPoint), 5);
   const toGet = missed ? missedRows(missed) : [];
   const tiles = [
@@ -335,39 +335,22 @@ function ReportBody({ report, missed, last }: { report: Report; missed: Practice
         </Panel>
 
         <Panel aria-labelledby="numbers-title" className="flex min-w-0 flex-col">
-          <PanelHead id="numbers-title" title={<IconTitle icon={Hash} badge="bg-pw-panel text-pw-ink2">Numbers To Ask For</IconTitle>} />
-          {report.numbersToAsk.length === 0 && <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">They gave you every number on an earlier call.</p>}
-          <Accordion type="single" collapsible asChild>
-            <ul aria-label="Numbers To Ask For" className="m-0 flex grow list-none flex-col px-4 pb-1 sm:px-5">
-              {missedFirst(report.numbersToAsk, missedNumber).map((n) => (
-                <AccordionItem key={n.lever} value={n.lever} asChild>
-                  <li className={row}>
-                    <AccordionTrigger className={cn(rowTrigger, "py-2.5")}>
-                      <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-pw-ink">
-                        <span className={cn("size-2.5 flex-none rounded-full", CATEGORY_COLORS[categoryOf(n.lever)].fill)} aria-hidden="true" />
-                        {NUMBER_NAMES[n.lever]}
-                        {missedNumber(n) && <Chip tone="warn">Missed</Chip>}
-                      </span>
-                    </AccordionTrigger>
-                    <AccordionContent className="flex flex-col gap-1 pb-3 text-pw-ink2">
-                      <p className="m-0">“{n.question}”</p>
-                      {n.usual !== undefined && (
-                        <p className="m-0 text-pw-ink3">
-                          {n.usual === null ? (
-                            "Nobody publishes a usual number."
-                          ) : (
-                            <Sourced source={n.usualSource} showHost={false}>
-                              Usual {fmt(n.lever, n.usual)}
-                            </Sourced>
-                          )}
-                        </p>
-                      )}
-                    </AccordionContent>
-                  </li>
-                </AccordionItem>
-              ))}
-            </ul>
-          </Accordion>
+          <PanelHead id="numbers-title" title={<IconTitle icon={Hash} badge="bg-pw-panel text-pw-ink2">Numbers To Confirm</IconTitle>} aside={report.worksheet ? "Usual, not theirs" : undefined} />
+          {firstNumbers.length === 0 && <p className="m-0 px-5 pb-4 text-sm text-pw-ink2">They gave you every number on an earlier call.</p>}
+          <NumberList label="Numbers To Confirm" rows={firstNumbers} missed={missedNumber} className="grow px-4 pb-1 sm:px-5" />
+          {moreNumbers.length > 0 && (
+            <SidePanel
+              title="More Numbers"
+              trigger={
+                <button type="button" className="mx-4 flex min-h-11 cursor-pointer items-center gap-1.5 border-t border-pw-line text-sm font-bold text-pw-ink hover:underline sm:mx-5">
+                  {moreNumbers.length} More Numbers
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
+              }
+            >
+              <NumberList label="More Numbers" rows={moreNumbers} missed={missedNumber} />
+            </SidePanel>
+          )}
         </Panel>
       </div>
     </div>
@@ -376,6 +359,109 @@ function ReportBody({ report, missed, last }: { report: Report; missed: Practice
 
 const row = "flex grow flex-col justify-center border-t border-b-0 border-pw-line first:border-t-0";
 const rowTrigger = "cursor-pointer items-center rounded-none hover:no-underline";
+
+interface NumberRow {
+  key: string;
+  name: string;
+  category: Lever;
+  question: string;
+  /** Beside the name, before the row is opened. */
+  usual: string | null;
+  detail: React.ReactNode;
+}
+
+/** The numbers to confirm. A report from before the worksheet has only what it stored. */
+function numberRows(report: Report): NumberRow[] {
+  if (report.worksheet)
+    return report.worksheet.rows.map((r) => ({ key: r.key, name: WORKSHEET_NAMES[r.key], category: rowCategory(r.key), question: r.question, usual: r.usual && rangeText(r.key, r.usual), detail: <RowDetail row={r} /> }));
+  return (report.numbersToAsk ?? []).map((n) => ({
+    key: n.lever,
+    name: NUMBER_NAMES[n.lever],
+    category: categoryOf(n.lever),
+    question: n.question,
+    usual: null,
+    detail: n.usual !== undefined && <p className="m-0 text-pw-ink3">{n.usual === null ? NOT_PUBLISHED : <Sourced source={n.usualSource} showHost={false}>Usual {fmt(n.lever, n.usual)}</Sourced>}</p>,
+  }));
+}
+
+const NOT_PUBLISHED = "Nobody publishes a usual number.";
+
+/** Where an estimate comes from, each page a link. */
+function Basis({ of }: { of: Estimate }) {
+  if (of.basis !== "library") return <>{basisText(of)}</>;
+  return of.sources.map((s, i) => (
+    <span key={s.url}>
+      {i > 0 && "; "}
+      <Sourced source={s.url} showHost={false}>
+        {s.label}
+      </Sourced>
+    </span>
+  ));
+}
+
+/** What is usual, who was measured and where, then what each kind of work sells for and what the research saw. */
+function RowDetail({ row: r }: { row: WorksheetRow }) {
+  return (
+    <>
+      <p className="m-0 text-pw-ink3">
+        {r.usual ? (
+          <>
+            Usual {usualText(r)}. {r.who && `${r.who}. `}
+            <Basis of={r.usual} />
+          </>
+        ) : (
+          NOT_PUBLISHED
+        )}
+      </p>
+      {r.prices && (
+        <ul className="m-0 list-none p-0 text-pw-ink3">
+          {r.prices.map((p) => (
+            <li key={p.name}>
+              <b className="text-pw-ink2">{p.name}:</b>{" "}
+              <Sourced source={p.source.url} showHost={false}>
+                {rangeText("sale", p)}
+              </Sourced>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.seen?.map((x) => (
+        <p key={x.text} className="m-0 text-pw-ink3">
+          <Sourced source={x.source} showHost={false}>
+            {x.text}
+          </Sourced>
+        </p>
+      ))}
+    </>
+  );
+}
+
+function NumberList({ label, rows, missed, className }: { label: string; rows: NumberRow[]; missed: (n: NumberRow) => boolean; className?: string }) {
+  return (
+    <Accordion type="single" collapsible asChild>
+      <ul aria-label={label} className={cn("m-0 flex list-none flex-col p-0", className)}>
+        {rows.map((n) => (
+          <AccordionItem key={n.key} value={n.key} asChild>
+            <li className={row}>
+              <AccordionTrigger className={cn(rowTrigger, "py-2.5")}>
+                <span className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-pw-ink">
+                  <span className={cn("size-2.5 flex-none rounded-full", CATEGORY_COLORS[n.category].fill)} aria-hidden="true" />
+                  {n.name}
+                  {missed(n) && <Chip tone="warn">Missed</Chip>}
+                  {n.usual && <span className="ml-auto font-normal text-pw-ink3 tabular-nums">{n.usual}</span>}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="flex flex-col gap-1 pb-3 text-pw-ink2">
+                <p className="m-0">“{n.question}”</p>
+                {n.detail}
+              </AccordionContent>
+            </li>
+          </AccordionItem>
+        ))}
+      </ul>
+    </Accordion>
+  );
+}
 
 /** What the research read about the business, by category, each fact opening the page it came from. */
 function Business({ report }: { report: Report }) {
@@ -536,25 +622,49 @@ function Facts({ facts, className }: { facts: Report["facts"]; className?: strin
   );
 }
 
-/** The part of the business to start with, beside the org's services that work on it. */
+/** Why the report starts there. */
+function startReason({ focus, problems }: Report): string {
+  if (focus?.from === "problems") return `${problems.length === 1 ? "The likely problem points" : "The likely problems point"} here. Confirm it before you talk about a fix.`;
+  return "Usually the weakest part, on published numbers. Ask about theirs first.";
+}
+
+/** The part of the business to look at first, what an enquiry and a customer are usually worth, and the org's services that work on it. */
 function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Report["focus"]> }) {
-  const playbook = `${focus.playbook} playbook${report.variant ? `, ${report.variant}` : ""}`;
+  const sheet = report.worksheet;
+  const worth = sheet
+    ? [
+        { name: "One Enquiry", of: sheet.enquiryValue },
+        { name: sheet.customerValue?.firstYear ? "One Customer, First Year" : "One Customer", of: sheet.customerValue },
+      ]
+    : [];
   return (
-    <section aria-labelledby="focus-title" className="grid gap-x-8 gap-y-4 rounded-pw-14 bg-[#3b426d] px-5 py-4 text-[#fbf6ee] md:grid-cols-2">
+    <section aria-labelledby="focus-title" className={cn("grid grid-cols-1 gap-x-8 gap-y-4 rounded-pw-14 bg-[#3b426d] px-5 py-4 text-[#fbf6ee] md:grid-cols-2", worth.length > 0 && "lg:grid-cols-3")}>
       <div>
         <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
-          Where To Start
+          Where To Look First
         </h2>
         <p className="m-0 flex items-center gap-2 font-serif text-2xl leading-tight font-medium">
           <span className={cn("size-3 flex-none rounded-full ring-2 ring-white/70", CATEGORY_COLORS[focus.lever].fill)} aria-hidden="true" />
           {focus.name}
         </p>
-        <p className="m-0 mt-1 text-sm text-[#e9e2f2]">
-          {focus.gain === null
-            ? `From your ${playbook}. Some usual numbers are not published, so ask for theirs to see what a lift here adds.`
-            : `With the usual numbers in your ${playbook}, a 10% lift here adds about ${money(focus.gain)} a year. It is an estimate: confirm their numbers on the call.`}
-        </p>
+        <p className="m-0 mt-1 text-sm text-[#e9e2f2]">{startReason(report)}</p>
       </div>
+      {worth.length > 0 && (
+        <div>
+          <h3 className="m-0 text-sm font-bold text-[#f2b89a]">Usually Worth, To Confirm</h3>
+          <dl className="m-0 mt-1 flex flex-col gap-1">
+            {worth.map((w) => (
+              <div key={w.name}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                  <dt className="font-semibold">{w.name}</dt>
+                  <dd className="m-0 font-bold tabular-nums">{w.of ? worthText(w.of) : "Ask On The Call"}</dd>
+                </div>
+                {w.of && <p className="m-0 text-xs text-[#e9e2f2]">{basisText(w.of)}</p>}
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       <div>
         <h3 className="m-0 text-sm font-bold text-[#f2b89a]">Your Services That Work On It</h3>
         {report.fixes.length === 0 ? (

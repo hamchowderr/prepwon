@@ -1,6 +1,7 @@
-import { filledMonthly, monthlyOf, type PriceLine, type ProspectBlocks, amountsText, runningText, totalOf, weekItAddsUp } from "@prepwon/domain";
+import { filledMonthly, monthlyOf, type PriceLine, type ProspectBlocks, lineText, runningText, totalOf, weekItAddsUp } from "@prepwon/domain";
 import { CircleCheck } from "lucide-react";
 import { H, usd } from "@/components/plan/parts";
+import { TrialTerms } from "@/components/plan/trial-terms";
 import { Weeks } from "@/components/plan/weeks";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -27,10 +28,12 @@ export function Choose({
   const chosen = lines.filter((l) => on.includes(l.serviceId));
   const total = totalOf(chosen);
   const monthly = monthlyOf(chosen);
-  const week = capacity && total ? weekItAddsUp(capacity, filled, total, monthly ?? 0) : null;
+  const trials = chosen.filter((l) => l.trial);
+  // A trial's price is not what the work costs, so no week is worked out from it.
+  const week = capacity && total && !trials.length ? weekItAddsUp(capacity, filled, total, monthly ?? 0) : null;
   // Paid by the month only: their month beside ours, since there is no one price to add up to.
-  const month = capacity && monthly && !total ? filledMonthly(capacity, filled) : null;
-  const onRequest = chosen.some((l) => l.price === null && l.monthly == null);
+  const month = capacity && monthly && !total && !trials.length ? filledMonthly(capacity, filled) : null;
+  const onRequest = chosen.some((l) => !l.trial && l.price === null && l.monthly == null);
   const big = "block text-5xl font-extrabold tracking-tight tabular-nums lg:text-6xl";
   return (
     <div className="grid gap-8 md:grid-cols-[1.5fr_1fr] md:items-start md:gap-12">
@@ -54,9 +57,10 @@ export function Choose({
                   <span className={`min-w-0 flex-1 transition-opacity ${is ? "" : "opacity-60"}`}>
                     <span className="flex flex-wrap items-baseline justify-between gap-x-4">
                       <strong className="text-xl">{l.name}</strong>
-                      <span className="text-xl font-bold tabular-nums">{amountsText(l, "Price On Request")}</span>
+                      <span className="text-xl font-bold tabular-nums">{lineText(l, "Price On Request")}</span>
                     </span>
                     {l.does && <span className="mt-1 block text-muted-foreground">{l.does}</span>}
+                    <TrialTerms line={l} className="text-muted-foreground" />
                     {runningText(l) && <span className="mt-1 block text-muted-foreground">{runningText(l)}</span>}
                     {l.fixes && (
                       <span className="mt-2 flex items-start gap-2 font-medium">
@@ -91,6 +95,7 @@ export function Choose({
           </p>
         )}
         {(total !== null || monthly !== null) && onRequest && <p className="mt-1 mb-0 text-muted-foreground">Plus the parts priced on request</p>}
+        {trials.length > 0 && <p className="mt-2 mb-0 text-muted-foreground">With the trial price of {trials.map((l) => l.name).join(" and ")}</p>}
         <p className="mt-4 mb-0 text-lg empty:hidden" aria-live="polite">
           {!on.length ? (
             "Switch on at least one part to go ahead."

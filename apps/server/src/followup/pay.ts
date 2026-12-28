@@ -1,5 +1,5 @@
 import { Composio } from '@composio/core';
-import type { PriceLine } from '@prepwon/domain';
+import { lineCharge, type PriceLine } from '@prepwon/domain';
 import { type ComposioTools, composioRunner, type ToolRunner } from '@prepwon/crm';
 
 /**
@@ -43,7 +43,7 @@ function pick(data: Obj, key: string): unknown {
 export const cents = (dollars: number) => Math.round(dollars * 100);
 
 /**
- * One line item per price, so a service with both prices gets two. Stripe puts
+ * One line item per price, so a service with both prices gets two and one on trial gets its trial. Stripe puts
  * the one-time prices on the first invoice only and starts the monthly ones at
  * payment.
  */
@@ -52,7 +52,10 @@ export function lineItems(lines: PriceLine[]) {
     quantity: 1,
     price_data: { currency: 'usd', unit_amount: cents(dollars), product_data: { name: name.slice(0, 250) }, ...(recurring && { recurring }) },
   });
-  return lines.flatMap((l) => [...(l.price ? [item(l.name, l.price)] : []), ...(l.monthly ? [item(l.name, l.monthly, { interval: 'month' })] : [])]);
+  return lines.flatMap((l) => {
+    const { price, monthly } = lineCharge(l);
+    return [...(price ? [item(l.trial ? `${l.name}, ${l.trial.days}-day trial` : l.name, price)] : []), ...(monthly ? [item(l.name, monthly, { interval: 'month' })] : [])];
+  });
 }
 
 export function stripePayLinks(run: ToolRunner): PayLinkMaker {
@@ -65,7 +68,7 @@ export function stripePayLinks(run: ToolRunner): PayLinkMaker {
         line_items: items,
         metadata,
         // On the subscription too, so each month's payment can be matched to the call.
-        ...(lines.some((l) => l.monthly) && { subscription_data: { metadata } }),
+        ...(lines.some((l) => lineCharge(l).monthly) && { subscription_data: { metadata } }),
       });
       const id = pick(data, 'id');
       const url = pick(data, 'url');
