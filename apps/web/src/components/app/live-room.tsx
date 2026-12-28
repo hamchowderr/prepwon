@@ -100,13 +100,16 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : "Ask Next"}</p>
-            {v.pushback ? (
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : "Ask Next"}</p>
+            {v.pushback || v.askNow ? (
               <>
-                <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
-                  {prospectFirst} said: “{v.pushback.quote}”
-                </p>
-                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">“{v.pushback.ask}”</h1>
+                {v.pushback && (
+                  <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
+                    {prospectFirst} said: “{v.pushback.quote}”
+                  </p>
+                )}
+                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">“{(v.pushback ?? v.askNow!).ask}”</h1>
+                {!v.pushback && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{v.askNow!.why}</p>}
                 {v.askNext && (
                   <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
                     <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
@@ -159,10 +162,10 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion) && (
+          {(v.goal || v.moneyQuestion || v.decider) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:last:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>Their Goal</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
                     {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
@@ -172,9 +175,17 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 </div>
               )}
               {v.moneyQuestion && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:first:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
+                </div>
+              )}
+              {v.decider && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="decider">
+                  <p className={cn(label, "text-pw-ink2")}>Who Else Decides</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">
+                    {v.decider.role && <><b className="inline-block first-letter:uppercase">{v.decider.role}</b> </>}“{v.decider.quote}”
+                  </p>
                 </div>
               )}
             </section>

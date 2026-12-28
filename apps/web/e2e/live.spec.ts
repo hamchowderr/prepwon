@@ -46,6 +46,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
+  // The fix is being picked and nobody said who else decides, so that question comes first.
+  const next = page.getByTestId("ask-next");
+  await expect(next).toContainText("Ask Next · Who Else Decides");
+  await expect(next.getByRole("heading")).toHaveText("“Besides you, who else has a say in a decision like this?”");
+  await expect(next).toContainText("After that “If every missed call got a text in a minute, how many would book?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/who-else-ask.png` });
+
   // Their funnel: said back in one line, and the gap worked out from it. 300 a year unreached, a fifth won back, a quarter buy.
   await expect(page.getByTestId("restate")).toContainText("So about 50 a month, you get back to about 50%, and about 25% of those buy?");
   await expect(page.getByTestId("funnel")).toContainText("Show UpAsk");
@@ -62,6 +69,8 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await step();
   await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
   await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
+  await expect(page.getByTestId("decider")).toHaveText("Who Else Decidesbrother “My brother decides with me”");
+  await expect(next).not.toContainText("who else has a say");
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
@@ -88,7 +97,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

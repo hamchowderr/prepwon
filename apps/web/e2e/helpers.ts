@@ -153,6 +153,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       agreed: ["We send a plan with prices."],
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
+      decider: "business partner",
     };
     const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
     const review = {

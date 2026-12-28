@@ -90,6 +90,8 @@ export interface Report {
   askFirst?: string | null
   /** Up to five questions to open the call with. Left out when the library has none for the industry, and on older reports. */
   questions?: ReportQuestion[]
+  /** The question about who else has a say. Null once an earlier call answered it, and left out on older reports. */
+  whoElse?: { ask: string; why: string } | null
   /** The words owners in this industry use, and what puts them off. */
   talk?: { words: { word: string; means: string }[]; putsOff: string[] }
   /**

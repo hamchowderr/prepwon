@@ -50,6 +50,7 @@ export const notesWriter = writer((prompt) => {
       { step: `Give access to ${b.tools[0]}`, owner: 'prospect', when: null },
     ],
     openQuestions: ['Who on the team would use this every day?', 'When is the slowest week to switch it on?'],
+    decider: 'business partner',
     answered: [...prompt.matchAll(/^(\d+)[.:)]? (.+)$/gm)].flatMap((m) => {
       const p = b.problems.find((x) => m[2]!.includes(x.ask));
       return p ? [{ question: Number(m[1]), answer: p.answer }] : [];

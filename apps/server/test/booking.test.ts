@@ -518,6 +518,8 @@ describe('report pieces', () => {
     const report = buildReport({ prospect: { name: 'A', email: 'a@b.co', website: 'https://b.co' }, research: null, problems: [], playbook: null, notes: ['x'] });
     expect(report).toMatchObject({ company: { name: null, domain: null, description: null }, industry: null, facts: [], notFound: [], focus: null, notes: ['x'] });
     expect(report).not.toHaveProperty('questions');
+    // Every report asks who else has a say, whatever the research found.
+    expect(report.whoElse?.ask).toBe('Besides you, who else has a say in a decision like this?');
   });
 
   it('estimates past customers from the years in business and the playbook, and leaves the estimate out without either', () => {

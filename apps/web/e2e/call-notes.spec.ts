@@ -23,6 +23,7 @@ test("notes written after a call show on its report, and the notice links there"
   await expect(notes.getByText("Ready", { exact: true })).toBeVisible();
   await expect(notes.getByText("Dana runs Ridge Roofing with two crews.", { exact: false })).toBeVisible();
   await expect(notes.getByText("You: Send the follow-up page with prices (today)")).toBeVisible();
+  await expect(notes.getByText("Also Decides: business partner")).toBeVisible();
   await expect(notes.getByText("Saved To CRM")).toBeVisible();
 
   // The same things practice looks for, with both results side by side.
