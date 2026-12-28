@@ -4,6 +4,8 @@ import { CALL_STEPS, fmt, money, amountsText } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
+import { ManualWork } from "@/components/app/manual-work";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
@@ -152,6 +154,11 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </section>
           )}
 
+          {v.funnel && <CallFunnel funnel={v.funnel} />}
+          {v.work && <ManualWork work={v.work} />}
+
+          {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
+
           {(v.goal || v.moneyQuestion) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
@@ -161,6 +168,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
                     {v.goal.why}
                   </p>
+                  {v.urgency !== null && <p className="m-0 mt-1 text-sm text-pw-ink2">Urgency: {v.urgency} out of 10</p>}
                 </div>
               )}
               {v.moneyQuestion && (
@@ -185,18 +193,6 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               </div>
             </section>
           )}
-
-          <section aria-label="Transcript" className="mt-auto rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
-            {v.transcript.length === 0 ? (
-              <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
-            ) : (
-              v.transcript.map((line, i) => (
-                <p key={`${line.at}-${i}`} className="m-0 py-0.5 break-words text-pw-ink2">
-                  <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
-                </p>
-              ))
-            )}
-          </section>
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -306,6 +302,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                         {LEVER_NAMES[o.offer.lever]} · {amountsText(o.offer, "No Price Set")}
                         {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
                       </span>
+                      {o.fromWork && <span className="block text-sm text-pw-ink2">What the work by hand costs them today</span>}
                       {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
                     </span>
                     <span className="flex flex-col items-end gap-1">
@@ -318,8 +315,20 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 ))}
               </ol>
             )}
-            {v.estimated && v.offers.length > 0 && (
+            {v.offers.some((o) => o.estimated) && (
               <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>
+            )}
+          </section>
+
+          <section aria-label="Transcript" className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
+            {v.transcript.length === 0 ? (
+              <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
+            ) : (
+              v.transcript.map((line, i) => (
+                <p key={`${line.at}-${i}`} className="m-0 py-0.5 break-words text-pw-ink2">
+                  <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
+                </p>
+              ))
             )}
           </section>
         </div>
