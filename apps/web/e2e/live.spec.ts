@@ -47,7 +47,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
   // Step three: the customers they already have show as their own rows.
-  await expect(page.getByTestId("base")).toHaveCount(0);
+  await expect(page.getByTestId("base").locator("li")).toHaveCount(1);
+  await expect(page.getByTestId("base")).toContainText("Past Customers14 years in business × the customers a year they said");
+  await expect(page.getByTestId("base")).toContainText("630 to 1,300Est");
   await step();
   await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
   await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
@@ -72,7 +74,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("said")).toContainText("Stay Each Year");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Pushed Back", "think"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

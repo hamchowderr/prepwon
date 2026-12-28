@@ -48,14 +48,18 @@ describe('gather', () => {
       'bbb-business-profiles-ratings-complaint businesses/search',
       'indeed-com jobs/search',
       'adstransparency-google-com ad-transparency/search_advertisers',
+      // The start date of the BBB row that is this business.
+      'bbb-business-profiles-ratings-complaint businesses/profile',
       'Example Roofing',
     ]);
   });
 
   it('turns every source into documents with the url they came from', async () => {
     const { sources } = replay();
-    const g = await gather('https://www.example-roofing.com/', sources, { directoriesFor });
+    const g = await gather('https://www.example-roofing.com/', sources, { directoriesFor, now: () => new Date('2026-12-28') });
     expect(g).toMatchObject({ domain: 'example-roofing.com', name: 'Example Roofing', location: 'Springfield, IL', searches: 1 });
+    // What finds the business again among the places a Maps search shows.
+    expect(g.place).toEqual({ featureId: '0x8:0x9', placeId: 'ChIJours', latitude: 39.78, longitude: -89.65, location: 'Springfield, IL' });
     expect(g.docs.map((d) => [d.kind, d.url])).toEqual([
       ['site', 'https://www.example-roofing.com/'],
       ['site', 'https://www.example-roofing.com/about'],
@@ -83,7 +87,16 @@ describe('gather', () => {
     expect(text('bbb')).not.toContain('Springfield Gutter');
     expect(text('tech')).toContain('relationships.technology.data.id: wordpress');
     expect(g.checked).toEqual(['Google ads: none found', 'Booking and contact links: none found on the pages read', 'Mobile speed: could not be measured this time']);
-    expect(g.measured).toEqual([]);
+    // The home page says 2009 and the BBB says 2012.
+    expect(g.yearsInBusiness).toBe(17);
+    expect(g.measured).toEqual([
+      {
+        field: 'years_in_business',
+        value: ['17 years in business, since 2009 (example-roofing.com)', 'Other dates found: 2012 (BBB profile)'],
+        url: 'https://www.example-roofing.com/',
+        quote: 'Family-owned roofers repairing and replacing roofs for Springfield homeowners since 2009.',
+      },
+    ]);
   });
 
   it('adds the site check’s link results and measured facts', async () => {
@@ -92,8 +105,41 @@ describe('gather', () => {
       probe: async () => ({ status: 404 }),
     });
     const g = await gather('https://www.example-roofing.com/', sources);
-    expect(g.measured.map((m) => [m.field, m.url])).toEqual([['site_links', 'https://www.example-roofing.com/estimate']]);
+    expect(g.measured.filter((m) => m.field !== 'years_in_business').map((m) => [m.field, m.url])).toEqual([['site_links', 'https://www.example-roofing.com/estimate']]);
     expect(g.docs.find((d) => d.url === 'https://www.example-roofing.com/estimate')).toMatchObject({ kind: 'site', title: 'Link check: Request A Free Estimate' });
+  });
+
+  it('takes a BBB date only from the profile of this website, or of its city when it lists none', async () => {
+    const profile = recorded.alexandria['bbb-business-profiles-ratings-complaint businesses/profile'];
+    const years = async (over: object, city = 'Springfield') => {
+      const { sources } = replay({ scrape: async (url) => ({ url, title: 'Example Roofing', markdown: 'Roofs.' }) });
+      const run = sources.run;
+      sources.run = async (provider, capability, options) => {
+        if (capability === 'businesses/profile') return { ...profile, ...over };
+        if (provider.startsWith('bbb')) return { results: [{ name: 'Example Roofing', city, state: 'IL', bbb_id: '0001', business_id: '90001' }] };
+        return run(provider, capability, options);
+      };
+      return (await gather('https://www.example-roofing.com/', sources, { now: () => new Date('2026-12-28') })).yearsInBusiness;
+    };
+    expect(await years({})).toBe(14);
+    expect(await years({ website: 'https://another-roofer.example/' })).toBeNull();
+    expect(await years({ website: null })).toBe(14);
+    expect(await years({ website: null }, 'Peoria')).toBeNull();
+  });
+
+  it('uses the oldest review only when every review was read', async () => {
+    const years = async (has_more: boolean) => {
+      const { sources } = replay({ scrape: async (url) => ({ url, title: 'Example Roofing', markdown: 'Roofs.' }) });
+      const run = sources.run;
+      sources.run = async (provider, capability, options) => {
+        if (provider.startsWith('bbb')) return null;
+        if (capability === 'businesses/reviews') return { has_more, reviews: [{ rating: 5, text: 'Good', published_at_ms: Date.parse('2016-04-02') }] };
+        return run(provider, capability, options);
+      };
+      return (await gather('https://www.example-roofing.com/', sources, { now: () => new Date('2026-12-28') })).yearsInBusiness;
+    };
+    expect(await years(false)).toBe(10);
+    expect(await years(true)).toBeNull();
   });
 
   it('searches from the city and only the industry’s directories', async () => {
