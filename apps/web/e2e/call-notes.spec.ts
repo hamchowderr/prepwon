@@ -38,7 +38,9 @@ test("notes written after a call show on its report, and the notice links there"
   await notes.getByRole("button", { name: "Read All Notes" }).click();
   await expect(page.getByRole("dialog", { name: "Call Notes" }).getByText("Agreed", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog"), "Escape closes the notes").toHaveCount(0);
+  // This fails now and then in CI only, so a failure names what is still open and where the focus is.
+  const stillOpen = () => page.getByRole("dialog").evaluateAll((all) => all.map((d) => `${d.querySelector("h2")?.textContent} is ${d.getAttribute("data-state")}, focus on ${document.activeElement?.outerHTML.slice(0, 80)}`));
+  await expect.poll(stillOpen, "Escape closes the notes").toEqual([]);
   await expect(page).toHaveURL(/\/app\/report\/bk1/);
   await review.getByRole("button", { name: "Read What Was Said" }).click();
   const said = page.getByRole("dialog", { name: "What Was Said" });
