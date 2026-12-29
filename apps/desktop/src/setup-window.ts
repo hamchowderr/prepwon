@@ -1,9 +1,10 @@
+import { release } from 'node:os';
 import { join } from 'node:path';
 
 import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
 
 import { MEETING_APPS, readSettings, saveSettings, type Settings, SWITCHES } from './settings.ts';
-import { createSetup } from './setup.ts';
+import { cannotHide, createSetup } from './setup.ts';
 import { sharedRecall } from './shared-recall.ts';
 
 const ASSETS = join(import.meta.dirname, '../assets');
@@ -31,6 +32,7 @@ function start(finished: () => void) {
     settings,
     save,
     microphoneBlocked: () => process.platform !== 'linux' && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('microphone')),
+    cannotHide: cannotHide(process.platform, release()),
     confirm: async (ask) => {
       if (!win) return false;
       const { response } = await dialog.showMessageBox(win, { type: 'warning', ...ask, buttons: ['Continue', 'Not Now'], defaultId: 0, cancelId: 1, noLink: true });

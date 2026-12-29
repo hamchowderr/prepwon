@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "@prepwon/domain": "*",
     "electron": "45.8.2"
   },
   "optionalDependencies": {

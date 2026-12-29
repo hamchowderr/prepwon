@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type Recall, startRecall } from '../src/recall.ts';
 import type { Settings } from '../src/settings.ts';
-import { createSetup } from '../src/setup.ts';
+import { cannotHide, createSetup } from '../src/setup.ts';
 import { fakeSdk } from './fake-sdk.ts';
 
 const NEW: Settings = { done: false, apps: { meet: false, zoom: false, teams: false }, switches: { openAtStart: true, remindToAsk: true, chatNote: true, hideQuestions: true } };
@@ -14,7 +14,7 @@ const openAtStart = vi.fn();
 const changed = vi.fn();
 
 function open(recall: Promise<Recall | null> = startRecall(fake.sdk, { changed }, 50)) {
-  return createSetup({ recall, settings: () => saved, save: (s) => void (saved = s), microphoneBlocked: () => false, confirm, openAtStart, changed });
+  return createSetup({ recall, settings: () => saved, save: (s) => void (saved = s), microphoneBlocked: () => false, cannotHide: false, confirm, openAtStart, changed });
 }
 
 beforeEach(() => {
@@ -144,5 +144,13 @@ describe('the switches', () => {
     setup.pressSwitch('remindToAsk');
     expect(saved.switches).toEqual({ openAtStart: true, remindToAsk: false, chatNote: false, hideQuestions: false });
     expect(openAtStart).not.toHaveBeenCalled();
+  });
+});
+
+describe('hiding the questions from a shared screen', () => {
+  it('works from Windows 10 version 2004 on', () => {
+    expect(['10.0.17134', '10.0.18363'].map((r) => cannotHide('win32', r))).toEqual([true, true]);
+    expect(['10.0.19041', '10.0.26100'].map((r) => cannotHide('win32', r))).toEqual([false, false]);
+    expect(cannotHide('darwin', '20.1.0')).toBe(false);
   });
 });

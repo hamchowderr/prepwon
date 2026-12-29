@@ -44,7 +44,7 @@ beforeEach(() => {
   choices = { remindToAsk: false, chatNote: true };
   clock = 0;
   today.mockResolvedValue(TODAY);
-  token.mockResolvedValue({ uploadToken: 'tok' });
+  token.mockResolvedValue({ callId: 'live1', uploadToken: 'tok' });
   recordBy.mockResolvedValue(null);
   name.mockResolvedValue(null);
 });
@@ -63,6 +63,7 @@ describe('when a call opens', () => {
       noteFailed: false,
       late: null,
       canAskAgain: true,
+      live: null,
       busy: false,
       problem: null,
     });
@@ -179,7 +180,7 @@ describe('recording on this computer', () => {
     const calls = await opened();
     token.mockImplementationOnce(async () => {
       calls.closed('m1');
-      return { uploadToken: 'tok' };
+      return { callId: 'live1', uploadToken: 'tok' };
     });
     calls.pick(NEW_PROSPECT);
     await calls.record();
@@ -336,6 +337,21 @@ describe('asking first', () => {
     expect(recordBy).toHaveBeenCalledOnce();
     other.done();
     await quiet(other);
+  });
+
+  it("shows that call's questions from the yes or the no, and never while a call is picked", async () => {
+    const calls = await opened();
+    calls.pick('b1');
+    choices.remindToAsk = true;
+    await calls.record();
+    expect(calls.view()).toMatchObject({ stage: 'asking', live: null });
+    await calls.answer(false);
+    expect(calls.view()).toMatchObject({ stage: 'declined', live: 'live1' });
+    calls.askAgain();
+    await calls.answer(true);
+    expect(calls.view()).toMatchObject({ stage: 'recording', live: 'live1' });
+    calls.ended('m1');
+    expect(calls.view()).toBeNull();
   });
 
   it('can ask again after a no, and puts the call back on this computer', async () => {

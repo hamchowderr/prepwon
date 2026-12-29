@@ -1,8 +1,10 @@
 import { join } from 'node:path';
 
+import type { BesideView } from '@prepwon/domain';
 import { app, BrowserWindow, ipcMain, net, screen } from 'electron';
 
-import { createCalls } from './calls.ts';
+import { type CallView, createCalls } from './calls.ts';
+import { followCall } from './live.ts';
 import type { NextCall } from './menu.ts';
 import { isWatching } from './settings.ts';
 import { settings } from './setup-window.ts';
@@ -10,17 +12,49 @@ import { sharedRecall } from './shared-recall.ts';
 
 const ASSETS = join(import.meta.dirname, '../assets');
 const WIDTH = 392;
+/** Shrunk to a bar with one question. */
+const BAR_WIDTH = 560;
 const GAP = 24;
 const OFFLINE = "Prepwon can't connect. Check your internet and try again.";
 
 let win: BrowserWindow | null = null;
 let calls: ReturnType<typeof createCalls> | null = null;
+/** The call whose questions show, and what they are. */
+let following: { callId: string; stop: () => void; beside: BesideView | null; lost: boolean } | null = null;
+
+/** What the page shows: the call, with its questions once there are any. */
+const shown = (view: CallView | null) => view && { ...view, beside: following?.beside ?? null, lost: following?.lost ?? false };
+
+function follow(callId: string | null, site: string) {
+  if ((following?.callId ?? null) === callId) return;
+  following?.stop();
+  following = null;
+  if (!callId) return;
+  const made = { callId, beside: null as BesideView | null, lost: false, stop: () => {} };
+  following = made;
+  const hear = (news: Partial<typeof made>) => {
+    if (following !== made) return;
+    Object.assign(made, news);
+    draw(site);
+  };
+  made.stop = followCall((signal) => net.fetch(new URL(`/api/live/${encodeURIComponent(callId)}/stream`, site).href, { credentials: 'include', signal }), {
+    value: (beside) => hear({ beside, lost: false }),
+    lost: () => hear({ lost: true }),
+  });
+}
+
+/** Picking a call lists other prospects, so that never shows in a shared screen. The questions show there only when the rep chose so. */
+const hidden = (view: CallView) => !view.live || settings().switches.hideQuestions;
 
 /** Small, over the meeting at the right, and never taking the keyboard from it. */
-function draw() {
-  const view = calls?.view();
+function draw(site: string) {
+  const view = calls?.view() ?? null;
+  follow(view?.live ?? null, site);
   if (!view) return win?.destroy();
-  if (win) return win.webContents.send('call-changed', view);
+  if (win) {
+    win.setContentProtection(hidden(view));
+    return win.webContents.send('call-changed', shown(view));
+  }
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const made = new BrowserWindow({
     width: WIDTH,
@@ -39,8 +73,7 @@ function draw() {
     webPreferences: { preload: join(import.meta.dirname, 'call-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   win = made;
-  // It names other prospects, so it stays out of a shared screen.
-  made.setContentProtection(true);
+  made.setContentProtection(hidden(view));
   made.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   made.webContents.on('will-navigate', (event) => event.preventDefault());
   // Alt+F4 closes it only by an answer, except when the app is quitting.
@@ -55,12 +88,15 @@ function draw() {
 
 let quitting = false;
 
-/** As tall as what it shows. It comes up once that is known. */
-function fit(height: number) {
+/** As tall as what it shows, with its right edge kept in place and all of it on the screen. It comes up once that is known. */
+function fit(content: number, bar: boolean) {
   if (!win) return;
-  const { workArea } = screen.getDisplayMatching(win.getBounds());
-  const [x, y] = win.getPosition() as [number, number];
-  win.setBounds({ x, y, width: WIDTH, height: Math.min(Math.ceil(height), workArea.y + workArea.height - y - GAP) });
+  const now = win.getBounds();
+  const { workArea } = screen.getDisplayMatching(now);
+  const width = bar ? BAR_WIDTH : WIDTH;
+  const height = Math.min(Math.ceil(content), workArea.height - 2 * GAP);
+  const x = width === now.width ? now.x : Math.max(workArea.x, now.x + now.width - width);
+  win.setBounds({ x, y: Math.min(now.y, workArea.y + workArea.height - GAP - height), width, height });
   if (!win.isVisible()) win.showInactive();
 }
 
@@ -93,21 +129,21 @@ export function watchCalls(site: string): void {
     },
     async token(id, bookingId, chatNote) {
       const done = await ask('/api/recordings', { id, bookingId, chatNote }, 'The recording could not start. Try again.');
-      return 'problem' in done ? done : { uploadToken: String(done.answer.uploadToken) };
+      return 'problem' in done ? done : { callId: String(done.answer.callId), uploadToken: String(done.answer.uploadToken) };
     },
     recordBy: (bookingId, by) => problem(`/api/calls/${encodeURIComponent(bookingId)}/record-by`, { by }, "That didn't work. Try again."),
     name: (id, who) => problem(`/api/recordings/${id}/name`, who, "That didn't save. Check the email and try again."),
     allowed: (meetingApp) => settings().apps[meetingApp],
     choices: () => settings().switches,
     watching: () => isWatching(settings()),
-    changed: draw,
+    changed: () => draw(site),
   });
   calls = made;
 
   ipcMain.handle('call', (event, what: unknown, which: unknown) => {
     if (!win || event.sender !== win.webContents) return undefined;
-    if (what === 'view') return made.view();
-    if (what === 'height' && typeof which === 'number' && Number.isFinite(which)) return fit(which);
+    if (what === 'view') return shown(made.view());
+    if ((what === 'height' || what === 'bar') && typeof which === 'number' && Number.isFinite(which)) return fit(which, what === 'bar');
     if (what === 'pick' && typeof which === 'string') return made.pick(which);
     if (what === 'record') return made.record();
     if (what === 'bot' || what === 'off') return made.leave(what);

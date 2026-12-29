@@ -38,9 +38,34 @@
       :is(button, .field input):focus-visible { outline: 3px solid #fdcc5c; outline-offset: 2px; }
       .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
       blockquote { margin: 0; padding: 14px 16px; border-radius: 12px; background: #1e2033; font: 500 20px/1.35 Georgia, serif; }
+      [data-press=stop] { position: sticky; bottom: 12px; }
       .late { display: grid; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid #2c2d44; }
       .late h1 { font-size: 24px; }
       .buttons { display: grid; gap: 8px; }
+      header button { flex: none; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 14px; -webkit-app-region: no-drag; }
+      .bar header { min-height: 64px; padding: 10px 12px 10px 16px; }
+      .bar header svg { display: none; }
+      .bar header span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font: 500 18px/1.25 Georgia, serif; }
+      .bar header em { order: -1; font-size: 0; }
+      .bar form { display: none; }
+      .questions { display: grid; gap: 12px; }
+      .ask { display: grid; gap: 10px; padding: 18px; border-radius: 14px; background: #3b426d; color: #e9e2f2; overflow-wrap: anywhere; }
+      .ask p { color: inherit; font-size: 14px; }
+      .ask .label { color: #fdcc5c; font-weight: 700; }
+      .ask blockquote { padding: 0; background: none; color: #fbf6ee; font-size: 23px; line-height: 1.2; }
+      .ask .many blockquote { font-size: 17px; line-height: 1.3; }
+      .ask .many { display: grid; gap: 10px; }
+      .ask b { color: #f2b89a; }
+      .ask .more { padding-top: 10px; border-top: 1px solid #ffffff33; }
+      .gap { padding: 14px 16px; border: 2px solid #8fd1a5; border-radius: 14px; background: #1c2b2b; overflow-wrap: anywhere; }
+      .gap p { color: inherit; font-size: 14px; }
+      .gap .label { display: flex; justify-content: space-between; gap: 12px; color: #8fd1a5; font-weight: 700; }
+      .numbers { width: 100%; border-collapse: collapse; font-size: 14px; }
+      .numbers caption { padding-bottom: 6px; text-align: left; color: #c3c1d3; }
+      .numbers :is(th, td) { padding: 6px 0; border-top: 1px solid #2c2d44; font-weight: 600; text-align: left; }
+      .numbers td { padding-left: 12px; text-align: right; white-space: nowrap; }
+      .numbers td + td { width: 44px; color: #c3c1d3; font-weight: 400; }
+      .numbers .weakest th { color: #8fd1a5; }
       .problem { color: #ffc2a1; }
       .problem:empty { display: none; }
     </style>
@@ -50,6 +75,8 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#3b426d" /><path d="M9 16.5l5 5L23.5 11" fill="none" stroke="#f2b89a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
       <span id="title">prepwon</span>
       <em id="sign" role="status" hidden>Recording</em>
+      <button type="button" id="bar-next" aria-label="Next Question" hidden>Next</button>
+      <button type="button" id="shrink" hidden>Shrink</button>
     </header>
     <form data-stage="choosing" hidden>
       <h1>Which Call Is This?</h1>
@@ -77,7 +104,15 @@
     </form>
     <form data-stage="declined" hidden>
       <h1>Nothing Is Being Recorded</h1>
+      <p id="stay" hidden>Your questions stay here for the call.</p>
       <p class="problem" role="alert"></p>
+      <div class="questions" id="by-hand" hidden>
+        <div class="ask" aria-live="polite"></div>
+        <div class="two">
+          <button type="button" id="hand-back">Back</button>
+          <button type="button" id="hand-next">Next Question</button>
+        </div>
+      </div>
       <div class="two">
         <button type="button" data-press="again">Ask Again</button>
         <button type="button" data-press="done">Close</button>
@@ -94,6 +129,12 @@
       </div>
       <p id="no-note" role="alert" hidden>The note didn't post in the meeting chat. Tell everyone you're recording.</p>
       <p class="problem" role="alert"></p>
+      <p id="lost" aria-live="polite" hidden></p>
+      <div class="questions" id="live" hidden>
+        <div class="ask" aria-live="polite"></div>
+        <div class="gap" hidden></div>
+        <table class="numbers"><caption>Their Five Numbers (Est Is Usual For The Industry)</caption><tbody></tbody></table>
+      </div>
       <button type="submit" data-press="stop">End Recording</button>
     </form>
     <form data-stage="naming" hidden>
@@ -111,6 +152,91 @@
       const list = document.querySelector(".calls");
       let listed = "";
       let key = "";
+      let latest = null;
+      let bar = false;
+      let noticed = "";
+      /** Which question the rep is on when nothing is recorded. */
+      let hand = 0;
+
+      const at = (id) => document.getElementById(id);
+      /** An element with its text or its children. What people said is only ever set as text. */
+      function el(tag, className, ...inside) {
+        const made = Object.assign(document.createElement(tag), { className });
+        made.append(...inside);
+        return made;
+      }
+      const quoted = (text) => el("blockquote", "", `“${text}”`);
+      const after = (word, text) => el("p", "more", el("b", "", word), ` “${text}”`);
+
+      /** Drawn again only when it changed, so a screen reader reads a question once. */
+      function fill(into, ...inside) {
+        const next = el("div", "", ...inside);
+        if (into.innerHTML !== next.innerHTML) into.replaceChildren(...next.childNodes);
+      }
+
+      function showLive({ now, waiting, owner, gap, numbers }) {
+        const many = now.lines.some((l) => l.name);
+        fill(
+          document.querySelector("#live .ask"),
+          el("p", "label", now.label),
+          ...(now.said ? [el("p", "", `${owner} said: “${now.said}”`)] : []),
+          ...(many ? [el("div", "many", ...now.lines.map((l) => el("div", "", el("b", "", l.name), quoted(l.text))))] : now.lines.map((l) => quoted(l.text))),
+          ...(now.why ? [el("p", "", now.why)] : []),
+          ...now.or.map((text) => after("or", text)),
+          ...(now.then ? [after("After that", now.then)] : now.lines.length && !many ? [] : [el("p", "", waiting)]),
+        );
+        const box = document.querySelector(".gap");
+        box.hidden = !gap;
+        if (gap) fill(box, el("p", "label", el("span", "", `Gap Found · ${gap.name}`), el("span", "", gap.gain ?? "")), el("p", "", gap.evidence));
+        fill(
+          document.querySelector(".numbers tbody"),
+          ...numbers.map((n) => {
+            const name = Object.assign(el("th", "", n.name), { scope: "row" });
+            return el("tr", n.weakest ? "weakest" : "", name, el("td", "", n.value), el("td", "", n.from));
+          }),
+        );
+        return many ? `${now.label}: ${now.lines.map((l) => l.name).join(", ")}` : now.lines.length ? `“${now.lines[0].text}”` : waiting;
+      }
+
+      function showByHand(questions) {
+        hand = Math.min(hand, questions.length - 1);
+        const { name, ask, why } = questions[hand];
+        fill(document.querySelector("#by-hand .ask"), el("p", "label", `${name} · ${hand + 1} Of ${questions.length}`), quoted(ask), ...(why ? [el("p", "", why)] : []));
+        // Not disabled: that would throw the keyboard off the button.
+        for (const id of ["hand-next", "bar-next"]) at(id).setAttribute("aria-disabled", String(hand === questions.length - 1));
+        at("hand-back").setAttribute("aria-disabled", String(hand === 0));
+        return `“${ask}”`;
+      }
+
+      function turn(by) {
+        const last = latest.beside.byHand.length - 1;
+        hand = Math.max(0, Math.min(last, hand + by));
+        show(latest);
+      }
+
+      const fit = () => call.press(bar ? "bar" : "height", document.body.getBoundingClientRect().height);
+
+      /** The questions, in the window or in the bar. */
+      function showQuestions(view) {
+        const live = view.stage === "recording" && view.beside;
+        const byHand = view.stage === "declined" && view.beside?.byHand.length;
+        const question = live ? showLive(view.beside) : byHand ? showByHand(view.beside.byHand) : null;
+        at("live").hidden = !live;
+        at("by-hand").hidden = at("stay").hidden = !byHand;
+        at("lost").hidden = !view.live || (Boolean(view.beside) && !view.lost);
+        at("lost").textContent = view.lost ? "Your questions stopped updating. Trying again." : "Getting your questions.";
+        // Anything the rep has to answer opens the window again.
+        const needs = view.late || view.problem || view.noteFailed ? JSON.stringify([view.key, view.late, view.problem, view.noteFailed]) : "";
+        const was = bar;
+        if (!question || (needs && needs !== noticed)) bar = false;
+        noticed = needs;
+        document.body.className = bar ? "bar" : "";
+        at("shrink").hidden = !question;
+        at("shrink").textContent = bar ? "Open" : "Shrink";
+        at("bar-next").hidden = !bar || !byHand;
+        if (bar) at("title").textContent = question;
+        if (was !== bar) fit();
+      }
 
       /** Names come from other people's bookings, so they are only ever set as text. */
       function row({ id, name, detail }) {
@@ -125,6 +251,8 @@
 
       function show(view) {
         if (!view) return;
+        latest = view;
+        if (key !== view.key) hand = 0;
         const rows = [...view.calls, { id: "new", name: "A New Prospect", detail: "Add their name after the call" }];
         // Drawn again only for another call, so the keyboard keeps its place.
         if (listed !== JSON.stringify(rows)) {
@@ -141,11 +269,10 @@
           input.checked = input.value === view.pick;
           input.disabled = view.busy;
         }
-        for (const button of all("button")) {
+        for (const button of all("[data-press]")) {
           const { needs } = button.dataset;
           button.disabled = view.busy || (needs && !view.pick) || (needs === "booking" && view.pick === "new");
         }
-        const at = (id) => document.getElementById(id);
         const recording = view.stage === "recording";
         const unrecorded = view.stage === "asking" || view.stage === "declined";
         at("sign").hidden = !recording && !unrecorded;
@@ -158,6 +285,7 @@
         document.querySelector(".late").hidden = !view.late;
         if (view.late) at("joined").textContent = view.late.name ?? "Someone";
         document.querySelector("[data-press=again]").hidden = !view.canAskAgain;
+        showQuestions(view);
       }
 
       for (const form of all("form"))
@@ -167,11 +295,18 @@
           if (!press) return;
           call.press(press, press === "name" ? Object.fromEntries(new FormData(form)) : undefined);
         });
-      for (const button of all("button[type=button]")) button.addEventListener("click", () => call.press(button.dataset.press));
+      for (const button of all("[data-press][type=button]")) button.addEventListener("click", () => call.press(button.dataset.press));
+      at("shrink").addEventListener("click", () => {
+        bar = !bar;
+        show(latest);
+        fit();
+      });
+      at("hand-back").addEventListener("click", () => turn(-1));
+      for (const id of ["hand-next", "bar-next"]) at(id).addEventListener("click", () => turn(1));
       call.onChange(show);
       call.view().then((view) => {
         show(view);
-        new ResizeObserver(() => call.press("height", document.body.getBoundingClientRect().height)).observe(document.body);
+        new ResizeObserver(fit).observe(document.body);
       });
     </script>
   </body>

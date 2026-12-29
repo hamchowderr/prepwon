@@ -21,6 +21,7 @@
       li b { font-size: 16px; }
       li span { font-size: 14px; color: #c3c1d3; }
       li .problem { color: #ffc2a1; }
+      #cannot-hide { margin: 0; color: #ffc2a1; }
       li .problem:empty { display: none; }
       button { min-height: 44px; border: 0; border-radius: 12px; font: 700 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
       button:focus-visible { outline: 3px solid #fdcc5c; outline-offset: 2px; }
@@ -92,6 +93,7 @@
           <button type="button" class="switch" role="switch" data-switch="remindToAsk"><i></i>Remind Me To Ask Before Recording</button>
           <button type="button" class="switch" role="switch" data-switch="chatNote"><i></i>Post A Recording Note In The Meeting Chat</button>
           <button type="button" class="switch" role="switch" data-switch="hideQuestions"><i></i>Hide The Questions When I Share My Screen</button>
+          <p id="cannot-hide" role="status" hidden>This version of Windows can't hide the question window. People you share your whole screen with see a black box in its place. Share only one app's window, or update Windows.</p>
         </div>
         <button type="submit" class="finish"></button>
       </form>
@@ -138,6 +140,7 @@
         }
         for (const button of all("[data-switch]")) button.setAttribute("aria-checked", String(view.switches[button.dataset.switch]));
         document.getElementById("microphone").hidden = !view.microphoneBlocked;
+        document.getElementById("cannot-hide").hidden = !view.cannotHide;
         document.querySelector(".finish").textContent = view.first ? "Finish Setup" : "Done";
       }
 
