@@ -81,9 +81,12 @@ function draw(site: string) {
     minimizable: false,
     alwaysOnTop: true,
     show: false,
+    // On a Mac only a panel stays over a meeting that fills the screen.
+    ...(process.platform === 'darwin' && { type: 'panel' }),
     webPreferences: { preload: join(import.meta.dirname, 'call-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   win = made;
+  if (process.platform === 'darwin') made.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   made.setContentProtection(hidden(view));
   made.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   made.webContents.on('will-navigate', (event) => event.preventDefault());

@@ -25,7 +25,7 @@
       li .problem:empty { display: none; }
       button { min-height: 44px; border: 0; border-radius: 12px; font: 700 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
       button:focus-visible { outline: 3px solid #fdcc5c; outline-offset: 2px; }
-      .allow, .windows, .finish { padding: 0 18px; background: #f2b89a; color: #14151f; }
+      .allow, .settings, .finish { padding: 0 18px; background: #f2b89a; color: #14151f; }
       .allow { min-width: 112px; }
       .allow[aria-pressed="true"] { background: #20302f; color: #8fd1a5; }
       .allow:disabled { background: #2c2d44; color: #c3c1d3; cursor: default; }
@@ -56,7 +56,7 @@
             <img src="logos/google-meet.svg" alt="" />
             <div>
               <b>Google Meet</b>
-              <span>In Chrome or Edge</span>
+              <span id="browsers"></span>
               <span class="problem" role="status"></span>
             </div>
             <button type="button" class="allow" aria-label="Google Meet"></button>
@@ -83,9 +83,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="#c93a3f" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4M3 3l18 18" /></svg>
             <div role="status">
               <b>Your Microphone Is Blocked</b>
-              <span>Turn on microphone access for desktop apps in Windows.</span>
+              <span id="microphone-where"></span>
             </div>
-            <button type="button" class="windows">Open Windows Settings</button>
+            <button type="button" class="settings"></button>
           </li>
         </ul>
         <div>
@@ -93,7 +93,7 @@
           <button type="button" class="switch" role="switch" data-switch="remindToAsk"><i></i>Remind Me To Ask Before Recording</button>
           <button type="button" class="switch" role="switch" data-switch="chatNote"><i></i>Post A Recording Note In The Meeting Chat</button>
           <button type="button" class="switch" role="switch" data-switch="hideQuestions"><i></i>Hide The Questions When I Share My Screen</button>
-          <p id="cannot-hide" role="status" hidden>This version of Windows can't hide the question window. People you share your whole screen with see a black box in its place. Share only one app's window, or update Windows.</p>
+          <p id="cannot-hide" role="status" hidden></p>
         </div>
         <button type="submit" class="finish"></button>
       </form>
@@ -129,6 +129,11 @@
     <script>
       const all = (selector) => [...document.querySelectorAll(selector)];
 
+      const CANNOT_HIDE = {
+        box: "This version of Windows can't hide the question window. People you share your whole screen with see a black box in its place. Share only one app's window, or update Windows.",
+        seen: "A Mac can still show the question window to people you share your whole screen with. Share only one app's window.",
+      };
+
       function show(view) {
         for (const row of all("[data-app]")) {
           const { allowed, busy, problem } = view.apps[row.dataset.app];
@@ -140,13 +145,18 @@
         }
         for (const button of all("[data-switch]")) button.setAttribute("aria-checked", String(view.switches[button.dataset.switch]));
         document.getElementById("microphone").hidden = !view.microphoneBlocked;
-        document.getElementById("cannot-hide").hidden = !view.cannotHide;
+        document.getElementById("browsers").textContent = `In ${view.browsers}`;
+        document.getElementById("microphone-where").textContent = view.mac ? "Turn on Prepwon in System Settings." : "Turn on microphone access for desktop apps in Windows.";
+        document.querySelector(".settings").textContent = view.mac ? "Open System Settings" : "Open Windows Settings";
+        const cannotHide = document.getElementById("cannot-hide");
+        cannotHide.hidden = !view.cannotHide;
+        cannotHide.textContent = view.cannotHide ? CANNOT_HIDE[view.cannotHide] : "";
         document.querySelector(".finish").textContent = view.first ? "Finish Setup" : "Done";
       }
 
       for (const row of all("[data-app]")) row.querySelector("button").addEventListener("click", () => setup.press("app", row.dataset.app));
       for (const button of all("[data-switch]")) button.addEventListener("click", () => setup.press("switch", button.dataset.switch));
-      document.querySelector(".windows").addEventListener("click", () => setup.press("microphone"));
+      document.querySelector(".settings").addEventListener("click", () => setup.press("microphone"));
       document.querySelector("form").addEventListener("submit", (event) => {
         event.preventDefault();
         setup.press("finish");

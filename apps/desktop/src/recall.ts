@@ -6,6 +6,7 @@ import type { MeetingApp } from './settings.ts';
 /** The parts of Recall's Desktop Recording SDK this app uses. */
 export type Sdk = Pick<typeof RecallAiSdk, 'init' | 'addEventListener' | 'requestPermission' | 'prepareDesktopAudioRecording' | 'startRecording' | 'stopRecording'>;
 type AppPermission = Extract<Permission, 'browser-automation' | 'zoom-raw-media' | 'teams-automation'>;
+type SoundPermission = Extract<Permission, 'microphone' | 'system-audio' | 'screen-capture'>;
 type Status = PermissionStatusEvent['status'];
 
 /** A call open in a meeting app. */
@@ -40,6 +41,8 @@ export interface Recall {
   inMeeting(): boolean;
   /** Sets one meeting app up. Recall may close and reopen that app. */
   request(permission: AppPermission): Promise<Status | 'timeout'>;
+  /** Whether the computer lets Prepwon record its own sound. The first time, a Mac asks its owner. */
+  mayHear(): Promise<boolean>;
   /** Gets the computer's own sound ready to record, with no meeting. Answers with its id, good for one recording. */
   prepare(): Promise<string>;
   /** Records a meeting, or sound made ready. Settles once Recall is recording; rejects when it isn't. */
@@ -55,8 +58,15 @@ const FOUND_AGAIN_MS = 60_000;
 /** Recall's servers our key belongs to. */
 const API = 'https://us-west-2.recall.ai';
 
+/** What a Mac's owner has to allow before the computer's own sound can be recorded. `release` is like "23.2.0", which is macOS 14.2. */
+export function soundPermissions(platform: string, release: string): SoundPermission[] {
+  if (platform !== 'darwin') return [];
+  const [major = 0, minor = 0] = release.split('.').map(Number);
+  return ['microphone', major > 23 || (major === 23 && minor >= 2) ? 'system-audio' : 'screen-capture'];
+}
+
 /** Starts Recall's SDK, which then reports meetings opening and closing. Rejects where it can't run. */
-export async function startRecall(sdk: Sdk, hears: Hears, waitMs = 90_000, foundAgainMs = FOUND_AGAIN_MS): Promise<Recall> {
+export async function startRecall(sdk: Sdk, hears: Hears, sound: SoundPermission[] = [], waitMs = 90_000, foundAgainMs = FOUND_AGAIN_MS): Promise<Recall> {
   const statuses = new Map<Permission, Status>();
   const meetings = new Set<string>();
   /** Open when Recall's program stopped, and not found again yet. */
@@ -119,24 +129,30 @@ export async function startRecall(sdk: Sdk, hears: Hears, waitMs = 90_000, found
   });
   await sdk.init({ apiUrl: API, acquirePermissionsOnStartup: [], restartOnError: true, telemetryMode: 'off' });
 
+  async function request(permission: AppPermission | SoundPermission): Promise<Status | 'timeout'> {
+    let timer: NodeJS.Timeout | undefined;
+    const answer = new Promise<Status | 'timeout'>((resolve) => {
+      waiting.set(permission, resolve);
+      timer = setTimeout(() => resolve('timeout'), waitMs);
+    });
+    try {
+      await sdk.requestPermission(permission);
+      return await answer;
+    } catch {
+      return 'error';
+    } finally {
+      clearTimeout(timer);
+      waiting.delete(permission);
+    }
+  }
+
   return {
     status: (permission) => statuses.get(permission),
     inMeeting: () => meetings.size > unsure.size,
-    async request(permission) {
-      let timer: NodeJS.Timeout | undefined;
-      const answer = new Promise<Status | 'timeout'>((resolve) => {
-        waiting.set(permission, resolve);
-        timer = setTimeout(() => resolve('timeout'), waitMs);
-      });
-      try {
-        await sdk.requestPermission(permission);
-        return await answer;
-      } catch {
-        return 'error';
-      } finally {
-        clearTimeout(timer);
-        waiting.delete(permission);
-      }
+    request,
+    async mayHear() {
+      for (const permission of sound) if (statuses.get(permission) !== 'granted' && (await request(permission)) !== 'granted') return false;
+      return true;
     },
     prepare: () => sdk.prepareDesktopAudioRecording(),
     async record(id, uploadToken) {

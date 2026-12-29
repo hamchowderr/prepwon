@@ -8,10 +8,11 @@ import { cannotHide, createSetup } from './setup.ts';
 import { sharedRecall } from './shared-recall.ts';
 
 const ASSETS = join(import.meta.dirname, '../assets');
-const MICROPHONE_SETTINGS = 'ms-settings:privacy-microphone';
+const microphoneSettings = () => (process.platform === 'darwin' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone' : 'ms-settings:privacy-microphone');
 
-/** Given to Prepwon when Windows opens it, so it starts without a window. */
-export const HIDDEN = '--hidden';
+/** Given to Prepwon when Windows opens it, so it starts without a window. A Mac passes nothing on, and says so itself. */
+const HIDDEN = '--hidden';
+export const startedByItself = () => process.argv.includes(HIDDEN) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
 const file = () => join(app.getPath('userData'), 'settings.json');
 export const settings = () => readSettings(file());
@@ -33,6 +34,7 @@ function start(finished: () => void) {
     save,
     microphoneBlocked: () => process.platform !== 'linux' && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('microphone')),
     cannotHide: cannotHide(process.platform, release()),
+    mac: process.platform === 'darwin',
     confirm: async (ask) => {
       if (!win) return false;
       const { response } = await dialog.showMessageBox(win, { type: 'warning', ...ask, buttons: ['Continue', 'Not Now'], defaultId: 0, cancelId: 1, noLink: true });
@@ -47,7 +49,7 @@ function start(finished: () => void) {
     if (what === 'view') return made.view();
     if (what === 'app' && oneOf(MEETING_APPS, which)) return made.pressApp(which);
     if (what === 'switch' && oneOf(SWITCHES, which)) return made.pressSwitch(which);
-    if (what === 'microphone') return shell.openExternal(MICROPHONE_SETTINGS);
+    if (what === 'microphone') return shell.openExternal(microphoneSettings());
     if (what === 'finish') {
       made.finish();
       win.close();
@@ -75,7 +77,7 @@ export function openSetup(finished: () => void): void {
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
-    // Back from Windows' own settings: the microphone may be allowed now.
+    // Back from the computer's own settings: the microphone may be allowed now.
     win.on('focus', send);
     win.on('closed', () => (win = null));
     void win.loadFile(join(ASSETS, 'setup.html'));

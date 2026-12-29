@@ -9,7 +9,7 @@ const TODAY = [booked('b1', 'Ridge Roofing', 'Dana Ortiz'), booked('b2', 'Priya 
 let watching: boolean;
 let choices: ReturnType<CallDeps['choices']>;
 let clock: number;
-const recall = { prepare: vi.fn<() => Promise<string>>(), record: vi.fn(async (_id: string, _token: string) => {}), stop: vi.fn(async (_id: string) => {}) };
+const recall = { mayHear: vi.fn<() => Promise<boolean>>(), prepare: vi.fn<() => Promise<string>>(), record: vi.fn(async (_id: string, _token: string) => {}), stop: vi.fn(async (_id: string) => {}) };
 const today = vi.fn<CallDeps['today']>();
 const token = vi.fn<CallDeps['token']>();
 const recordBy = vi.fn<CallDeps['recordBy']>();
@@ -48,6 +48,7 @@ beforeEach(() => {
   today.mockResolvedValue(TODAY);
   token.mockResolvedValue({ callId: 'live1', uploadToken: 'tok' });
   recordBy.mockResolvedValue(null);
+  recall.mayHear.mockResolvedValue(true);
   let sounds = 0;
   recall.prepare.mockImplementation(async () => `sound-${++sounds}`);
   name.mockResolvedValue({ bookingId: 'named' });
@@ -621,6 +622,19 @@ describe('recording the rep starts themselves', () => {
     await calls.answer(true);
     expect(calls.view()!.stage).toBe('recording');
     expect(token.mock.calls[1]![0]).toBe(token.mock.calls[0]![0]);
+  });
+
+  it("says where to allow it when a Mac won't, before anyone is asked", async () => {
+    recall.mayHear.mockResolvedValueOnce(false);
+    const calls = make();
+    await calls.startMyself('room');
+    calls.pick('b1');
+    choices.remindToAsk = true;
+    await calls.record();
+    expect(calls.view()).toMatchObject({ stage: 'choosing', problem: expect.stringContaining('System Settings') });
+    expect(token).not.toHaveBeenCalled();
+    await calls.record();
+    expect(calls.view()!.stage).toBe('asking');
   });
 
   it("offers a new prospect when today's calls don't load", async () => {

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { startRecall } from '../src/recall.ts';
+import { soundPermissions, startRecall } from '../src/recall.ts';
 import { fakeSdk } from './fake-sdk.ts';
 
 const WAIT = 50;
 const FOUND_AGAIN = 1000;
 
-async function setup() {
+async function setup(sound?: Parameters<typeof startRecall>[2]) {
   const fake = fakeSdk();
   const heard: string[] = [];
   const recall = await startRecall(
@@ -19,6 +19,7 @@ async function setup() {
       joined: (id, who) => heard.push(`joined ${id} ${who.id} ${who.name}`),
       noteFailed: (id) => heard.push(`no note ${id}`),
     },
+    sound,
     WAIT,
     FOUND_AGAIN,
   );
@@ -123,5 +124,32 @@ describe('recording a meeting', () => {
     await stopping;
     expect(fake.started).toEqual([`${id} token`]);
     expect(heard).toEqual([`ended ${id}`]);
+  });
+});
+
+describe("being let to record the computer's own sound", () => {
+  const ask = async (recall: Awaited<ReturnType<typeof setup>>['recall']) => {
+    const may = recall.mayHear();
+    await vi.advanceTimersByTimeAsync(2 * WAIT);
+    return may;
+  };
+
+  it('needs nothing on Windows, and on a Mac what its version calls it', () => {
+    expect(soundPermissions('win32', '10.0.26100')).toEqual([]);
+    expect(['22.6.0', '23.1.0'].map((r) => soundPermissions('darwin', r)[1])).toEqual(['screen-capture', 'screen-capture']);
+    expect(['23.2.0', '26.0.0'].map((r) => soundPermissions('darwin', r))).toEqual([['microphone', 'system-audio'], ['microphone', 'system-audio']]);
+  });
+
+  it('asks a Mac once', async () => {
+    const { fake, recall } = await setup(['microphone', 'system-audio']);
+    expect(await ask(recall)).toBe(true);
+    expect(await ask(recall)).toBe(true);
+    expect(fake.requests).toEqual(['microphone', 'system-audio']);
+  });
+
+  it.each(['denied', 'silent', 'throws'])('takes %s for a no', async (answer) => {
+    const { fake, recall } = await setup(['microphone', 'system-audio']);
+    fake.answers['system-audio'] = answer;
+    expect(await ask(recall)).toBe(false);
   });
 });

@@ -1,6 +1,8 @@
+import { release } from 'node:os';
+
 import { app } from 'electron';
 
-import { type Hears, type Recall, type Sdk, startRecall } from './recall.ts';
+import { type Hears, type Recall, type Sdk, soundPermissions, startRecall } from './recall.ts';
 
 const listeners: Hears[] = [];
 let recall: Promise<Recall | null> | null = null;
@@ -10,7 +12,7 @@ async function start(): Promise<Recall | null> {
     // Only a copy run from source can use a stand-in.
     const from = (!app.isPackaged && process.env.PREPWON_RECALL_SDK) || '@recallai/desktop-sdk';
     const { default: sdk } = (await import(from)) as { default: Sdk };
-    return await startRecall(sdk, {
+    const hears: Hears = {
       changed: () => listeners.forEach((l) => l.changed?.()),
       opened: (meeting) => listeners.forEach((l) => l.opened?.(meeting)),
       closed: (id) => listeners.forEach((l) => l.closed?.(id)),
@@ -18,7 +20,8 @@ async function start(): Promise<Recall | null> {
       online: (is) => listeners.forEach((l) => l.online?.(is)),
       joined: (id, who) => listeners.forEach((l) => l.joined?.(id, who)),
       noteFailed: (id) => listeners.forEach((l) => l.noteFailed?.(id)),
-    });
+    };
+    return await startRecall(sdk, hears, soundPermissions(process.platform, release()));
   } catch (error) {
     console.error('Recall could not start', error);
     return null;
