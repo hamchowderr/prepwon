@@ -8,8 +8,8 @@ import { secondaryAction } from "./parts";
 /** Where a call's sound stands. `recording` lasts until its file is written, a few seconds after the call. */
 export type SoundState = "recording" | "ready" | "failed" | "deleted";
 
-/** What the server answers for a call's sound. `offset`: how many seconds into the call it begins. */
-export type Sound = { state: "ready"; url: string; offset: number } | { state: Exclude<SoundState, "ready"> | "unreached" };
+/** What the server answers for a call's sound. `offset`: how many seconds into the call it begins. `parts`: every recording of the call and the second it begins at, when there are several. */
+export type Sound = { state: "ready"; url: string; offset: number; parts?: { url: string; from: number }[] } | { state: Exclude<SoundState, "ready"> | "unreached" };
 
 /** Asks where a call's sound stands. */
 export async function getSound(address: string): Promise<Sound> {

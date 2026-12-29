@@ -69,4 +69,17 @@ describe("a real call's recording", () => {
     const none = await setup({ recordingId: null });
     expect((await none.ask(none.rep.cookie)).status).toBe(404);
   });
+
+  it('plays every recording of a call recorded twice on a computer, and deletes them all', async () => {
+    const t = await setup();
+    await t.db.execute("INSERT INTO bookings (id, created_at, payload) VALUES ('b1', '', '{}')");
+    for (const [n, at] of [[1, '2026-12-17T16:00:00Z'], [2, '2026-12-17T16:12:00Z'], [3, '2026-12-01T16:00:00Z']])
+      await t.db.execute({ sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, recording_id, status, created_at, started_at) VALUES (?, 'b1', 'rep', ?, 'noted', ?, ?)", args: [`d${n}`, `rec-${n}`, at!, at!] });
+    t.recordings.getRecording.mockImplementation(async (id) => ({ id, media_shortcuts: { audio_mixed: { data: { download_url: `https://media.test/${id}.mp3` } } } }));
+    // The third is of an earlier meeting under the same booking.
+    const parts = [{ url: 'https://media.test/rec-1.mp3', from: 0 }, { url: 'https://media.test/rec-2.mp3', from: 720 }];
+    expect(await (await t.ask(t.rep.cookie)).json()).toEqual({ state: 'ready', url: parts[0]!.url, offset: 0, parts });
+    expect((await t.ask(t.owner.cookie, 'DELETE')).status).toBe(204);
+    expect(t.recordings.deleteRecording.mock.calls).toEqual([['rec-1'], ['rec-2']]);
+  });
 });

@@ -209,6 +209,36 @@ test("a recorded call plays from its report, and from a quote's moment", async (
   await expect(said.getByRole("button", { name: /^Hear It/ })).toHaveCount(0);
 });
 
+test("a call recorded in two parts plays each, and a quote from its own part", async ({ page }) => {
+  const company = `Two Part Agency ${Date.now()}`;
+  await signUp(page, `two-parts-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallNotes(company, "ready", true);
+  await page.route("**/api/calls/bk1/recording", async (route) => {
+    const sound = await (await route.fetch()).json();
+    // The quote at 0:04 is one second into the second part.
+    await route.fulfill({ json: { ...sound, parts: [{ url: sound.url, from: 0 }, { url: `${sound.url}?second`, from: 3 }] } });
+  });
+  await page.goto(`${base()}/app/report/bk1`);
+  const review = page.getByRole("region", { name: "Real Call Review" });
+  const sound = page.getByLabel("The Call's Sound");
+  await review.getByRole("button", { name: "Play The Call" }).click();
+  const parts = page.getByRole("group", { name: "Parts Of The Recording" });
+  await expect(parts.getByRole("button", { name: "Part 1 · 0:00" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sound).not.toHaveAttribute("src", /second/);
+  await parts.getByRole("button", { name: "Part 2 · 0:03" }).click();
+  await expect(sound).toHaveAttribute("src", /second/);
+  await parts.getByRole("button", { name: "Part 1 · 0:00" }).click();
+  await expect(sound).not.toHaveAttribute("src", /second/);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.SHOTS_DIR) await review.screenshot({ path: `${process.env.SHOTS_DIR}/two-parts.png` });
+  await review.getByRole("button", { name: "Read What Was Said" }).click();
+  await page.getByRole("dialog", { name: "What Was Said" }).getByRole("button", { name: "Hear It · 0:04" }).click();
+  await expect(sound).toHaveAttribute("src", /second/);
+  await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(1);
+});
+
 test("a call with no recording shows no player", async ({ page }) => {
   const company = `Unrecorded Agency ${Date.now()}`;
   await signUp(page, `unrecorded-${Date.now()}@agency.example`, company);
