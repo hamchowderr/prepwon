@@ -30,9 +30,9 @@ jobs:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      - name: The installer and every program in it are signed
+      - name: The installer, and every program and library in it, are signed
         run: |
-          $files = @(Get-Item apps/desktop/dist/Prepwon-Setup.exe) + @(Get-ChildItem apps/desktop/dist/win-unpacked -Recurse -Filter *.exe)
+          $files = @(Get-Item apps/desktop/dist/Prepwon-Setup.exe) + @(Get-ChildItem apps/desktop/dist/win-unpacked -Recurse -Include *.exe, *.dll)
           $signatures = $files | Get-AuthenticodeSignature
           $signatures | ForEach-Object { "$($_.Status) $($_.SignerCertificate.Subject) $($_.Path)" }
           if ($signatures | Where-Object Status -ne 'Valid') { throw "Not everything is signed" }

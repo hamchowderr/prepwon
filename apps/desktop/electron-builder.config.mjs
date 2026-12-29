@@ -25,7 +25,8 @@ export default {
   // Windows can't run a program from inside the archive.
   asarUnpack: [`${RECALL}/**`],
   npmRebuild: false,
-  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'assets/icon.png', ...(signed && { azureSignOptions }) },
+  // Recall asks for its libraries to be signed too, not only its programs.
+  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'assets/icon.png', ...(signed && { azureSignOptions, signExts: ['.dll'] }) },
   forceCodeSigning: signed,
   nsis: { artifactName: 'Prepwon-Setup.${ext}', include: 'build/installer.nsh', deleteAppDataOnUninstall: true, differentialPackage: false },
   // Our own address, so where the files are kept can change without stranding the apps already installed.
