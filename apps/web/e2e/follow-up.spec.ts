@@ -88,14 +88,14 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   const cdp = await context.newCDPSession(page);
   await cdp.send("Page.enable");
   cdp.on("Page.frameRequestedNavigation", (e) => opened.push(e.url));
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("The pay link must start with https://")).toBeVisible();
   await openChange();
   await expect(change.getByText("The pay link must start with https://")).toBeVisible();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
   await page.keyboard.press("Escape");
   expect(opened).toEqual([]);
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const mailto = /^mailto:dana%40ridgeroofing\.example\?subject=Your%20plan%2C%20Dana&body=Hi%20Dana/;
   await expect.poll(() => opened[0]).toMatch(mailto);

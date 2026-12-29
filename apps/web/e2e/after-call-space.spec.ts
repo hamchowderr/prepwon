@@ -13,7 +13,7 @@ test("After The Call's cards have two buttons at most, and no blank areas", asyn
   await seedCallNotes(company);
   const cards = page.locator("#main section:has(> * h2), #main section:has(> h2)").filter({ visible: true });
   const look = async (at: string) => {
-    for (const width of [1440, 768, 390]) {
+    for (const width of [1440, 1280, 1100, 768, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const card of await cards.all()) {
         const title = await card.getByRole("heading", { level: 2 }).first().innerText();
@@ -34,7 +34,7 @@ test("After The Call's cards have two buttons at most, and no blank areas", asyn
   await look("before anything is written");
 
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await expect(page.getByRole("button", { name: "Approve And Open My Email" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve And Email" })).toBeVisible();
   await page.getByRole("button", { name: "Make The Audit" }).click();
   await expect(page.getByRole("button", { name: "Share The Audit" })).toBeVisible();
   await look("with drafts");

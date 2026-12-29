@@ -21,7 +21,7 @@ async function livePage(page: Page, off: string[] = [], services: string[] = [])
   if (off.length > 0) await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   for (const name of off) await page.getByRole("switch", { name }).click();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   return (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
 }
@@ -211,7 +211,7 @@ test("the Stripe link charges both prices, and the rep and the prospect see them
   await expect(page.getByText("for the one-time and monthly prices")).toBeVisible();
   await page.getByLabel("Review Requests").check();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   await cardAction(page, "The Follow-Up Page", "Change The Page");
   const note = page.getByText(/^Stripe pay link for/);
@@ -256,7 +256,7 @@ test("with two ways to start, the prospect picks one and pays only for that", as
   await second.scrollIntoViewIfNeeded();
   await shot(page, "two-ways-rep");
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
 
@@ -311,7 +311,7 @@ test("the agency answers what clients keep once, and the page shows it word for 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
   const p = await visit(browser, link, 1280);
@@ -351,7 +351,7 @@ test("the published example is on the page only when the rep adds it, and the ag
 
   await page.getByRole("tab", { name: "After The Call" }).click();
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
   const p = await visit(browser, link, 1280);
@@ -413,7 +413,7 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await expect(offer).toBeChecked();
   await shot(page, "trial-rep");
   await page.getByRole("button", { name: "Save Changes" }).click();
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   await expect(page.getByLabel("After The Call").getByText("$200 For 14 Days")).toBeVisible();
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;

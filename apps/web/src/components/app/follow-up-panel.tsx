@@ -219,7 +219,7 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
             <CardActions
               card="The Follow-Up Page"
               actions={[
-                ...(live ? [] : [{ label: busy === "publish" ? "Approving…" : draft.email ? "Approve And Open My Email" : "Make The Link Live", onSelect: approve, disabled: busy !== null, primary: true }]),
+                ...(live ? [] : [{ label: busy === "publish" ? "Approving…" : draft.email ? "Approve And Email" : "Make The Link Live", onSelect: approve, disabled: busy !== null, primary: true }]),
                 ...(state?.url ? [{ label: live ? "Open The Page" : "See The Page", href: state.url }] : []),
                 { label: draft.email ? "Read The Email" : "Add An Email", onSelect: () => setOpen("email") },
                 { label: "Change The Page", onSelect: () => setOpen("page") },

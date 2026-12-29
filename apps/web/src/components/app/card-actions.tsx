@@ -18,7 +18,7 @@ export type CardAction = {
 };
 
 function ActionButton({ action: a }: { action: CardAction }) {
-  const look = cn(a.primary ? primaryAction : secondaryAction, "max-sm:px-3");
+  const look = cn(a.primary ? primaryAction : secondaryAction, "px-3");
   if (a.href)
     return (
       <a href={a.href} target="_blank" rel="noreferrer noopener" className={look}>
@@ -42,7 +42,7 @@ export function CardActions({ card, actions }: { card: string; actions: CardActi
       {rest.length === 1 && <ActionButton action={rest[0]!} />}
       {rest.length > 1 && (
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label={`More For ${card}`} className={cn(secondaryAction, "max-sm:px-3")}>
+          <DropdownMenuTrigger aria-label={`More For ${card}`} className={cn(secondaryAction, "px-3")}>
             More
             <ChevronDown className="size-4" aria-hidden="true" />
           </DropdownMenuTrigger>
