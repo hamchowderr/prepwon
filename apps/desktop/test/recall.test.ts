@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { startRecall } from '../src/recall.ts';
+import { fakeSdk } from './fake-sdk.ts';
+
+const WAIT = 50;
+const FOUND_AGAIN = 1000;
+
+async function setup() {
+  const fake = fakeSdk();
+  const heard: string[] = [];
+  const recall = await startRecall(
+    fake.sdk,
+    { opened: ({ id, app }) => heard.push(`opened ${id} ${app}`), closed: (id) => heard.push(`closed ${id}`), ended: (id) => heard.push(`ended ${id}`) },
+    WAIT,
+    FOUND_AGAIN,
+  );
+  const record = async (id: string) => {
+    const done = recall.record(id, 'token').then(() => 'recording', (e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(WAIT);
+    return done;
+  };
+  return { fake, heard, recall, record };
+}
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+describe('hearing about meetings', () => {
+  it('names the app, also when Recall learns it later', async () => {
+    const { fake, heard } = await setup();
+    fake.meeting('a', true, 'google-meet');
+    fake.meeting('b', true);
+    fake.updated('b', 'zoom');
+    fake.meeting('c', true, 'teams');
+    fake.meeting('d', true, 'webex');
+    fake.meeting('b', false);
+    fake.updated('b', 'zoom'); // after it closed
+    fake.meeting('b', false);
+    expect(heard).toEqual(['opened a meet', 'opened b null', 'opened b zoom', 'opened c teams', 'opened d null', 'closed b']);
+  });
+
+  it('keeps meetings open while Recall starts again, and closes those it does not find', async () => {
+    const { fake, heard, recall } = await setup();
+    fake.meeting('kept', true, 'zoom');
+    fake.meeting('gone', true, 'zoom');
+    fake.exit();
+    expect(recall.inMeeting()).toBe(false);
+    fake.meeting('kept', true, 'zoom');
+    expect(recall.inMeeting()).toBe(true);
+    expect(heard).not.toContain('closed gone');
+    await vi.advanceTimersByTimeAsync(FOUND_AGAIN);
+    expect(heard.filter((h) => h.startsWith('closed'))).toEqual(['closed gone']);
+  });
+});
+
+describe('recording a meeting', () => {
+  it('waits for Recall to begin, and hears the end once', async () => {
+    const { fake, heard, recall, record } = await setup();
+    expect(await record('a')).toBe('recording');
+    expect(fake.started).toEqual(['a token']);
+    await recall.stop('a');
+    await vi.advanceTimersByTimeAsync(WAIT);
+    fake.ended('a');
+    expect(heard).toEqual(['ended a']);
+  });
+
+  it.each([['silent', 'Recall did not start recording'], ['throws', 'No such meeting']] as const)('stops one that is %s, so it cannot start unseen', async (answer, why) => {
+    const { fake, heard, record } = await setup();
+    fake.recording.answer = answer;
+    expect(await record('a')).toBe(why);
+    expect(fake.stopped).toEqual(['a']);
+    await vi.advanceTimersByTimeAsync(WAIT);
+    expect(heard).toEqual([]);
+  });
+
+  it('fails when it ends before it began, and is over when Recall stops running', async () => {
+    const { fake, heard, recall, record } = await setup();
+    fake.recording.answer = 'silent';
+    const early = expect(recall.record('a', 'token')).rejects.toThrow('The recording ended before it began');
+    fake.ended('a');
+    await early;
+    fake.recording.answer = 'begins';
+    await record('b');
+    fake.exit();
+    expect(heard).toEqual(['ended b']);
+  });
+});

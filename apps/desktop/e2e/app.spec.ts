@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
 
-import { base, seedCallsList, signUp } from '../../web/e2e/helpers.ts';
+import { base, moveCall, seedBooking, seedCallsList, signUp } from '../../web/e2e/helpers.ts';
 import type { fakeSdk } from '../test/fake-sdk.ts';
 
 let folder: string;
@@ -84,7 +84,7 @@ test('signs in with an emailed code, opens every page, and is still signed in th
   await expect(page).toHaveURL(/\/sign-in/);
   await expect.poll(() => menu(app)).toEqual(['Open Prepwon', 'Quit Prepwon']);
   await signUp(page, 'desktop@agency.example', 'Desktop Agency');
-  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']);
+  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
 
   const links = await page.getByLabel('App', { exact: true }).getByRole('link').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')!))]);
   expect(links.length).toBeGreaterThan(5);
@@ -106,7 +106,7 @@ test('the menu shows the next call, and closing the window keeps it there', asyn
   await signUp(page, 'desktop-menu@agency.example', 'Menu Agency');
   await seedCallsList('Menu Agency');
   await page.reload();
-  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']);
+  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
   expect(await showing(app)).toEqual([false]);
@@ -236,6 +236,96 @@ test('names a blocked microphone, and opens the Windows setting for it', async (
   });
   await expect(setup.getByText('Your Microphone Is Blocked')).toBeHidden();
   if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-after.png') });
+});
+
+test('asks about each call that opens, and records only what the rep picks', async () => {
+  test.setTimeout(120_000);
+  writeFileSync(settings(), JSON.stringify({ done: true, apps: { meet: true, zoom: true } }));
+  const { app, page } = await start();
+  await signUp(page, 'desktop-calls@agency.example', 'Calls Agency');
+  await seedBooking('Calls Agency');
+  await moveCall('Calls Agency', 1);
+  const meeting = (id: string, isOpen: boolean, platform: string) => app.evaluate((_, m) => (globalThis as Seen).recall.meeting(...m), [id, isOpen, platform] as const);
+  const started = () => app.evaluate(() => (globalThis as Seen).recall.started);
+  /** Shown over the meeting, and as tall as what it says. */
+  const shot = async (win: Page, name: string) => {
+    const spare = async () => {
+      const height = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isAlwaysOnTop() && w.isVisible())?.getContentBounds().height);
+      return height === undefined ? null : height - (await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height)));
+    };
+    await expect.poll(spare).toBe(0);
+    if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
+  };
+  /** The window a call brings up. */
+  const asked = async (id: string, platform = 'google-meet') => {
+    const opening = app.waitForEvent('window');
+    await meeting(id, true, platform);
+    const win = await opening;
+    await expect(win.getByRole('heading', { name: 'Which Call Is This?' })).toBeVisible();
+    return win;
+  };
+  const answer = async (win: Page, name: string) => {
+    const closed = win.waitForEvent('close');
+    await win.getByRole('button', { name }).click().catch(() => {});
+    await closed;
+  };
+  await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
+
+  // An app the rep did not allow says nothing.
+  await meeting('t1', true, 'teams');
+
+  let call = await asked('m1');
+  const button = (name: string) => call.getByRole('button', { name });
+  for (const name of ['Record On This Computer', 'Send Meeting Bot', "Don't Record"]) await expect(button(name)).toBeDisabled();
+  await shot(call, 'call-asks');
+  await call.getByRole('radio', { name: /Dana Ortiz/ }).check();
+  await shot(call, 'call-picked');
+  await button('Record On This Computer').click();
+  await expect(call.getByRole('status')).toHaveText('Recording');
+  await expect(call.locator('header')).toContainText('Ridge Roofing Co');
+  await shot(call, 'call-recording');
+  expect(await started()).toEqual(['m1 token-bk1']);
+  await answer(call, 'End Recording');
+  expect(await app.evaluate(() => (globalThis as Seen).recall.stopped)).toEqual(['m1']);
+  await meeting('m1', false, 'google-meet');
+
+  // Someone new is recorded first and named after the call.
+  call = await asked('z1', 'zoom');
+  await call.getByRole('radio', { name: /A New Prospect/ }).check();
+  await expect(button('Send Meeting Bot')).toBeDisabled();
+  await button('Record On This Computer').click();
+  await expect(call.getByRole('status')).toHaveText('Recording');
+  expect((await started()).at(-1)).toBe('z1 token-new');
+  await app.evaluate(() => {
+    const { recall } = globalThis as Seen;
+    recall.meeting('z1', false);
+    recall.ended('z1');
+  });
+  await expect(call.getByRole('heading', { name: 'Who Was That Call With?' })).toBeVisible();
+  await shot(call, 'call-named');
+  await call.getByRole('textbox', { name: 'Name' }).fill('Nia Cole');
+  await answer(call, 'Save');
+  await page.goto(`${base()}/app/report/named`);
+  await expect(page.getByText('Nia Cole').first()).toBeVisible();
+
+  for (const [id, by] of [['m2', "Don't Record"], ['m3', "This Isn't A Sales Call"], ['m4', 'Send Meeting Bot']] as const) {
+    call = await asked(id);
+    await call.getByRole('radio', { name: /Dana Ortiz/ }).check();
+    await answer(call, by);
+    // More news of the same call does not ask again.
+    await meeting(id, true, 'google-meet');
+  }
+  expect(await started()).toHaveLength(2);
+
+  const only = app.windows().length;
+  await press(app, 'Stop Watching For Calls Today');
+  await meeting('m5', true, 'google-meet');
+  await expect.poll(() => menu(app)).toContain('Watch For Calls Again');
+  expect(app.windows()).toHaveLength(only);
+  const opening = app.waitForEvent('window');
+  await press(app, 'Watch For Calls Again');
+  call = await opening;
+  await answer(call, "This Isn't A Sales Call");
 });
 
 test('starts without a window when Windows opens it', async () => {

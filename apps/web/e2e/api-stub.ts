@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { stubAddBot, stubRecordBy, stubRemoveCalls } from "./helpers";
+import { stubAddBot, stubNameRecording, stubRecordBy, stubRemoveCalls } from "./helpers";
 import {
   applyExtraction,
   type AuditEvidence,
@@ -609,6 +609,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (recordBy && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(...(await stubRecordBy(recordBy[1]!, recordBy[2]!, (JSON.parse(body) as { by: "bot" | "computer" | "none" }).by)));
+    }
+    const recordings = url.pathname.match(/^\/orgs\/([^/]+)\/recordings(?:\/([^/]+)\/name)?$/);
+    if (recordings && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const asked = JSON.parse(body) as { bookingId?: string; name?: string };
+      if (recordings[2]) return send(200, { bookingId: await stubNameRecording(recordings[1]!, asked.name!) });
+      if (asked.bookingId) await stubRecordBy(recordings[1]!, asked.bookingId, "computer");
+      return send(200, { uploadToken: `token-${asked.bookingId ?? "new"}` });
     }
     const removed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/remove$/);
     if (removed && req.method === "POST") {

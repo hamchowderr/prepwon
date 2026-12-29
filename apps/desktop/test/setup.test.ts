@@ -13,7 +13,7 @@ const confirm = vi.fn(async (_ask: { message: string }) => true);
 const openAtStart = vi.fn();
 const changed = vi.fn();
 
-function open(recall: Promise<Recall | null> = startRecall(fake.sdk, changed, 50)) {
+function open(recall: Promise<Recall | null> = startRecall(fake.sdk, { changed }, 50)) {
   return createSetup({ recall, settings: () => saved, save: (s) => void (saved = s), microphoneBlocked: () => false, confirm, openAtStart, changed });
 }
 

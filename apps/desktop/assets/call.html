@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Prepwon</title>
+    <style>
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html { background: #12131f; color-scheme: dark; }
+      body { margin: 0; color: #f2eee6; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+      header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; background: #1e2033; font-weight: 700; -webkit-app-region: drag; }
+      header svg { flex: none; width: 24px; height: 24px; }
+      header span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      header em { display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 600; font-size: 14px; }
+      header em::before { content: ""; width: 10px; height: 10px; border-radius: 5px; background: #e5484d; }
+      form { display: grid; gap: 16px; padding: 22px 20px 20px; }
+      h1 { margin: 0; font: 500 28px/1.15 Georgia, serif; }
+      p { margin: 0; color: #c3c1d3; }
+      h1 + p { margin-top: -8px; }
+      fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; min-width: 0; }
+      .calls { max-height: 304px; overflow-y: auto; scrollbar-color: #45466a transparent; }
+      .calls label { display: flex; align-items: center; gap: 13px; min-height: 64px; padding: 8px 14px; border: 2px solid #2c2d44; border-radius: 12px; background: #171828; cursor: pointer; }
+      .calls label:has(:checked) { border-color: #f2b89a; }
+      .calls label:has(:focus-visible) { outline: 3px solid #fdcc5c; outline-offset: -2px; }
+      .calls input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #f2b89a; }
+      .calls div { min-width: 0; }
+      .calls b, .calls span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .calls span { font-size: 14px; color: #c3c1d3; }
+      .field { display: grid; gap: 6px; font-weight: 600; }
+      .field input { min-height: 46px; padding: 0 14px; border: 1px solid #6a6888; border-radius: 12px; background: #171828; color: inherit; font: inherit; font-weight: 400; }
+      button { min-height: 46px; padding: 0 12px; border: 1px solid #45466a; border-radius: 12px; background: #1c1d30; color: #f2eee6; font: 700 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+      button.main { border: 0; background: #f2b89a; color: #14151f; }
+      button.quiet { border: 0; min-height: 40px; background: none; color: #c3c1d3; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      :is(button, .field input):focus-visible { outline: 3px solid #fdcc5c; outline-offset: 2px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .buttons { display: grid; gap: 8px; }
+      .problem { color: #ffc2a1; }
+      .problem:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#3b426d" /><path d="M9 16.5l5 5L23.5 11" fill="none" stroke="#f2b89a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <span id="title">prepwon</span>
+      <em id="sign" role="status" hidden>Recording</em>
+    </header>
+    <form data-stage="choosing" hidden>
+      <h1>Which Call Is This?</h1>
+      <p>Pick one, so the notes go to the right place.</p>
+      <fieldset class="calls" aria-label="Which Call Is This?"></fieldset>
+      <p class="problem" role="alert"></p>
+      <div class="buttons">
+        <button type="submit" class="main" data-press="record" data-needs="pick">Record On This Computer</button>
+        <div class="two">
+          <button type="button" data-press="bot" data-needs="booking">Send Meeting Bot</button>
+          <button type="button" data-press="off" data-needs="pick">Don't Record</button>
+        </div>
+        <button type="button" class="quiet" data-press="not-sales">This Isn't A Sales Call</button>
+      </div>
+    </form>
+    <form data-stage="recording" hidden>
+      <p class="problem" role="alert"></p>
+      <button type="submit" data-press="stop">End Recording</button>
+    </form>
+    <form data-stage="naming" hidden>
+      <h1>Who Was That Call With?</h1>
+      <label class="field">Name<input name="name" required maxlength="120" autocomplete="off" /></label>
+      <label class="field">Email (Optional)<input name="email" type="email" maxlength="254" autocomplete="off" /></label>
+      <p class="problem" role="alert"></p>
+      <div class="buttons">
+        <button type="submit" class="main" data-press="name">Save</button>
+        <button type="button" class="quiet" data-press="later">Not Now</button>
+      </div>
+    </form>
+    <script>
+      const all = (selector) => [...document.querySelectorAll(selector)];
+      const list = document.querySelector(".calls");
+      let listed = "";
+      let key = "";
+
+      /** Names come from other people's bookings, so they are only ever set as text. */
+      function row({ id, name, detail }) {
+        const label = document.createElement("label");
+        const input = Object.assign(document.createElement("input"), { type: "radio", name: "pick", value: id });
+        input.addEventListener("change", () => call.press("pick", id));
+        const text = document.createElement("div");
+        text.append(Object.assign(document.createElement("b"), { textContent: name }), Object.assign(document.createElement("span"), { textContent: detail }));
+        label.append(input, text);
+        return label;
+      }
+
+      function show(view) {
+        if (!view) return;
+        const rows = [...view.calls, { id: "new", name: "A New Prospect", detail: "Add their name after the call" }];
+        // Drawn again only for another call, so the keyboard keeps its place.
+        if (listed !== JSON.stringify(rows)) {
+          listed = JSON.stringify(rows);
+          list.replaceChildren(...rows.map(row));
+        }
+        for (const form of all("form")) {
+          if (key !== view.key) form.reset();
+          form.hidden = form.dataset.stage !== view.stage;
+          form.querySelector(".problem").textContent = view.problem ?? "";
+        }
+        key = view.key;
+        for (const input of list.querySelectorAll("input")) {
+          input.checked = input.value === view.pick;
+          input.disabled = view.busy;
+        }
+        for (const button of all("button")) {
+          const { needs } = button.dataset;
+          button.disabled = view.busy || (needs && !view.pick) || (needs === "booking" && view.pick === "new");
+        }
+        document.getElementById("sign").hidden = view.stage !== "recording";
+        document.getElementById("title").textContent = view.stage === "recording" ? view.title : "prepwon";
+      }
+
+      for (const form of all("form"))
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const { press } = form.querySelector("[type=submit]").dataset;
+          call.press(press, press === "name" ? Object.fromEntries(new FormData(form)) : undefined);
+        });
+      for (const button of all("button[type=button]")) button.addEventListener("click", () => call.press(button.dataset.press));
+      call.onChange(show);
+      call.view().then((view) => {
+        show(view);
+        new ResizeObserver(() => call.press("height", document.body.getBoundingClientRect().height)).observe(document.body);
+      });
+    </script>
+  </body>
+</html>

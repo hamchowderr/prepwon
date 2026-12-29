@@ -545,6 +545,22 @@ export async function stubRecordBy(orgId: string, bookingId: string, by: "bot" |
 }
 
 /** Hides or shows calls in the org's database, as the API server does. */
+/** The API server's stand-in for naming a new prospect: the call then exists like a booked one. */
+export async function stubNameRecording(orgId: string, name: string): Promise<string> {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const at = new Date().toISOString();
+    await (await control.openOrgDb(orgId)).execute({
+      sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, starts_at, record_by) VALUES ('named', ?, ?, '', '', ?, 'computer')",
+      args: [at, JSON.stringify({ prospectName: name }), at],
+    });
+  } finally {
+    control.close();
+  }
+  return "named";
+}
+
 export async function stubRemoveCalls(orgId: string, { ids, notSales, undo }: { ids: string[]; notSales?: boolean; undo?: boolean }) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });

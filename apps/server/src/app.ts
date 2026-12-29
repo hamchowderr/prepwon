@@ -71,6 +71,7 @@ import type { createBookingWorkflow } from './report/workflow.ts';
 import { type CallAudioDeps, type CallAudioHandlers, createCallAudioHandlers } from './aftercall/audio.ts';
 import { readGivenCall, saveGivenCall } from './aftercall/given.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
+import { nameRecording, nameRecordingInput } from './desktop/name.ts';
 import { recordingStarter, type StartDeps, startRecordingInput } from './desktop/start.ts';
 import { siteUrl } from './site.ts';
 import type { UsageMeter } from './usage/caps.ts';
@@ -180,6 +181,7 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   removeBookings(request: Request, orgId: string): Promise<Response>;
   /** Lets a rep's desktop app record a call: answers with a token for that one recording. */
   startRecording(request: Request, orgId: string): Promise<Response>;
+  nameRecording(request: Request, orgId: string, recordingId: string): Promise<Response>;
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
@@ -698,9 +700,28 @@ export function createHandlers({
       if (!startRecording) return json({ error: 'unavailable', message: 'Recording on a computer is not set up on this server' }, 503);
       const b = await readBody(request, startRecordingInput);
       if ('error' in b) return b.error;
+      if (b.data.bookingId && recordBy) {
+        try {
+          // Never two recordings of one call: its bot goes first.
+          await recordBy(orgId, b.data.bookingId, 'computer', calendars);
+        } catch (error) {
+          console.warn(`[DESKTOP] bot not taken off ${b.data.bookingId}: ${error instanceof Error ? error.message : String(error)}`);
+          return json({ error: 'bot', message: 'The meeting bot is still on this call, so it does the recording.' }, 409);
+        }
+      }
       const r = await startRecording(orgId, a.userId, b.data.id, b.data.bookingId);
       if (r.ok) return json({ id: r.id, callId: r.callId, uploadToken: r.uploadToken }, 201);
       return json({ error: r.error, message: r.message }, { not_found: 404, over: 409, cap: 409, recall: 502 }[r.error]);
+    },
+
+    async nameRecording(request, orgId, recordingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      const b = await readBody(request, nameRecordingInput);
+      if ('error' in b) return b.error;
+      const bookingId = await nameRecording(control, orgId, a.userId, recordingId, b.data);
+      return bookingId ? json({ bookingId }) : json({ error: 'not_found' }, 404);
     },
 
     async removeBookings(request, orgId) {
@@ -968,6 +989,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.recordBy(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/recordings/:recordingId/name', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.nameRecording(c.req.raw, c.req.param('orgId'), c.req.param('recordingId')),
     }),
   ]);
 }
