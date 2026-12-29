@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RecallClient, RecallError, createBotBody, isMeetingLink, isNotetaker, meetingPlatform, readableTranscript, signRecallWebhook, speechFrom, utteranceFrom, verifyRecallWebhook } from '../src'
+import { RecallClient, RecallError, createBotBody, isMeetingLink, isNotetaker, meetingPlatform, signRecallWebhook, speechFrom, spokenLines, utteranceFrom, verifyRecallWebhook } from '../src'
 import createBotResponse from './fixtures/create-bot.response.json'
 
 const SECRET = 'whsec_' + Buffer.from('test-secret-bytes-0123456789abcdef').toString('base64')
@@ -163,7 +163,7 @@ describe('transcript events', () => {
     expect(utteranceFrom(null)).toBeNull()
   })
   it('renders a downloaded transcript as Name: words lines', () => {
-    expect(readableTranscript([{ participant: { id: 1, name: ' Ana ' }, words: [{ text: 'Hello' }, { text: ',' }, { text: 'there' }] }, { participant: { id: 2 }, words: [] }, { participant: { id: 3 }, words: [{ text: 'Ok' }] }])).toBe('Ana: Hello, there\nSpeaker 3: Ok')
+    expect(spokenLines([{ participant: { id: 1, name: ' Ana ' }, words: [{ text: 'Hello' }, { text: ',' }, { text: 'there' }] }, { participant: { id: 2 }, words: [] }, { participant: { id: 3 }, words: [{ text: 'Ok' }] }])).toEqual([{ speaker: 'Ana', isHost: false, text: 'Hello, there', at: 0 }, { speaker: 'Speaker 3', isHost: false, text: 'Ok', at: 0 }])
   })
 })
 

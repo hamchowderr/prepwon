@@ -149,9 +149,11 @@ export async function signedInUser(auth: Auth, headers: Headers): Promise<Signed
 /**
  * Whether the user is signed in to the desktop app on any computer. The app's window
  * is Electron, which says so in the browser name Better Auth keeps with each session.
+ * Its own listSessions answers only in the first day after a sign-in.
  */
-export async function hasDesktopApp(auth: Auth, headers: Headers): Promise<boolean> {
-  const sessions = await auth.api.listSessions({ headers });
+export async function hasDesktopApp(auth: Auth, userId: string): Promise<boolean> {
+  const { internalAdapter } = await auth.$context;
+  const sessions = await internalAdapter.listSessions(userId, { onlyActiveSessions: true });
   return sessions.some((s) => /\bElectron\//.test(s.userAgent ?? ''));
 }
 
