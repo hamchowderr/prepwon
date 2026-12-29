@@ -192,6 +192,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       openQuestions: ["How many calls a week come in after hours?"],
       decider: "business partner",
       example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.",
+      tried: "We paid an answering service, and they got the addresses wrong.",
     };
     const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
     const review = {

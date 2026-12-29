@@ -142,6 +142,20 @@ const REPLAY: Step[] = [
     },
   },
   {
+    lines: [{ speaker: "Dana Ortiz", text: "We paid an answering service last year, and they got the addresses wrong.", rep: false }],
+    extraction: {
+      numbers: [],
+      checks: [],
+      goal: null,
+      gap: null,
+      moneyQuestion: null,
+      pushbacks: [],
+      tried: "We paid an answering service last year, and they got the addresses wrong",
+      step: 2,
+      askNext: { question: "How many of those calls go to voicemail?", reason: "Put a number on the gap.", alternates: [] },
+    },
+  },
+  {
     lines: [
       { speaker: "Dana Ortiz", text: "Honestly most go to voicemail, and maybe one in ten of those call back.", rep: false },
       { speaker: "Dana Ortiz", text: "We get back to about half, and one in four of those buys. A roof is about twelve grand. Nothing texts them, but they all go in our CRM. Fixing it is an eight.", rep: false },
@@ -337,7 +351,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER, opening: openingLines().filter((l) => l.key !== "booked"), confirmed: confirmedLines({ ticked: ["booked", "invite"], notes: { booked: "Two leaks went unanswered last week" }, enquiries: null }) });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 4 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 5 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);

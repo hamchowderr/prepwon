@@ -38,6 +38,14 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   // Something the owner just said, or time running out, comes before the opening.
   const opening = v.pushback || v.askNow ? null : v.opening;
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
+  // It sits beside the fixes from the moment one is picked, so nobody offers the same thing again.
+  const picking = v.step >= CALL_STEPS.indexOf("Pick The Fix");
+  const tried = v.tried && (
+    <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="tried">
+      <p className={cn(label, "text-pw-ink2")}>What They Tried Before</p>
+      <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.tried.quote}”</p>
+    </div>
+  );
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
   const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
 
@@ -189,7 +197,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion || v.example || v.decider || v.rating || v.missing) && (
+          {(v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
@@ -213,6 +221,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                   <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
                 </div>
               )}
+              {!picking && tried}
               {(v.rating || v.missing) && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="plan-sounds">
                   <p className={cn(label, "text-pw-ink2")}>How The Plan Sounds</p>
@@ -345,6 +354,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <h2 className={label}>Fixes To Weigh</h2>
               <span className={label}>From Your Playbook</span>
             </div>
+            {picking && tried && <div className="mb-2">{tried}</div>}
             {v.offers.length === 0 ? (
               <p className="m-0 rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
                 Fixes show once there are numbers to weigh them on. Add prices to your services to see what each is worth.

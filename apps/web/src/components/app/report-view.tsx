@@ -79,6 +79,7 @@ const POINT_CHIPS: Record<TalkingPoint["from"], { label: string; tone?: "accent"
   mix: { label: "Ask First" },
   limit: { label: "Staff Or Capacity" },
   decider: { label: "Who Decides" },
+  tried: { label: "Once They Name A Problem" },
   business: { label: "From The Research", tone: "accent" },
   industry: { label: "Usual In Their Industry" },
 };

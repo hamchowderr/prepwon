@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import { openingStore } from '../company/opening.ts';
@@ -120,7 +120,9 @@ export function liveCalls(deps: LiveDeps) {
     // What they said on an earlier call still counts, so the coach does not ask for it again.
     const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
     const said: CallState['said'] = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
-    const told = last?.answered.find((a) => a.question === WHO_ELSE.ask)?.answer;
+    const answerTo = (ask: string) => last?.answered.find((a) => a.question === ask)?.answer;
+    const told = answerTo(WHO_ELSE.ask);
+    const tried = answerTo(TRIED_BEFORE.ask);
     const funnel: SaidFunnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
     const orgDb = await deps.control.openOrgDb(orgId);
     const before = bookingId ? await confirmStore(orgDb).read(bookingId) : NOTHING_CONFIRMED;
@@ -131,7 +133,7 @@ export function liveCalls(deps: LiveDeps) {
       said.leads = { value: yearly(count, per, funnel), quote: '', at: 0 };
     }
     const opening = openingLines(await openingStore(orgDb).get()).filter((l) => l.key !== 'booked' || !before.ticked.includes('booked'));
-    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null, tried: tried ? { quote: tried, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {

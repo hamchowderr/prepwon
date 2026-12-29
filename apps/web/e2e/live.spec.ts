@@ -51,6 +51,10 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // The gap is found and no price is named yet: a pushback the report expects is settled first.
   await step();
   await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“What have you tried for this, what worked and what didn’t?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/tried-ask.png` });
+  await step();
+  await expect(page.getByTestId("tried")).toHaveText("What They Tried Before“We paid an answering service last year, and they got the addresses wrong”");
   await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Before They Say It: Says Their CRM Does It");
   await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“Which software do you use for enquiries today, and what does it do on its own?”");
   await expect(page.getByTestId("ask-next")).toContainText("They already use Jobber");
@@ -62,6 +66,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
+  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "Fixes To Weigh" }) }).getByTestId("tried")).toContainText("We paid an answering service");
+  await expect(page.getByTestId("tried")).toHaveCount(1);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/tried-fixes.png`, fullPage: true });
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
   await expect(page.getByTestId("ask-next")).not.toContainText("Before They Say It");
   await expect(prospect.getByTestId("waiting")).toBeVisible();
@@ -162,7 +169,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "first year", "would have bought", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "first year", "would have bought", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it", "answering service", "Tried Before"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {

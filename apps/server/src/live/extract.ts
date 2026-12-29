@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, SAID_PERIODS, settledPushbacks, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -62,6 +62,10 @@ export const extractionSchema = z.object({
     .string()
     .nullable()
     .describe('The exact words, copied from the transcript, one to three sentences, when the PROSPECT tells one real time a problem happened in the newest lines. Null otherwise'),
+  tried: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, one to three sentences, when the PROSPECT says in the newest lines what they already tried for a problem, or that they tried nothing. Null otherwise'),
   nextStep: z
     .string()
     .nullable()
@@ -127,6 +131,8 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
 - problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
   The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
+- tried is something they did, bought or paid someone for to fix a problem, with how it went when they say so. What they use today with no word on how it went is not it.
+  The rep is shown a fixed question for it ("${TRIED_BEFORE.ask}"), so askNext never asks what they tried.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
 - confirmedBefore is what the rep already settled with the prospect by phone before this call. askNext never asks any of it again.
 - fix is the prospect saying yes to a fix or picking one, not the rep offering it. A problem they describe is not a fix.
@@ -165,6 +171,7 @@ export function promptFor(s: CallState, to: number): string {
     decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
     problem: s.problem?.quote ?? null,
     example: s.example?.quote ?? null,
+    tried: s.tried?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
     confirmedBefore: s.confirmed?.length ? Object.fromEntries(s.confirmed.map((c) => [c.name, c.answer ?? true])) : undefined,
     fix: s.fix?.quote ?? null,
