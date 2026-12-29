@@ -19,9 +19,9 @@ const DAYS = [
 ];
 const OFFERED = ["Tuesday at 11:00 AM", "Thursday at 2:00 PM"];
 
-function Phone({ business, title, children }: { business: string; title: string; children: ReactNode }) {
+function Phone({ business, title, children }: { business: string; title: "Text Message" | "Online Booking"; children: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-[29rem] w-full max-w-80 flex-col overflow-hidden rounded-[2.4rem] border-[9px] border-foreground bg-white shadow-[0_30px_60px_-30px_rgb(0_0_0/.45)]">
+    <div className={`mx-auto flex w-full max-w-80 flex-col overflow-hidden rounded-[2.4rem] border-[9px] border-foreground bg-white shadow-[0_30px_60px_-30px_rgb(0_0_0/.45)] ${title === "Text Message" ? "min-h-[26rem]" : "min-h-[29rem]"}`}>
       <div className="bg-brand px-5 pt-5 pb-4 text-primary-foreground">
         <strong className="block text-lg leading-tight break-words">{business}</strong>
         <span className="text-sm text-brand-soft">{title}</span>

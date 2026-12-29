@@ -1,18 +1,20 @@
 "use client";
 
 import { type Charge, filledMonthly, monthlyOf, type OptionKey, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
-import { UserRound } from "lucide-react";
 import { useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
 import { AgencyBar } from "@/components/plan/agency";
 import { CapacityPicture } from "@/components/plan/capacity";
 import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
+import { Gap } from "@/components/plan/gap";
+import { InThisPlan } from "@/components/plan/in-this-plan";
 import { Keeps } from "@/components/plan/keeps";
 import { LeftOut } from "@/components/plan/left-out";
 import { Band, H, usd } from "@/components/plan/parts";
 import { People } from "@/components/plan/people";
 import { Proof } from "@/components/plan/proof";
+import { Steps } from "@/components/plan/steps";
 import { TwoWays } from "@/components/plan/two-ways";
 import { TryIt } from "@/components/plan/try-it";
 import { Waiting } from "@/components/plan/waiting";
@@ -21,8 +23,12 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Slider } from "@/components/ui/slider";
 import type { ProspectPage } from "@/lib/follow-up";
 
-/** The most figures that can still be counted at a glance. */
-const FIGURES = 48;
+const Goal = ({ quote }: { quote: string }) => (
+  <blockquote className="mt-6 mb-0 border-l-4 border-hot pl-4">
+    <p className="m-0 text-lg font-semibold break-words">“{quote}”</p>
+    <footer className="text-brand-soft">You, on our call</footer>
+  </blockquote>
+);
 
 /**
  * The page a prospect gets after the call, in the order an owner thinks: what
@@ -43,10 +49,17 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
   const unit = capacity?.unit;
   // Without their room, the first screen shows the one number they did give.
   const plain = !capacity && leak ? leak : null;
+  const beside = capacity || plain || page.lines.length > 0;
+  // More than two lines of their words go under both columns, not into one of them.
+  const longGoal = goal && goal.quote.length > 90;
   const people_ = people?.length ? people : null;
   const chosen = page.second ? (option === "second" ? page.second.lines : option ? page.lines : []) : page.lines.filter((l) => on.includes(l.serviceId));
   const pickedName = page.second ? option && page.second.names[option === "second" ? 1 : 0] : page.picked;
   const chosenPrice = amountsText({ price: totalOf(chosen), monthly: monthlyOf(chosen) }, "");
+
+  // A few words about what comes next stand beside the form; steps and longer words go above it.
+  const next = words("next");
+  const nextBeside = !steps?.length && (next?.length ?? 0) <= 100;
 
   const gapBand = Boolean(leak || example || words("gap"));
   // Two tinted bands never touch, whichever of them are there.
@@ -61,16 +74,11 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
       <header className="bg-brand px-5 pt-5 pb-10 text-primary-foreground sm:px-8 md:pb-12">
         <div className="mx-auto max-w-5xl">
           <AgencyBar name={page.from} look={look} />
-          <div className={`mt-7 grid gap-8 md:mt-9 md:items-center md:gap-12 ${capacity || plain ? "md:grid-cols-2" : "max-w-3xl"}`}>
+          <div className={`mt-7 grid gap-8 md:mt-9 md:items-center md:gap-12 ${beside ? "md:grid-cols-2" : ""}`}>
             <div className="min-w-0">
-              <h1 className="m-0 text-[2.7rem] leading-[1.02] font-extrabold tracking-tight text-balance break-words md:text-[3.6rem]">{page.headline}</h1>
-              {page.intro && <p className="mt-6 mb-0 max-w-[32rem] text-lg text-brand-soft">{page.intro}</p>}
-              {goal && (
-                <blockquote className="mt-6 mb-0 border-l-4 border-hot pl-4">
-                  <p className="m-0 text-lg font-semibold">“{goal.quote}”</p>
-                  <footer className="text-brand-soft">You, on our call</footer>
-                </blockquote>
-              )}
+              <h1 className="m-0 text-[2.7rem] leading-[1.02] font-extrabold tracking-tight text-balance break-words md:text-[2.9rem] lg:text-[3.6rem]">{page.headline}</h1>
+              {page.intro && <p className={`mt-6 mb-0 text-lg text-brand-soft ${beside ? "max-w-[32rem]" : ""}`}>{page.intro}</p>}
+              {goal && !longGoal && <Goal quote={goal.quote} />}
             </div>
             {capacity && <CapacityPicture capacity={capacity} filled={monthly === null ? 0 : filled} />}
             {plain && (
@@ -79,7 +87,9 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
                 <span className="mt-3 block">{plain.what}</span>
               </p>
             )}
+            {!capacity && !plain && page.lines.length > 0 && <InThisPlan lines={page.lines} second={page.second} />}
           </div>
+          {goal && longGoal && <Goal quote={goal.quote} />}
           {capacity && monthly !== null && (
             <div className="mt-8 grid gap-5 rounded-3xl bg-white p-6 text-foreground md:grid-cols-[1.3fr_1fr] md:items-center md:gap-12 md:px-8 md:py-6">
               <div>
@@ -112,55 +122,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
 
       {gapBand && (
         <Band>
-          <div className={`grid gap-x-12 gap-y-5 md:items-start ${leak ? "md:grid-cols-2" : ""}`}>
-            <H>What Is In The Way</H>
-            {leak && (
-              <blockquote className="m-0 border-0 p-0">
-                <p className="m-0 text-xl leading-snug font-semibold md:text-2xl">“{leak.quote}”</p>
-                <footer className="mt-1.5 text-muted-foreground">You, on our call</footer>
-              </blockquote>
-            )}
-          </div>
-          {words("gap") && <p className="mt-5 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("gap")}</p>}
-          {example && (
-            <blockquote className="mt-6 mb-0 max-w-3xl border-l-4 border-hot pl-4">
-              <p className="m-0 text-lg font-semibold break-words">“{example.quote}”</p>
-              <footer className="text-muted-foreground">You, telling us about one time it happened</footer>
-            </blockquote>
-          )}
-          {leak?.count && leak.count <= FIGURES && capacity ? (
-            <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
-              <figure className="m-0">
-                <div aria-hidden="true" className="grid grid-cols-8 gap-1.5">
-                  {Array.from({ length: leak.count }, (_, i) => (
-                    <UserRound key={i} className="h-auto w-full max-w-11 fill-brand text-brand-text" strokeWidth={1.75} />
-                  ))}
-                </div>
-                <figcaption className="mt-4 text-lg">
-                  <strong>About {leak.count} a week</strong> {leak.what}.
-                </figcaption>
-              </figure>
-              {capacity.empty > 0 && capacity.empty <= FIGURES && (
-                <figure className="m-0">
-                  <div aria-hidden="true" className="grid grid-cols-8 gap-1.5">
-                    {Array.from({ length: capacity.empty }, (_, i) => (
-                      <span key={i} className="aspect-square w-full max-w-11 rounded-lg border-3 border-dashed border-hot" />
-                    ))}
-                  </div>
-                  <figcaption className="mt-4 text-lg">
-                    <strong>
-                      {capacity.empty} {capacity.empty === 1 ? unit!.one : unit!.many} a week
-                    </strong>{" "}
-                    {capacity.empty === 1 ? "sits" : "sit"} empty.
-                  </figcaption>
-                </figure>
-              )}
-            </div>
-          ) : leak && capacity ? (
-            <p className="mt-5 mb-0 text-lg">
-              <strong>{leak.count ? `About ${leak.count} a week` : `${Math.round(leak.share * 100)}%`}</strong> {leak.what}.
-            </p>
-          ) : null}
+          <Gap leak={leak} example={example} capacity={capacity ?? undefined} words={words("gap")} />
         </Band>
       )}
 
@@ -213,7 +175,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
           ) : (
             <>
               <H>What We Will Build</H>
-              <p className="mt-4 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("plan")}</p>
+              <p className="mt-4 mb-0 text-xl whitespace-pre-line">{words("plan")}</p>
             </>
           )}
         </Band>
@@ -228,62 +190,52 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
 
       {questions && questions.length > 0 && (
         <Band>
-          <div className="grid gap-6 md:grid-cols-[1fr_1.7fr] md:gap-12">
-            <div>
-              <H>What You May Be Wondering</H>
-              <p className="mt-4 mb-0 text-lg text-muted-foreground">
-                Something else on your mind? Ask{" "}
-                {look?.contactEmail ? (
-                  <a href={`mailto:${look.contactEmail}`} className="font-semibold text-brand-text underline underline-offset-4">
-                    {look.contactName ?? look.contactEmail}
-                  </a>
-                ) : (
-                  (look?.contactName ?? page.from)
-                )}{" "}
-                before you decide.
-              </p>
-            </div>
-            <Accordion type="single" collapsible defaultValue="0" className="border-t-2">
-              {questions.map((q, i) => (
-                <AccordionItem key={q.question} value={String(i)} className="border-b-2 last:border-b-2">
-                  <AccordionTrigger className="py-4 text-xl font-bold hover:no-underline">{q.question}</AccordionTrigger>
-                  <AccordionContent className="text-lg whitespace-pre-line text-muted-foreground">
-                    {q.answer ?? "We did not have a full answer for this on the call. We will bring you one before anything is built."}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </div>
+          <H>What You May Be Wondering</H>
+          <p className="mt-3 mb-6 text-lg text-muted-foreground">
+            Something else on your mind? Ask{" "}
+            {look?.contactEmail ? (
+              <a href={`mailto:${look.contactEmail}`} className="font-semibold text-brand-text underline underline-offset-4">
+                {look.contactName ?? look.contactEmail}
+              </a>
+            ) : (
+              (look?.contactName ?? page.from)
+            )}{" "}
+            before you decide.
+          </p>
+          <Accordion type="single" collapsible defaultValue="0" className="border-t-2">
+            {questions.map((q, i) => (
+              <AccordionItem key={q.question} value={String(i)} className="border-b-2 last:border-b-2">
+                <AccordionTrigger className="py-4 text-xl font-bold hover:no-underline">{q.question}</AccordionTrigger>
+                <AccordionContent className="text-lg whitespace-pre-line text-muted-foreground">
+                  {q.answer ?? "We did not have a full answer for this on the call. We will bring you one before anything is built."}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </Band>
       )}
 
       <section id="accept" className="bg-brand px-5 py-10 text-primary-foreground sm:px-8 md:py-14">
-        <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-[1.25fr_1fr] md:gap-12">
-          <div className="min-w-0">
-            <H>When You Say Yes</H>
-            {steps && steps.length > 0 ? (
-              <ol className="mt-6 mb-0 grid list-none gap-5 p-0 text-lg">
-                {steps.map((s) => (
-                  <li key={s.title}>
-                    <strong className="block text-xl">{s.title}</strong>
-                    <span className="text-brand-soft">
-                      {s.when && <span className="font-semibold text-primary-foreground">{s.when.charAt(0).toUpperCase() + s.when.slice(1)}. </span>}
-                      {s.detail}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              words("next") && <p className="mt-6 mb-0 text-lg whitespace-pre-line text-brand-soft">{words("next")}</p>
-            )}
-          </div>
-          <div className="self-start">
-            {page.lines.length > 0 && (
-              <p className="mt-0 mb-4 text-lg">
-                {pickedName && <span className="block font-semibold">{pickedName}</span>}
-                {chosenPrice && <strong className="block text-3xl font-bold tabular-nums">{chosenPrice}</strong>}
-                {chosen.map((l) => l.name).join(", ") || (page.second ? "Pick one of the two ways to start above." : "Nothing chosen yet")}
-              </p>
+        <div className="mx-auto max-w-5xl">
+          {!nextBeside && (
+            <>
+              <H>When You Say Yes</H>
+              {steps?.length ? <Steps steps={steps} /> : <p className="mt-4 mb-0 text-xl whitespace-pre-line text-brand-soft">{next}</p>}
+            </>
+          )}
+          <div className={`grid gap-6 md:items-center md:gap-12 ${nextBeside ? "" : "mt-8"} ${nextBeside || page.lines.length > 0 ? "md:grid-cols-[1fr_1.4fr]" : ""}`}>
+            {(nextBeside || page.lines.length > 0) && (
+              <div className="min-w-0">
+                {nextBeside && <H>When You Say Yes</H>}
+                {nextBeside && next && <p className="mt-4 mb-0 text-lg whitespace-pre-line text-brand-soft">{next}</p>}
+                {page.lines.length > 0 && (
+                  <p className={`mb-0 text-lg break-words ${nextBeside ? "mt-4" : "mt-0"}`}>
+                    {pickedName && <span className="block font-semibold">{pickedName}</span>}
+                    {chosenPrice && <strong className="block text-3xl font-bold tabular-nums md:text-4xl">{chosenPrice}</strong>}
+                    {chosen.map((l) => l.name).join(", ") || (page.second ? "Pick one of the two ways to start above." : "Nothing chosen yet")}
+                  </p>
+                )}
+              </div>
             )}
             <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} charge={charge} serviceIds={page.second ? undefined : page.lines.length ? on : undefined} option={page.second ? option : undefined} />
           </div>

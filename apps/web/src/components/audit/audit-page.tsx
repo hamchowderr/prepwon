@@ -61,15 +61,18 @@ function Source({ source }: { source: AuditFinding["source"] }) {
   );
 }
 
-function Cost({ cost }: { cost: NonNullable<AuditFinding["cost"]> }) {
+/** What a leak can cost, over the numbers it comes from. `wide` puts the two side by side. */
+function Cost({ cost, wide }: { cost: NonNullable<AuditFinding["cost"]>; wide: boolean }) {
   return (
-    <div className="mt-2 flex grow flex-col rounded-2xl bg-tint p-5">
-      <p className="m-0">
-        <strong className="block text-3xl leading-tight font-extrabold tracking-tight text-brand-text tabular-nums md:text-4xl">{cost.text}</strong>
-        of work a month at stake, before your costs
-      </p>
-      <p className="mt-3 mb-0 font-semibold tabular-nums">{cost.sum}</p>
-      <dl className="mt-3 mb-0 flex grow flex-col">
+    <div className={cn("mt-2 flex grow flex-col rounded-2xl bg-tint p-5", wide && "md:grid md:grid-cols-2 md:items-center md:gap-12")}>
+      <div>
+        <p className="m-0">
+          <strong className="block text-3xl leading-tight font-extrabold tracking-tight text-brand-text tabular-nums md:text-4xl">{cost.text}</strong>
+          of work a month at stake, before your costs
+        </p>
+        <p className="mt-3 mb-0 font-semibold tabular-nums">{cost.sum}</p>
+      </div>
+      <dl className="mt-3 mb-0 flex min-w-0 grow flex-col">
         {cost.factors.map((f) => (
           <div key={f.name} className="flex grow flex-col justify-center border-t border-border py-2.5 last:pb-0">
             <dt className="flex justify-between gap-x-4 font-semibold">
@@ -99,15 +102,17 @@ const GRID = "m-0 mt-4 grid min-w-0 list-none grid-cols-1 gap-4 p-0 empty:hidden
 function Finding({ f, span }: { f: AuditFinding; span: number }) {
   return (
     <li className={cn("flex min-w-0 flex-col gap-2 rounded-2xl border-2 bg-white p-5 md:p-6", f.leak ? "border-dashed border-hot" : "border-border", SPAN[span])}>
-      <span>
-        <Label label={f.label} />
-      </span>
-      <h3 className="m-0 mt-1 text-xl leading-snug font-bold">{f.title}</h3>
-      {f.detail && <p className="m-0 [overflow-wrap:anywhere]">{f.detail}</p>}
-      {f.quote && f.quote !== f.detail && <blockquote className="m-0 border-l-4 border-border pl-4 text-muted-foreground [overflow-wrap:anywhere]">“{f.quote}”</blockquote>}
-      <Source source={f.source} />
-      {f.cost && <Cost cost={f.cost} />}
-      {f.needs && <p className="m-0 font-semibold">{f.needs}</p>}
+      <div className="flex min-w-0 flex-col gap-2">
+        <span>
+          <Label label={f.label} />
+        </span>
+        <h3 className="m-0 mt-1 text-xl leading-snug font-bold">{f.title}</h3>
+        {f.detail && <p className="m-0 [overflow-wrap:anywhere]">{f.detail}</p>}
+        {f.quote && f.quote !== f.detail && <blockquote className="m-0 border-l-4 border-border pl-4 text-muted-foreground [overflow-wrap:anywhere]">“{f.quote}”</blockquote>}
+        <Source source={f.source} />
+        {f.needs && <p className="m-0 font-semibold">{f.needs}</p>}
+      </div>
+      {f.cost && <Cost cost={f.cost} wide={span === 6} />}
     </li>
   );
 }
@@ -250,10 +255,10 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
       <header className="bg-brand px-5 pt-5 pb-10 text-primary-foreground sm:px-8 md:pb-12">
         <div className="mx-auto max-w-5xl">
           <AgencyBar name={page.from} look={look} />
-          <div className={cn("mt-7 grid gap-8 md:mt-9 md:items-center md:gap-12", calls ? "md:grid-cols-2" : "max-w-4xl")}>
+          <div className={cn("mt-7 grid gap-8 md:mt-9 md:items-center md:gap-12", calls ? "md:grid-cols-2" : "")}>
             <div className="min-w-0">
-              <h1 className="m-0 text-[2.7rem] leading-[1.02] font-extrabold tracking-tight text-balance break-words md:text-[3.6rem]">Where {page.to.company} Can Lose Enquiries</h1>
-              <p className="mt-6 mb-0 max-w-[32rem] text-lg text-brand-soft">What we checked from the first time someone looks for you to a booked job, what we found and what to fix first.</p>
+              <h1 className={cn("m-0 text-[2.7rem] leading-[1.02] font-extrabold tracking-tight break-words md:text-[2.9rem]", page.to.company.length > 24 ? "xl:text-[3.6rem]" : "lg:text-[3.6rem]", calls && "text-balance")}>Where {page.to.company} Can Lose Enquiries</h1>
+              <p className={cn("mt-6 mb-0 text-lg text-brand-soft", calls && "max-w-[32rem]")}>What we checked from the first time someone looks for you to a booked job, what we found and what to fix first.</p>
             </div>
             {calls && <CallsPicture calls={calls} won={calls.worth ? won : 0} />}
           </div>
@@ -307,7 +312,7 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
         <Band className={tint(0)}>
           <section aria-label="How You Compare">
             <H>How You Compare</H>
-            <Scales rows={compare.map(fromAudit)} wide />
+            <Scales rows={compare.map(fromAudit)} />
           </section>
         </Band>
       )}
@@ -349,17 +354,23 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
 
       {(fix || fee) && (
         <section aria-label="Fix This First" className="bg-brand px-5 py-10 text-primary-foreground sm:px-8 md:py-14">
-          <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-[1.25fr_1fr] md:items-center md:gap-12">
+          <div className={cn("mx-auto grid max-w-5xl gap-8 md:items-center", covers && "md:grid-cols-[1.25fr_1fr] md:gap-12")}>
             {fix && (
               <div className="min-w-0">
-                <H>Fix This First</H>
-                {fix.leak && <p className="mt-5 mb-0 text-lg text-brand-soft">{fix.leak.title}</p>}
-                <p className="mt-1 mb-0 text-2xl font-bold break-words">{fix.name}</p>
-                {fix.does && <p className="mt-2 mb-0 text-lg text-brand-soft">{fix.does}</p>}
-                <p className="mt-5 mb-0 text-5xl font-extrabold tracking-tight break-words text-hot tabular-nums">{amountsText(fix, "")}</p>
+                {/* With nothing to stand beside, the price sits at the right of the name and the words go across. */}
+                <div className={covers ? "" : "md:flex md:items-end md:justify-between md:gap-12"}>
+                  <div className="min-w-0">
+                    <H>Fix This First</H>
+                    {fix.leak && <p className="mt-5 mb-0 text-lg text-brand-soft">{fix.leak.title}</p>}
+                    <p className="mt-1 mb-0 text-2xl font-bold break-words">{fix.name}</p>
+                    {covers && fix.does && <p className="mt-2 mb-0 text-lg text-brand-soft">{fix.does}</p>}
+                  </div>
+                  <p className="mt-5 mb-0 text-5xl font-extrabold tracking-tight break-words text-hot tabular-nums">{amountsText(fix, "")}</p>
+                </div>
+                {!covers && fix.does && <p className="mt-4 mb-0 text-lg text-brand-soft">{fix.does}</p>}
               </div>
             )}
-            <div className="grid min-w-0 gap-5 text-lg">
+            <div className={cn("min-w-0 gap-5 text-lg empty:hidden", covers ? "grid" : "flex flex-col md:flex-row md:items-center md:justify-between md:gap-12")}>
               {covers && (
                 <div className="rounded-3xl bg-white p-6 text-foreground">
                   <p className="m-0" aria-live="polite">
@@ -375,7 +386,7 @@ export function AuditPage({ page, look = null }: { page: Page; look?: PageLook |
                 </p>
               )}
               {look?.contactEmail && (
-                <a href={`mailto:${look.contactEmail}`} className="inline-flex min-h-12 items-center justify-center justify-self-start rounded-lg bg-hot px-6 font-bold text-hot-ink no-underline [overflow-wrap:anywhere]">
+                <a href={`mailto:${look.contactEmail}`} className={cn("inline-flex min-h-12 items-center justify-center justify-self-start rounded-lg bg-hot px-6 font-bold text-hot-ink no-underline [overflow-wrap:anywhere]", !covers && "self-start md:max-w-[50%] md:self-auto")}>
                   Talk To {look.contactName ?? page.from}
                 </a>
               )}
