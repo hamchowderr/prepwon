@@ -102,6 +102,16 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(next).toContainText("Ask Next · Half The Time Is Gone");
   await expect(next.getByRole("heading")).toHaveText("“Would fixing that first be the right place to start?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/half-time.png` });
+  // Every number has its icon, in the colour of its kind.
+  for (const list of ["board", "base", "capacity"]) {
+    const rows = page.getByTestId(list).locator("li");
+    await expect(rows.locator("[data-icon] svg")).toHaveCount(await rows.count());
+  }
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/icons-${width}.png`, fullPage: true });
+  }
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
