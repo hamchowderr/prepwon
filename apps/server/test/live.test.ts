@@ -422,14 +422,25 @@ describe('live call replay', () => {
     await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk2', 'x', '{}', 'dana@roofing.test', '2026-12-18T10:00:00Z')");
     await db.execute("UPDATE calendar_bots SET booking_id = 'bk2' WHERE id = 'cb1'");
     await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call0', 'bk0', 'scheduled', 'x')");
-    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 40 } }, funnel: { enquiries: { value: 60, per: 'month', quote: '60 a month', at: 40 }, urgency: { value: 8, quote: 'an eight', at: 50 } } })] });
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ problem: { quote: 'We miss a lot of calls', at: 30 }, said: { leads: { value: 720, quote: '60 a month', at: 40 } }, funnel: { enquiries: { value: 60, per: 'month', quote: '60 a month', at: 40 }, urgency: { value: 8, quote: 'an eight', at: 50 } } })] });
     for (const id of ['call1', 'cb1']) {
       const { body } = await t.view(t.rep, id);
       expect(body.said).toEqual({ leads: { value: 720, quote: '60 a month', at: 0 } });
       expect(body.funnel.rows[0]).toEqual({ key: 'enquiries', value: 60, per: 'month' });
       expect(body.urgency).toBeNull();
+      expect(body.recap.map((l: { line: string }) => l.line)).toEqual(['Last time I heard this: ‘We miss a lot of calls.’', 'These are the numbers I wrote down: 60 enquiries a month.', 'Is that still right, or has anything changed since then?']);
+      expect(body.opening).toBeNull();
       expect(body.board.find((b: { lever: string }) => b.lever === 'leads')).toMatchObject({ value: 720, said: true });
     }
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|wrote down/);
+
+    // They correct it: the new count is used from then on, and the recap is over.
+    await t.post('call1', REP('Is that still right, or has anything changed?', 5));
+    await t.post('call1', PROSPECT('It is more like 80 a month now.', 9));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body).toMatchObject({ recap: null, said: { leads: { value: 960, quote: 'It is more like 80 a month now', at: 9 } } });
+    expect(body.funnel.rows[0]).toEqual({ key: 'enquiries', value: 80, per: 'month' });
   });
 
   it('offers a service with only a monthly price, and leaves out one with no price', async () => {

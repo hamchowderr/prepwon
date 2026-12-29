@@ -25,7 +25,7 @@ import {
   liftGain,
   newCall,
   confirmedLines,
-  openingLines,
+  heardLast, openingLines, recapLines,
   type OwnOpening,
   NO_AUDIT_INPUTS,
   type Offer,
@@ -69,6 +69,8 @@ export const BETTER = betterVersion({
   services: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500, templateId: "missed-call-text", does: "Texts anyone whose call was missed." }],
 });
 export const CALL_ID = "call1";
+/** A second call with the same prospect, before anyone speaks. */
+export const SECOND_CALL_ID = "call2";
 
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
 const OFFERS: Offer[] = [
@@ -945,13 +947,17 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (rep) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
     } else if (url.searchParams.get("token") !== SCREEN_TOKEN) return send(401, { error: "unauthorized" });
-    if (callId !== CALL_ID) return send(404, { error: "not_found" });
+    let view = rep ? repJson : () => prospectView(state);
+    if (callId === SECOND_CALL_ID && action.startsWith("live")) {
+      const last = { problem: { quote: "We miss a lot of calls", at: 30 }, said: { leads: { value: 600, quote: "fifty a month", at: 40 }, sale: { value: 12000, quote: "about twelve grand", at: 50 } }, funnel: { enquiries: { value: 50, per: "month" as const, quote: "fifty a month", at: 40 } } };
+      const second = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", opening: openingLines(), recap: recapLines(heardLast(last, null, ["Sam sends a plan with prices", "Dana talks it over with her brother"])) });
+      view = () => ({ ...repView({ ...second, said: { leads: { ...last.said.leads, at: 0 }, sale: { ...last.said.sale, at: 0 } } }, OFFERS, ESTIMATES), source: "booking", screenUrl: `${appUrl}/screen/org/${SECOND_CALL_ID}?token=${SCREEN_TOKEN}` });
+    } else if (callId !== CALL_ID) return send(404, { error: "not_found" });
     if (action === "math" || action === "better") {
       state = { ...state, [action === "math" ? "showMath" : "showBetter"]: (JSON.parse(body) as { show: boolean }).show };
       push();
       return send(200, prospectView(state));
     }
-    const view = rep ? repJson : () => prospectView(state);
     if (!action.endsWith("stream")) return send(200, view());
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     views.set(res, view);

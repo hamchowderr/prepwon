@@ -5,6 +5,7 @@
  */
 import type { SaidFunnel } from './call-funnel.ts'
 import { BASE_INFO, LEVER_INFO, NUMBER_KEYS, type NumberKey } from './levers.ts'
+import type { HeardLast } from './recap.ts'
 import type { Report } from './report.ts'
 
 /** A question from a report that the owner answered on the call, and what they said. */
@@ -25,6 +26,8 @@ export type LastCall = {
   answered: Answered[]
   /** Usual problems those questions were about, by id, because the next report may word the question differently. */
   settled: string[]
+  /** What the owner said on that call itself, to say back to them. */
+  heard?: HeardLast
   /** The page sent after the call; null when none was sent. */
   page: { opens: number; lastOpenedAt: string | null; acceptedBy: string | null } | null
 }

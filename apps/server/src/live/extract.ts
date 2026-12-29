@@ -111,6 +111,7 @@ Rules:
 - room, empty and worth describe their room for more work, counted in the unit given: "80 slots a week, about 14 are empty" = room 80, empty 14;
   "a cleaning is 210" = worth 210. Their quote must be the prospect's exact words, copied from the transcript. worth is one of those units; sale stays the average sale.
   When they say how much is taken, or give only a share, leave empty out and ask for the count.
+- A number already known may come from an earlier call. When the prospect says it has changed, report the new one with their new words.
 - Never turn a count into another period yourself.
 - "we're open six days a week" = workdays 6; "we get back to maybe a third" = reached 0.33; "half of them book" = booked 0.5; "most show, 80%" = showed 0.8;
   "we close about one in five" = closed 0.2; "2,000 people in our system" = contacts 2000; "it's an eight" when asked how urgent = urgency 8.
