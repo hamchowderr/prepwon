@@ -75,6 +75,8 @@ export const BETTER = betterVersion({
 export const CALL_ID = "call1";
 /** A second call with the same prospect, before anyone speaks. */
 export const SECOND_CALL_ID = "call2";
+/** A call with everything the rep's screen can hold: the gap found, every number said, nine fixes and a long transcript. */
+export const FULL_CALL_ID = "call3";
 
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
 const OFFERS: Offer[] = [
@@ -82,6 +84,17 @@ const OFFERS: Offer[] = [
   { id: "sv4", name: "Admin Automation", lever: "margin", price: 2500, value: (v) => liftGain(v, "margin", 0.1) },
   { id: "sv2", name: "Review Requests", lever: "leads", price: 900, value: (v) => liftGain(v, "leads", 0.04) },
 ];
+
+const MORE_OFFERS: Offer[] = (
+  [
+    ["Speed To Lead", "conv", 2500, 300, 0.12],
+    ["After-Hours Voice Agent", "conv", 3000, 600, 0.1],
+    ["Online Booking", "conv", 1200, 0, 0.06],
+    ["Old Lead Reactivation", "leads", 1800, 150, 0.08],
+    ["Quote Follow-Up", "sale", 1500, 120, 0.05],
+    ["Yearly Plan Renewals", "tx", 2000, 200, 0.07],
+  ] as const
+).map(([name, lever, price, monthly, lift], i) => ({ id: `more${i}`, name, lever, price, ...(monthly && { monthly }), value: (v) => liftGain(v, lever, lift) }));
 
 export const AUDIT_TOKEN = "audit-token-for-tests";
 const AUDIT_SERVICES: AuditService[] = [
@@ -357,7 +370,8 @@ const SUB_ACCOUNTS = [
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let answers: TeamAnswers = {};
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER, opening: openingLines().filter((l) => l.key !== "booked"), confirmed: confirmedLines({ ticked: ["booked", "invite"], notes: { booked: "Two leaks went unanswered last week" }, enquiries: null }) });
+  const beforeCall: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER, opening: openingLines().filter((l) => l.key !== "booked"), confirmed: confirmedLines({ ticked: ["booked", "invite"], notes: { booked: "Two leaks went unanswered last week" }, enquiries: null }) });
+  let state = beforeCall;
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => {
@@ -996,6 +1010,16 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const last = { problem: { quote: "We miss a lot of calls", at: 30 }, said: { leads: { value: 600, quote: "fifty a month", at: 40 }, sale: { value: 12000, quote: "about twelve grand", at: 50 } }, funnel: { enquiries: { value: 50, per: "month" as const, quote: "fifty a month", at: 40 } } };
       const second = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", opening: openingLines(), recap: recapLines(heardLast(last, null, ["Sam sends a plan with prices", "Dana talks it over with her brother"])) });
       view = () => ({ ...repView({ ...second, said: { leads: { ...last.said.leads, at: 0 }, sale: { ...last.said.sale, at: 0 } } }, OFFERS, ESTIMATES), source: "booking", screenUrl: `${appUrl}/screen/org/${SECOND_CALL_ID}?token=${SCREEN_TOKEN}` });
+    } else if (callId === FULL_CALL_ID && action.startsWith("live")) {
+      // Every step up to the pushback, then small talk until the transcript is full.
+      let full = beforeCall;
+      for (const s of REPLAY.slice(0, 7)) {
+        full = { ...full, transcript: [...full.transcript, ...s.lines.map((l, i) => ({ ...l, at: full.transcript.length * 5 + i * 5 }))] };
+        full = applyExtraction(full, s.extraction, full.transcript.length);
+      }
+      const talk = Array.from({ length: 24 }, (_, i) => ({ speaker: i % 2 ? "Dana Ortiz" : "Sam Rivera", rep: i % 2 === 0, text: i % 2 ? `The office closes at five, and the evening calls wait until the morning. That was week ${i}.` : "And what happens to those calls the next day?", at: 300 + i * 5 }));
+      full = { ...full, transcript: [...full.transcript, ...talk] };
+      view = () => ({ ...repView(full, [...OFFERS, ...MORE_OFFERS], ESTIMATES, 14, 12, {}, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${FULL_CALL_ID}?token=${SCREEN_TOKEN}` });
     } else if (callId !== CALL_ID) return send(404, { error: "not_found" });
     if (action === "math" || action === "better") {
       state = { ...state, [action === "math" ? "showMath" : "showBetter"]: (JSON.parse(body) as { show: boolean }).show };

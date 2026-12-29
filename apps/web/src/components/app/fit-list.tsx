@@ -1,0 +1,81 @@
+"use client";
+
+import { Children, useLayoutEffect, useRef, useState } from "react";
+import { SidePanel } from "@/components/app/side-panel";
+import { cn } from "@/lib/utils";
+
+const moreButton = "cursor-pointer rounded-pw-6 border-0 bg-transparent p-0 text-xs font-bold whitespace-nowrap text-pw-accent underline underline-offset-2";
+
+/**
+ * A section that shows as many of its items as its height has room for, never half of one, and opens
+ * the rest in a side panel. With `newest` the last items stay in view and the first ones go.
+ * Without a height of its own (a phone) it shows them all.
+ */
+export function FitList({
+  heading,
+  title,
+  more,
+  full,
+  newest = false,
+  always = false,
+  className,
+  listClassName,
+  children,
+  ...list
+}: {
+  heading: React.ReactNode;
+  /** The side panel's title. */
+  title: string;
+  /** What the button that opens the panel says. It shows once an item does not fit. */
+  more: string;
+  /** What the panel shows, when it says more than the page does. */
+  full?: React.ReactNode;
+  newest?: boolean;
+  /** Show the button even when every item fits, because the panel says more. */
+  always?: boolean;
+  className?: string;
+  listClassName?: string;
+  children: React.ReactNode;
+} & Omit<React.ComponentProps<"div">, "title" | "children" | "className">) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState(false);
+  const items = Children.toArray(children);
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const all = [...el.children] as HTMLElement[];
+    const measure = () => {
+      el.style.maxHeight = "";
+      const box = el.getBoundingClientRect();
+      const cut = all.filter((item, i) => {
+        const r = item.getBoundingClientRect();
+        // The newest line stays even when it is taller than its room.
+        return newest ? i < all.length - 1 && r.top < box.top + 4 : r.bottom > box.bottom + 1;
+      });
+      for (const item of all) item.style.visibility = cut.includes(item) ? "hidden" : "";
+      // Room that no whole item could use goes to the rest of the column.
+      if (cut.length && !newest) el.style.maxHeight = `${Math.max(0, ...all.filter((i) => !cut.includes(i)).map((i) => i.getBoundingClientRect().bottom - box.top))}px`;
+      setHidden(cut.length > 0);
+    };
+    measure();
+    const seen = new ResizeObserver(measure);
+    for (const part of [el, el.closest("main")!, ...all]) seen.observe(part);
+    return () => seen.disconnect();
+  });
+
+  return (
+    <section className={cn("flex min-h-0 flex-col", className)}>
+      <div className="mb-2 flex flex-none items-baseline justify-between gap-3 text-pw-ink2">
+        {heading}
+        {(hidden || always) && (
+          <SidePanel title={title} trigger={<button type="button" className={moreButton}>{more}</button>}>
+            {full ?? items}
+          </SidePanel>
+        )}
+      </div>
+      <div ref={ref} className={cn("min-h-0 overflow-hidden", newest && "flex flex-col justify-end", listClassName)} {...list}>
+        {items}
+      </div>
+    </section>
+  );
+}

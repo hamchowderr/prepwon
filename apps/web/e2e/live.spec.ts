@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { CALL_ID, SCREEN_TOKEN, SECOND_CALL_ID } from "./api-stub";
+import { expect, type Page, test } from "@playwright/test";
+import { CALL_ID, FULL_CALL_ID, SCREEN_TOKEN, SECOND_CALL_ID } from "./api-stub";
 import { base, seedLiveCalls, signUp, watch } from "./helpers";
 
 const step = async () => {
@@ -7,15 +7,45 @@ const step = async () => {
   expect(res.ok).toBe(true);
 };
 
+/** The rep's screen fits its window: no scrolling, the question, the gap and the buttons in view, and nothing shown cut off. */
+async function roomFits(page: Page, at: string) {
+  const inView = async (name: string, locator: ReturnType<Page["getByTestId"]>) => await expect(locator, `${name} ${at}`).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight - window.innerHeight, document.documentElement.scrollWidth - window.innerWidth]), `no scrolling ${at}`).toEqual([0, 0]);
+  await inView("the question", page.getByTestId("ask-next"));
+  if (await page.getByTestId("gap").count()) await inView("the gap", page.getByTestId("gap"));
+  await inView("the five numbers", page.getByTestId("board"));
+  await inView("the first fix", page.getByTestId("fixes").locator('[role="listitem"], p').first());
+  await inView("the buttons", page.getByRole("button", { name: /The Numbers$/ }));
+  // Every part that shows is whole: none is cut by the column it sits in, and no column scrolls.
+  const cut = await page.locator("main").evaluate((main) => {
+    const foot = document.querySelector("footer")!.getBoundingClientRect().top;
+    const out: string[] = [];
+    for (const e of main.querySelectorAll<HTMLElement>("p, li, dd, [role=listitem]")) {
+      const r = e.getBoundingClientRect();
+      if (getComputedStyle(e).visibility === "hidden" || !r.height) continue;
+      if (r.bottom > foot + 1) out.push(`under the buttons: ${e.innerText}`);
+      for (let box = e.parentElement; box && box !== main; box = box.parentElement) {
+        if (getComputedStyle(box).overflowY === "visible") continue;
+        const b = box.getBoundingClientRect();
+        if (r.bottom > b.bottom + 1 || r.top < b.top - 1) out.push(`cut: ${e.innerText}`);
+      }
+    }
+    return out;
+  });
+  expect(cut, at).toEqual([]);
+}
+
 const noSideScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 test("a recorded call replays through the rep's screen and the prospect sees only what they said", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   watch(page, errors);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
 
   await page.goto(`${base()}/app/live/${CALL_ID}`);
+  await roomFits(page, "before anyone speaks");
   // Before the first step: the lines to open with, and room for the next question. Why they booked was settled by phone.
   await expect(page.getByTestId("ask-next")).toContainText("Open The Call");
   await expect(page.getByTestId("ask-next").getByRole("listitem")).toHaveCount(2);
@@ -64,9 +94,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await step();
   await expect(page.getByTestId("gap")).toContainText("Gap Found · Conversion");
   await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
-  await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
-  await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
-  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "Fixes To Weigh" }) }).getByTestId("tried")).toContainText("We paid an answering service");
+  await expect(page.getByTestId("offers").getByRole("listitem").first()).toContainText("Missed-Call Text Back");
+  await expect(page.getByTestId("offers").getByRole("listitem").first()).toContainText("Fits The Gap");
+  await expect(page.getByTestId("fixes").getByTestId("tried")).toContainText("We paid an answering service");
   await expect(page.getByTestId("tried")).toHaveCount(1);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/tried-fixes.png`, fullPage: true });
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
@@ -84,15 +114,19 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("restate")).toContainText("So about 50 a month, you get back to about 50%, and about 25% of those buy?");
   await expect(page.getByTestId("funnel")).toContainText("Show UpAsk");
   await expect(page.getByTestId("funnel-gap")).toContainText("About 25 a month never hear back. Say fixing it brings in about $7,500 a month, half of the realistic case.");
-  await expect(page.getByTestId("funnel-gap").getByRole("row", { name: /^A Year/ })).toHaveText("A Year$90,000$180K$297K");
+  // The table of cases is one press away.
+  await page.getByRole("button", { name: "All Numbers" }).click();
+  await expect(page.getByRole("dialog").getByTestId("funnel-gap").getByRole("row", { name: /^A Year/ })).toHaveText("A Year$90,000$180K$297K");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("checks")).toContainText("Answered In Seconds · No");
   await expect(page.getByTestId("checks")).toContainText("Saved In A CRM · Yes");
   await expect(page.getByText("Urgency: 8 out of 10")).toBeVisible();
 
   // Step three: the customers they already have show as their own rows.
   await expect(page.getByTestId("base").locator("li")).toHaveCount(1);
-  await expect(page.getByTestId("base")).toContainText("Past Customers14 years in business × the customers a year they said");
-  await expect(page.getByTestId("base")).toContainText("630 to 1,300Est");
+  await expect(page.getByTestId("base")).toContainText("Past Customers630 to 1,300Est");
+  await expect(page.getByTestId("past-from")).toHaveText("Past customers: 14 years in business × the customers a year they said");
   await step();
   await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
   await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
@@ -120,9 +154,14 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
   await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
   await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
-  await expect(page.getByTestId("work")).toContainText("Costs them $600 a week, $2,600 a month, $31,200 a year and $93,600 over three years. A tenth of a year is $3,120");
-  await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("What the work by hand costs them today");
-  await expect(page.getByTestId("offers").locator("li").nth(1)).toContainText("$31,200/yr");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId("work")).toContainText("Costs them $600 a week, $31,200 a year. A tenth of a year is $3,120");
+  await page.getByRole("button", { name: "All Numbers" }).click();
+  await expect(page.getByRole("dialog").getByTestId("work")).toContainText("Costs them $600 a week, $2,600 a month, $31,200 a year and $93,600 over three years. A tenth of a year is $3,120");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("offers").getByRole("listitem").nth(1)).toContainText("What the work by hand costs them today");
+  await expect(page.getByTestId("offers").getByRole("listitem").nth(1)).toContainText("$31,200/yr");
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
 
   // What they keep of a sale is not said yet, so nothing weighs the price against their work.
@@ -134,9 +173,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(next.getByRole("heading")).toHaveText("“Before we get to the price, how does this plan sound to you, out of 10?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/price-check-ask.png` });
   // $1,500 over a year against $3,600 kept from a roof; 25 of 50 enquiries never hear back and a quarter would buy.
-  const textBack = page.getByTestId("offers").locator("li").filter({ hasText: "Missed-Call Text Back" });
-  await expect(textBack.getByTestId("payoff")).toHaveText("Its first year is covered by less than 1 more customer a month. About 25 enquiries a month are lost now. At their own rates, 6 of those would have bought.");
-  await expect(page.getByTestId("offers").locator("li").filter({ hasText: "Admin Automation" }).getByTestId("payoff")).toHaveCount(0);
+  const textBack = page.getByTestId("offers").getByRole("listitem").filter({ hasText: "Missed-Call Text Back" });
+  await expect(textBack.getByTestId("payoff")).toHaveText("Its first year is covered by less than 1 more customer a month.");
+  await page.getByRole("button", { name: "All 3 Fixes" }).click();
+  await expect(page.getByRole("dialog").getByTestId("payoff").first()).toHaveText("Its first year is covered by less than 1 more customer a month. About 25 enquiries a month are lost now. At their own rates, 6 of those would have bought.");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("offers").getByRole("listitem").filter({ hasText: "Admin Automation" }).getByTestId("payoff")).toHaveCount(0);
   if (process.env.SHOTS_DIR) {
     await textBack.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${process.env.SHOTS_DIR}/enough-work.png` });
@@ -173,6 +216,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
     await ask.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${process.env.SHOTS_DIR}/think-second.png` });
   }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await roomFits(page, "with everything said");
 
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
@@ -239,6 +285,44 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   expect(errors).toEqual([]);
 });
 
+test("a call with everything on it fits a laptop, and what has no room is one press away", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
+  await signUp(page, `full-${Date.now()}@agency.example`, `Full Agency ${Date.now()}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/live/${FULL_CALL_ID}`);
+  await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-${width}x${height}.png` });
+    await roomFits(page, `at ${width}x${height}`);
+    await expect(page.getByLabel("Transcript").getByText("That was week 23."), "the newest line").toBeInViewport({ ratio: 1 });
+  }
+
+  // On the smallest laptop some of it has no room, and each panel holds all of it.
+  const panel = page.getByRole("dialog");
+  await page.getByRole("button", { name: "All 9 Fixes" }).click();
+  await expect(panel.getByRole("listitem")).toHaveCount(9);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "All Numbers" }).click();
+  for (const part of ["funnel-gap", "base", "capacity", "work", "checks"]) await expect(panel.getByTestId(part)).toBeVisible();
+  await expect(panel).toContainText("ten hours a week each");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^All \d Notes$/ }).click();
+  for (const part of ["booked", "example", "decider", "plan-sounds", "after-yes", "confirmed"]) await expect(panel.getByTestId(part)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More Of The Transcript" }).click();
+  await expect(panel).toContainText("That was week 1.");
+  await page.keyboard.press("Escape");
+
+  // A phone has no room for columns, so the page is one, and nothing is left out of it but older lines.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(noSideScroll)).toBe(true);
+  await expect(page.getByTestId("offers").getByRole("listitem")).toHaveCount(9);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-390.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});
+
 test("a wrong prospect link or an unknown call is a 404", async ({ page }) => {
   expect((await fetch(`${base()}/screen/org/${CALL_ID}?token=wrong`)).status).toBe(404);
   expect((await fetch(`${base()}/api/screen/org/${CALL_ID}?token=wrong`)).status).toBe(401);
@@ -265,6 +349,8 @@ test("a second call opens with what the last one heard", async ({ page }) => {
     "Ask What Changed“Is that still right, or has anything changed since then?”",
   ]);
   await expect(ask).not.toContainText("Have A Pen Ready");
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await roomFits(page, "on a second call");
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(noSideScroll), `second call at ${width}px`).toBe(true);
@@ -279,6 +365,12 @@ test("two calls live at once both show, and each opens its own room", async ({ p
   await page.goto(`${base()}/app/live`);
   await expect(page.getByText("No Calls Live Right Now")).toBeVisible();
   await expect(page.getByRole("link", { name: "See How A Live Call Looks" })).toHaveAttribute("href", "/app/live/sample");
+
+  // The sample fits a laptop too.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/live/sample`);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), "the sample call").toBeLessThanOrEqual(900);
+  await page.goto(`${base()}/app/live`);
 
   await seedLiveCalls(company, CALL_ID);
   await page.reload();

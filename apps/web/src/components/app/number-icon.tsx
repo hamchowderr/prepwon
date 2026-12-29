@@ -29,11 +29,11 @@ export function iconColor(key: IconKey): string {
 }
 
 /** The coloured square at the start of a number's row. The name beside it says the same, so screen readers skip it. */
-export function NumberIcon({ of }: { of: IconKey }) {
+export function NumberIcon({ of, small = false }: { of: IconKey; small?: boolean }) {
   const Icon = NUMBER_ICONS[of];
   return (
-    <span className={cn("inline-flex size-8 flex-none items-center justify-center rounded-pw-8", iconColor(of))} data-icon={of} aria-hidden="true">
-      <Icon className="size-4" />
+    <span className={cn("inline-flex flex-none items-center justify-center", small ? "size-5 rounded-pw-6" : "size-8 rounded-pw-8", iconColor(of))} data-icon={of} aria-hidden="true">
+      <Icon className={small ? "size-3" : "size-4"} />
     </span>
   );
 }
