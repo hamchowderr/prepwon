@@ -594,6 +594,19 @@ export const ORG_MIGRATIONS: readonly string[] = [
     won_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // The company's own first lines for a live call, as JSON by OpeningKey. No row, or a key left out: the standard line.
+  `CREATE TABLE call_opening (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    lines TEXT NOT NULL CHECK (json_valid(lines)),
+    updated_at TEXT NOT NULL
+  )`,
+  // What a rep confirmed by phone before a booked call, as JSON (Confirmed).
+  `CREATE TABLE confirm_calls (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    confirmed TEXT NOT NULL CHECK (json_valid(confirmed)),
+    saved_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   // Deals again without the fixed list of stages, which the app checks: a call can also end with nobody there or a poor fit.
   `CREATE TABLE deals_next (
     booking_id TEXT PRIMARY KEY REFERENCES bookings(id),

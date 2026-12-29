@@ -5,6 +5,7 @@
  */
 import type { SaidFunnel } from './call-funnel.ts'
 import { BASE_INFO, LEVER_INFO, NUMBER_KEYS, type NumberKey } from './levers.ts'
+import type { HeardLast } from './recap.ts'
 import type { Report } from './report.ts'
 
 /** A question from a report that the owner answered on the call, and what they said. */
@@ -25,6 +26,8 @@ export type LastCall = {
   answered: Answered[]
   /** Usual problems those questions were about, by id, because the next report may word the question differently. */
   settled: string[]
+  /** What the owner said on that call itself, to say back to them. */
+  heard?: HeardLast
   /** The page sent after the call; null when none was sent. */
   page: { opens: number; lastOpenedAt: string | null; acceptedBy: string | null } | null
 }
@@ -40,7 +43,7 @@ export function pageLine(page: NonNullable<LastCall['page']>): string {
 
 /** Every question a report puts to the owner, besides the numbers. */
 export function reportQuestions(report: Report): string[] {
-  const asks = [...(report.questions ?? []).map((q) => q.ask), report.askFirst, report.whoElse?.ask, ...(report.problems ?? []).map((p) => p.ask), ...(report.openQuestions ?? []).map((q) => q.question)]
+  const asks = [...(report.questions ?? []).map((q) => q.ask), report.askFirst, report.whoElse?.ask, report.tried?.ask, ...(report.problems ?? []).map((p) => p.ask), ...(report.openQuestions ?? []).map((q) => q.question)]
   return [...new Set(asks.filter((q): q is string => !!q))]
 }
 
@@ -60,6 +63,7 @@ export function withoutAnswered(report: Report, last: Pick<LastCall, 'numbers' |
     ...(report.questions && { questions: report.questions.filter((q) => !done.has(q.ask)) }),
     askFirst: report.askFirst && done.has(report.askFirst) ? null : report.askFirst,
     ...(report.whoElse && done.has(report.whoElse.ask) && { whoElse: null }),
+    ...(report.tried && done.has(report.tried.ask) && { tried: null }),
     ...(report.openQuestions && { openQuestions: report.openQuestions.filter((q) => !done.has(q.question)) }),
     problems: (report.problems ?? []).filter((p) => !done.has(p.ask)),
     ...(report.worksheet && { worksheet: { ...report.worksheet, rows: report.worksheet.rows.filter((n) => !known.has(n.key) && !done.has(n.question)) } }),

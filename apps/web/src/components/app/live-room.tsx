@@ -35,7 +35,17 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   const shown = showing.math ?? v.showMath;
   const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
   const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
+  // Something the owner just said, or time running out, comes before the opening.
+  const opening = v.pushback || v.askNow ? null : (v.recap ?? v.opening);
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
+  // It sits beside the fixes from the moment one is picked, so nobody offers the same thing again.
+  const picking = v.step >= CALL_STEPS.indexOf("Pick The Fix");
+  const tried = v.tried && (
+    <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="tried">
+      <p className={cn(label, "text-pw-ink2")}>What They Tried Before</p>
+      <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.tried.quote}”</p>
+    </div>
+  );
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
   const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
 
@@ -102,7 +112,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : "Ask Next"}</p>
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : opening ? (v.recap ? "Go Over The Last Call" : "Open The Call") : "Ask Next"}</p>
             {v.pushback || v.askNow ? (
               <>
                 {v.pushback && (
@@ -119,6 +129,27 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
                   </p>
                 )}
+              </>
+            ) : opening ? (
+              <>
+                <h1 className="m-0 mt-2 text-[0.9375rem] font-normal text-[#e9e2f2]">Say these in your own words.</h1>
+                <ol className="m-0 mt-3 flex list-none flex-col gap-4 p-0">
+                  {opening.map((l) => (
+                    <li key={l.name}>
+                      <b className="text-sm text-[#f2b89a]">{l.name}</b>
+                      <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words">“{l.line}”</p>
+                    </li>
+                  ))}
+                </ol>
+                <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
+                  {v.askNext ? (
+                    <>
+                      <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
+                    </>
+                  ) : (
+                    "The next question shows here once the meeting bot hears the conversation."
+                  )}
+                </p>
               </>
             ) : v.askNext ? (
               <>
@@ -166,7 +197,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion || v.example || v.decider || v.rating || v.missing) && (
+          {(v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
@@ -190,6 +221,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                   <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
                 </div>
               )}
+              {!picking && tried}
               {(v.rating || v.missing) && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="plan-sounds">
                   <p className={cn(label, "text-pw-ink2")}>How The Plan Sounds</p>
@@ -204,6 +236,20 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                   </p>
                 </div>
               )}
+            </section>
+          )}
+
+          {!!v.confirmed?.length && (
+            <section className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="confirmed">
+              <p className={cn(label, "whitespace-normal text-pw-ink2")}>Confirmed Before The Call · Your Notes</p>
+              <dl className="m-0 mt-2 grid gap-x-6 gap-y-2 text-[0.9375rem] sm:grid-cols-2">
+                {v.confirmed.map((c) => (
+                  <div key={c.key} className="min-w-0">
+                    <dt className="text-sm font-bold text-pw-ink">{c.name}</dt>
+                    <dd className="m-0 break-words text-pw-ink2">{c.answer ?? "Confirmed"}</dd>
+                  </div>
+                ))}
+              </dl>
             </section>
           )}
 
@@ -308,6 +354,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <h2 className={label}>Fixes To Weigh</h2>
               <span className={label}>From Your Playbook</span>
             </div>
+            {picking && tried && <div className="mb-2">{tried}</div>}
             {v.offers.length === 0 ? (
               <p className="m-0 rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
                 Fixes show once there are numbers to weigh them on. Add prices to your services to see what each is worth.

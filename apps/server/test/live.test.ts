@@ -1,8 +1,8 @@
 /** Live calls: a recorded call replayed through the bot's webhook, the rep's view and the prospect's screen. */
 import { createHash } from 'node:crypto';
 
-import type { ControlDb } from '@prepwon/db';
-import { HALF_TIME, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
+import { confirmStore, type ControlDb } from '@prepwon/db';
+import { funnel, HALF_TIME, OPENING, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -208,6 +208,52 @@ describe('live call replay', () => {
     expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
   });
 
+  it("opens with the team's three lines until the call moves on, and an edit counts from the next call", async () => {
+    const t = await setup();
+    const opening = async (method: string, who: { cookie: string }, lines?: object) => {
+      const res = await t.server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${t.org.id}/company/opening`, { method, headers: { cookie: who.cookie }, body: lines && JSON.stringify({ lines }) }), t.org.id, 'opening');
+      return { status: res.status, body: (await res.json()) as any };
+    };
+    const own = { purpose: OPENING.purpose.line, pen: ' ', booked: ' What was going on when you booked? ' };
+    expect((await opening('PUT', t.rep, own)).status).toBe(403);
+    expect((await opening('PUT', t.owner, { ...own, pen: 'x'.repeat(301) })).status).toBe(400);
+    // The booking's call has begun with the standard lines.
+    await t.post('call1', RECORDING[0]![0]!);
+    expect((await opening('PUT', t.owner, own)).body).toEqual({ lines: { booked: 'What was going on when you booked?' } });
+    expect((await opening('GET', t.rep)).body).toEqual({ lines: { booked: 'What was going on when you booked?' } });
+    const lines = async (callId: string) => (await t.view(t.rep, callId)).body.opening?.map((l: { line: string }) => l.line) ?? null;
+    expect(await lines('call1')).toEqual([OPENING.purpose.line, OPENING.pen.line, OPENING.booked.line]);
+    expect(await lines('cb1')).toEqual([OPENING.purpose.line, OPENING.pen.line, 'What was going on when you booked?']);
+
+    await t.post('call1', RECORDING[0]![1]!);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect(await lines('call1')).toBeNull();
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/pen and paper|opening/);
+  });
+
+  it('starts with what the rep confirmed by phone, asks none of it again, and shows the prospect no note', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await confirmStore(db).save('bk1', { ticked: ['booked', 'enquiries', 'decider'], notes: { booked: 'Two missed leaks', decider: 'Only him' }, enquiries: { count: 40, per: 'week' } }, 'u1');
+    const first = (await t.view(t.rep)).body;
+    expect(first.confirmed.map((c: { answer: string }) => c.answer)).toEqual(['Two missed leaks', 'About 40 a week', 'Only him']);
+    expect(first.opening.map((l: { key: string }) => l.key)).toEqual(['purpose', 'pen']);
+    expect(first.said.leads.value).toBe(2080);
+    // The fix is being picked, and who decides is not asked.
+    await t.post('call1', REP('So fixing the missed calls comes first?', 1));
+    await t.post('call1', PROSPECT('Yes, that one.', 5));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect((await t.view(t.rep)).body).toMatchObject({ askNow: null, decider: null });
+    const prompt = promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 2);
+    expect(prompt).toContain('"Why They Booked":"Two missed leaks"');
+    expect(prompt).not.toMatch(/Still to ask, in order: enquiries/);
+    await t.math(t.rep, true);
+    const { body } = await t.screen();
+    expect(body.funnel).toEqual([{ key: 'enquiries', value: 40, per: 'week', quote: '' }]);
+    expect(JSON.stringify(body)).not.toMatch(/leaks|Only him|confirmed/);
+  });
+
   it.each([
     ['comparing', 'Shall we get the first one going?', 'We are talking to two other companies.'],
     ['crm', 'Would you start with the text back?', 'Our CRM already does that.'],
@@ -261,10 +307,16 @@ describe('live call replay', () => {
     };
     expect((await part(REP('What goes wrong when the crews are out?', 1), PROSPECT('We miss a lot of calls.', 5))).askNow).toEqual(REAL_EXAMPLE);
     const after = await part(REP('When was the last time that happened?', 9), PROSPECT('Last Tuesday a lady rang about a leak and booked someone else.', 13));
-    expect(after).toMatchObject({ askNow: null, example: { quote: 'Last Tuesday a lady rang about a leak and booked someone else' } });
+    expect(after).toMatchObject({ askNow: TRIED_BEFORE, example: { quote: 'Last Tuesday a lady rang about a leak and booked someone else' } });
     expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"example":"Last Tuesday a lady');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|leak/);
+
+    // What they tried comes next: kept in their words, known to the reader, never asked again or shown to them.
+    const last = await part(REP('What have you tried for this, what worked and what did not?', 20), PROSPECT('We paid an answering service and they got the addresses wrong.', 26));
+    expect(last).toMatchObject({ askNow: null, tried: { quote: 'We paid an answering service and they got the addresses wrong', at: 26 } });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 6)).toContain('"tried":"We paid an answering service');
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/answering service|tried/);
   });
 
   it('checks how the plan sounds between the fix and the price, and shows none of it to the prospect', async () => {
@@ -302,11 +354,11 @@ describe('live call replay', () => {
       await t.live().flush(t.org.id, 'call1', await t.ref());
       return (await t.view(t.rep)).body.askNow?.ask;
     };
-    expect(await part(REP('So most of the calls ring out?', 1), PROSPECT('Yes, most of them.', 5))).toBe(PUSHBACKS.cheaper.early);
-    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 2)).toContain('Likely pushbacks still to settle:\ncheaper: ');
+    expect(await part(REP('So most of the calls ring out?', 1), PROSPECT('Yes, most of them.', 5), REP(TRIED_BEFORE.ask, 6))).toBe(PUSHBACKS.cheaper.early);
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 3)).toContain('Likely pushbacks still to settle:\ncheaper: ');
     // The owner answered about the first; the words given for the second were never said.
     expect(await part(REP('Has anyone tried to fix this before?', 9), PROSPECT('My nephew set up an app and nobody opened it.', 13))).toBe(PUSHBACKS.staff.early);
-    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).not.toContain('cheaper: ');
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 5)).not.toContain('cheaper: ');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/Jobber|hiring|cheaper/);
   });
@@ -357,9 +409,9 @@ describe('live call replay', () => {
     const db = await t.server.control.openOrgDb(t.org.id);
     await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
     await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
-    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }] });
+    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }, { question: TRIED_BEFORE.ask, answer: 'An answering service' }] });
     await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('call0', 'booking', 'bk0', 'bot-0', 'ready', ?, 'x', 'x')", args: [notes] });
-    expect((await t.view(t.rep)).body.decider).toEqual({ role: null, quote: 'Just me', at: 0 });
+    expect((await t.view(t.rep)).body).toMatchObject({ decider: { role: null, quote: 'Just me', at: 0 }, tried: { quote: 'An answering service', at: 0 } });
   });
 
   it('starts a second call with the numbers from the first, so they are not asked again', async () => {
@@ -370,14 +422,25 @@ describe('live call replay', () => {
     await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk2', 'x', '{}', 'dana@roofing.test', '2026-12-18T10:00:00Z')");
     await db.execute("UPDATE calendar_bots SET booking_id = 'bk2' WHERE id = 'cb1'");
     await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call0', 'bk0', 'scheduled', 'x')");
-    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ said: { leads: { value: 720, quote: '60 a month', at: 40 } }, funnel: { enquiries: { value: 60, per: 'month', quote: '60 a month', at: 40 }, urgency: { value: 8, quote: 'an eight', at: 50 } } })] });
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call0', 'booking', ?, 'x', 'x')", args: [JSON.stringify({ problem: { quote: 'We miss a lot of calls', at: 30 }, said: { leads: { value: 720, quote: '60 a month', at: 40 } }, funnel: { enquiries: { value: 60, per: 'month', quote: '60 a month', at: 40 }, urgency: { value: 8, quote: 'an eight', at: 50 } } })] });
     for (const id of ['call1', 'cb1']) {
       const { body } = await t.view(t.rep, id);
       expect(body.said).toEqual({ leads: { value: 720, quote: '60 a month', at: 0 } });
       expect(body.funnel.rows[0]).toEqual({ key: 'enquiries', value: 60, per: 'month' });
       expect(body.urgency).toBeNull();
+      expect(body.recap.map((l: { line: string }) => l.line)).toEqual(['Last time I heard this: ‘We miss a lot of calls.’', 'These are the numbers I wrote down: 60 enquiries a month.', 'Is that still right, or has anything changed since then?']);
+      expect(body.opening).toBeNull();
       expect(body.board.find((b: { lever: string }) => b.lever === 'leads')).toMatchObject({ value: 720, said: true });
     }
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|wrote down/);
+
+    // They correct it: the new count is used from then on, and the recap is over.
+    await t.post('call1', REP('Is that still right, or has anything changed?', 5));
+    await t.post('call1', PROSPECT('It is more like 80 a month now.', 9));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    const { body } = await t.view(t.rep);
+    expect(body).toMatchObject({ recap: null, said: { leads: { value: 960, quote: 'It is more like 80 a month now', at: 9 } } });
+    expect(body.funnel.rows[0]).toEqual({ key: 'enquiries', value: 80, per: 'month' });
   });
 
   it('offers a service with only a monthly price, and leaves out one with no price', async () => {

@@ -67,6 +67,7 @@ import { transcribeAudio, withModelMeter } from '@prepwon/models';
  * - /orgs/:orgId/company/audit-fee   what the company charges for an audit (owners write)
  * - /orgs/:orgId/company/keeps   what clients keep, in the company's own words (owners write)
  * - /orgs/:orgId/company/past-work   the company's own finished work (owners write)
+ * - /orgs/:orgId/company/opening   what a rep says first on a call, in the company's own words (owners write)
  * - /mastra/*                     Mastra's own API
  */
 const config = configFromEnv();

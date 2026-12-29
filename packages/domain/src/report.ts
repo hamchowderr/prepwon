@@ -98,6 +98,8 @@ export interface Report {
   questions?: ReportQuestion[]
   /** The question about who else has a say. Null once an earlier call answered it, and left out on older reports. */
   whoElse?: { ask: string; why: string } | null
+  /** The question about what they tried before. Null once an earlier call answered it, and left out on older reports. */
+  tried?: { ask: string; why: string } | null
   /** The three pushbacks most likely from this business, each with its reason. Left out on older reports. */
   pushbacks?: LikelyPushback[]
   /** The before and after to show on the call. Null when no service fits, and left out on older reports. */
