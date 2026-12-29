@@ -12,17 +12,15 @@ import { cn } from "@/lib/utils";
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 const card = "overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface";
 
-/** The prospect's numbers as they say them: the five, then the rest the call has brought up. The five take the height the rest leaves. The panel adds the workings. */
+/** The prospect's numbers as they say them: the five, then the rest the call has brought up. Beside the question it shows the five and one sum. */
 export function CallNumbers({ view: v, toHear }: { view: RepView; toHear: number }) {
-  // Early in a call little else is known, so the five are set larger.
-  const large = !v.funnel && !v.work;
   const blocks = (compact: boolean) => [
     <ul key="board" className={cn(card, "m-0 flex list-none flex-col p-0 grow")} data-testid="board">
       {v.board.map((b) => (
         <li key={b.lever} data-lever={b.lever} className={cn("grid grow grid-cols-[auto_minmax(0,1fr)_auto_3.25rem] items-center gap-2.5 border-t border-pw-line px-3 py-1.5 first:border-t-0", b.weakest && "bg-pw-hl")}>
           <NumberIcon of={b.lever} small />
-          <span className={cn("text-sm leading-tight font-bold text-pw-ink", large && "fit:text-base")}>{LEVER_NAMES[b.lever]}</span>
-          <span className={cn("font-serif text-lg leading-tight text-pw-ink tabular-nums", large && "fit:text-[1.75rem] fit-short:text-lg")} data-testid="board-value">
+          <span className={cn("text-sm leading-tight font-bold text-pw-ink", compact && "fit:text-base")}>{LEVER_NAMES[b.lever]}</span>
+          <span className={cn("font-serif text-lg leading-tight text-pw-ink tabular-nums", compact && "fit:text-[1.75rem] fit-short:text-xl")} data-testid="board-value">
             {b.value != null ? fmt(b.lever, b.value) : "?"}
           </span>
           <span className="flex justify-end">
@@ -69,6 +67,10 @@ export function CallNumbers({ view: v, toHear }: { view: RepView; toHear: number
     v.checks.length > 0 && <SystemChecks key="checks" checks={v.checks} />,
   ];
 
+  // Beside the question only the five and the one sum that says most now; the panel holds them all.
+  const [board, ...rest] = blocks(true).filter(Boolean);
+  const sum = [v.funnel && "funnel", v.work && "work", v.capacity && "capacity"].find(Boolean);
+  const beside = rest.find((b) => (b as React.ReactElement).key === sum);
   return (
     <FitList
       heading={
@@ -79,12 +81,13 @@ export function CallNumbers({ view: v, toHear }: { view: RepView; toHear: number
       }
       title="Their Numbers"
       more="All Numbers"
-      always={!!v.funnel?.gap || !!v.work}
+      always={!!v.funnel?.gap || !!v.work || rest.length > 1}
       full={blocks(false)}
-      className="min-w-0"
+      className="min-w-0 flex-1"
       listClassName="flex flex-col gap-2.5 flex-1 *:shrink-0"
     >
-      {blocks(true)}
+      {board}
+      {beside}
     </FitList>
   );
 }

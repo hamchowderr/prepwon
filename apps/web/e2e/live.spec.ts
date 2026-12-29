@@ -7,24 +7,38 @@ const step = async () => {
   expect(res.ok).toBe(true);
 };
 
+/** One of the tabs beside the question. */
+const tab = (page: Page, name: "What They Said" | "Numbers" | "Fixes" | "Transcript") => page.getByRole("tab", { name: new RegExp(`^${name}`) });
+/** Every number of the call, in the side panel. */
+const allNumbers = async (page: Page, look: (panel: ReturnType<Page["getByRole"]>) => Promise<void>) => {
+  await tab(page, "Numbers").click();
+  await page.getByRole("button", { name: "All Numbers" }).click();
+  await look(page.getByRole("dialog"));
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+
 /** The rep's screen fits its window: no scrolling, the question, the gap and the buttons in view, and nothing shown cut off. */
 async function roomFits(page: Page, at: string) {
   const inView = async (name: string, locator: ReturnType<Page["getByTestId"]>) => await expect(locator, `${name} ${at}`).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => [document.documentElement.scrollHeight - window.innerHeight, document.documentElement.scrollWidth - window.innerWidth]), `no scrolling ${at}`).toEqual([0, 0]);
   await inView("the question", page.getByTestId("ask-next"));
   if (await page.getByTestId("gap").count()) await inView("the gap", page.getByTestId("gap"));
-  await inView("the five numbers", page.getByTestId("board"));
-  if (await page.getByTestId("fixes").count()) await inView("the first fix", page.getByTestId("fixes").locator('[role="listitem"], p').first());
+  // One thing to say, and one panel beside it that a glance can take in.
+  await expect(page.getByRole("tabpanel"), `one panel ${at}`).toHaveCount(1);
+  expect(await page.getByRole("tabpanel").getByRole("listitem").count(), `few things beside the question ${at}`).toBeLessThanOrEqual(12);
+  if (await page.getByTestId("board").isVisible()) await inView("the five numbers", page.getByTestId("board"));
+  if (await page.getByTestId("fixes").isVisible()) await inView("the first fix", page.getByTestId("fixes").locator('[role="listitem"], p').first());
   await inView("the buttons", page.getByRole("button", { name: /The Numbers$/ }));
   // No strip of numbers leaves one alone on a row, and every column reaches the foot of the page.
   const strips = await page.getByTestId("board").locator("xpath=..").locator("ul:not([data-testid=board]):not([data-testid=checks])").evaluateAll((all) => all.filter((ul) => ul.getClientRects().length).map((ul) => new Set([...ul.children].map((li) => li.getBoundingClientRect().top)).size));
   for (const rows of strips) expect(rows, `rows in a strip ${at}`).toBe(1);
-  const blank = await page.locator("main > div, main > section").evaluateAll((columns) => {
+  const blank = await page.locator("main > div").evaluateAll((columns) => {
     const foot = document.querySelector("footer")!.getBoundingClientRect().top;
-    const low = (e: Element): number => Math.max(0, ...[...e.children].filter((c) => c.getClientRects().length).map((c) => (getComputedStyle(c).borderTopWidth !== "0px" || getComputedStyle(c).backgroundColor !== "rgba(0, 0, 0, 0)" || !c.children.length ? c.getBoundingClientRect().bottom : low(c))));
-    return columns.map((c) => Math.round(foot - low(c)));
+    const filled = (e: Element) => getComputedStyle(e).borderTopWidth !== "0px" || getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)";
+    return columns.map((c) => Math.round(foot - (filled(c) ? c : c.lastElementChild!).getBoundingClientRect().bottom));
   });
-  expect(blank, `three columns ${at}`).toHaveLength(3);
+  expect(blank, `two columns ${at}`).toHaveLength(2);
   expect(Math.max(...blank), `blank under a column ${at}: ${blank}`).toBeLessThanOrEqual(24);
   // Every part that shows is whole: none is cut by the column it sits in, and no column scrolls.
   const cut = await page.locator("main").evaluate((main) => {
@@ -63,11 +77,16 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("confirmed")).toHaveText("Confirmed Before The Call · Your NotesWhy They BookedTwo leaks went unanswered last weekThe Invite ArrivedConfirmed");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/opening-1440.png` });
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  // The panel holds what helps now; the numbers are one press away.
+  await expect(tab(page, "What They Said")).toHaveAttribute("aria-selected", "true");
+  await tab(page, "Numbers").click();
   await expect(page.locator('[data-lever="leads"]').getByText("Est")).toBeVisible();
   await expect(page.locator('[data-lever="margin"]')).toContainText("Kept From Each Sale Before Overhead");
 
   // The prospect's link, opened with no sign-in, shows nothing until the rep shares.
-  const screenUrl = await page.getByRole("link", { name: "Preview Their Screen" }).getAttribute("href");
+  await page.getByRole("button", { name: "Their Screen" }).click();
+  const screenUrl = await page.getByRole("menuitem", { name: "Preview Their Screen" }).getAttribute("href");
+  await page.keyboard.press("Escape");
   expect(screenUrl).toBe(`${base()}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}`);
   const prospect = await (await browser.newContext()).newPage();
   watch(prospect, errors);
@@ -85,8 +104,12 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-ask.png` });
   await expect(page.locator('[data-lever="leads"]').getByText("Said")).toBeVisible();
   await expect(page.locator('[data-lever="leads"] [data-testid="board-value"]')).toHaveText("600");
+  await tab(page, "What They Said").click();
   await expect(page.getByText("Hire a second crew next spring")).toBeVisible();
-  await expect(page.getByLabel("Transcript")).toContainText("About fifty a month");
+  // The transcript moves with every line, so it shows only when asked for.
+  await expect(page.getByLabel("Transcript", { exact: true }).first()).toBeHidden();
+  await tab(page, "Transcript").click();
+  await expect(page.getByRole("region", { name: "Transcript" })).toContainText("About fifty a month");
 
   // The gap is found and no price is named yet: a pushback the report expects is settled first.
   await step();
@@ -104,12 +127,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await step();
   await expect(page.getByTestId("gap")).toContainText("Gap Found · Conversion");
   await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
+  // The call moved to the fix, so the panel did too, whatever was picked before.
+  await expect(tab(page, "Fixes")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("offers").getByRole("listitem").first()).toContainText("Missed-Call Text Back");
   await expect(page.getByTestId("offers").getByRole("listitem").first()).toContainText("Fits The Gap");
-  await expect(page.getByTestId("fixes").getByTestId("tried")).toContainText("We paid an answering service");
-  await expect(page.getByTestId("tried")).toHaveCount(1);
+  await expect(page.getByTestId("tried-beside")).toContainText("We paid an answering service");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/tried-fixes.png`, fullPage: true });
-  await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
+  await expect(page.getByTestId("money-question")).toContainText("What would fixing that be worth?");
   await expect(page.getByTestId("ask-next")).not.toContainText("Before They Say It");
   await expect(prospect.getByTestId("waiting")).toBeVisible();
 
@@ -125,51 +149,41 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("funnel")).toContainText("Show UpAsk");
   await expect(page.getByTestId("funnel-gap")).toContainText("About 25 a month never hear back. Say fixing it brings in about $7,500 a month, half of the realistic case.");
   // The table of cases is one press away.
-  await page.getByRole("button", { name: "All Numbers" }).click();
-  await expect(page.getByRole("dialog").getByTestId("funnel-gap").getByRole("row", { name: /^A Year/ })).toHaveText("A Year$90,000$180K$297K");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByTestId("checks")).toContainText("Answered In Seconds · No");
-  await expect(page.getByTestId("checks")).toContainText("Saved In A CRM · Yes");
-  await expect(page.getByText("Urgency: 8 out of 10")).toBeVisible();
+  await allNumbers(page, async (panel) => {
+    await expect(panel.getByTestId("funnel-gap").getByRole("row", { name: /^A Year/ })).toHaveText("A Year$90,000$180K$297K");
+    await expect(panel.getByTestId("checks")).toContainText("Answered In Seconds · No");
+    await expect(panel.getByTestId("checks")).toContainText("Saved In A CRM · Yes");
+    await expect(panel.getByTestId("base").locator("li")).toHaveCount(1);
+    await expect(panel.getByTestId("base")).toContainText("Past Customers630 to 1,300Est");
+    await expect(panel.getByTestId("past-from")).toHaveText("Past customers: 14 years in business × the customers a year they said");
+  });
+  await expect(page.getByTestId("goal")).toContainText("Urgency: 8 out of 10");
 
   // Step three: the customers they already have show as their own rows.
-  await expect(page.getByTestId("base").locator("li")).toHaveCount(1);
-  await expect(page.getByTestId("base")).toContainText("Past Customers630 to 1,300Est");
-  await expect(page.getByTestId("past-from")).toHaveText("Past customers: 14 years in business × the customers a year they said");
   await step();
-  await expect(page.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
-  await expect(page.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
   await expect(page.getByTestId("decider")).toHaveText("Who Else Decidesbrother “My brother decides with me”");
   await expect(page.getByTestId("after-yes")).toHaveText("Before They Can StartContract review (their lawyer)");
   await expect(page.getByTestId("booked")).toHaveText("What Made Them Book“A friend told me to book”");
-  // However many cards there are, the last one ends its row.
-  const right = (at: string) => page.getByTestId("after-yes").locator(`xpath=${at}`).evaluate((e) => Math.round(e.getBoundingClientRect().right));
-  expect(await right(".")).toBe(await right(".."));
   await expect(next).not.toContainText("who else has a say");
   // 14 of the 30 booked minutes are left and no fix is picked.
   await expect(next).toContainText("Ask Next · Half The Time Is Gone");
   await expect(next.getByRole("heading")).toHaveText("“Would fixing that first be the right place to start?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/half-time.png` });
-  // Every number has its icon, in the colour of its kind.
-  for (const list of ["board", "base", "capacity"]) {
-    const rows = page.getByTestId(list).locator("li");
-    await expect(rows.locator("[data-icon] svg")).toHaveCount(await rows.count());
-  }
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/icons-${width}.png`, fullPage: true });
-  }
-  await expect(page.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
-  await expect(page.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
-  await expect(page.getByText("The empty ones would bring in about $78,000 a month, before costs.")).toBeVisible();
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByTestId("work")).toContainText("Costs them $600 a week, $31,200 a year. A tenth of a year is $3,120");
-  await page.getByRole("button", { name: "All Numbers" }).click();
-  await expect(page.getByRole("dialog").getByTestId("work")).toContainText("Costs them $600 a week, $2,600 a month, $31,200 a year and $93,600 over three years. A tenth of a year is $3,120");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await allNumbers(page, async (panel) => {
+    await expect(panel.getByTestId("base").locator("li").nth(0)).toContainText("Customers Today80Said");
+    await expect(panel.getByTestId("base").locator("li").nth(1)).toContainText("Stay Each Year90%Said");
+    // Every number has its icon, in the colour of its kind.
+    for (const list of ["board", "base", "capacity"]) {
+      const rows = panel.getByTestId(list).locator("li");
+      await expect(rows.locator("[data-icon] svg")).toHaveCount(await rows.count());
+    }
+    await expect(panel.getByTestId("capacity").locator("li").nth(0)).toContainText("Roofs A Week When Full5Said");
+    await expect(panel.getByTestId("capacity").locator("li").nth(1)).toContainText("Roofs A Week Still Open2Said");
+    await expect(panel).toContainText("The empty ones would bring in about $78,000 a month, before costs.");
+    await expect(panel.getByTestId("work")).toContainText("Costs them $600 a week, $2,600 a month, $31,200 a year and $93,600 over three years. A tenth of a year is $3,120");
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/all-numbers.png` });
+  });
+  await tab(page, "Fixes").click();
   await expect(page.getByTestId("offers").getByRole("listitem").nth(1)).toContainText("What the work by hand costs them today");
   await expect(page.getByTestId("offers").getByRole("listitem").nth(1)).toContainText("$31,200/yr");
   expect(await page.locator("body").innerText()).not.toMatch(/losing/i);
@@ -185,13 +199,13 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // $1,500 over a year against $3,600 kept from a roof; 25 of 50 enquiries never hear back and a quarter would buy.
   const textBack = page.getByTestId("offers").getByRole("listitem").filter({ hasText: "Missed-Call Text Back" });
   await expect(textBack.getByTestId("payoff")).toHaveText("Its first year is covered by less than 1 more customer a month.");
+  await tab(page, "Fixes").click();
   await page.getByRole("button", { name: "All 3 Fixes" }).click();
   await expect(page.getByRole("dialog").getByTestId("payoff").first()).toHaveText("Its first year is covered by less than 1 more customer a month. About 25 enquiries a month are lost now. At their own rates, 6 of those would have bought.");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("offers").getByRole("listitem").filter({ hasText: "Admin Automation" }).getByTestId("payoff")).toHaveCount(0);
   if (process.env.SHOTS_DIR) {
-    await textBack.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${process.env.SHOTS_DIR}/enough-work.png` });
     await page.evaluate(() => window.scrollTo(0, 0));
   }
@@ -199,7 +213,6 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.getByTestId("plan-sounds")).toHaveText("How The Plan Sounds7 out of 10 “Probably a seven”To make it a 10 “I want to know the crews will use it”");
   await expect(next).not.toContainText("Check Before The Price");
   if (process.env.SHOTS_DIR) {
-    await page.getByTestId("plan-sounds").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${process.env.SHOTS_DIR}/price-check-answer.png` });
   }
 
@@ -306,39 +319,60 @@ test("a call with everything on it fits a laptop, and what has no room is one pr
     await page.setViewportSize({ width, height });
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-${width}x${height}.png` });
     await roomFits(page, `at ${width}x${height}`);
-    await expect(page.getByLabel("Transcript").getByText("That was week 23."), "the newest line").toBeInViewport({ ratio: 1 });
   }
+  for (const name of ["What They Said", "Numbers", "Fixes", "Transcript"] as const) {
+    await tab(page, name).click();
+    for (const [width, height] of [[1280, 600], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-${name.replaceAll(" ", "-")}-${width}.png` });
+      await roomFits(page, `${name} at ${width}x${height}`);
+    }
+  }
+  await expect(page.getByRole("region", { name: "Transcript" }).getByText("That was week 23."), "the newest line").toBeInViewport({ ratio: 1 });
 
-  // On the smallest laptop some of it has no room, and each panel holds all of it.
+  // Only what helps now shows beside the question, and each side panel holds all of it.
   const panel = page.getByRole("dialog");
+  await tab(page, "Fixes").click();
+  await expect(page.getByTestId("offers").getByRole("listitem")).toHaveCount(3);
   await page.getByRole("button", { name: "All 9 Fixes" }).click();
   await expect(panel.getByRole("listitem")).toHaveCount(9);
   await page.keyboard.press("Escape");
+  await tab(page, "Numbers").click();
   await page.getByRole("button", { name: "All Numbers" }).click();
   for (const part of ["funnel-gap", "base", "capacity", "work", "checks"]) await expect(panel.getByTestId(part)).toBeVisible();
   await expect(panel).toContainText("ten hours a week each");
   await page.keyboard.press("Escape");
+  await tab(page, "What They Said").click();
   await page.getByRole("button", { name: /^All \d Notes$/ }).click();
   for (const part of ["booked", "example", "decider", "plan-sounds", "after-yes", "confirmed"]) await expect(panel.getByTestId(part)).toBeVisible();
   await page.keyboard.press("Escape");
+  await tab(page, "Transcript").click();
   await page.getByRole("button", { name: "More Of The Transcript" }).click();
   await expect(panel).toContainText("That was week 1.");
   await page.keyboard.press("Escape");
 
-  // A phone has no room for columns, so the page is one, and nothing is left out of it but older lines.
+  // On a phone the panel sits under the question.
+  await tab(page, "Fixes").click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(noSideScroll)).toBe(true);
-  await expect(page.getByTestId("offers").getByRole("listitem")).toHaveCount(9);
+  await expect(tab(page, "Transcript"), "the last tab on a phone").toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("offers").getByRole("listitem")).toHaveCount(3);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-390.png`, fullPage: true });
   expect(errors).toEqual([]);
 });
 
-test("before any fix can be weighed, no column stands empty", async ({ page }) => {
+test("before any fix can be weighed, the panel shows the numbers", async ({ page }) => {
   await signUp(page, `early-${Date.now()}@agency.example`, `Early Agency ${Date.now()}`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base()}/app/live/${EARLY_CALL_ID}`);
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
   await expect(page.getByTestId("fixes")).toHaveCount(0);
+  await expect(tab(page, "Numbers")).toHaveAttribute("aria-selected", "true");
+  // Other ways to ask stay out of the way until the rep wants one.
+  await expect(page.getByText("Do people who bought a roof")).toHaveCount(0);
+  await page.getByRole("button", { name: "Other Ways To Ask" }).click();
+  await expect(page.getByText("Do people who bought a roof")).toBeVisible();
+  await page.getByRole("button", { name: "Hide Other Ways To Ask" }).click();
   for (const [width, height] of [[1920, 1080], [1440, 900], [1360, 765], [1280, 600]] as const) {
     await page.setViewportSize({ width, height });
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/early-${width}x${height}.png` });

@@ -8,7 +8,7 @@ const moreButton = "cursor-pointer rounded-pw-6 border-0 bg-transparent p-0 text
 
 /**
  * A section that shows as many of its items as its height has room for, never half of one, and opens
- * the rest in a side panel. With `newest` the last items stay in view and the first ones go.
+ * the rest in a side panel. `max` holds it to a few. With `newest` the last items stay in view and the first ones go.
  * Without a height of its own (a phone) it shows them all.
  */
 export function FitList({
@@ -17,13 +17,14 @@ export function FitList({
   more,
   full,
   newest = false,
+  max = Infinity,
   always = false,
   className,
   listClassName,
   children,
   ...list
 }: {
-  heading: React.ReactNode;
+  heading?: React.ReactNode;
   /** The side panel's title. */
   title: string;
   /** What the button that opens the panel says. It shows once an item does not fit. */
@@ -31,6 +32,8 @@ export function FitList({
   /** What the panel shows, when it says more than the page does. */
   full?: React.ReactNode;
   newest?: boolean;
+  /** Show no more than this many, whatever the room. */
+  max?: number;
   /** Show the button even when every item fits, because the panel says more. */
   always?: boolean;
   className?: string;
@@ -51,7 +54,7 @@ export function FitList({
       const cut = all.filter((item, i) => {
         const r = item.getBoundingClientRect();
         // The newest line stays even when it is taller than its room.
-        return newest ? i < all.length - 1 && r.top < box.top + 4 : r.bottom > box.bottom + 1;
+        return newest ? i < all.length - 1 && r.top < box.top + 4 : i >= max || r.bottom > box.bottom + 1;
       });
       // Taken out of the layout, so the room no whole item could use goes to what is left.
       for (const item of cut) item.style.display = "none";
@@ -67,10 +70,10 @@ export function FitList({
 
   return (
     <section className={cn("flex min-h-0 flex-col", className)}>
-      <div className="mb-2 flex flex-none items-baseline justify-between gap-3 text-pw-ink2">
+      <div className="flex flex-none items-baseline justify-between gap-3 py-2 text-pw-ink2 empty:hidden">
         {heading}
         {(hidden || always) && (
-          <SidePanel title={title} trigger={<button type="button" className={moreButton}>{more}</button>}>
+          <SidePanel title={title} trigger={<button type="button" className={cn(moreButton, "ml-auto")}>{more}</button>}>
             {full ?? items}
           </SidePanel>
         )}

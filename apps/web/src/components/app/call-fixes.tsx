@@ -13,21 +13,24 @@ const FIT: Record<RepView["offers"][number]["fit"], { text: string; tone: "good"
   ask: { text: "Ask First", tone: "plain" },
 };
 
-/** The team's fixes, the best fit first, with what each is worth to this prospect. The panel adds the enquiries lost today beside each price. `tried` is what they had before, so nobody offers it again. */
-export function CallFixes({ view: v, tried }: { view: RepView; tried: React.ReactNode }) {
+/** As many as a rep can hold against each other while they talk. */
+const FIXES_SHOWN = 3;
+
+/** The team's fixes, the best fit first, with what each is worth to this prospect. The panel adds the enquiries lost today beside each price. */
+export function CallFixes({ view: v }: { view: RepView }) {
   const fixes = (all: boolean) =>
     v.offers.map((o, i) => (
       <div
         key={o.offer.id}
         role="listitem"
         className={cn(
-          "grid flex-none grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-pw-10 border border-pw-line bg-pw-surface px-2.5 py-1 text-xs leading-snug text-pw-ink2",
+          "grid flex-none grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-pw-10 border border-pw-line bg-pw-surface px-3 py-2.5 text-sm leading-snug text-pw-ink2 fit:py-4 fit-short:py-1.5",
           i === 0 && o.fit === "strong" && "border-2 border-pw-good",
         )}
       >
         <span className="row-span-2 self-center font-serif text-xl text-pw-ink">{i + 1}</span>
-        <b className="min-w-0 text-[0.9375rem] leading-snug break-words text-pw-ink">{o.offer.name}</b>
-        <span className="text-right font-serif text-lg leading-tight whitespace-nowrap text-pw-good">{o.value > 0 ? `${money(o.value)}/yr` : "—"}</span>
+        <b className="min-w-0 text-lg leading-snug break-words text-pw-ink">{o.offer.name}</b>
+        <span className="text-right font-serif text-2xl leading-tight whitespace-nowrap text-pw-good">{o.value > 0 ? `${money(o.value)}/yr` : "—"}</span>
         <span className="min-w-0">
           {CATEGORY_NAMES[o.offer.lever]} · {amountsText(o.offer, "No Price Set")}
           {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
@@ -46,23 +49,28 @@ export function CallFixes({ view: v, tried }: { view: RepView; tried: React.Reac
       </div>
     ));
 
-  if (!v.offers.length && !tried) return null;
+  if (!v.offers.length) return <p className="m-0 py-3 text-base text-pw-ink2">Fixes show once there are numbers to weigh them on.</p>;
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-2" data-testid="fixes">
-      {tried && <div className="flex-none">{tried}</div>}
-      {v.offers.length > 0 && <FitList
-        heading={<h2 className={label}>Fixes To Weigh</h2>}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="fixes">
+      {v.tried && (
+        <p className="mt-3 mb-0 flex-none text-sm leading-snug break-words text-pw-ink2" data-testid="tried-beside">
+          <b className="text-pw-ink">Tried before</b> “{v.tried.quote}”
+        </p>
+      )}
+      <FitList
+        heading={<h2 className={label}>Best Fit First</h2>}
         title="Fixes To Weigh"
         more={`All ${v.offers.length} Fixes`}
+        max={FIXES_SHOWN}
         always={v.offers.some((o) => o.payoff?.lost)}
         full={<div role="list" className="flex flex-col gap-2">{fixes(true)}</div>}
-        listClassName="flex flex-col gap-1"
+        listClassName="flex flex-col gap-2"
         role="list"
         data-testid="offers"
       >
         {fixes(false)}
-      </FitList>}
-      {v.offers.some((o) => o.estimated) && <p className="m-0 flex-none text-xs text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>}
+      </FitList>
+      {v.offers.some((o) => o.estimated) && <p className="mt-2 mb-0 flex-none text-xs text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>}
     </div>
   );
 }
