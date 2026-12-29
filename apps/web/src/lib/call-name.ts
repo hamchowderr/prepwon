@@ -34,9 +34,12 @@ export interface CallOwner {
   you: boolean;
 }
 
-/** A call's meeting bot: joining, being set up, none, or failed. */
+/** How a call is recorded: by the meeting bot, on a rep's computer, or not at all. */
+export type RecordBy = "bot" | "computer" | "off";
+
+/** A call's meeting bot: joining, being set up, none, or failed; or the other way its rep chose to record it. */
 export interface RowBot {
-  state: "on" | "setup" | "none" | "failed";
+  state: "on" | "setup" | "none" | "failed" | Exclude<RecordBy, "bot">;
   joinAt: string | null;
 }
 

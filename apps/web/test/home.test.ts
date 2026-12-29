@@ -16,6 +16,7 @@ function call(id: string, startsAt: string | null, over: Partial<BookedCall> = {
     over: false,
     report: { status: "ready", content: null },
     bot: null,
+    recordBy: null,
     ...over,
   };
 }

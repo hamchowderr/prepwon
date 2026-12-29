@@ -8,10 +8,10 @@ import { PageTitle, Panel, pageFrame, secondaryAction } from "@/components/app/p
 import { Input } from "@/components/ui/input";
 import { useCardRoom } from "@/hooks/use-card-room";
 import { fitCards } from "@/lib/call-fit";
-import { type CallGroup, callMatches } from "@/lib/call-name";
+import { type CallGroup, callMatches, type RecordBy } from "@/lib/call-name";
 import { pageOf } from "@/lib/paging";
 import { cn } from "@/lib/utils";
-import { removeCallCards } from "./actions";
+import { chooseRecordBy, removeCallCards } from "./actions";
 import { CallCard, type CallRow, shapeOf } from "./call-card";
 
 const GROUPS: { id: CallGroup; label: string; empty: string }[] = [
@@ -42,14 +42,14 @@ function Segments<T extends string>({ label, items, value, onChange }: { label: 
   );
 }
 
-/** What was last taken off the lists, with its undo, or why it could not be. */
+/** What was last taken off the lists, with its undo, or why a change could not be made. */
 type Removal = { text: string; ids: string[] } | { error: string };
 
 /**
  * Every booked call of the whole team: upcoming, past or cancelled, with search.
  * On a computer a page holds only the cards that fit the window, so it never scrolls.
  */
-export function CallList({ rows }: { rows: CallRow[] }) {
+export function CallList({ rows, desktop }: { rows: CallRow[]; desktop: boolean }) {
   const [group, setGroup] = useState<CallGroup>("upcoming");
   const [text, setText] = useState("");
   const query = Object.fromEntries(useSearchParams());
@@ -76,6 +76,14 @@ export function CallList({ rows }: { rows: CallRow[] }) {
       const r = await removeCallCards(ids, { undo: true });
       setRemoval("error" in r ? r : null);
     });
+  const recordBy = (id: string, by: RecordBy) => {
+    setBusy([id]);
+    startWork(async () => {
+      const r = await chooseRecordBy(id, by);
+      setRemoval("error" in r ? r : null);
+      setBusy([]);
+    });
+  };
   // A new filter or search starts from its first page. The rows are here already, so the server isn't asked.
   const firstPage = () => query.page && window.history.replaceState(null, "", window.location.pathname);
   const count = (g: CallGroup) => rows.filter((r) => callMatches(r, g, text)).length;
@@ -148,6 +156,8 @@ export function CallList({ rows }: { rows: CallRow[] }) {
                 key={c.bookingId}
                 call={c}
                 dense={fit.dense}
+                desktop={desktop}
+                onRecordBy={(by) => recordBy(c.bookingId, by)}
                 removing={busy.includes(c.bookingId)}
                 onRemove={(notSales) =>
                   remove([c.bookingId], notSales ? `${c.name} is no longer a sales call. Later meetings with only the same guests are left out too.` : `Removed ${c.name}.`, notSales)

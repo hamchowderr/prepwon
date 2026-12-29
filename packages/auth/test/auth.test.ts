@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { type AuthOptions, BETA_WAITLIST, CODES_PER_HOUR, createAuth, migrateAuth, signedInUser, TOO_MANY_CODES } from '../src/index.ts';
+import { type AuthOptions, BETA_WAITLIST, CODES_PER_HOUR, createAuth, hasDesktopApp, migrateAuth, signedInUser, TOO_MANY_CODES } from '../src/index.ts';
 
 const SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const BASE_URL = 'http://localhost:3000';
@@ -46,6 +46,26 @@ describe('email code sign-in', () => {
     const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
     const user = await signedInUser(auth, new Headers({ cookie }));
     expect(user?.email).toBe('rep@example.com');
+  });
+
+  it('knows a user signed in to the desktop app, from any browser of theirs', async () => {
+    const { auth, sent } = await setup();
+    const signIn = async (email: string, browser: string) => {
+      await requestCode(auth, email);
+      const headers = new Headers({ 'user-agent': browser });
+      const res = await auth.api.signInEmailOTP({ body: { email, otp: sent.at(-1)!.code }, headers, asResponse: true });
+      return new Headers({ cookie: res.headers.get('set-cookie')!.split(';')[0]! });
+    };
+    const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36';
+    const browser = await signIn('rep@example.com', chrome);
+    expect(await hasDesktopApp(auth, browser)).toBe(false);
+    const app = await signIn('rep@example.com', chrome.replace('Safari', 'Electron/45.8.2 Safari'));
+    expect(await hasDesktopApp(auth, app)).toBe(true);
+    expect(await hasDesktopApp(auth, browser)).toBe(true);
+    expect(await hasDesktopApp(auth, await signIn('other@example.com', chrome))).toBe(false);
+    // Signed out of the app, it no longer counts.
+    await auth.api.signOut({ headers: app });
+    expect(await hasDesktopApp(auth, browser)).toBe(false);
   });
 
   it('refuses a wrong code', async () => {

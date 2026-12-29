@@ -5,6 +5,7 @@ import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { bookingBot } from '../bookings/bot.ts';
 import { bookingChanges } from '../bookings/changes.ts';
+import { bookingRecordBy } from '../bookings/record-by.ts';
 import { calendarService } from '../calendar/service.ts';
 import { firecrawlBrandReader, readSiteLook } from '../company/look.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
@@ -58,7 +59,8 @@ import { transcribeAudio, withModelMeter } from '@prepwon/models';
  * - POST /orgs/:orgId/practice/:practiceId/review   runs a practice call's failed review again
  * - POST /practice/voice/begin, /practice/voice/finish   the voice worker (apps/voice) asks who to play, and sends the finished call for its review
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
- * - POST /orgs/:orgId/calls/:callId/transcript   a bot's realtime webhook (per-call secret in the URL)
+ * - POST /orgs/:orgId/recordings   lets a rep's desktop app record a call: a token for that one recording
+ * - POST /orgs/:orgId/calls/:callId/transcript   a bot's or computer recording's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
  * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)
  * - /orgs/:orgId/follow-ups/:bookingId[/draft|/publish]   a booking's follow-up page (members read and write)
@@ -100,6 +102,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   onBookingChange,
   readLook: (website) => readSiteLook(firecrawlBrandReader(), website),
   addBot: (orgId, bookingId) => bookingBot({ control, recall, publicUrl: config.publicUrl, usage }).retry(orgId, bookingId),
+  recordBy: (orgId, bookingId, by, calendars) => bookingRecordBy({ control, recall, publicUrl: config.publicUrl, usage, calendars })(orgId, bookingId, by),
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
   // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
   calendars: recall && calendarLogin.platforms.length ? (control) =>
@@ -137,6 +140,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
     : undefined,
   startAfterCall,
   recordings: recall,
+  desktop: recall,
   transcribe: transcribeAudio,
   // LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET: practice calls, once the voice worker runs.
   practice: practiceFromEnv(process.env),

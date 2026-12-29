@@ -48,6 +48,10 @@ export interface CalendarDeps {
   now?: () => Date;
 }
 
+/** Why a sales call gets no bot when its rep records it another way. */
+type NoBotChoice = 'on_computer' | 'not_recorded';
+const choiceOf = (recordBy: unknown): NoBotChoice | null => (recordBy === 'computer' ? 'on_computer' : recordBy === 'none' ? 'not_recorded' : null);
+
 /** Skip reasons that mean the meeting is off, so its booking is cancelled. */
 const CALLED_OFF = new Set(['deleted', 'cancelled', 'declined', 'guest_declined']);
 
@@ -135,7 +139,7 @@ export function calendarService(deps: CalendarDeps) {
   }
 
   /** Whether the meeting is on and has an outside guest, bot or not: these can be sales calls. */
-  const happens = (d: Decision) => d.record || d.reason === 'no_link' || d.reason === 'not_sales';
+  const happens = (d: Decision) => d.record || ['no_link', 'not_sales', 'on_computer', 'not_recorded'].includes(d.reason);
 
   /** What is already known about a calendar's meetings. */
   interface Known {
@@ -144,10 +148,12 @@ export function calendarService(deps: CalendarDeps) {
     /** Events whose booking was not made from them: another rep's calendar made it. */
     sharedBooking: Set<string>;
     notSalesGuests: Set<string>;
+    /** Events whose rep chose another way to record than the bot. */
+    chosen: Map<string, NoBotChoice>;
   }
 
   async function knownOf(db: Client, calendarId: string): Promise<Known> {
-    const [skips, marks, shared, guests] = await Promise.all([
+    const [skips, marks, shared, guests, chosen] = await Promise.all([
       skipsOf(db, calendarId),
       db.execute({ sql: 'SELECT event_id, sales, bot FROM calendar_marks WHERE calendar_id = ?', args: [calendarId] }),
       db.execute({
@@ -156,12 +162,17 @@ export function calendarService(deps: CalendarDeps) {
         args: [calendarId],
       }),
       db.execute('SELECT email FROM not_sales_guests'),
+      db.execute({
+        sql: 'SELECT k.event_id, b.record_by FROM calendar_bots k JOIN bookings b ON b.id = k.booking_id WHERE k.calendar_id = ? AND b.record_by IS NOT NULL',
+        args: [calendarId],
+      }),
     ]);
     return {
       skips,
       marks: new Map(marks.rows.map((r) => [String(r.event_id), { sales: Number(r.sales) === 1, bot: Number(r.bot) === 1 }])),
       sharedBooking: new Set(shared.rows.map((r) => String(r.event_id))),
       notSalesGuests: new Set(guests.rows.map((r) => String(r.email))),
+      chosen: new Map(chosen.rows.map((r) => [String(r.event_id), choiceOf(r.record_by)!])),
     };
   }
 
@@ -181,12 +192,14 @@ export function calendarService(deps: CalendarDeps) {
     return guessOf(ev, owner, rule);
   }
 
-  /** The rule's decision, unless the rep skipped the meeting, or it is no sales call and the rep did not ask for a bot. */
+  /** The rule's decision, unless the rep skipped the meeting, it is no sales call and the rep did not ask for a bot, or the rep records it another way. */
   function decision(ev: RecallCalendarEvent, owner: string | null, rule: RecordRule, known: Known): Decision {
     const d = decide(ev, owner, rule, now().getTime());
     if (happens(d) && skipOf(known.skips, ev, eventFacts(ev, owner).seriesId)) return { record: false, reason: 'skipped' };
-    if (d.record && !salesCallOf(ev, owner, rule, known) && !known.marks.get(ev.id)?.bot) return { record: false, reason: 'not_sales' };
-    return d;
+    if (!d.record) return d;
+    if (!salesCallOf(ev, owner, rule, known)) return known.marks.get(ev.id)?.bot ? d : { record: false, reason: 'not_sales' };
+    const chosen = known.chosen.get(ev.id);
+    return chosen ? { record: false, reason: chosen } : d;
   }
 
   /** A booking whose call already has a bot for this meeting. */
@@ -224,6 +237,21 @@ export function calendarService(deps: CalendarDeps) {
     if (rowsAffected) deps.bookings?.changed(orgId, bookingId, 'moved');
   }
 
+  /** A booking already made with one of the event's guests at the same time, or for the same meeting. */
+  async function bookingLike(db: Client, ev: RecallCalendarEvent, guests: { email: string }[], meetingUrl: string): Promise<{ id: string; chosen: NoBotChoice | null } | null> {
+    const at = Date.parse(ev.start_time);
+    const { rows } = await db.execute({
+      sql: `SELECT id, prospect_email, meeting_url, starts_at, record_by FROM bookings
+            WHERE cancelled_at IS NULL AND starts_at BETWEEN ? AND ?`,
+      args: [new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
+    });
+    const emails = new Set(guests.map((g) => g.email.toLowerCase()));
+    const match = rows.find(
+      (r) => emails.has(String(r.prospect_email).toLowerCase()) || (meetingUrl && sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at })),
+    );
+    return match ? { id: String(match.id), chosen: choiceOf(match.record_by) } : null;
+  }
+
   /**
    * The booking this event is: one another calendar made with one of its guests at the
    * same time (or for the same meeting), else a new booking made from the event.
@@ -240,17 +268,8 @@ export function calendarService(deps: CalendarDeps) {
     meetingUrl: string,
     ownDomains: string[],
   ): Promise<{ id: string; created: boolean } | null> {
-    const at = Date.parse(ev.start_time);
-    const { rows } = await db.execute({
-      sql: `SELECT id, prospect_email, meeting_url, starts_at FROM bookings
-            WHERE cancelled_at IS NULL AND starts_at BETWEEN ? AND ?`,
-      args: [new Date(at - 120_000).toISOString(), new Date(at + 120_000).toISOString()],
-    });
-    const emails = new Set(guests.map((g) => g.email.toLowerCase()));
-    const match = rows.find(
-      (r) => emails.has(String(r.prospect_email).toLowerCase()) || (meetingUrl && sameMeeting({ url: String(r.meeting_url), at: Date.parse(String(r.starts_at)) }, { url: meetingUrl, at })),
-    );
-    if (match) return { id: String(match.id), created: false };
+    const match = await bookingLike(db, ev, guests, meetingUrl);
+    if (match) return { id: match.id, created: false };
     const email = guest.email.toLowerCase();
     const invite = readInvite(eventFacts(ev, null).details, email, ownDomains);
     const id = await insertBooking(
@@ -314,7 +333,7 @@ export function calendarService(deps: CalendarDeps) {
     const known = await knownOf(db, calendarId);
 
     for (const ev of events) {
-      const d = decision(ev, owner, rule, known);
+      let d = decision(ev, owner, rule, known);
       const mine = (await db.execute({ sql: 'SELECT * FROM calendar_bots WHERE event_id = ?', args: [ev.id] })).rows[0];
       const set = (id: string, fields: Record<string, unknown>) => {
         const keys = Object.keys(fields);
@@ -325,6 +344,12 @@ export function calendarService(deps: CalendarDeps) {
       };
 
       if (mine && mine.ends_at !== ev.end_time) await set(String(mine.id), { ends_at: ev.end_time });
+
+      // Not tied to its booking yet, as on a teammate's calendar: how that call is recorded holds here too.
+      if (d.record && mine?.booking_id == null) {
+        const chosen = (await bookingLike(db, ev, externalGuests(eventFacts(ev, owner), rule.internalDomains), ev.meeting_url!))?.chosen;
+        if (chosen) d = { record: false, reason: chosen };
+      }
 
       const sales = happens(d) && salesCallOf(ev, owner, rule, known);
       /** A booking that follows this event back on: made from it, or ruled out here before. One another event made stays as that event left it. */
@@ -346,22 +371,25 @@ export function calendarService(deps: CalendarDeps) {
           if (made.rows[0]) await cancelBooking(db, orgId, String(mine.booking_id), 'skipped');
         }
         if (mine?.booking_id != null && d.reason === 'not_sales') await cancelBooking(db, orgId, String(mine.booking_id), 'not_sales');
-        // A phone or in-person sales call: no bot, but its booking and report all the same.
-        if (d.reason === 'no_link') {
+        // A phone or in-person sales call, or one the rep records another way: no bot, but its booking and report all the same.
+        if (d.reason === 'no_link' || d.reason === 'on_computer' || d.reason === 'not_recorded') {
+          const url = d.reason === 'no_link' ? '' : ev.meeting_url!;
+          const moved = !!url && !!mine && (mine.starts_at !== ev.start_time || mine.meeting_url !== url);
+          if (moved) await set(String(mine.id), { starts_at: ev.start_time, meeting_url: url });
           const linked = mine?.booking_id == null ? null : String(mine.booking_id);
           if (linked && !sales) await cancelBooking(db, orgId, linked, 'not_sales');
-          else if (linked && (await comesBack(linked))) await moveBooking(db, orgId, linked, '', ev.start_time);
+          else if (linked && (moved || (await comesBack(linked)))) await moveBooking(db, orgId, linked, url, ev.start_time);
           const guests = externalGuests(eventFacts(ev, owner), rule.internalDomains);
           if (!linked && sales && guests[0]) {
-            const booking = await bookingFor(db, orgId, ev, guests, guests[0], '', rule.internalDomains);
+            const booking = await bookingFor(db, orgId, ev, guests, guests[0], url, rule.internalDomains);
             if (booking) {
               const at = now().toISOString();
               // The row ties the booking to this event and its rep; 'removed' means no bot.
               await db.execute({
-                sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, starts_at, ends_at, booking_id, created_at, updated_at)
-                      VALUES (?, ?, ?, 'removed', ?, ?, ?, ?, ?)
+                sql: `INSERT INTO calendar_bots (id, event_id, calendar_id, status, meeting_url, starts_at, ends_at, booking_id, created_at, updated_at)
+                      VALUES (?, ?, ?, 'removed', ?, ?, ?, ?, ?, ?)
                       ON CONFLICT (event_id) DO UPDATE SET booking_id = excluded.booking_id, starts_at = excluded.starts_at, updated_at = excluded.updated_at`,
-                args: [randomUUID(), ev.id, calendarId, ev.start_time, ev.end_time, booking.id, at, at],
+                args: [randomUUID(), ev.id, calendarId, url || null, ev.start_time, ev.end_time, booking.id, at, at],
               });
               if (booking.created) result.created++;
             }

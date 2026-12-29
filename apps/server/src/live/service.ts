@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
+import type { Row } from '@libsql/client';
 import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
 import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, recapLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
@@ -8,12 +9,16 @@ import { openingStore } from '../company/opening.ts';
 import type { FindPlaybook, Report } from '../report/build.ts';
 import type { Extractor } from './extract.ts';
 
-/** A call a bot listens to: a booking's bot (`calls`) or a calendar event's bot (`calendar_bots`). */
+/**
+ * A call being listened to. 'booking': a booked call (`calls`), by its bot or a rep's computer.
+ * 'calendar': a rep's own call, by a calendar event's bot (`calendar_bots`) or a computer
+ * recording started before its booking was known (`desktop_recordings`).
+ */
 export interface LiveCallRef {
   source: 'booking' | 'calendar';
-  /** SHA-256 (hex) of the secret in the bot's transcript webhook URL. */
-  hookSecret: string | null;
-  /** The rep whose calendar the event is on; null for a booking. */
+  /** SHA-256 (hex) of the secret in each transcript webhook URL made for this call. */
+  hookSecrets: string[];
+  /** The rep whose call it is; null for a booking. */
   userId: string | null;
   bookingId: string | null;
 }
@@ -46,6 +51,8 @@ type Listener = (state: CallState) => void;
 
 type Entry = { chain: Promise<unknown>; timer: ReturnType<typeof setTimeout> | null; running: Promise<void> | null; listeners: Set<Listener> };
 
+const secrets = (...rows: Row[]) => rows.flatMap((r) => (typeof r.hook_secret === 'string' ? [r.hook_secret] : []));
+
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 export const EXTRACTION_FAILED = 'The numbers missed an update. They catch up on the next line.';
@@ -68,15 +75,21 @@ export function liveCalls(deps: LiveDeps) {
   async function find(orgId: string, callId: string): Promise<LiveCallRef | null> {
     const db = await deps.control.openOrgDb(orgId);
     const call = (await db.execute({ sql: 'SELECT booking_id, hook_secret FROM calls WHERE id = ?', args: [callId] })).rows[0];
-    if (call) return { source: 'booking', hookSecret: (call.hook_secret as string | null) ?? null, userId: null, bookingId: call.booking_id as string };
+    if (call) {
+      const recorded = await db.execute({ sql: 'SELECT hook_secret FROM desktop_recordings WHERE booking_id = ?', args: [call.booking_id!] });
+      return { source: 'booking', hookSecrets: secrets(call, ...recorded.rows), userId: null, bookingId: call.booking_id as string };
+    }
     const bot = (
       await db.execute({
         sql: 'SELECT b.hook_secret, c.user_id FROM calendar_bots b LEFT JOIN calendars c ON c.id = b.calendar_id WHERE b.id = ?',
         args: [callId],
       })
     ).rows[0];
-    if (!bot) return null;
-    return { source: 'calendar', hookSecret: (bot.hook_secret as string | null) ?? null, userId: (bot.user_id as string | null) ?? null, bookingId: null };
+    if (!bot) {
+      const r = (await db.execute({ sql: 'SELECT hook_secret, user_id, booking_id FROM desktop_recordings WHERE id = ?', args: [callId] })).rows[0];
+      return r ? { source: 'calendar', hookSecrets: secrets(r), userId: String(r.user_id), bookingId: (r.booking_id as string | null) ?? null } : null;
+    }
+    return { source: 'calendar', hookSecrets: secrets(bot), userId: (bot.user_id as string | null) ?? null, bookingId: null };
   }
 
   async function reportOf(orgId: string, bookingId: string): Promise<Report | null> {
@@ -198,12 +211,14 @@ export function liveCalls(deps: LiveDeps) {
   return {
     find,
 
-    /** Whether `token` is the call's transcript webhook secret. */
+    /** Whether `token` is one of the call's transcript webhook secrets. */
     checkHook(ref: LiveCallRef, token: string): boolean {
-      if (!ref.hookSecret || !token) return false;
+      if (!token) return false;
       const a = Buffer.from(sha256(token));
-      const b = Buffer.from(ref.hookSecret);
-      return a.length === b.length && timingSafeEqual(new Uint8Array(a), new Uint8Array(b));
+      return ref.hookSecrets.some((secret) => {
+        const b = Buffer.from(secret);
+        return a.length === b.length && timingSafeEqual(new Uint8Array(a), new Uint8Array(b));
+      });
     },
 
     /** The call's state; a call whose bot has heard nothing yet starts empty. */

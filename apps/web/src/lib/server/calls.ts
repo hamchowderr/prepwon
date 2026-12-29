@@ -1,6 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import { type DealStage, type FormAnswer, type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
-import { callName, personName, type RowBot } from "@/lib/call-name";
+import { callName, personName, type RecordBy, type RowBot } from "@/lib/call-name";
 import { forward } from "./api";
 import type { Viewer } from "./practice";
 
@@ -38,6 +38,8 @@ export interface BookedCall {
     changes?: ReportChanges | null;
   } | null;
   bot: { callId: string; status: BotStatus; joinAt: string | null; note: string | null } | null;
+  /** How the rep chose to record it, when not by the bot. */
+  recordBy: Exclude<RecordBy, "bot"> | null;
 }
 
 type Row = Record<string, unknown>;
@@ -87,6 +89,7 @@ function toCall(r: Row, now: Date): BookedCall {
     over: r.recorded === 1 || (typeof r.starts_at === "string" && r.starts_at < upcomingCutoff(now)),
     report: r.report_status ? toReportRow(r, now) : null,
     bot: r.call_status ? { callId: String(r.call_id), status: r.call_status as BotStatus, joinAt: str(r.join_at), note: str(r.call_note) } : null,
+    recordBy: r.record_by === "computer" ? "computer" : r.record_by === "none" ? "off" : null,
   };
 }
 
@@ -98,7 +101,7 @@ export const recordingEnded = (match: string, startsAt: string) =>
   `EXISTS (SELECT 1 FROM call_notes n WHERE ${match} AND julianday(n.created_at) >= julianday(${startsAt}, '-15 minutes'))`;
 const RECORDED = recordingEnded("n.booking_id = b.id", "b.starts_at");
 
-const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at,
+const select = (content: string) => `SELECT b.id, b.payload, b.prospect_email, b.prospect_website, b.meeting_url, b.starts_at, b.cancelled_at, b.record_by,
   r.status AS report_status, r.run AS report_run, r.updated_at AS report_updated_at, ${content},
   ${RECORDED} AS recorded,
   c.id AS call_id, c.status AS call_status, c.join_at, c.note AS call_note
@@ -293,9 +296,22 @@ export async function addBot(
   fetcher: typeof fetch = fetch,
 ): Promise<AddedBot> {
   const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/bot`, { method: "POST", cookie }, env, fetcher);
+  return botAnswer(res, BOT_FAILED);
+}
+
+/** What the API server said about a call's bot: it is coming, or why not. */
+async function botAnswer(res: Response, failed: string): Promise<AddedBot> {
   const body = (await res.json().catch(() => ({}))) as { status?: BotStatus; note?: string | null; error?: string; message?: string };
-  if (res.ok) return body.status === "scheduled" || body.status === "pending" ? { ok: true } : { error: body.note ?? BOT_FAILED };
-  return { error: res.status === 409 && body.message ? body.message : BOT_FAILED };
+  if (res.ok) return body.status === "scheduled" || body.status === "pending" ? { ok: true } : { error: body.note ?? failed };
+  return { error: res.status === 409 && body.message ? body.message : failed };
+}
+
+/** Sets how a call is recorded. Any way but the bot takes its bot away. */
+export async function setRecordBy(orgId: string, bookingId: string, by: RecordBy, cookie: string | null, env: Env = process.env, fetcher: typeof fetch = fetch): Promise<AddedBot> {
+  const body = JSON.stringify({ by: by === "off" ? "none" : by });
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(bookingId)}/record-by`, { method: "POST", cookie, body }, env, fetcher);
+  if (by !== "bot" && res.ok) return { ok: true };
+  return botAnswer(res, by === "bot" ? BOT_FAILED : "The bot could not be taken off this call, so nothing changed. Try again in a moment.");
 }
 
 export type RemovedCalls = { ok: true } | { error: string };
@@ -317,6 +333,7 @@ export async function removeCalls(
 /** The bot as a Calls row draws it. */
 export function rowBot(call: BookedCall): RowBot {
   const bot = call.bot;
+  if (call.recordBy) return { state: call.recordBy, joinAt: null };
   if (!bot || bot.status === "no_bot") return { state: "none", joinAt: null };
   if (bot.status === "scheduled") return { state: "on", joinAt: bot.joinAt };
   return { state: bot.status === "failed" ? "failed" : "setup", joinAt: null };
