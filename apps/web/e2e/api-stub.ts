@@ -293,6 +293,7 @@ type StubFollowUp = {
   opens: number;
   lastOpenedAt: string | null;
   acceptedAt: string | null;
+  paidAt?: string | null;
   acceptedName: string | null;
   pay: { url: string; source: "rep" | "stripe"; linkId: string | null; amount: number | null; monthly: number | null } | null;
   email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
@@ -820,7 +821,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(202, { status: "writing" });
     }
-    const fu = url.pathname.match(/^\/orgs\/([^/]+)\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
+    const fu = url.pathname.match(/^\/orgs\/([^/]+)\/follow-ups\/([^/]+)(?:\/(draft|publish|email|paid|unpaid))?$/);
     if (fu) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, org, bookingId, action] = fu as unknown as [string, string, string, string | undefined];
@@ -832,6 +833,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       if (!f) return send(404, { error: "not_found" });
       if (action === "publish") f.status = "published";
+      else if (action === "paid" || action === "unpaid") f.paidAt = action === "paid" ? new Date().toISOString() : null;
       else if (action === "email") {
         f.email = stubEmail(org, bookingId, f.page);
         return send(201, forRep(org, bookingId));

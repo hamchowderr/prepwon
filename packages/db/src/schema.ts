@@ -628,4 +628,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE deals_next RENAME TO deals',
   // 1 when only the rep's side joined the call.
   'ALTER TABLE call_notes ADD COLUMN missed INTEGER',
+  // When an accepted page's pay link was paid: Stripe said so, or the rep did.
+  'ALTER TABLE follow_ups ADD COLUMN paid_at TEXT',
 ];

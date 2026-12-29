@@ -131,7 +131,7 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
       followUpWriter,
       followUpEmailWriter: emailWriter,
       payLinks: async (orgId) =>
-        accounts.has(`${orgId}:payments`) ? { create: async ({ bookingId }) => ({ id: `pay-${bookingId}`, url: connectUrl('Stripe Checkout', `${publicUrl}/`) }), deactivate: async () => {} } : null,
+        accounts.has(`${orgId}:payments`) ? { create: async ({ bookingId }) => ({ id: `pay-${bookingId}`, url: connectUrl('Stripe Checkout', `${publicUrl}/`) }), deactivate: async () => {}, status: async () => 'unpaid' } : null,
       startAfterCall: afterCall,
       callReader,
       // Any file added is "heard" as the first example business's call.

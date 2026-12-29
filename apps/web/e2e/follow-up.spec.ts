@@ -157,6 +157,13 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: `${process.env.SHOTS_DIR}/follow-up-panel-1440.png`, fullPage: true });
   }
+  // The rep's own link: only they know when it is paid.
+  await expect(page.getByText("Not paid yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark As Paid" }).click();
+  await expect(page.getByText("Paid", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Mark As Not Paid" }).click();
+  await expect(page.getByText("Not paid yet.")).toBeVisible();
   // 400 is the refused http:// pay link, 404 the wrong token.
   expect(errors.filter((e) => !/status of (400|404)/.test(e))).toEqual([]);
 });

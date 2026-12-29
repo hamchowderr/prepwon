@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
-import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, agreedPage, type PricedService, type PriceLine, priceLines, type SecondOption, servicesOn, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
+import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, agreedPage, payUrlOn, type PricedService, type PriceLine, priceLines, type SecondOption, servicesOn, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
 import { lookStore } from '../company/look.ts';
@@ -12,7 +12,7 @@ import type { PayLinksFor } from './pay.ts';
 import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles, type Pay, prospectOf } from './store.ts';
 import { followUpToken, pageLink, writeFollowUpEmail } from './write-email.ts';
 
-export type FollowUpAction = 'draft' | 'publish' | 'email';
+export type FollowUpAction = 'draft' | 'publish' | 'email' | 'paid' | 'unpaid';
 
 export interface FollowUpHandlers {
   /** The rep's side: read (GET), edit (PUT), draft and publish (POST) a booking's follow-up page. */
@@ -104,8 +104,7 @@ const publicPage = ({ hidden, blocks, second, addExample: _rep, ...page }: Follo
   return { ...page, ...(second && { second: option }), ...(blocks && { blocks: forProspect(withDemosOf(blocks, servicesOn({ lines: page.lines, second })), hidden) }) };
 };
 
-/** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it; with two ways to start there is none until they pick. */
-const payUrlFor = (f: FollowUp | null) => (f?.pay && !f.page.second && !(f.pay.source === 'rep' && f.page.offered) ? f.pay.url : null);
+const payUrlFor = (f: FollowUp | null) => (f ? payUrlOn(f.pay, f.page) : null);
 
 /** Whether a Stripe link charges exactly what the page asks for. */
 const charges = (pay: Pay, page: FollowUpPage) => pay.amount === chargeOf(page).once && (pay.monthly ?? 0) === chargeOf(page).monthly;
@@ -276,6 +275,12 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         await store.publish(bookingId);
         const payError = await syncPay(orgId, store, (await store.read(bookingId))!);
         return json(await forRep(orgId, await store.read(bookingId), payError));
+      }
+
+      if (a.method === 'POST' && (action === 'paid' || action === 'unpaid')) {
+        if (!current.acceptedAt || !payUrlFor(current)) return json({ error: 'not_accepted', message: 'Only an accepted page with a pay link can be marked as paid' }, 409);
+        await store.setPaid(bookingId, action === 'paid');
+        return json(await forRep(orgId, await store.read(bookingId)));
       }
       return json({ error: 'method_not_allowed' }, 405);
     },
