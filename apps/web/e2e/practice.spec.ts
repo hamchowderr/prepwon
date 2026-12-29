@@ -494,8 +494,11 @@ test("a report's header stays short, with past practice calls behind More", asyn
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/report-header-${width}.png` });
-    // One row of buttons, on a phone too.
-    expect((await more.boundingBox())!.y).toBe((await main.getByRole("link", { name: "Open Live Call" }).boundingBox())!.y);
+    // One row of buttons, on a phone too. Both are read in one step: the page moves 8px a frame after its width passes 768px.
+    const buttons = more.or(main.getByRole("link", { name: "Open Live Call" }));
+    await expect(buttons).toHaveCount(2);
+    const tops = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().y));
+    expect(tops[0]).toBe(tops[1]);
     await more.click();
     // The newest five, then the Practice page for the rest.
     await expect(page.getByRole("group", { name: "Past Practice Calls" }).getByRole("menuitem")).toHaveCount(6);

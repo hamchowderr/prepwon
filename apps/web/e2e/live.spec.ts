@@ -294,7 +294,8 @@ test("two calls live at once both show, and each opens its own room", async ({ p
   }
 
   // Cards as big as what is in them, side by side and level, never one row across the page.
-  const [first, second] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!];
+  // Both are read in one step: the page moves 8px a frame after its width passes 768px.
+  const [first, second] = await rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().toJSON() as DOMRect));
   expect(first.width).toBeLessThan(480);
   expect([second.y, second.height]).toEqual([first.y, first.height]);
 
