@@ -41,6 +41,8 @@ function stubRecall(options: { noTranscripts?: boolean; downloadFails?: boolean;
   const requests: string[] = [];
   /** The body of each request for a transcript. */
   const asked: any[] = [];
+  /** What Recall says of each computer upload when asked. */
+  const uploads: Record<string, string> = {};
   const fetchStub: typeof fetch = async (input, init) => {
     const url = String(input);
     requests.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`);
@@ -50,6 +52,11 @@ function stubRecall(options: { noTranscripts?: boolean; downloadFails?: boolean;
       return options.noTranscripts ? reply({}, 400) : reply({ id: 'tr-async' });
     }
     if (url.includes('/transcript/tr-part-')) return reply({ id: 'tr-part', data: { download_url: `https://recall-downloads.test/${url.split('/transcript/')[1]!.replace('/', '')}.json` } });
+    const upload = url.match(/\/sdk_upload\/(.+)\/$/)?.[1];
+    if (upload) {
+      const code = uploads[upload];
+      return code ? reply({ id: upload, upload_token: 't', recording_id: upload.replace('up', 'rec'), status: { code, updated_at: AT } }) : reply({}, 500);
+    }
     if (url.endsWith('/tr-part-2.json')) return reply(secondPart);
     if (url.includes('/transcript/tr-async/')) return reply({ id: 'tr-async', data: { download_url: 'https://recall-downloads.test/tr-async.json' } });
     if (url.endsWith('/recording/rec-1/') && options.joined) return reply({ id: 'rec-1', media_shortcuts: { participant_events: { data: { participants_download_url: 'https://recall-downloads.test/people.json' } } } });
@@ -58,7 +65,7 @@ function stubRecall(options: { noTranscripts?: boolean; downloadFails?: boolean;
     if (url.startsWith('https://recall-downloads.test/')) return options.downloadFails ? reply({}, 500) : reply(download);
     return reply({ detail: 'not found' }, 404);
   };
-  return { requests, asked, recall: new RecallClient({ apiKey: 'stub', fetch: fetchStub, sleep: async () => {} }) };
+  return { requests, asked, uploads, recall: new RecallClient({ apiKey: 'stub', fetch: fetchStub, sleep: async () => {} }) };
 }
 
 /** A CRM that records what Prepwon writes. */
@@ -82,7 +89,7 @@ function recordingCrm(fail = false) {
 async function setup(options: { noTranscripts?: boolean; downloadFails?: boolean; joined?: { name: string | null; is_host?: boolean }[]; silent?: boolean; crmFails?: boolean; noCrm?: boolean; emailFails?: boolean; callReader?: CallReader; transcribe?: typeof transcribeAudio } = {}) {
   const dir = tempDir();
   const files = new LocalFilesystem({ basePath: join(dir, 'workspace') });
-  const { recall, requests, asked } = stubRecall(options);
+  const { recall, requests, asked, uploads } = stubRecall(options);
   const { crm, log } = recordingCrm(options.crmFails);
   const pending: Promise<unknown>[] = [];
   const failures: string[] = [];
@@ -113,6 +120,7 @@ async function setup(options: { noTranscripts?: boolean; downloadFails?: boolean
         },
       });
       const tracked: AfterCallEvents = {
+        ...events,
         handle: (ev) => {
           const p = events.handle(ev);
           pending.push(p);
@@ -195,7 +203,7 @@ async function setup(options: { noTranscripts?: boolean; downloadFails?: boolean
     }
     return { status: res.status, message: ((await res.json()) as { message?: string }).message };
   };
-  return { server, org, db, rep, owner, webhook, type, give, addAudio, notesRow, notices, requests, asked, log, failures, files, usage: () => usage };
+  return { server, org, db, rep, owner, webhook, type, give, addAudio, notesRow, notices, requests, asked, uploads, log, failures, files, usage: () => usage };
 }
 
 describe('notes after the call', () => {
@@ -608,6 +616,11 @@ describe('notes after a call recorded on a computer', () => {
       t.webhook({ event: `transcript.${name}`, data: { data: { code: name, sub_code: null, updated_at: AT }, transcript: { id: `tr-part-${n}`, metadata: { org: 'ORG_ID', recording: id(n) } }, recording: { id: `rec-${n}`, metadata: {} } } });
     return { ...t, start, finish, words, event };
   }
+  /** The rep's app asks how recording n is doing. */
+  const check = async (t: Awaited<ReturnType<typeof recorded>>, n = 1, body: unknown = {}, who = t.rep) => {
+    const res = await t.server.handlers.checkRecording(new Request(`${PUBLIC_URL}/x`, { method: 'POST', headers: { cookie: who.cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) }), t.org.id, `d${n}`);
+    return res.ok ? ((await res.json()) as { state: string }).state : res.status;
+  };
   const said = (row: Record<string, unknown> | undefined) => row?.transcript;
   const FIRST = 'Sam Rivera: Thanks for your time, Dana.\nDana Owner: Half our calls go to voicemail.';
 
@@ -754,6 +767,73 @@ describe('notes after a call recorded on a computer', () => {
     expect(await t.notesRow('d1')).toMatchObject({ status: 'ready', booking_id: null, follow_up: 'skipped', crm: 'skipped' });
     expect((await t.notices(t.rep)).map((x) => x.link)).toEqual(['/app/calls']);
     expect(await t.notices(t.owner)).toEqual([]);
+  });
+
+  it("tells the rep's app how a recording is doing, until its notes are ready", async () => {
+    const t = await recorded();
+    await t.start(1, '2026-12-17T16:00:00Z');
+    t.uploads['up-1'] = 'recording_started';
+    expect(await check(t)).toBe('saving');
+    await t.finish(1, '2026-12-17T16:10:00Z');
+    expect(await check(t)).toBe('saved');
+    await t.words(1);
+    expect(await check(t)).toBe('ready');
+    // Only the rep who made it is told.
+    expect(await check(t, 1, {}, t.owner)).toBe(404);
+    expect(await check(t, 9)).toBe(404);
+    expect(await check(t, 1, { giveUp: 'yes' })).toBe(400);
+  });
+
+  it("asks Recall when its events never came, and goes on from its answer", async () => {
+    const t = await recorded();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await t.start(1, '2026-12-17T16:00:00Z');
+    // Recall does not answer.
+    expect(await check(t)).toBe(502);
+    t.uploads['up-1'] = 'complete';
+    expect(await check(t)).toBe('saved');
+    expect(t.asked).toHaveLength(1);
+    // Its own event, late, changes nothing.
+    await t.event(1, 'complete');
+    expect(t.asked).toHaveLength(1);
+    await t.words(1);
+    expect(await check(t)).toBe('ready');
+  });
+
+  it('counts a recording as lost when Recall says so, or once the app gives up', async () => {
+    for (const [code, body] of [['failed', {}], ['uploading', { giveUp: true }]] as const) {
+      const t = await recorded();
+      await t.start(1, '2026-12-17T16:00:00Z');
+      t.uploads['up-1'] = code;
+      for (const _ of [1, 2]) expect(await check(t, 1, body)).toBe('lost');
+      expect(await t.notesRow()).toMatchObject({ status: 'failed' });
+      expect((await t.notices(t.rep)).map((x) => x.kind)).toEqual(['notes_failed']);
+      // It arrives after all.
+      await t.finish(1, '2026-12-17T16:10:00Z');
+      await t.words(1);
+      expect(await check(t)).toBe('ready');
+    }
+  });
+
+  it('gives up on a crashed part without losing the notes of the other', async () => {
+    const t = await recorded();
+    await t.start(1, '2026-12-17T16:00:00Z');
+    await t.start(2, '2026-12-17T16:12:00Z');
+    await t.finish(2, '2026-12-17T16:20:00Z');
+    await t.words(2);
+    t.uploads['up-1'] = 'recording_started';
+    expect(await check(t, 2)).toBe('saved');
+    expect(await check(t, 1, { giveUp: true })).toBe('lost');
+    await vi.waitFor(async () => expect(await check(t, 2)).toBe('ready'));
+    expect(await t.notesRow()).toMatchObject({ transcript: 'Dana Owner: My partner decides.' });
+  });
+
+  it('says a saved recording gave no notes', async () => {
+    const t = await recorded();
+    await t.start(1, '2026-12-17T16:00:00Z');
+    await t.finish(1, '2026-12-17T16:10:00Z');
+    await t.words(1, 'failed');
+    expect(await check(t)).toBe('no_notes');
   });
 
   it("ignores an upload of an unknown org, and one another company's event names", async () => {

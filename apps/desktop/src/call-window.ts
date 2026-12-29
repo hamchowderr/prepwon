@@ -6,6 +6,8 @@ import { app, BrowserWindow, ipcMain, net, screen } from 'electron';
 import { type CallView, createCalls } from './calls.ts';
 import { followCall } from './live.ts';
 import type { NextCall } from './menu.ts';
+import { guardQuit, isQuitting, quitWhenSaved } from './quit.ts';
+import { createSaves, isSaveState } from './saves.ts';
 import { isWatching } from './settings.ts';
 import { settings } from './setup-window.ts';
 import { sharedRecall } from './shared-recall.ts';
@@ -19,11 +21,17 @@ const OFFLINE = "Prepwon can't connect. Check your internet and try again.";
 
 let win: BrowserWindow | null = null;
 let calls: ReturnType<typeof createCalls> | null = null;
+let saves: ReturnType<typeof createSaves> | null = null;
 /** The call whose questions show, and what they are. */
 let following: { callId: string; stop: () => void; beside: BesideView | null; lost: boolean } | null = null;
 
-/** What the page shows: the call, with its questions once there are any. */
-const shown = (view: CallView | null) => view && { ...view, beside: following?.beside ?? null, lost: following?.lost ?? false };
+/** What the page shows: the call, with its questions once there are any. Between calls, how the last recordings are doing. */
+function shown() {
+  const view = calls?.view();
+  if (view) return { ...view, beside: following?.beside ?? null, lost: following?.lost ?? false };
+  const over = saves?.view();
+  return over ? { ...over, stage: 'saves' as const } : null;
+}
 
 function follow(callId: string | null, site: string) {
   if ((following?.callId ?? null) === callId) return;
@@ -44,16 +52,17 @@ function follow(callId: string | null, site: string) {
 }
 
 /** Picking a call lists other prospects, so that never shows in a shared screen. The questions show there only when the rep chose so. */
-const hidden = (view: CallView) => !view.live || settings().switches.hideQuestions;
+const hidden = (view: CallView | null) => !view?.live || settings().switches.hideQuestions;
 
 /** Small, over the meeting at the right, and never taking the keyboard from it. */
 function draw(site: string) {
   const view = calls?.view() ?? null;
   follow(view?.live ?? null, site);
-  if (!view) return win?.destroy();
+  const page = shown();
+  if (!page) return win?.destroy();
   if (win) {
     win.setContentProtection(hidden(view));
-    return win.webContents.send('call-changed', shown(view));
+    return win.webContents.send('call-changed', page);
   }
   const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const made = new BrowserWindow({
@@ -78,15 +87,13 @@ function draw(site: string) {
   made.webContents.on('will-navigate', (event) => event.preventDefault());
   // Alt+F4 closes it only by an answer, except when the app is quitting.
   made.on('close', (event) => {
-    if (!quitting) event.preventDefault();
+    if (!isQuitting()) event.preventDefault();
   });
   made.on('closed', () => {
     if (win === made) win = null;
   });
   void made.loadFile(join(ASSETS, 'call.html')).catch(() => {});
 }
-
-let quitting = false;
 
 /** As tall as what it shows, with its right edge kept in place and all of it on the screen. It comes up once that is known. */
 function fit(content: number, bar: boolean) {
@@ -100,10 +107,9 @@ function fit(content: number, bar: boolean) {
   if (!win.isVisible()) win.showInactive();
 }
 
-/** Watches for calls opening on this computer, and asks about each. `site` is the web app. */
-export function watchCalls(site: string): void {
+/** Watches for calls opening on this computer, and asks about each. `site` is the web app, and `open` shows one of its pages. */
+export function watchCalls(site: string, open: (path: string) => void): void {
   if (calls) return;
-  app.on('before-quit', () => (quitting = true));
 
   const send = (path: string, body: unknown) =>
     net.fetch(new URL(path, site).href, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -119,8 +125,24 @@ export function watchCalls(site: string): void {
     return 'problem' in done ? done.problem : null;
   };
 
+  const kept = createSaves({
+    file: join(app.getPath('userData'), 'recordings.json'),
+    async check(id, giveUp) {
+      const res = await send(`/api/recordings/${encodeURIComponent(id)}/check`, { giveUp });
+      if (res.status === 404) return 'gone';
+      const { state } = (await res.json()) as { state?: unknown };
+      return res.ok && isSaveState(state) ? state : null;
+    },
+    changed() {
+      draw(site);
+      quitWhenSaved();
+    },
+    everyMs: app.isPackaged ? undefined : Number(process.env.PREPWON_CHECK_MS) || undefined,
+  });
+  saves = kept;
+
   const made = createCalls({
-    recall: sharedRecall({ opened: (m) => made.opened(m), closed: (id) => made.closed(id), ended: (id) => made.ended(id), joined: (id, who) => made.joined(id, who), noteFailed: (id) => made.noteFailed(id) }),
+    recall: sharedRecall({ opened: (m) => made.opened(m), closed: (id) => made.closed(id), ended: (id, why) => made.ended(id, why), online: (is) => made.online(is), joined: (id, who) => made.joined(id, who), noteFailed: (id) => made.noteFailed(id) }),
     async today() {
       const now = new Date();
       const day = (add: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + add).toISOString();
@@ -132,17 +154,28 @@ export function watchCalls(site: string): void {
       return 'problem' in done ? done : { callId: String(done.answer.callId), uploadToken: String(done.answer.uploadToken) };
     },
     recordBy: (bookingId, by) => problem(`/api/calls/${encodeURIComponent(bookingId)}/record-by`, { by }, "That didn't work. Try again."),
-    name: (id, who) => problem(`/api/recordings/${id}/name`, who, "That didn't save. Check the email and try again."),
+    async name(id, who) {
+      const done = await ask(`/api/recordings/${id}/name`, who, "That didn't save. Check the email and try again.");
+      if ('problem' in done) return done;
+      const bookingId = String(done.answer.bookingId);
+      kept.named(id, who.name.trim(), bookingId);
+      return { bookingId };
+    },
+    began: (recording) => kept.began(recording),
+    over: (id) => kept.over(id),
     allowed: (meetingApp) => settings().apps[meetingApp],
     choices: () => settings().switches,
     watching: () => isWatching(settings()),
     changed: () => draw(site),
   });
   calls = made;
+  guardQuit({ what: kept.unfinished, end: () => made.stop() });
+  // What the last run left unsaved.
+  if (kept.view()) draw(site);
 
   ipcMain.handle('call', (event, what: unknown, which: unknown) => {
     if (!win || event.sender !== win.webContents) return undefined;
-    if (what === 'view') return shown(made.view());
+    if (what === 'view') return shown();
     if ((what === 'height' || what === 'bar') && typeof which === 'number' && Number.isFinite(which)) return fit(which, what === 'bar');
     if (what === 'pick' && typeof which === 'string') return made.pick(which);
     if (what === 'record') return made.record();
@@ -150,7 +183,13 @@ export function watchCalls(site: string): void {
     if (what === 'yes' || what === 'no') return made.answer(what === 'yes');
     if (what === 'late-yes' || what === 'late-no') return made.lateAnswer(what === 'late-yes');
     if (what === 'again') return made.askAgain();
+    if (what === 'start-again') return made.startAgain(typeof which === 'string' ? which : undefined);
     if (what === 'done') return made.done();
+    if (what === 'close-saves') return kept.close();
+    if (what === 'read' && typeof which === 'string') {
+      open(`/app/report/${encodeURIComponent(which)}`);
+      return kept.close();
+    }
     if (what === 'not-sales') return made.notSales();
     if (what === 'stop') return made.stop();
     if (what === 'later') return made.name(null);

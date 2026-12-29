@@ -26,7 +26,7 @@ test.afterEach(async () => {
 });
 
 /** What the tests write down inside the app: the menu by the clock, and what it sent to the browser. */
-type Seen = typeof globalThis & { menu?: Electron.Menu; opened: string[]; told: string[]; login: Electron.Settings[]; recall: ReturnType<typeof fakeSdk> };
+type Seen = typeof globalThis & { menu?: Electron.Menu; opened: string[]; told: string[]; login: Electron.Settings[]; reply: number; recall: ReturnType<typeof fakeSdk> };
 
 /** Opens Prepwon with this test's own data folder. Nothing it sends to the browser really opens. */
 async function launch(url: string, ...args: string[]): Promise<ElectronApplication> {
@@ -34,7 +34,7 @@ async function launch(url: string, ...args: string[]): Promise<ElectronApplicati
     // Linux will not run Chromium's sandbox as root; Windows runs with it.
     args: ['.', `--user-data-dir=${folder}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...args],
     cwd: join(import.meta.dirname, '..'),
-    env: { ...(process.env as Record<string, string>), PREPWON_APP_URL: url, PREPWON_RECALL_SDK: pathToFileURL(join(import.meta.dirname, 'stand-in-recall.ts')).href },
+    env: { ...(process.env as Record<string, string>), PREPWON_APP_URL: url, PREPWON_CHECK_MS: '200', PREPWON_RECALL_SDK: pathToFileURL(join(import.meta.dirname, 'stand-in-recall.ts')).href },
   });
   open = app;
   await app.evaluate(({ app: a, shell, dialog, systemPreferences, Tray }) => {
@@ -42,13 +42,14 @@ async function launch(url: string, ...args: string[]): Promise<ElectronApplicati
     seen.opened = [];
     seen.told = [];
     seen.login = [];
+    seen.reply = 0;
     // The computer running the tests may block its own.
     systemPreferences.getMediaAccessStatus = () => 'granted';
     a.setLoginItemSettings = (login) => void seen.login.push(login);
     shell.openExternal = async (to) => void seen.opened.push(to);
-    dialog.showMessageBox = (async (_win: unknown, box: Electron.MessageBoxOptions) => {
-      seen.told.push(box.message);
-      return { response: 0, checkboxChecked: false };
+    dialog.showMessageBox = (async (...given: unknown[]) => {
+      seen.told.push((given.at(-1) as Electron.MessageBoxOptions).message);
+      return { response: seen.reply, checkboxChecked: false };
     }) as typeof dialog.showMessageBox;
     const set = Tray.prototype.setContextMenu;
     Tray.prototype.setContextMenu = function (menu) {
@@ -61,12 +62,17 @@ async function launch(url: string, ...args: string[]): Promise<ElectronApplicati
 
 async function start(url = base()): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await launch(url);
-  return { app, page: await app.firstWindow() };
+  const page = await app.firstWindow();
+  // Electron 45 can crash when Playwright is attached and a second window opens before this one has loaded.
+  await page.waitForLoadState();
+  return { app, page };
 }
 
 async function quit() {
   const app = open;
   open = null;
+  // A test that failed half way may leave a recording going: quit now.
+  await app?.evaluate(() => void ((globalThis as Seen).reply = 2)).catch(() => {});
   await app?.close();
 }
 
@@ -244,6 +250,22 @@ test('names a blocked microphone, and opens the Windows setting for it', async (
   if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-after.png') });
 });
 
+/** Its process is gone, and with it the hold on being the only copy: `close` comes earlier. */
+const ended = (app: ElectronApplication) => new Promise((done) => app.process().once('exit', done));
+
+/** The call's window is over the meeting and as tall as what it says, or as tall as fits on a small screen. */
+const shot = async (win: Page, name: string) => {
+  const spare = async () => {
+    const window = await open!.evaluate(({ BrowserWindow, screen }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop() && x.isVisible());
+      return w && { height: w.getContentBounds().height, most: screen.getDisplayMatching(w.getBounds()).workArea.height - 48 };
+    });
+    return window ? window.height - Math.min(window.most, await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height))) : null;
+  };
+  await expect.poll(spare).toBe(0);
+  if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
+};
+
 test('asks about each call that opens, and records only what the rep picks', async () => {
   test.setTimeout(120_000);
   writeFileSync(settings(), JSON.stringify({ done: true, apps: { meet: true, zoom: true } }));
@@ -253,19 +275,6 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await moveCall('Calls Agency', 1);
   const meeting = (id: string, isOpen: boolean, platform: string) => app.evaluate((_, m) => (globalThis as Seen).recall.meeting(...m), [id, isOpen, platform] as const);
   const started = () => app.evaluate(() => (globalThis as Seen).recall.started);
-  /** Shown over the meeting, and as tall as what it says. */
-  const shot = async (win: Page, name: string) => {
-    // On a small screen it is as tall as fits, and scrolls.
-    const spare = async () => {
-      const window = await app.evaluate(({ BrowserWindow, screen }) => {
-        const w = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop() && x.isVisible());
-        return w && { height: w.getContentBounds().height, most: screen.getDisplayMatching(w.getBounds()).workArea.height - 48 };
-      });
-      return window ? window.height - Math.min(window.most, await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height))) : null;
-    };
-    await expect.poll(spare).toBe(0);
-    if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
-  };
   /** The window a call brings up. */
   const asked = async (id: string, platform = 'google-meet') => {
     const opening = app.waitForEvent('window');
@@ -371,7 +380,12 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await button('They Said Yes').click();
   await expect(call.getByRole('heading', { name: 'Lee Park Just Joined' })).toBeHidden();
   await expect(call.getByRole('status')).toHaveText('Recording');
-  await answer(call, 'End Recording');
+  await button('End Recording').click();
+  // Then it says when the recording is saved, and brings the notes.
+  await expect(call.getByRole('heading', { name: 'Your Notes Are Ready' })).toBeVisible();
+  await shot(call, 'saves-ready');
+  await answer(call, 'Read Notes');
+  await expect(page).toHaveURL(/\/app\/report\/bk1$/);
   expect(await app.evaluate(() => (globalThis as Seen).recall.stopped)).toEqual(['m1']);
   await meeting('m1', false, 'google-meet');
 
@@ -391,7 +405,9 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await expect(call.getByRole('heading', { name: 'Who Was That Call With?' })).toBeVisible();
   await shot(call, 'call-named');
   await call.getByRole('textbox', { name: 'Name' }).fill('Nia Cole');
-  await answer(call, 'Save');
+  await button('Save').click();
+  await expect(call.getByText('Nia Cole')).toBeVisible();
+  await answer(call, 'Close');
   await page.goto(`${base()}/app/report/named`);
   await expect(page.getByText('Nia Cole').first()).toBeVisible();
 
@@ -413,6 +429,98 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await press(app, 'Watch For Calls Again');
   call = await opening;
   await answer(call, "This Isn't A Sales Call");
+});
+
+test('finishes a recording that was cut off, by the internet, a quit or a crash', async () => {
+  test.setTimeout(120_000);
+  writeFileSync(settings(), JSON.stringify({ done: true, apps: { meet: true, zoom: true } }));
+  let { app, page } = await start();
+  await signUp(page, 'desktop-saves@agency.example', 'Saves Agency');
+  await seedBooking('Saves Agency');
+  await moveCall('Saves Agency', 1);
+  const answers = async (state: string) => expect((await fetch(`${process.env.PREPWON_E2E_API}/__recording?state=${state}`, { method: 'POST' })).ok).toBe(true);
+  await answers('saving');
+  const record = async (id: string) => {
+    await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
+    const opening = app.waitForEvent('window');
+    await app.evaluate((_, m) => (globalThis as Seen).recall.meeting(m, true, 'google-meet'), id);
+    const win = await opening;
+    await win.getByRole('radio', { name: /A New Prospect/ }).check();
+    await win.getByRole('button', { name: 'Record On This Computer' }).click();
+    await win.getByRole('button', { name: 'They Said Yes' }).first().click();
+    await expect(win.getByRole('button', { name: 'End Recording' })).toBeVisible();
+    return win;
+  };
+  const says = (win: Page, name: string | RegExp) => expect(win.getByRole('heading', { name })).toBeVisible();
+
+  try {
+    let call = await record('m1');
+    await app.evaluate(() => (globalThis as Seen).recall.network('disconnected'));
+    await expect(call.getByText("Your internet dropped. If it isn't back in a minute, recording stops.")).toBeVisible();
+    await shot(call, 'stop-offline');
+    await app.evaluate(() => (globalThis as Seen).recall.ended('m1'));
+    await says(call, /^Recording Stopped At \d+:\d\d [AP]M$/);
+    await expect(call.locator('#sign')).toHaveText('Not Recording');
+    await shot(call, 'stop-again');
+    await call.getByRole('textbox', { name: 'Their Name' }).fill('Nia Cole');
+    await call.keyboard.press('Enter');
+    await expect(call.getByRole('button', { name: 'End Recording' })).toBeVisible();
+    await expect(call.locator('header')).toContainText('Nia Cole');
+
+    // Quitting asks first, and by itself changes nothing.
+    const quits = (reply: number) =>
+      app.evaluate(({ app: a }, r) => {
+        (globalThis as Seen).reply = r;
+        a.quit();
+      }, reply);
+    await quits(0);
+    await expect.poll(() => told(app)).toEqual(['This Call Is Being Recorded']);
+    await expect(call.locator('#sign')).toHaveText('Recording');
+
+    await quits(1);
+    await says(call, 'Saving The Recording');
+    await shot(call, 'saves-saving');
+    await quits(0);
+    await expect.poll(() => told(app)).toEqual(['This Call Is Being Recorded', 'This Call Is Being Recorded', 'Your Recording Is Still Saving']);
+    await expect(call.getByText('Nia Cole')).toBeVisible();
+    // It leaves by itself once that is saved.
+    const gone = ended(app);
+    await app.evaluate(({ app: a }) => {
+      (globalThis as Seen).reply = 1;
+      setTimeout(() => a.quit(), 0);
+    });
+    await expect.poll(() => told(app)).toHaveLength(4);
+    await answers('saved');
+    await gone;
+
+    // A crash in the middle of a call.
+    await answers('saving');
+    ({ app, page } = await start());
+    call = await record('m2');
+    const crashed = ended(app);
+    // On Windows Playwright starts the app through a shell, and killing that would leave the app running.
+    process.kill(await app.evaluate(() => process.pid), 'SIGKILL');
+    await crashed;
+    open = null;
+    app = await launch(base());
+    const found = async () => {
+      for (const w of app.windows()) if (await w.getByRole('heading', { name: 'Prepwon Closed During A Recording' }).isVisible()) return w;
+      return null;
+    };
+    await expect.poll(found).not.toBeNull();
+    call = (await found())!;
+    await expect(call.locator('.saves')).toContainText('A New Prospect');
+    await shot(call, 'saves-crashed');
+    await answers('lost');
+    await says(call, "A Recording Wasn't Saved");
+    await expect(call.locator('.saves')).toContainText('Not Saved');
+    await shot(call, 'saves-lost');
+    const closed = call.waitForEvent('close');
+    await call.getByRole('button', { name: 'Close' }).click().catch(() => {});
+    await closed;
+  } finally {
+    await answers('ready');
+  }
 });
 
 test('starts without a window when Windows opens it', async () => {

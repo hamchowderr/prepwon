@@ -8,6 +8,10 @@ import { recordedCall } from './start.ts';
 /** Recall's events for a recording made on a computer. https://docs.recall.ai/docs/desktop-recording-sdk-webhooks */
 export const DESKTOP_EVENTS = ['sdk_upload.recording_started', 'sdk_upload.recording_ended', 'sdk_upload.complete', 'sdk_upload.failed'] as const;
 
+/** saved: whole at Recall, notes on the way. no_notes: it is kept, but gave no notes. */
+type SaveState = 'saving' | 'saved' | 'ready' | 'no_notes' | 'lost';
+const UNSAVED: readonly DesktopRecording['status'][] = ['waiting', 'recording', 'saving'];
+
 const NOT_SAVED = 'The recording on your computer did not reach Prepwon, so your call has no notes.';
 const NOT_TRANSCRIBED = 'The recording of your call could not be transcribed, so it has no notes.';
 const PART_LOST = 'Part of the recording of your call was lost, so its notes leave that part out.';
@@ -98,7 +102,42 @@ export function desktopEvents(deps: AfterCallEventDeps) {
     await tell(rows[0] ? noNotesText(rows[0].missed, why) : PART_LOST);
   }
 
+  async function finished(orgId: string, uploadId: string, recordingId: string): Promise<void> {
+    const r = await recordings.uploaded(orgId, uploadId, recordingId);
+    if (!r) return;
+    await uploaded(orgId, r).catch(async (error: unknown) => {
+      await lost(orgId, { id: r.id }, NOT_TRANSCRIBED);
+      throw error;
+    });
+  }
+
   return {
+    /**
+     * How a recording that is over is doing, for the app of the rep who made it;
+     * null when it is not theirs. Asks Recall, whose events can be late, or never
+     * come when the app crashed. `giveUp`: the app waited long enough, so it counts as lost.
+     */
+    async check(orgId: string, userId: string, id: string, giveUp = false): Promise<{ state: SaveState } | null> {
+      const saved = await recordings.get(orgId, id);
+      if (!saved || saved.userId !== userId) return null;
+      const { uploadId } = saved;
+      if (uploadId && UNSAVED.includes(saved.status)) {
+        const { status, recording_id } = await recall.getSdkUpload(uploadId);
+        if (status?.code === 'complete' && recording_id) await finished(orgId, uploadId, recording_id);
+        else if (status?.code === 'failed' || giveUp) {
+          // A recording nothing was heard of counts as one that never began.
+          await recordings.mark(orgId, uploadId, 'started', saved.startedAt ?? now().toISOString());
+          await lost(orgId, { uploadId }, NOT_SAVED);
+        }
+      }
+      const r = (await recordings.get(orgId, id))!;
+      if (UNSAVED.includes(r.status)) return { state: 'saving' };
+      if (r.status === 'failed') return { state: r.recordingId ? 'no_notes' : 'lost' };
+      const db = await control.openOrgDb(orgId);
+      const notes = (await db.execute({ sql: 'SELECT status FROM call_notes WHERE id = ?', args: [await recordedCall(control, orgId, r, now)] })).rows[0]?.status;
+      return { state: notes === 'ready' ? 'ready' : notes === 'failed' ? 'no_notes' : 'saved' };
+    },
+
     /** True when the event was about a computer recording, whether or not there was anything to do. */
     async handle(ev: RecallArtifactEvent): Promise<boolean> {
       const { event, data } = ev;
@@ -113,14 +152,7 @@ export function desktopEvents(deps: AfterCallEventDeps) {
         if (event === 'sdk_upload.recording_started') await recordings.mark(orgId, uploadId, 'started', at);
         else if (event === 'sdk_upload.recording_ended') await recordings.mark(orgId, uploadId, 'ended', at);
         else if (event === 'sdk_upload.failed') await lost(orgId, { uploadId }, NOT_SAVED);
-        else if (data?.recording?.id) {
-          const r = await recordings.uploaded(orgId, uploadId, data.recording.id);
-          if (r)
-            await uploaded(orgId, r).catch(async (error: unknown) => {
-              await lost(orgId, { id: r.id }, NOT_TRANSCRIBED);
-              throw error;
-            });
-        }
+        else if (data?.recording?.id) await finished(orgId, uploadId, data.recording.id);
       } else if (event === 'transcript.failed') {
         await lost(orgId, { id: id! }, NOT_TRANSCRIBED);
       } else if (event === 'transcript.done' && data?.transcript?.id) {

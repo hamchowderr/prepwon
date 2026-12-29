@@ -38,7 +38,12 @@ export type CreateSdkUploadInput = {
 }
 
 /** One recording made on a computer. The desktop app records with `upload_token`, which works for this recording only. */
-export type RecallSdkUpload = { id: string; upload_token: string; recording_id: string | null }
+export type RecallSdkUpload = {
+  id: string
+  upload_token: string
+  recording_id: string | null
+  status?: { code: 'pending' | 'recording_started' | 'recording_ended' | 'uploading' | 'complete' | 'failed'; updated_at: string }
+}
 
 export type RecallBot = {
   id: string

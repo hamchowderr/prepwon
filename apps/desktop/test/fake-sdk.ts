@@ -53,6 +53,7 @@ export function fakeSdk() {
     note: (id: string, sent: 'sent' | 'timeout' | 'cancelled') => emit('compliance-message-status', { window: { id }, status: sent }),
     meeting: (id: string, open: boolean, platform?: string) => emit(open ? 'meeting-detected' : 'meeting-closed', { window: { id, platform } }),
     updated: (id: string, platform: string) => emit('meeting-updated', { window: { id, platform } }),
+    network: (status: 'disconnected' | 'reconnected') => emit('network-status', { status }),
     exit: () => emit('shutdown', { code: 1, signal: '' }),
   };
 }

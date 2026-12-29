@@ -182,8 +182,11 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   /** Lets a rep's desktop app record a call: answers with a token for that one recording. */
   startRecording(request: Request, orgId: string): Promise<Response>;
   nameRecording(request: Request, orgId: string, recordingId: string): Promise<Response>;
+  /** Tells a rep's app whether a recording that is over is saved, and whether its notes are ready. */
+  checkRecording(request: Request, orgId: string, recordingId: string): Promise<Response>;
 }
 
+const checkRecordingInput = z.strictObject({ giveUp: z.boolean().default(false) });
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
 export const calendarSalesInput = z.strictObject({ sales: z.boolean().nullable(), bot: z.boolean().optional() });
 /** Calls to take off the lists, or with `undo` to put back. */
@@ -724,6 +727,22 @@ export function createHandlers({
       return bookingId ? json({ bookingId }) : json({ error: 'not_found' }, 404);
     },
 
+    async checkRecording(request, orgId, recordingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!afterCall) return json({ error: 'unavailable' }, 503);
+      const b = await readBody(request, checkRecordingInput);
+      if ('error' in b) return b.error;
+      try {
+        const found = await afterCall.checkRecording(orgId, a.userId, recordingId, b.data.giveUp);
+        return found ? json(found) : json({ error: 'not_found' }, 404);
+      } catch (error) {
+        console.warn(`[DESKTOP] recording ${recordingId} not checked: ${error instanceof Error ? error.message : String(error)}`);
+        return json({ error: 'recall' }, 502);
+      }
+    },
+
     async removeBookings(request, orgId) {
       const a = await access(request, orgId, { memberWrites: true });
       if ('error' in a) return a.error;
@@ -994,6 +1013,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.nameRecording(c.req.raw, c.req.param('orgId'), c.req.param('recordingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/recordings/:recordingId/check', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.checkRecording(c.req.raw, c.req.param('orgId'), c.req.param('recordingId')),
     }),
   ]);
 }

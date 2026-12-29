@@ -65,6 +65,9 @@ export function afterCallEvents(deps: AfterCallEventDeps) {
   const desktop = desktopEvents(deps);
 
   return {
+    /** How a computer recording that is over is doing. */
+    checkRecording: desktop.check,
+
     async handle(ev: RecallArtifactEvent): Promise<void> {
       const type = ev.event;
       if (await desktop.handle(ev)) return;
