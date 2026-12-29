@@ -1,11 +1,12 @@
 "use client";
 
-import { CALL_STEPS, fmt, money, amountsText, stepLines } from "@prepwon/domain";
+import { CALL_STEPS, fmt, money, amountsText, payoffText, stepLines } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
 import { ManualWork } from "@/components/app/manual-work";
+import { PlanWords } from "@/components/app/plan-words";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
@@ -166,7 +167,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.booked || v.goal || v.moneyQuestion || v.example || v.decider || before.length > 0) && (
+          {(v.booked || v.goal || v.moneyQuestion || v.example || v.decider || v.rating || v.missing || before.length > 0) && (
             <section className="grid gap-3 sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
               {v.booked && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="booked">
@@ -194,6 +195,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="example">
                   <p className={cn(label, "text-pw-ink2")}>A Time It Happened</p>
                   <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
+                </div>
+              )}
+              {(v.rating || v.missing) && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="plan-sounds">
+                  <p className={cn(label, "text-pw-ink2")}>How The Plan Sounds</p>
+                  <PlanWords plan={v} className="mt-1 text-[0.9375rem] text-pw-ink" />
                 </div>
               )}
               {v.decider && (
@@ -336,6 +343,11 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                         {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
                       </span>
                       {o.fromWork && <span className="block text-sm text-pw-ink2">What the work by hand costs them today</span>}
+                      {o.payoff && (
+                        <span className="mt-1 block text-sm text-pw-ink2" data-testid="payoff">
+                          <b className="text-pw-ink">{payoffText(o.payoff).needed}</b> {payoffText(o.payoff).lost}
+                        </span>
+                      )}
                       {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
                     </span>
                     <span className="flex flex-col items-end gap-1">

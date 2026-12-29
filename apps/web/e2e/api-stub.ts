@@ -190,6 +190,14 @@ const REPLAY: Step[] = [
     },
   },
   {
+    lines: [{ speaker: "Dana Ortiz", text: "Yes, start with the missed calls. After crew and materials we keep thirty cents on the dollar.", rep: false }],
+    extraction: { numbers: [{ lever: "margin", value: 0.3, quote: "we keep thirty cents on the dollar" }], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], fix: "Yes, start with the missed calls", step: 3, askNext: { question: "When could we start?", reason: "The fix is agreed.", alternates: [] } },
+  },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "Probably a seven. I want to know the crews will use it.", rep: false }],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], rating: { score: 7, quote: "Probably a seven" }, missing: "I want to know the crews will use it", step: 3, askNext: { question: "When could we start?", reason: "The fix is agreed.", alternates: [] } },
+  },
+  {
     lines: [
       { speaker: "Sam Rivera", text: "Setting it up is fifteen hundred. Shall we start?", rep: true },
       { speaker: "Dana Ortiz", text: "Let me think about it.", rep: false },
@@ -201,9 +209,17 @@ const REPLAY: Step[] = [
       gap: null,
       moneyQuestion: null,
       pushbacks: [{ kind: "think", quote: "Let me think about it" }],
+      price: "Setting it up is fifteen hundred",
       step: 4,
       askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] },
     },
+  },
+  {
+    lines: [
+      { speaker: "Sam Rivera", text: "Of course. What do you want to think over?", rep: true },
+      { speaker: "Dana Ortiz", text: "I just need some time with it.", rep: false },
+    ],
+    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], vague: "I just need some time with it", step: 4, askNext: { question: "Can we go through the plan on Thursday?", reason: "Agree what happens next.", alternates: [] } },
   },
   {
     lines: [{ speaker: "Dana Ortiz", text: "I have to get back on the roof soon.", rep: false }],
@@ -318,10 +334,10 @@ const SUB_ACCOUNTS = [
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let answers: TeamAnswers = {};
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "cheaper", why: "They already use Jobber, and may expect a tool they have to do it." }], better: BETTER });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : 20, answers), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 4 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);

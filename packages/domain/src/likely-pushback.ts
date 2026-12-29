@@ -59,13 +59,13 @@ export const PUTS_OFF_KINDS: Record<string, PushbackKind> = {
   'Outsiders who take a percentage': 'price',
   'Being charged to share their own data': 'rely',
   'Easy-income promises': 'think',
-  'Being told to replace their scheduling software': 'cheaper',
+  'Being told to replace their scheduling software': 'crm',
   'Tools that take months to put in': 'later',
   'Promises that are not kept after they gave their time': 'rely',
   'Being told their bills are too high': 'price',
   'Anyone who sounds like they want to buy the company': 'think',
-  'Surprise bills': 'price',
-  "Sums that make the salesperson's product look best": 'price',
+  'Surprise bills': 'breakdown',
+  "Sums that make the salesperson's product look best": 'comparing',
   'Leads that do not fit their work or area': 'price',
   'Work they would not understand or could not take over': 'rely',
   'Being locked in through a domain, hosting or missing notes': 'rely',
@@ -91,7 +91,7 @@ function fromResearch(facts: ReportFact[]): LikelyPushback[] {
   const roles = items(of('hiring'))
   return [
     ...(shared ? [{ kind: 'decider' as const, why: `The research found “${shared}”, so more than one person may have a say.` }] : []),
-    ...(tools.length ? [{ kind: 'cheaper' as const, why: `They already use ${tools.slice(0, 2).join(' and ')}, and may expect a tool they have to do it.` }] : []),
+    ...(tools.length ? [{ kind: 'crm' as const, why: `They already use ${tools.slice(0, 2).join(' and ')}, and may say a tool they have does it.` }] : []),
     ...(roles.length ? [{ kind: 'staff' as const, why: `They are hiring now (${roles.slice(0, 2).join(', ')}), so they may ask what this means for their team.` }] : []),
   ]
 }

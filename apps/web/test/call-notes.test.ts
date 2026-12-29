@@ -47,9 +47,22 @@ describe("call notes", () => {
       sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, follow_up, crm, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'ready', ?, 'drafted', 'written', ?, ?)",
       args: [JSON.stringify(NOTES), "2026-12-17T16:00:00Z", "2026-12-17T16:05:00Z"],
     });
-    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, typed: null, notes: NOTES, followUp: "drafted", crm: "written", recorded: false, missed: false, lines: [], review: null });
+    expect(await callNotesFor(db, "bk1")).toEqual({ status: "ready", error: null, typed: null, notes: NOTES, plan: null, followUp: "drafted", crm: "written", recorded: false, missed: false, lines: [], review: null });
     await db.execute("UPDATE call_notes SET missed = 1");
     expect(await callNotesFor(db, "bk1")).toMatchObject({ missed: true });
+  });
+
+  it("has how the plan sounded, from the live call", async () => {
+    const db = await orgDb();
+    const at = "2026-12-17T16:05:00Z";
+    await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'ready', ?, ?)", args: [at, at] });
+    await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload) VALUES ('bk1', ?, '{}')", args: [at] });
+    await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES ('c1', 'bk1', 'scheduled', ?)", args: [at] });
+    const heard = { rating: { score: 7, quote: "Probably a seven", at: 60 }, missing: { quote: "I want to know my crew will use it", at: 70 } };
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('c1', 'booking', ?, ?, ?)", args: [JSON.stringify(heard), at, at] });
+    expect((await callNotesFor(db, "bk1"))!.plan).toEqual(heard);
+    await db.execute("UPDATE live_calls SET state = '{}'");
+    expect((await callNotesFor(db, "bk1"))!.plan).toBeNull();
   });
 
   it("reads the call's review, and counts one cut off while being written as failed", async () => {
