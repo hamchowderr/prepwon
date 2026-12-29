@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { Row } from '@libsql/client';
 import type { ControlDb } from '@prepwon/db';
 
 import type { UsageMeter } from '../usage/caps.ts';
@@ -29,15 +30,26 @@ export interface RecordingDeps {
 
 const COLUMNS = 'id, booking_id, user_id, upload_id, status, started_at, ended_at, minutes';
 
+const toRecording = (r: Row): DesktopRecording => ({
+  id: String(r.id),
+  bookingId: r.booking_id as string | null,
+  userId: String(r.user_id),
+  uploadId: r.upload_id as string | null,
+  status: r.status as RecordingStatus,
+  startedAt: r.started_at as string | null,
+  endedAt: r.ended_at as string | null,
+  minutes: r.minutes === null ? null : Number(r.minutes),
+});
+
 /** Calls recorded on reps' own computers, in each company's own database. */
 export function desktopRecordings({ control, usage, now = () => new Date() }: RecordingDeps) {
   return {
-    async add(orgId: string, by: { userId: string; bookingId?: string }): Promise<string> {
+    async add(orgId: string, by: { id?: string; userId: string; bookingId?: string; hookSecret?: string }): Promise<string> {
       const db = await control.openOrgDb(orgId);
-      const id = randomUUID();
+      const id = by.id ?? randomUUID();
       await db.execute({
-        sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, status, created_at) VALUES (?, ?, ?, 'waiting', ?)",
-        args: [id, by.bookingId ?? null, by.userId, now().toISOString()],
+        sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, hook_secret, status, created_at) VALUES (?, ?, ?, ?, 'waiting', ?)",
+        args: [id, by.bookingId ?? null, by.userId, by.hookSecret ?? null, now().toISOString()],
       });
       return id;
     },
@@ -74,20 +86,23 @@ export function desktopRecordings({ control, usage, now = () => new Date() }: Re
       if (rows[0]) await usage?.add(orgId, 'bot_minutes', Number(rows[0].minutes));
     },
 
+    async get(orgId: string, id: string): Promise<DesktopRecording | null> {
+      const db = await control.openOrgDb(orgId);
+      const r = (await db.execute({ sql: `SELECT ${COLUMNS} FROM desktop_recordings WHERE id = ?`, args: [id] })).rows[0];
+      return r ? toRecording(r) : null;
+    },
+
+    /** Forgets a recording Recall never made an upload for. */
+    async drop(orgId: string, id: string): Promise<void> {
+      const db = await control.openOrgDb(orgId);
+      await db.execute({ sql: 'DELETE FROM desktop_recordings WHERE id = ? AND upload_id IS NULL', args: [id] });
+    },
+
     /** A call's recordings, oldest first. */
     async ofBooking(orgId: string, bookingId: string): Promise<DesktopRecording[]> {
       const db = await control.openOrgDb(orgId);
       const { rows } = await db.execute({ sql: `SELECT ${COLUMNS} FROM desktop_recordings WHERE booking_id = ? ORDER BY created_at, rowid`, args: [bookingId] });
-      return rows.map((r) => ({
-        id: String(r.id),
-        bookingId: r.booking_id as string | null,
-        userId: String(r.user_id),
-        uploadId: r.upload_id as string | null,
-        status: r.status as RecordingStatus,
-        startedAt: r.started_at as string | null,
-        endedAt: r.ended_at as string | null,
-        minutes: r.minutes === null ? null : Number(r.minutes),
-      }));
+      return rows.map(toRecording);
     },
   };
 }

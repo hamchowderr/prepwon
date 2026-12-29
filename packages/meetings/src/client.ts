@@ -29,6 +29,15 @@ export type CreateBotInput = {
   metadata?: Record<string, string>
 }
 
+export type CreateSdkUploadInput = {
+  /** Where Recall posts finalized utterances (transcript.data). */
+  transcriptWebhookUrl: string
+  metadata?: Record<string, string>
+}
+
+/** One recording made on a computer. The desktop app records with `upload_token`, which works for this recording only. */
+export type RecallSdkUpload = { id: string; upload_token: string; recording_id: string | null }
+
 export type RecallBot = {
   id: string
   join_at?: string | null
@@ -207,6 +216,15 @@ export class RecallClient {
     return this.call('POST', '/bot/', createBotBody(input))
   }
 
+  /** Makes the upload one computer recording goes to. https://docs.recall.ai/reference/sdk_upload_create */
+  createSdkUpload(input: CreateSdkUploadInput): Promise<RecallSdkUpload> {
+    return this.call('POST', '/sdk_upload/', { metadata: input.metadata ?? {}, recording_config: recordingConfig(input.transcriptWebhookUrl) })
+  }
+
+  getSdkUpload(uploadId: string): Promise<RecallSdkUpload> {
+    return this.call('GET', `/sdk_upload/${encodeURIComponent(uploadId)}/`)
+  }
+
   /** Removes a scheduled bot that has not started joining. */
   deleteBot(botId: string): Promise<unknown> {
     return this.call('DELETE', `/bot/${encodeURIComponent(botId)}/`)
@@ -278,6 +296,17 @@ export const AUTOMATIC_LEAVE = {
   },
 } as const
 
+/** Bots and computer recordings are transcribed the same way, and send live speech to the call's hook. */
+function recordingConfig(transcriptWebhookUrl: string) {
+  return {
+    transcript: {
+      // prioritize_accuracy delays transcripts by minutes; low latency is 1-3 s.
+      provider: { recallai_streaming: { mode: 'prioritize_low_latency', language_code: 'en' } },
+    },
+    realtime_endpoints: [{ type: 'webhook', url: transcriptWebhookUrl, events: [...REALTIME_EVENTS] }],
+  }
+}
+
 export function createBotBody(input: CreateBotInput) {
   return {
     meeting_url: input.meetingUrl,
@@ -285,13 +314,7 @@ export function createBotBody(input: CreateBotInput) {
     join_at: input.joinAt.toISOString(),
     metadata: input.metadata ?? {},
     automatic_leave: AUTOMATIC_LEAVE,
-    recording_config: {
-      transcript: {
-        // prioritize_accuracy delays transcripts by minutes; low latency is 1-3 s.
-        provider: { recallai_streaming: { mode: 'prioritize_low_latency', language_code: 'en' } },
-      },
-      realtime_endpoints: [{ type: 'webhook', url: input.transcriptWebhookUrl, events: [...REALTIME_EVENTS] }],
-    },
+    recording_config: recordingConfig(input.transcriptWebhookUrl),
   }
 }
 
