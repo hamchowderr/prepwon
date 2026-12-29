@@ -498,7 +498,8 @@ test('finishes a recording that was cut off, by the internet, a quit or a crash'
     ({ app, page } = await start());
     call = await record('m2');
     const crashed = ended(app);
-    app.process().kill('SIGKILL');
+    // On Windows Playwright starts the app through a shell, and killing that would leave the app running.
+    process.kill(await app.evaluate(() => process.pid), 'SIGKILL');
     await crashed;
     open = null;
     app = await launch(base());
