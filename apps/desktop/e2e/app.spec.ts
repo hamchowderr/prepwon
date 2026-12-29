@@ -265,7 +265,7 @@ test('speaks of the Mac on a Mac, and never of Windows', async () => {
   await expect(setup.getByText('Turn on Prepwon in System Settings.')).toBeVisible();
   await expect(setup.getByText('Windows')).toHaveCount(0);
   if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-mac.png') });
-  await setup.getByRole('button', { name: 'Open System Settings' }).click();
+  await setup.getByRole('button', { name: 'Open Settings' }).click();
   await expect.poll(() => opened(app)).toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone']);
 });
 

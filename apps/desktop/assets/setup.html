@@ -147,7 +147,7 @@
         document.getElementById("microphone").hidden = !view.microphoneBlocked;
         document.getElementById("browsers").textContent = `In ${view.browsers}`;
         document.getElementById("microphone-where").textContent = view.mac ? "Turn on Prepwon in System Settings." : "Turn on microphone access for desktop apps in Windows.";
-        document.querySelector(".settings").textContent = view.mac ? "Open System Settings" : "Open Windows Settings";
+        document.querySelector(".settings").textContent = view.mac ? "Open Settings" : "Open Windows Settings";
         const cannotHide = document.getElementById("cannot-hide");
         cannotHide.hidden = !view.cannotHide;
         cannotHide.textContent = view.cannotHide ? CANNOT_HIDE[view.cannotHide] : "";
