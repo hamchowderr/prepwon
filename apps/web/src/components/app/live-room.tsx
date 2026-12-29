@@ -35,7 +35,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
   const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
   // Something the owner just said, or time running out, comes before the opening.
-  const opening = v.pushback || v.askNow ? null : v.opening;
+  const opening = v.pushback || v.askNow ? null : (v.recap ?? v.opening);
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
   // It sits beside the fixes from the moment one is picked, so nobody offers the same thing again.
   const picking = v.step >= CALL_STEPS.indexOf("Pick The Fix");
@@ -111,7 +111,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : opening ? "Open The Call" : "Ask Next"}</p>
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : opening ? (v.recap ? "Go Over The Last Call" : "Open The Call") : "Ask Next"}</p>
             {v.pushback || v.askNow ? (
               <>
                 {v.pushback && (
@@ -134,7 +134,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 <h1 className="m-0 mt-2 text-[0.9375rem] font-normal text-[#e9e2f2]">Say these in your own words.</h1>
                 <ol className="m-0 mt-3 flex list-none flex-col gap-4 p-0">
                   {opening.map((l) => (
-                    <li key={l.key}>
+                    <li key={l.name}>
                       <b className="text-sm text-[#f2b89a]">{l.name}</b>
                       <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words">“{l.line}”</p>
                     </li>

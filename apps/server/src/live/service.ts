@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, recapLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import { openingStore } from '../company/opening.ts';
@@ -131,7 +131,7 @@ export function liveCalls(deps: LiveDeps) {
       said.leads = { value: yearly(count, per, funnel), quote: '', at: 0 };
     }
     const opening = openingLines(await openingStore(orgDb).get()).filter((l) => l.key !== 'booked' || !before.ticked.includes('booked'));
-    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null, tried: tried ? { quote: tried, at: 0 } : null };
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before), recap: recapLines(last?.heard) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null, tried: tried ? { quote: tried, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {

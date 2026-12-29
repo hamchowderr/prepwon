@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CALL_ID, SCREEN_TOKEN } from "./api-stub";
+import { CALL_ID, SCREEN_TOKEN, SECOND_CALL_ID } from "./api-stub";
 import { base, seedLiveCalls, signUp, watch } from "./helpers";
 
 const step = async () => {
@@ -195,6 +195,29 @@ test("a wrong prospect link or an unknown call is a 404", async ({ page }) => {
   const api = await page.request.get(`${base()}/api/live/${CALL_ID}/view`);
   expect(api.status()).toBe(200);
   expect((await page.request.post(`${base()}/api/live/${CALL_ID}/view`)).status()).toBe(405);
+});
+
+test("a second call opens with what the last one heard", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
+  await signUp(page, `second-${Date.now()}@agency.example`, `Second Agency ${Date.now()}`);
+  await page.goto(`${base()}/app/live/${SECOND_CALL_ID}`);
+  await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  const ask = page.getByTestId("ask-next");
+  await expect(ask).toContainText("Go Over The Last Call");
+  await expect(ask.getByRole("listitem")).toHaveText([
+    "The Problem In Their Words“Last time I heard this: ‘We miss a lot of calls.’”",
+    "The Numbers They Gave“These are the numbers I wrote down: 50 enquiries a month, an average sale of $12,000.”",
+    "What Was Agreed“And this is what we agreed: Sam sends a plan with prices; Dana talks it over with her brother.”",
+    "Ask What Changed“Is that still right, or has anything changed since then?”",
+  ]);
+  await expect(ask).not.toContainText("Have A Pen Ready");
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `second call at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/recap-${width}.png` });
+  }
+  expect(errors).toEqual([]);
 });
 
 test("two calls live at once both show, and each opens its own room", async ({ page }) => {

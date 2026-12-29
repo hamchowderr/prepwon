@@ -17,6 +17,7 @@ import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './
 import { type OpeningLine, openingNow } from './opening.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
+import { type RecapLine, recapNow } from './recap.ts'
 import { askTried, TRIED_BEFORE } from './tried-before.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 import { addWork, referencePrice, type SaidWork, WORK_KEYS, type WorkKey, workCost } from './work-cost.ts'
@@ -42,6 +43,8 @@ export type CallState = {
   transcript: Line[]
   /** What the rep says first, as it stood when the call began. Calls saved before these were kept have none. */
   opening?: OpeningLine[]
+  /** What to go over from the last call, on a second call. Calls saved before it was kept have none. */
+  recap?: RecapLine[]
   /** What the rep confirmed by phone before the call, in the rep's words. Calls saved before these were kept have none. */
   confirmed?: ConfirmedLine[]
   said: Partial<Record<NumberKey, Said>>
@@ -117,13 +120,14 @@ export type Extraction = {
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null; opening?: OpeningLine[]; confirmed?: ConfirmedLine[] } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null; opening?: OpeningLine[]; confirmed?: ConfirmedLine[]; recap?: RecapLine[] } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
     transcript: [],
     opening: input.opening ?? [],
     confirmed: input.confirmed ?? [],
+    recap: input.recap ?? [],
     said: {},
     capacity: {},
     unit: input.unit ?? null,
@@ -377,6 +381,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     askNow: askNow(s, left),
     /** What to say first, until the call moves on. */
     opening: openingNow(s),
+    /** What to go over from the last call, in place of the opening. */
+    recap: recapNow(s),
     offers: ranked.map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */

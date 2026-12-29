@@ -26,12 +26,16 @@ export function openingLines(own: OwnOpening = {}): OpeningLine[] {
 /** After this long the opening is over, even if nothing the reader knows was said. */
 export const OPENING_SECONDS = 240
 
-/** The lines while the call is still opening: until its first step is done, the owner says something to work with, or the opening minutes pass. */
-export function openingNow(s: CallState): OpeningLine[] | null {
-  if (!s.opening?.length || s.step > 0 || s.goal || s.gap || s.problem || s.pushbacks?.length) return null
+/** Whether the call is still opening: until its first step is done, the owner says something to work with, or the opening minutes pass. */
+export function stillOpening(s: CallState): boolean {
+  if (s.step > 0 || s.goal || s.gap || s.problem || s.pushbacks?.length) return false
   const begun = s.transcript[0]?.at ?? 0
-  if ((s.transcript.at(-1)?.at ?? 0) - begun > OPENING_SECONDS) return null
+  if ((s.transcript.at(-1)?.at ?? 0) - begun > OPENING_SECONDS) return false
   // What an earlier call or the report gave is there before anyone speaks, at 0.
-  const heard = [s.said, s.capacity, s.funnel, s.checks, s.work].some((group) => Object.values(group ?? {}).some((n) => n.at > 0))
-  return heard ? null : s.opening
+  return ![s.said, s.capacity, s.funnel, s.checks, s.work].some((group) => Object.values(group ?? {}).some((n) => n.at > 0))
+}
+
+/** The lines while the call is still opening. On a second call the recap of the last one takes their place. */
+export function openingNow(s: CallState): OpeningLine[] | null {
+  return s.opening?.length && !s.recap?.length && stillOpening(s) ? s.opening : null
 }

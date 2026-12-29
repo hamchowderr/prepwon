@@ -38,6 +38,15 @@
     },
     {
       "match": {
+        "userMessage": "Newest lines:\nREP (Sam Rivera): Is that still right",
+        "systemMessage": "You listen to a live sales call"
+      },
+      "response": {
+        "content": "{\"numbers\": [{\"lever\": \"leads\", \"value\": 80, \"per\": \"month\", \"quote\": \"It is more like 80 a month now\"}], \"checks\": [], \"goal\": null, \"gap\": null, \"moneyQuestion\": null, \"pushbacks\": [], \"settled\": [], \"decider\": null, \"problem\": null, \"tried\": null, \"example\": null, \"nextStep\": null, \"step\": 0, \"askNext\": {\"question\": \"How many calls a week is that?\", \"reason\": \"Put a number on it.\", \"alternates\": []}}"
+      }
+    },
+    {
+      "match": {
         "userMessage": "Newest lines:\nREP (Sam Rivera): What goes wrong when the crews are out?",
         "systemMessage": "You listen to a live sales call"
       },
