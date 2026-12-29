@@ -7,6 +7,7 @@ const PAGES: [path: string, shows: string | RegExp][] = [
   ['/app/practice', 'Who Do You Want To Call?'],
   ['/app/deals', 'Win Rate By Playbook'],
   ['/app/deals/answers', 'On The Live Panel'],
+  ['/app/deals/why', 'I missed a repipe last week'],
   ['/app/first-clients', 'Nina Castillo'],
   ['/app/calendar', /Bots Scheduled/],
   ['/app/playbooks', 'Speed to Lead'],
@@ -49,6 +50,10 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(page.getByRole('list', { name: 'Replies' })).toBeVisible();
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'Answers That Worked scrolls').toBeLessThanOrEqual(viewport.height);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-answers-${size}.png`, fullPage: true });
+    await page.goto('/app/deals/why');
+    await expect(page.getByRole('list', { name: 'Their Reasons' }).getByRole('listitem')).toHaveCount(5);
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'Why People Book scrolls').toBeLessThanOrEqual(viewport.height);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-why-${size}.png`, fullPage: true });
     await page.goto('/app/deals');
     const deals = page.getByRole('region', { name: 'Every Deal' });
     await expect(deals.getByRole('listitem')).toHaveCount(5);

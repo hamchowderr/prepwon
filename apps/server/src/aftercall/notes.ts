@@ -39,6 +39,10 @@ export const callNotesSchema = z.object({
     .string()
     .nullable()
     .describe('One real time a problem happened, as the owner told it: their exact words copied from the transcript, one to three sentences. Null if they told none, or if the notes were typed'),
+  booked: z
+    .string()
+    .nullable()
+    .describe('What made the owner book this call or get in touch now: their exact words copied from the transcript, one or two sentences. Null if they did not say'),
   tried: z
     .string()
     .nullable()
@@ -49,8 +53,8 @@ export const callNotesSchema = z.object({
     .describe('The listed questions the owner answered. Empty if none, or if no questions are listed'),
 });
 
-/** The notes as saved: each answered question by its words. Older notes have no answers, no decider, no steps after the yes, no example and nothing tried. */
-export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered' | 'decider' | 'afterYes' | 'example' | 'tried'> & { answered?: Answered[]; decider?: string | null; afterYes?: YesStep[]; example?: string | null; tried?: string | null };
+/** The notes as saved: each answered question by its words. Older notes have no answers, no decider, no steps after the yes, no example, no reason for booking and nothing tried. */
+export type CallNotes = Omit<z.infer<typeof callNotesSchema>, 'answered' | 'decider' | 'afterYes' | 'example' | 'booked' | 'tried'> & { answered?: Answered[]; decider?: string | null; afterYes?: YesStep[]; example?: string | null; booked?: string | null; tried?: string | null };
 
 export const CALL_NOTES_INSTRUCTIONS = `You write a sales rep's notes after a call between an automation agency and a business owner.
 
@@ -65,6 +69,7 @@ Rules:
 - decider is someone the owner says must agree or will be asked. Someone who only works there is not one.
 - afterYes is a step such as a contract review, accounting, a purchase order or an approval. Someone who has a say is the decider; what they have to do is a step. It is thrown away when the owner's lines do not hold its quote word for word.
 - example is one time it happened, not a habit, a share or a count. It is thrown away when the owner's lines do not hold it word for word.
+- booked is what brought them to the call, not what they want from the work. It is thrown away when the owner's lines do not hold it word for word.
 - tried is what they did, bought or paid for before this call. It is thrown away the same way.
 - Leave a list empty when the call gave nothing for it.`;
 
@@ -107,13 +112,13 @@ export function callNotesPrompt(input: CallNotesInput): string {
 
 export async function writeCallNotes(agent: Pick<Agent, 'generate'>, input: CallNotesInput): Promise<CallNotes> {
   const result = await agent.generate(callNotesPrompt(input), { structuredOutput: { schema: callNotesSchema } });
-  const { answered, example, tried, afterYes, ...notes } = callNotesSchema.parse(result.object);
+  const { answered, example, booked, tried, afterYes, ...notes } = callNotesSchema.parse(result.object);
   // The model names a question by number; one that is not on the list is dropped.
   const byText = new Map(answered.flatMap(({ question, answer }) => (input.questions?.[question - 1] ? [[input.questions[question - 1]!, answer] as const] : [])));
   const theirs = (words: string | null) => (words && wasSaid(words, input.owner ?? []) ? words.trim() : null);
   // Typed notes have no owner's lines: the rep's own words stand for them.
-  const steps = saidSteps(afterYes, input.typed ? [input.transcript] : (input.owner ?? []));
-  return { ...notes, afterYes: steps, example: theirs(example), tried: theirs(tried), answered: [...byText].map(([question, answer]) => ({ question, answer })) };
+  const own = input.typed ? [input.transcript] : (input.owner ?? []);
+  return { ...notes, afterYes: saidSteps(afterYes, own), booked: booked && wasSaid(booked, own) ? booked.trim() : null, example: theirs(example), tried: theirs(tried), answered: [...byText].map(([question, answer]) => ({ question, answer })) };
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -123,6 +128,7 @@ const list = (items: string[]) => (items.length ? `<ul>${items.map((i) => `<li>$
 export function callNotesNote(notes: CallNotes, repName: string | null): { title: string; html: string } {
   const parts = [`<p>${esc(notes.summary)}</p>`];
   if (notes.goal) parts.push(`<p><strong>Goal:</strong> ${esc(notes.goal)}</p>`);
+  if (notes.booked) parts.push(`<p><strong>What made them book:</strong> “${esc(notes.booked)}”</p>`);
   if (notes.decider) parts.push(`<p><strong>Also decides:</strong> ${esc(notes.decider)}</p>`);
   const steps = stepLines(notes.afterYes);
   if (steps.length) parts.push('<p><strong>Before they can start</strong></p>', list(steps));

@@ -198,8 +198,14 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing || before.length > 0) && (
+          {(v.booked || v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing || before.length > 0) && (
             <section className="grid gap-3 sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
+              {v.booked && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="booked">
+                  <p className={cn(label, "text-pw-ink2")}>What Made Them Book</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.booked.quote}”</p>
+                </div>
+              )}
               {v.goal && (
                 <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4">
                   <p className={cn(label, "text-pw-ink2")}>Their Goal</p>

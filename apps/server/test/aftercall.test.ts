@@ -539,7 +539,7 @@ describe('notes after the call', () => {
   });
 
   it('keeps what they tried before only in words the owner said, and puts it in the CRM note', async () => {
-    const written = { summary: 'Missed calls.', goal: null, problems: [], agreed: [], nextSteps: [], openQuestions: [], decider: null, afterYes: [], answered: [], example: null };
+    const written = { summary: 'Missed calls.', goal: null, problems: [], agreed: [], nextSteps: [], openQuestions: [], decider: null, afterYes: [], booked: null, answered: [], example: null };
     const write = (tried: string, owner?: string[]) =>
       writeCallNotes({ generate: async () => ({ object: { ...written, tried } }) } as never, { prospect: { name: 'Dana', company: null }, reportProblems: [], transcript: 'x', owner });
     const words = 'We paid an answering service';
