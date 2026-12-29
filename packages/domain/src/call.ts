@@ -13,6 +13,7 @@ import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
+import { heardPriceCheck, type HeardPriceCheck, type PriceCheck, priceCheck } from './price-check.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
@@ -32,7 +33,7 @@ export type Talk = Record<string, { name: string; seconds: number; since: number
 
 export type SpeechEvent = { participantId: number; name: string; on: boolean; at: number }
 
-export type CallState = {
+export type CallState = PriceCheck & {
   /** The rep's name in the meeting, to tell their lines apart; null when not known (the host is the rep). */
   repName: string | null
   prospect: string | null
@@ -85,7 +86,7 @@ export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, ...FUNNEL_KEYS, ...
 export type HeardKey = (typeof HEARD_KEYS)[number]
 
 /** What one pass of the model found in the newest lines. */
-export type Extraction = {
+export type Extraction = HeardPriceCheck & {
   /** `per` is the period a lead count or the tools' cost was said for; code turns it into the others. */
   numbers: { lever: HeardKey; value: number; per?: SaidPeriod | null; quote: string }[]
   checks: { check: SystemCheck; yes: boolean; quote: string }[]
@@ -129,6 +130,10 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     problem: null,
     example: null,
     nextStep: null,
+    fix: null,
+    price: null,
+    rating: null,
+    missing: null,
     talk: {},
     talkAt: 0,
     showMath: false,
@@ -254,6 +259,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
+    ...heardPriceCheck(s, x, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
   }
@@ -301,6 +307,8 @@ export function askNow(s: CallState, left: number | null = null): { name: string
   if (!s.nextStep && left !== null && left <= NEARLY_OVER_MINUTES) return SET_A_DAY
   // An example belongs to finding the gap; once the fix is being picked the call has moved on.
   if (s.step < CALL_STEPS.indexOf('Pick The Fix') && s.problem && !s.example) return REAL_EXAMPLE
+  const check = priceCheck(s)
+  if (check) return check
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
   if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
   // A likely pushback is settled between finding the gap and naming a price: after that, it is answered when it comes.

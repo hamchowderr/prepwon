@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ControlDb } from '@prepwon/db';
-import { PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
+import { PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE, funnel } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -236,6 +236,31 @@ describe('live call replay', () => {
     expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"example":"Last Tuesday a lady');
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/miss a lot|leak/);
+  });
+
+  it('checks how the plan sounds between the fix and the price, and shows none of it to the prospect', async () => {
+    const t = await setup();
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body;
+    };
+    expect((await part(REP('Shall we start with the calls that ring out?', 1), PROSPECT('Yes, start with those.', 5))).askNow).toEqual(PLAN_SCORE);
+    expect((await part(REP(PLAN_SCORE.ask, 9), PROSPECT('Probably a seven.', 13))).askNow).toEqual(PLAN_MISSING);
+    const after = await part(REP(PLAN_MISSING.ask, 17), PROSPECT('I want to know my crew will use it.', 21));
+    expect(after).toMatchObject({ askNow: WHO_ELSE, rating: { score: 7, quote: 'Probably a seven' }, missing: { quote: 'I want to know my crew will use it' }, price: null });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 6)).toContain('"rating":7,"missing":"I want to know my crew will use it"');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/seven|crew|rating|out of 10/);
+  });
+
+  it('drops the check once the rep has said the price', async () => {
+    const t = await setup();
+    for (const l of [REP('Shall we start with the calls that ring out?', 1), PROSPECT('Yes, start with those.', 5)]) await t.post('call1', l);
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    await t.post('call1', REP('It comes to three thousand to set up.', 9));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect((await t.view(t.rep)).body).toMatchObject({ askNow: WHO_ELSE, price: { quote: 'It comes to three thousand to set up' }, fix: { quote: 'Yes, start with those' } });
   });
 
   it('settles the report’s likely pushbacks one at a time before a price is named', async () => {
