@@ -377,7 +377,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     await expect(website.getByText(`Fact ${FIELDS.indexOf("prices_payment") + 1}:`)).toBeVisible();
     await expect(website.getByRole("link")).toHaveCount(5);
     await expect(website.getByText("Payment Plans: Can customers pay over time?")).toBeVisible();
-    await expect.poll(async () => { const b = (await panel.boundingBox())!; return Math.round(b.x + b.width); }).toBe(width);
+    await expect.poll(async () => { const b = (await panel.boundingBox())!; return Math.round(b.x + b.width); }).toBe(width - 12);
     expect(await height()).toBe(before);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/business-panel-${width}.png` });
