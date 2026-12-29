@@ -665,4 +665,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   // page drafted from the notes was last changed by Prepwon: a page changed later was edited by the rep.
   'ALTER TABLE call_notes ADD COLUMN crm_note TEXT CHECK (crm_note IS NULL OR json_valid(crm_note))',
   'ALTER TABLE call_notes ADD COLUMN follow_up_at TEXT',
+  // What a rep recorded without a meeting Recall noticed: SoundSource in the domain's call.ts. NULL: a meeting it noticed.
+  'ALTER TABLE desktop_recordings ADD COLUMN source TEXT',
 ];

@@ -4,7 +4,7 @@ import type { Permission, PermissionStatusEvent } from '@recallai/desktop-sdk';
 import type { MeetingApp } from './settings.ts';
 
 /** The parts of Recall's Desktop Recording SDK this app uses. */
-export type Sdk = Pick<typeof RecallAiSdk, 'init' | 'addEventListener' | 'requestPermission' | 'startRecording' | 'stopRecording'>;
+export type Sdk = Pick<typeof RecallAiSdk, 'init' | 'addEventListener' | 'requestPermission' | 'prepareDesktopAudioRecording' | 'startRecording' | 'stopRecording'>;
 type AppPermission = Extract<Permission, 'browser-automation' | 'zoom-raw-media' | 'teams-automation'>;
 type Status = PermissionStatusEvent['status'];
 
@@ -40,7 +40,9 @@ export interface Recall {
   inMeeting(): boolean;
   /** Sets one meeting app up. Recall may close and reopen that app. */
   request(permission: AppPermission): Promise<Status | 'timeout'>;
-  /** Records a meeting. Settles once Recall is recording; rejects when it isn't. */
+  /** Gets the computer's own sound ready to record, with no meeting. Answers with its id, good for one recording. */
+  prepare(): Promise<string>;
+  /** Records a meeting, or sound made ready. Settles once Recall is recording; rejects when it isn't. */
   record(id: string, uploadToken: string): Promise<void>;
   stop(id: string): Promise<void>;
 }
@@ -136,6 +138,7 @@ export async function startRecall(sdk: Sdk, hears: Hears, waitMs = 90_000, found
         waiting.delete(permission);
       }
     },
+    prepare: () => sdk.prepareDesktopAudioRecording(),
     async record(id, uploadToken) {
       let timer: NodeJS.Timeout | undefined;
       const answer = new Promise<void>((started, failed) => {

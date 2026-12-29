@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import type { SoundSource } from '@prepwon/domain';
+
 import { detail, type NextCall, time } from './menu.ts';
 import type { Meeting, Recall, Why } from './recall.ts';
 import type { MeetingApp, Switch } from './settings.ts';
@@ -9,6 +11,10 @@ export const NEW_PROSPECT = 'new';
 
 /** Someone Recall reports this soon was in the call when recording began, so they were asked. */
 const THERE_ALREADY_MS = 10_000;
+
+/** Nothing tells when a talk with no meeting is over. After this long with no words, or this long in all, the rep is asked. */
+const QUIET_MS = 10 * 60_000;
+const LONG_MS = 60 * 60_000;
 
 /**
  * `choosing` which call it is and how it is recorded, `asking` if that is okay, `recording` after a yes or `declined` after a no,
@@ -20,6 +26,8 @@ export interface CallView {
   /** Another one means another call: what was typed for the last is dropped. */
   key: string;
   stage: Stage;
+  /** Set when the rep started it, with no meeting noticed. */
+  source: SoundSource | null;
   calls: { id: string; name: string; detail: string }[];
   pick: string | null;
   /** The call being recorded, as the rep knows it. */
@@ -34,6 +42,8 @@ export interface CallView {
   late: { name: string | null } | null;
   /** The internet is gone, so the recording is about to stop. */
   offline: boolean;
+  /** It may have been left running: nobody spoke for a while, or it is long. */
+  still: 'quiet' | 'long' | null;
   /** When and why the recording stopped by itself. */
   stopped: { at: string; why: Why } | null;
   /** Its parts go together by the prospect's name, so recording again needs one. */
@@ -51,10 +61,10 @@ export interface CallView {
 type Problem = string | null;
 
 export interface CallDeps {
-  recall: Promise<Pick<Recall, 'record' | 'stop'> | null>;
+  recall: Promise<Pick<Recall, 'prepare' | 'record' | 'stop'> | null>;
   /** Today's calls, or null while they can't be read: offline, or signed out. */
   today(): Promise<NextCall[] | null>;
-  token(id: string, bookingId: string | undefined, chatNote: boolean): Promise<{ callId: string; uploadToken: string } | { problem: string }>;
+  token(id: string, bookingId: string | undefined, how: { chatNote: boolean; source?: SoundSource }): Promise<{ callId: string; uploadToken: string } | { problem: string }>;
   recordBy(bookingId: string, by: 'bot' | 'off'): Promise<Problem>;
   name(id: string, who: { name: string; email: string }): Promise<{ bookingId: string } | { problem: string }>;
   /** A recording began, or is over. */
@@ -66,11 +76,16 @@ export interface CallDeps {
   watching(): boolean;
   changed(): void;
   againMs?: number;
+  /** How often a recording the rep started is checked for being left on. */
+  checkMs?: number;
   now?: () => number;
 }
 
 interface Current {
+  /** Recall's id for it. One the rep started has its own until each recording gives it another. */
   meeting: string;
+  /** Set when the rep started it, with no meeting noticed. */
+  own: { source: SoundSource; key: string } | null;
   stage: Stage;
   calls: NextCall[];
   pick: string | null;
@@ -100,6 +115,10 @@ interface Current {
   late: { name: string | null }[];
   /** A late joiner said no, so the recording is ending. */
   refused: boolean;
+  /** When something was last said, and when the rep was last asked if it should go on. */
+  heard: number;
+  asked: number;
+  still: 'quiet' | 'long' | null;
 }
 
 const FAILED = 'The recording could not start. Try again.';
@@ -117,9 +136,42 @@ export function createCalls(deps: CallDeps) {
   let offline = false;
   const now = deps.now ?? (() => Date.now());
 
+  function bringUp(meeting: string, calls: NextCall[], own: Current['own']) {
+    if (current) unnamed.add(current);
+    current = {
+      meeting,
+      own,
+      stage: 'choosing',
+      calls,
+      pick: null,
+      busy: false,
+      problem: null,
+      ended: false,
+      ids: new Map(),
+      named: null,
+      ending: false,
+      stopped: null,
+      token: null,
+      callId: null,
+      remind: true,
+      chatNote: false,
+      noteFailed: false,
+      since: null,
+      people: new Set(),
+      late: [],
+      refused: false,
+      heard: 0,
+      asked: 0,
+      still: null,
+    };
+  }
+
+  const free = () => !current || current.stage === 'naming';
+  /** One the rep started goes on until they say so. */
+  const goesOn = (call: Current) => call.own !== null || open.has(call.meeting);
+
   /** Brings up the next open call nobody answered for yet. */
   async function next(): Promise<void> {
-    const free = () => !current || current.stage === 'naming';
     if (looking || !free()) return;
     looking = true;
     try {
@@ -130,29 +182,7 @@ export function createCalls(deps: CallDeps) {
         const meeting = wanted();
         if (!free()) return;
         if (meeting && calls) {
-          if (current) unnamed.add(current);
-          current = {
-            meeting: meeting.id,
-            stage: 'choosing',
-            calls,
-            pick: null,
-            busy: false,
-            problem: null,
-            ended: false,
-            ids: new Map(),
-            named: null,
-            ending: false,
-            stopped: null,
-            token: null,
-            callId: null,
-            remind: true,
-            chatNote: false,
-            noteFailed: false,
-            since: null,
-            people: new Set(),
-            late: [],
-            refused: false,
-          };
+          bringUp(meeting.id, calls, null);
           return deps.changed();
         }
         await new Promise((again) => setTimeout(again, deps.againMs ?? 10_000).unref());
@@ -205,7 +235,7 @@ export function createCalls(deps: CallDeps) {
     if (!(await deps.recall)) return FAILED;
     const id = call.ids.get(pick) ?? randomUUID();
     call.ids.set(pick, id);
-    const answer = await deps.token(id, pick === NEW_PROSPECT ? undefined : pick, call.chatNote);
+    const answer = await deps.token(id, pick === NEW_PROSPECT ? undefined : pick, { chatNote: call.chatNote, source: call.own?.source });
     if ('problem' in answer) return answer.problem;
     call.token = answer.uploadToken;
     call.callId = answer.callId;
@@ -216,7 +246,7 @@ export function createCalls(deps: CallDeps) {
   async function start(call: Current): Promise<Problem> {
     const recall = await deps.recall;
     if (!recall || !call.token) return FAILED;
-    if (!open.has(call.meeting)) return null;
+    if (!goesOn(call)) return null;
     const { token } = call;
     // Good for one try.
     call.token = null;
@@ -225,8 +255,10 @@ export function createCalls(deps: CallDeps) {
     call.ending = false;
     call.noteFailed = false;
     call.late = [];
+    call.still = null;
+    if (call.own) call.meeting = await recall.prepare();
     await recall.record(call.meeting, token);
-    call.since = now();
+    call.since = call.heard = call.asked = now();
     call.stage = 'recording';
     call.stopped = null;
     deps.began({ id: call.ids.get(call.pick!)!, name: title(call), bookingId: call.pick === NEW_PROSPECT ? null : call.pick });
@@ -237,7 +269,7 @@ export function createCalls(deps: CallDeps) {
   function settle(call: Current) {
     if (call.stage === 'recording') {
       if (call.ended) stopped(call, null);
-    } else if (!open.has(call.meeting)) over(call);
+    } else if (!goesOn(call)) over(call);
   }
 
   async function stop(call: Current): Promise<boolean> {
@@ -259,7 +291,8 @@ export function createCalls(deps: CallDeps) {
     // That recording is done. Another one of this call is a new one.
     if (call.pick !== NEW_PROSPECT) call.ids.delete(call.pick!);
     call.late = [];
-    if (!open.has(call.meeting) || (call.ending && !call.refused)) return over(call);
+    call.still = null;
+    if (!goesOn(call) || (call.ending && !call.refused)) return over(call);
     call.stage = call.refused ? 'declined' : 'stopped';
     call.stopped = call.refused ? null : { at: time(new Date(now())), why };
     call.problem = null;
@@ -268,15 +301,27 @@ export function createCalls(deps: CallDeps) {
 
   const title = (call: Current) => call.named ?? call.calls.find((c) => c.bookingId === call.pick)?.name ?? 'A New Prospect';
 
+  /** Asks about a recording that may have been left on. */
+  function check() {
+    const call = current;
+    if (!call?.own || call.stage !== 'recording' || call.busy || call.still) return;
+    const quiet = now() - Math.max(call.heard, call.asked) >= QUIET_MS;
+    if (!quiet && now() - call.asked < LONG_MS) return;
+    call.still = quiet ? 'quiet' : 'long';
+    deps.changed();
+  }
+  setInterval(check, deps.checkMs ?? 30_000).unref();
+
   return {
     view(): CallView | null {
       if (!current) return null;
-      const { meeting, stage, calls, pick, busy, problem, ids, chatNote, noteFailed, late, since, callId, stopped } = current;
+      const { meeting, own, stage, still, calls, pick, busy, problem, ids, chatNote, noteFailed, late, since, callId, stopped } = current;
       const picked = calls.find((c) => c.bookingId === pick);
       const today = new Date();
       return {
-        key: ids.get(NEW_PROSPECT) ?? meeting,
+        key: ids.get(NEW_PROSPECT) ?? own?.key ?? meeting,
         stage,
+        source: own?.source ?? null,
         calls: calls.map((c) => ({ id: c.bookingId, name: c.name, detail: detail(c, today) })),
         pick,
         title: title(current),
@@ -285,6 +330,7 @@ export function createCalls(deps: CallDeps) {
         noteFailed,
         late: late[0] ?? null,
         offline: offline && stage === 'recording',
+        still,
         stopped,
         needsName: stage === 'stopped' && pick === NEW_PROSPECT,
         // A second recording needs a booking to belong to.
@@ -295,12 +341,41 @@ export function createCalls(deps: CallDeps) {
       };
     },
 
+    /** The rep starts one Recall can't notice. With a call already up, that one stays. */
+    async startMyself(source: SoundSource): Promise<void> {
+      if (!free()) return;
+      const calls = await deps.today().catch(() => null);
+      if (!free()) return;
+      const key = randomUUID();
+      bringUp(key, calls ?? [], { source, key });
+      if (!calls) current!.problem = "Today's calls didn't load. Check your internet.";
+      deps.changed();
+    },
+
+    /** Something was said in the call being recorded. */
+    heard(): void {
+      if (!current) return;
+      current.heard = now();
+      if (current.still === 'quiet') {
+        current.still = null;
+        deps.changed();
+      }
+    },
+
+    /** It was not left on by mistake. */
+    keep(): void {
+      if (!current?.still) return;
+      current.still = null;
+      current.asked = now();
+      deps.changed();
+    },
+
     opened(meeting: Meeting): void {
       // What is known of it only grows.
       const known = open.has(meeting.id);
       open.set(meeting.id, { id: meeting.id, app: meeting.app ?? open.get(meeting.id)?.app ?? null });
       // Recall's program started again and found the call, perhaps under another id.
-      if (!known && current?.stage === 'stopped' && current.stopped?.why === 'program' && open.get(current.meeting)?.app === meeting.app) current.meeting = meeting.id;
+      if (!known && current?.stage === 'stopped' && !current.own && current.stopped?.why === 'program' && open.get(current.meeting)?.app === meeting.app) current.meeting = meeting.id;
       void next();
     },
 
@@ -342,7 +417,7 @@ export function createCalls(deps: CallDeps) {
 
     /** The rep stopped watching, or started again. A recording goes on. */
     watchingChanged(): void {
-      if (!deps.watching() && current?.stage === 'choosing' && !current.busy) {
+      if (!deps.watching() && current?.stage === 'choosing' && !current.own && !current.busy) {
         clear();
       } else void next();
     },
@@ -360,7 +435,8 @@ export function createCalls(deps: CallDeps) {
       const call = current;
       const pick = call?.pick;
       if (call?.stage !== 'choosing' || !pick || call.busy) return;
-      const { remindToAsk, chatNote } = deps.choices();
+      // No meeting shows the other side a sign that it records, so asking can't be turned off.
+      const { remindToAsk, chatNote } = call.own ? { remindToAsk: true, chatNote: false } : deps.choices();
       call.remind = remindToAsk;
       call.chatNote = chatNote;
       await press(
@@ -447,7 +523,7 @@ export function createCalls(deps: CallDeps) {
       if (call?.stage !== 'choosing' || !pick || (by === 'bot' && pick === NEW_PROSPECT)) return;
       // A new prospect has no bot to call off.
       const done = pick === NEW_PROSPECT || (await press(call, () => deps.recordBy(pick, by), "That didn't work. Try again."));
-      if (done || !open.has(call.meeting)) finish(call);
+      if (done || !goesOn(call)) finish(call);
     },
 
     notSales(): void {

@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { Row } from '@libsql/client';
 import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, recapLines, type ReportQuestions, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, recapLines, type ReportQuestions, type SaidFunnel, type SoundSource, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, whoSpoke, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import { openingStore } from '../company/opening.ts';
@@ -230,11 +230,11 @@ export function liveCalls(deps: LiveDeps) {
     },
 
     /** A finalized line: shown at once, read by the model after a quiet moment. */
-    async line(orgId: string, callId: string, ref: LiveCallRef, u: Utterance): Promise<CallState> {
-      const s = await update(orgId, callId, ref, (cur) => ({
-        ...cur,
-        transcript: [...cur.transcript, { speaker: u.speaker, text: u.text, at: u.at, rep: isRep({ name: u.speaker, isHost: u.isHost }, cur.repName) }],
-      }));
+    async line(orgId: string, callId: string, ref: LiveCallRef, u: Utterance, source?: SoundSource): Promise<CallState> {
+      const s = await update(orgId, callId, ref, (cur) => {
+        const { speaker, isHost } = source ? whoSpoke(u, source, cur.repName, cur.prospect) : u;
+        return { ...cur, transcript: [...cur.transcript, { speaker, text: u.text, at: u.at, rep: source ? isHost : isRep({ name: speaker, isHost }, cur.repName) }] };
+      });
       schedule(orgId, callId, ref);
       return s;
     },

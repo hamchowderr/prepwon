@@ -239,6 +239,14 @@ describe('live call replay', () => {
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/pen and paper|opening/);
   });
 
+  it('tells the model when a line may be either side of the table', async () => {
+    const t = await setup();
+    const s = await t.live().state(t.org.id, 'call1', await t.ref());
+    const prompt = promptFor({ ...s, transcript: [{ speaker: 'In The Room', text: 'We get 40 leads a month.', at: 1, rep: false }, { speaker: 'Dana', text: 'Yes.', at: 2, rep: false }] }, 2);
+    expect(prompt).toContain('IN THE ROOM: We get 40 leads a month.');
+    expect(prompt).toContain('PROSPECT (Dana): Yes.');
+  });
+
   it('starts with what the rep confirmed by phone, asks none of it again, and shows the prospect no note', async () => {
     const t = await setup();
     const db = await t.server.control.openOrgDb(t.org.id);

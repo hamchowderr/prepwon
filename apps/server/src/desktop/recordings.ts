@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Row } from '@libsql/client';
 import type { ControlDb } from '@prepwon/db';
+import type { SoundSource } from '@prepwon/domain';
 
 import type { UsageMeter } from '../usage/caps.ts';
 
@@ -28,6 +29,8 @@ export interface DesktopRecording {
   minutes: number | null;
   /** Recall's id for the finished recording. */
   recordingId: string | null;
+  /** Set when the rep started it without a meeting Recall noticed. */
+  source: SoundSource | null;
 }
 
 export interface RecordingDeps {
@@ -37,7 +40,7 @@ export interface RecordingDeps {
   now?: () => Date;
 }
 
-const COLUMNS = 'id, booking_id, user_id, upload_id, status, started_at, ended_at, minutes, recording_id';
+const COLUMNS = 'id, booking_id, user_id, upload_id, status, started_at, ended_at, minutes, recording_id, source';
 
 const toRecording = (r: Row): DesktopRecording => ({
   id: String(r.id),
@@ -49,17 +52,18 @@ const toRecording = (r: Row): DesktopRecording => ({
   endedAt: r.ended_at as string | null,
   minutes: r.minutes === null ? null : Number(r.minutes),
   recordingId: r.recording_id as string | null,
+  source: r.source as SoundSource | null,
 });
 
 /** Calls recorded on reps' own computers, in each company's own database. */
 export function desktopRecordings({ control, usage, now = () => new Date() }: RecordingDeps) {
   return {
-    async add(orgId: string, by: { id?: string; userId: string; bookingId?: string; hookSecret?: string }): Promise<string> {
+    async add(orgId: string, by: { id?: string; userId: string; bookingId?: string; hookSecret?: string; source?: SoundSource }): Promise<string> {
       const db = await control.openOrgDb(orgId);
       const id = by.id ?? randomUUID();
       await db.execute({
-        sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, hook_secret, status, created_at) VALUES (?, ?, ?, ?, 'waiting', ?)",
-        args: [id, by.bookingId ?? null, by.userId, by.hookSecret ?? null, now().toISOString()],
+        sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, hook_secret, source, status, created_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)",
+        args: [id, by.bookingId ?? null, by.userId, by.hookSecret ?? null, by.source ?? null, now().toISOString()],
       });
       return id;
     },

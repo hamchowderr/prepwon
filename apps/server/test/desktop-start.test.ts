@@ -59,17 +59,19 @@ async function setup(recall = true, recordBy?: ServerDeps['recordBy']) {
     return { status: res.status, body: (await res.json()) as Record<string, string> };
   };
   /** Sends one line to the address given to Recall for the nth upload. */
-  const say = (n: number, text: string, token?: string) => {
+  const say = (n: number, text: string, token?: string, participant: object = { id: 2, name: 'Dana Owner', is_host: false }) => {
     const url = new URL(made[n]!.transcriptWebhookUrl);
     if (token) url.searchParams.set('token', token);
     const callId = url.pathname.split('/').at(-2)!;
-    const line = { event: 'transcript.data', data: { data: { participant: { id: 2, name: 'Dana Owner', is_host: false }, words: [{ text, start_timestamp: { relative: 1 } }] } } };
+    const line = { event: 'transcript.data', data: { data: { participant, words: [{ text, start_timestamp: { relative: 1 } }] } } };
     return server.handlers.transcript(new Request(url, { method: 'POST', body: JSON.stringify(line) }), org.id, callId);
   };
   const heard = async (callId: string) => (await live.state(org.id, callId, (await live.find(org.id, callId))!)).transcript.map((u) => u.text);
   const view = async (who: { cookie: string }, callId: string) =>
     (await server.handlers.call(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/live`, { headers: { cookie: who.cookie } }), org.id, callId, 'view')).status;
-  return { server, org, other, db, rep, mate, stranger, made, uploads, record, name, say, heard, view };
+  /** What the call page knows of who spoke. */
+  const lines = async (callId: string) => (await live.state(org.id, callId, (await live.find(org.id, callId))!)).transcript.map(({ speaker, rep, text }) => ({ speaker, rep, text }));
+  return { server, org, other, db, rep, mate, stranger, made, uploads, record, name, say, heard, view, lines };
 }
 
 describe("recording a call on a rep's computer", () => {
@@ -145,6 +147,27 @@ describe("recording a call on a rep's computer", () => {
     expect((await say(1, 'Again')).status).toBe(200);
     expect((await say(0, 'Fake', 'wrong')).status).toBe(401);
     expect(await heard('call1')).toEqual(['Hello', 'Again']);
+  });
+
+  it.each([
+    ['room', [{ speaker: 'In The Room', rep: false, text: 'Hello' }, { speaker: 'In The Room', rep: false, text: 'Hi' }]],
+    ['app', [{ speaker: 'Rep', rep: true, text: 'Hello' }, { speaker: 'Dana Owner', rep: false, text: 'Hi' }]],
+  ] as const)('records only sound with no meeting, and says who spoke as far as it can be known (%s)', async (source, expected) => {
+    const { server, rep, org, made, record, say, lines } = await setup();
+    const { status, body } = await record(rep, { id: randomUUID(), bookingId: 'bk1', source });
+    expect(status).toBe(201);
+    expect(made[0]!.soundOnly).toBe(true);
+    expect((await desktopRecordings({ control: server.control }).ofBooking(org.id, 'bk1'))[0]!.source).toBe(source);
+    await say(0, 'Hello', undefined, { id: 1, name: 'Host', is_host: true });
+    await say(0, 'Hi', undefined, { id: 2, name: 'Guest', is_host: false });
+    expect(await lines(body.callId!)).toEqual(expected);
+  });
+
+  it('takes only the kinds of sound it knows, and a meeting has none', async () => {
+    const { rep, made, record } = await setup();
+    expect((await record(rep, { id: randomUUID(), source: 'phone' })).status).toBe(400);
+    await record(rep, { id: randomUUID() });
+    expect(made.map((m) => [m.soundOnly, m.transcriptWebhookUrl.includes('source=')])).toEqual([[false, false]]);
   });
 
   it('gives a booking with no call yet one that no bot will also join', async () => {

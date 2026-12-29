@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, dialog, Menu, nativeImage, net, session, shell, Tray } from 'electron';
 
-import { callsWatching, watchCalls } from './call-window.ts';
+import { callsWatching, recordMyself, watchCalls } from './call-window.ts';
 import { type Going, isAppPage, leaving, newWindow } from './links.ts';
 import { type MenuActions, type NextCall, trayMenu } from './menu.ts';
 import { isQuitting } from './quit.ts';
@@ -115,6 +115,7 @@ async function refresh() {
       callsWatching();
       void refresh();
     },
+    record: recordMyself,
     quit: () => app.quit(),
   };
   tray?.setContextMenu(Menu.buildFromTemplate(trayMenu(call, done ? isWatching(settings()) : undefined, actions)));

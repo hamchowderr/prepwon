@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
+import { SOUND_SOURCES, type SoundSource } from '@prepwon/domain';
 import type { RecallClient } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -7,7 +8,7 @@ import { type DesktopRecording, desktopRecordings, type RecordingDeps } from './
 import type { UsageMeter } from '../usage/caps.ts';
 
 /** `id` is the app's own, one per call it notices: asking again with it gives the same recording. */
-export const startRecordingInput = z.strictObject({ id: z.uuid(), bookingId: z.string().min(1).max(128).optional(), chatNote: z.boolean().default(false) });
+export const startRecordingInput = z.strictObject({ id: z.uuid(), bookingId: z.string().min(1).max(128).optional(), chatNote: z.boolean().default(false), source: z.enum(SOUND_SOURCES).optional() });
 
 /** What the meeting's chat says, in the rep's name, when a recording starts. */
 export const CHAT_NOTE = "I'm recording this call with Prepwon, so I can listen instead of taking notes.";
@@ -17,6 +18,13 @@ export interface StartDeps extends Pick<RecordingDeps, 'control' | 'now'> {
   /** The server's public URL, for the live speech. */
   publicUrl: string;
   usage?: Pick<UsageMeter, 'check'>;
+}
+
+interface Wanted {
+  bookingId?: string;
+  chatNote?: boolean;
+  /** Set when the rep started it without a meeting Recall noticed. */
+  source?: SoundSource;
 }
 
 export type StartResult =
@@ -47,7 +55,7 @@ export function recordingStarter({ control, recall, publicUrl, usage, now = () =
     return { ok: true, id: r.id, callId: await callOf(orgId, r.id, r.bookingId), uploadToken: upload_token };
   }
 
-  async function make(orgId: string, userId: string, id: string, bookingId?: string, chatNote = false): Promise<StartResult> {
+  async function make(orgId: string, userId: string, id: string, { bookingId, chatNote, source }: Wanted): Promise<StartResult> {
     const known = await recordings.get(orgId, id);
     if (known && known.userId !== userId) return { ok: false, error: 'not_found' };
     if (known?.uploadId) return again(orgId, known);
@@ -60,11 +68,12 @@ export function recordingStarter({ control, recall, publicUrl, usage, now = () =
     if (cap) return { ok: false, error: 'cap', message: cap.message };
 
     const secret = randomBytes(24).toString('base64url');
-    await recordings.add(orgId, { id, userId, bookingId, hookSecret: createHash('sha256').update(secret).digest('hex') });
+    await recordings.add(orgId, { id, userId, bookingId, source, hookSecret: createHash('sha256').update(secret).digest('hex') });
     const callId = await callOf(orgId, id, bookingId ?? null);
     try {
       const upload = await recall.createSdkUpload({
-        transcriptWebhookUrl: `${publicUrl}/orgs/${orgId}/calls/${callId}/transcript?token=${secret}`,
+        transcriptWebhookUrl: `${publicUrl}/orgs/${orgId}/calls/${callId}/transcript?token=${secret}${source ? `&source=${source}` : ''}`,
+        soundOnly: source !== undefined,
         ...(chatNote && { chatMessage: CHAT_NOTE }),
         metadata: { org: orgId, call: callId, recording: id, user: userId, ...(bookingId && { booking: bookingId }) },
       });
@@ -76,12 +85,12 @@ export function recordingStarter({ control, recall, publicUrl, usage, now = () =
     }
   }
 
-  return async (orgId: string, userId: string, id: string, bookingId?: string, chatNote?: boolean): Promise<StartResult> => {
+  return async (orgId: string, userId: string, id: string, wanted: Wanted = {}): Promise<StartResult> => {
     // A second press while the first is on its way waits for it, and gets the same answer.
     const key = `${orgId}/${userId}/${id}`;
     let run = starting.get(key);
     if (!run) {
-      run = make(orgId, userId, id, bookingId, chatNote).catch((error: unknown): StartResult => {
+      run = make(orgId, userId, id, wanted).catch((error: unknown): StartResult => {
         console.warn(`[DESKTOP] recording not started for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
         return { ok: false, error: 'recall', message: 'The recording could not start. Try again.' };
       });

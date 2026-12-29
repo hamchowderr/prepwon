@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { AFTER_YES, CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, SAID_PERIODS, settledPushbacks, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
+import { AFTER_YES, CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, IN_THE_ROOM, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, SAID_PERIODS, settledPushbacks, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -125,6 +125,8 @@ Rules:
   "a cleaning is 210" = worth 210. Their quote must be the prospect's exact words, copied from the transcript. worth is one of those units; sale stays the average sale.
   When they say how much is taken, or give only a share, leave empty out and ask for the count.
 - A number already known may come from an earlier call. When the prospect says it has changed, report the new one with their new words.
+- Lines marked IN THE ROOM come from one microphone that heard both sides. Work out from the words who is the rep, who asks and offers,
+  and who is the prospect. Leave out what could be either's.
 - Never turn a count into another period yourself.
 - "we're open six days a week" = workdays 6; "we get back to maybe a third" = reached 0.33; "half of them book" = booked 0.5; "most show, 80%" = showed 0.8;
   "we close about one in five" = closed 0.2; "2,000 people in our system" = contacts 2000; "it's an eight" when asked how urgent = urgency 8.
@@ -200,7 +202,7 @@ export function promptFor(s: CallState, to: number): string {
   };
   const settled = settledPushbacks(s);
   const toSettle = (s.likely ?? []).filter((p) => !settled.has(p.kind)).map((p) => `${p.kind}: ${PUSHBACKS[p.kind].means}`);
-  const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;
+  const label = (l: CallState['transcript'][number]) => `${l.speaker === IN_THE_ROOM ? 'IN THE ROOM' : `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker})`}: ${l.text}`;
   const unit = s.unit ?? DEFAULT_UNIT;
   const earlier = s.transcript.slice(Math.max(0, s.extractedTo - 8), s.extractedTo);
   const fresh = s.transcript.slice(s.extractedTo, to);

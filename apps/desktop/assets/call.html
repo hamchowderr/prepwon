@@ -86,16 +86,16 @@
     </header>
     <form data-stage="choosing" hidden>
       <h1>Which Call Is This?</h1>
-      <p>Pick one, so the notes go to the right place.</p>
+      <p>Pick one, so the notes go to the right place.<span id="other-app"> Prepwon records your microphone and what your computer plays.</span></p>
       <fieldset class="calls" aria-label="Which Call Is This?"></fieldset>
       <p class="problem" role="alert"></p>
       <div class="buttons">
         <button type="submit" class="main" data-press="record" data-needs="pick">Record On This Computer</button>
-        <div class="two">
+        <div class="two" id="not-here">
           <button type="button" data-press="bot" data-needs="booking">Send Meeting Bot</button>
           <button type="button" data-press="off" data-needs="pick">Don't Record</button>
         </div>
-        <button type="button" class="quiet" data-press="not-sales">This Isn't A Sales Call</button>
+        <button type="button" class="quiet" data-press="not-sales"></button>
       </div>
     </form>
     <form data-stage="asking" hidden>
@@ -137,12 +137,20 @@
       <button type="button" data-press="close-saves"></button>
     </form>
     <form data-stage="recording" hidden>
-      <div class="late" role="alert" hidden>
+      <div class="late" id="late" role="alert" hidden>
         <h1><span id="joined"></span> Just Joined</h1>
         <p>Ask if it's okay to record them too.</p>
         <div class="two">
           <button type="button" class="main" data-press="late-yes">They Said Yes</button>
           <button type="button" data-press="late-no">They Said No</button>
+        </div>
+      </div>
+      <div class="late" id="still" role="alert" hidden>
+        <h1>Still Recording?</h1>
+        <p></p>
+        <div class="two">
+          <button type="button" class="main" data-press="keep">Keep Recording</button>
+          <button type="button" data-press="stop">End Recording</button>
         </div>
       </div>
       <p id="offline" role="alert" hidden>Your internet dropped. If it isn't back in a minute, recording stops.</p>
@@ -154,7 +162,7 @@
         <div class="gap" hidden></div>
         <table class="numbers"><caption>Their Five Numbers (Est Is Usual For The Industry)</caption><tbody></tbody></table>
       </div>
-      <button type="submit" data-press="stop">End Recording</button>
+      <button type="submit" id="end" data-press="stop">End Recording</button>
     </form>
     <form data-stage="naming" hidden>
       <h1>Who Was That Call With?</h1>
@@ -245,7 +253,7 @@
         at("lost").hidden = !view.live || (Boolean(view.beside) && !view.lost);
         at("lost").textContent = view.lost ? "Your questions stopped updating. Trying again." : "Getting your questions.";
         // Anything the rep has to answer opens the window again.
-        const needs = view.late || view.problem || view.noteFailed || view.offline || view.stopped ? JSON.stringify([view.key, view.late, view.problem, view.noteFailed, view.offline, view.stopped]) : "";
+        const needs = view.late || view.problem || view.noteFailed || view.offline || view.still || view.stopped ? JSON.stringify([view.key, view.late, view.still, view.problem, view.noteFailed, view.offline, view.stopped]) : "";
         const was = bar;
         if (!question || (needs && needs !== noticed)) bar = false;
         noticed = needs;
@@ -345,7 +353,13 @@
         at("after-stop").hidden = !stopped;
         at("after-no").hidden = Boolean(stopped);
         for (const who of all("[data-who]")) who.textContent = view.who ?? "They";
-        document.querySelector(".late").hidden = !view.late;
+        at("late").hidden = !view.late;
+        at("still").hidden = !view.still;
+        at("end").hidden = Boolean(view.still);
+        at("still").querySelector("p").textContent = view.still === "long" ? "This has been recording for over an hour." : "Nobody has said anything for 10 minutes.";
+        at("not-here").hidden = Boolean(view.source);
+        at("other-app").hidden = view.source !== "app";
+        document.querySelector("[data-press=not-sales]").textContent = view.source ? "Cancel" : "This Isn't A Sales Call";
         if (view.late) at("joined").textContent = view.late.name ?? "Someone";
         document.querySelector("[data-press=again]").hidden = !view.canAskAgain;
         showQuestions(view);

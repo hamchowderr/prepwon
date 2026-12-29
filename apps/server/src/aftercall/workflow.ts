@@ -3,7 +3,7 @@ import type { Mastra } from '@mastra/core';
 import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import { type ControlDb, endedOpen } from '@prepwon/db';
-import { type Line, markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
+import { IN_THE_ROOM, type Line, markSides, numberQuestions, type Report, reportQuestions, whoSpoke } from '@prepwon/domain';
 import { type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -91,10 +91,9 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
     });
   };
 
-  /** The call's lines, with the company's own people marked as the rep. */
-  const sides = async (orgId: string, bookingId: unknown, spoken: Spoken[]) => {
-    const { team, prospect } = await callPeople(deps.control, orgId, typeof bookingId === 'string' ? bookingId : null);
-    return markSides(spoken, team, prospect);
+  const nameOf = async (userId: string | null) => {
+    const name = userId ? (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [userId] })).rows[0]?.name : null;
+    return typeof name === 'string' && name ? name : null;
   };
 
   const load = createStep({
@@ -112,15 +111,17 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       if (!transcript) {
         const recorded = (await callParts(db, callId)).filter((p) => p.transcriptId);
         if (!recorded.length || !deps.recall) throw new Error(`No transcript for call ${callId}`);
+        const { team, prospect } = await callPeople(deps.control, orgId, who.bookingId);
         const spoken: Spoken[] = [];
-        for (const { transcriptId, from } of recorded) {
+        for (const { transcriptId, from, source, userId } of recorded) {
+          const rep = source === 'app' ? await nameOf(userId) : null;
           const url = (await deps.recall.getTranscript(transcriptId!)).data?.download_url;
           if (!url) throw new Error('The transcript has no download link yet');
-          spoken.push(...spokenLines(await deps.recall.downloadTranscript(url)).map((l) => ({ ...l, at: l.at + from })));
+          spoken.push(...spokenLines(await deps.recall.downloadTranscript(url)).map((l) => ({ ...(source ? whoSpoke(l, source, rep, prospect) : l), at: l.at + from })));
         }
         transcript = spoken.map((l) => `${l.speaker}: ${l.text}`).join('\n');
         if (!transcript) throw new Error('The transcript is empty: nobody spoke while the call was recorded.');
-        await set(orgId, callId, { transcript, lines: JSON.stringify(await sides(orgId, row?.booking_id, spoken)) });
+        await set(orgId, callId, { transcript, lines: JSON.stringify(markSides(spoken, team, prospect)) });
       }
       return { ...who, transcript, typed: false };
     },
@@ -142,12 +143,14 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         : undefined;
       const report = parse<Report>(b?.content);
       const payload = parse<{ prospectName?: string }>(b?.payload) ?? {};
+      const lines = inputData.typed ? [] : (parse<Line[]>(row?.lines) ?? []);
       const written = await writeCallNotes(deps.notesWriter, {
         prospect: { name: payload.prospectName ?? null, company: report?.company?.name || null },
         reportProblems: report?.problems?.map((p) => p.problem) ?? [],
         questions: report ? [...reportQuestions(report), ...numberQuestions(report)] : [],
         transcript: inputData.transcript,
-        owner: inputData.typed ? [] : (parse<Line[]>(row?.lines) ?? []).filter((l) => !l.rep).map((l) => l.text),
+        owner: lines.filter((l) => !l.rep).map((l) => l.text),
+        together: lines.some((l) => l.speaker === IN_THE_ROOM),
         typed: inputData.typed,
       });
       await set(orgId, callId, { notes: JSON.stringify(written) });
@@ -215,9 +218,8 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       if (!client || !email) return done('skipped');
       try {
         const name = parse<{ prospectName?: string }>(b?.payload)?.prospectName;
-        const rep = userId ? (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [userId] })).rows[0]?.name : null;
         const contactId = await client.ensureContact(email, name);
-        const noteId = await client.addNote(contactId, { ...callNotesNote(inputData.notes, typeof rep === 'string' && rep ? rep : null), kind: 'meeting' });
+        const noteId = await client.addNote(contactId, { ...callNotesNote(inputData.notes, await nameOf(userId)), kind: 'meeting' });
         if (noteId) await set(orgId, callId, { crm_note: JSON.stringify({ crm: client.name, contactId, noteId } satisfies SavedCrmNote) });
         return done('written');
       } catch (error) {

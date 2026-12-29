@@ -65,6 +65,7 @@ Rules:
 - Use the owner's own words for their goal and problems where you can.
 - Next steps are concrete actions with who does them. Put a time only if it was said.
 - Typed notes are the rep's memory of a call nobody recorded. Tidy them; what they do not say stays unsaid.
+- When the message says one microphone heard everyone, work out from the words who is the rep, who asks and offers, and who is the owner. Leave out what could be either's.
 - A listed question counts as answered only when the owner's own words answer it, whoever raised it. A question that was only asked, or answered in part, is not.
 - decider is someone the owner says must agree or will be asked. Someone who only works there is not one.
 - afterYes is a step such as a contract review, accounting, a purchase order or an approval. Someone who has a say is the decider; what they have to do is a step. It is thrown away when the owner's lines do not hold its quote word for word.
@@ -91,6 +92,8 @@ export interface CallNotesInput {
   transcript: string;
   /** The owner's own lines, which an example must come from. None for typed notes. */
   owner?: string[];
+  /** One microphone heard everyone, so the lines don't say who spoke. */
+  together?: boolean;
   /** The rep typed this from memory: there was no recording. */
   typed?: boolean;
 }
@@ -104,6 +107,7 @@ export function callNotesPrompt(input: CallNotesInput): string {
   const parts = [`Owner: ${safe(input.prospect.name ?? 'unknown')}${input.prospect.company ? ` of ${safe(input.prospect.company)}` : ''}`];
   if (input.reportProblems.length) parts.push(`<report>\nLikely problems the pre-call report listed:\n${input.reportProblems.map((p) => `- ${safe(p)}`).join('\n')}\n</report>`);
   if (input.questions?.length) parts.push(`<questions>\n${input.questions.map((q, i) => `${i + 1}. ${safe(q)}`).join('\n')}\n</questions>`);
+  if (input.together) parts.push('One microphone heard everyone, so the lines do not say who spoke.');
   const t = input.transcript.length > MAX_TRANSCRIPT_CHARS ? input.transcript.slice(-MAX_TRANSCRIPT_CHARS) : input.transcript;
   const tag = input.typed ? 'typed-notes' : 'transcript';
   parts.push(`<${tag}>\n${safe(t)}\n</${tag}>`);

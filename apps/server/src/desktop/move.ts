@@ -115,7 +115,7 @@ export async function moveRecording(deps: MoveDeps, orgId: string, by: { userId:
     const untouched = page?.status === 'draft' && page.updated_at === source?.follow_up_at;
     const live = parse<CallState>((await one('SELECT state FROM live_calls WHERE id = ?', fromCall))?.state);
     const report = parse<Report>((await one('SELECT content FROM reports WHERE booking_id = ?', to))?.content);
-    const alone = (await Promise.all(moving.map((r) => r.recordingId ? nobodyElseJoined(deps, orgId, to, r.recordingId) : true))).every(Boolean);
+    const alone = (await Promise.all(moving.map((r) => r.source ? false : r.recordingId ? nobodyElseJoined(deps, orgId, to, r.recordingId) : true))).every(Boolean);
     const recordingId = moving.find((r) => r.recordingId)?.recordingId ?? null;
     const at = now().toISOString();
 

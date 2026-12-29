@@ -75,7 +75,8 @@ export function desktopEvents(deps: AfterCallEventDeps) {
       args: [callId, r.bookingId ? 'booking' : 'calendar', r.bookingId, r.userId, r.recordingId, at, at],
     });
     if (r.bookingId) {
-      const alone = await nobodyElseJoined(deps, orgId, r.bookingId, r.recordingId!);
+      // The rep asked the other side before they started one themselves, so they were there.
+      const alone = !r.source && await nobodyElseJoined(deps, orgId, r.bookingId, r.recordingId!);
       // The prospect came if they are in any of the call's recordings.
       await db.execute({ sql: `UPDATE call_notes SET missed = ${alone ? 'coalesce(missed, 1)' : '0'} WHERE id = ?`, args: [callId] });
     }

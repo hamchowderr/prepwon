@@ -112,4 +112,16 @@ describe('recording a meeting', () => {
     for (const sent of ['sent', 'cancelled', 'timeout'] as const) fake.note('a', sent);
     expect(heard).toEqual(['joined a 1 Dana Ortiz', 'joined a 2 null', 'joined a 3 null', 'no note a']);
   });
+
+  it('records the sound of the computer itself, with no meeting', async () => {
+    const { fake, heard, recall, record } = await setup();
+    const id = await recall.prepare();
+    expect(await record(id)).toBe('recording');
+    expect(await recall.prepare()).not.toBe(id);
+    const stopping = recall.stop(id);
+    await vi.advanceTimersByTimeAsync(WAIT);
+    await stopping;
+    expect(fake.started).toEqual([`${id} token`]);
+    expect(heard).toEqual([`ended ${id}`]);
+  });
 });
