@@ -211,7 +211,8 @@ describe('migrate', () => {
     const read = async () => Promise.all(['calls', 'call_notes', 'bot_sessions'].map(async (t) => (await client.execute(`SELECT * FROM ${t}`)).rows.map((r) => ({ ...r }))));
     const before = await read();
     await migrate(client, ORG_MIGRATIONS);
-    expect(await read()).toEqual(before);
+    // Columns added since are extra; every one there before keeps its value.
+    expect(await read()).toMatchObject(before);
     expect((await client.execute('SELECT * FROM desktop_recordings')).rows).toEqual([]);
   });
 
