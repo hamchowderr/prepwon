@@ -639,4 +639,19 @@ export const ORG_MIGRATIONS: readonly string[] = [
   )`,
   // What the prospect wrote on the booking form, as JSON (FormAnswer[]). NULL: the invite has none.
   'ALTER TABLE bookings ADD COLUMN form_answers TEXT CHECK (form_answers IS NULL OR json_valid(form_answers))',
+  // A call recorded on a rep's own computer. A call can have several: recording may stop and start again.
+  // `booking_id` is null until the call is known; `upload_id` is Recall's, null until it gives one.
+  // `status` is checked by the app: RecordingStatus in the server's desktop/recordings.ts.
+  `CREATE TABLE desktop_recordings (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT REFERENCES bookings(id),
+    user_id TEXT NOT NULL,
+    upload_id TEXT UNIQUE,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    ended_at TEXT,
+    minutes REAL
+  )`,
+  'CREATE INDEX desktop_recordings_booking ON desktop_recordings (booking_id)',
 ];
