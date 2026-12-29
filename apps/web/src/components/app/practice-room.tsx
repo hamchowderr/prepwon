@@ -10,9 +10,11 @@ import { AgentDisconnectButton } from "@/components/agents-ui/agent-disconnect-b
 import { AgentSessionProvider } from "@/components/agents-ui/agent-session-provider";
 import { AgentTrackControl } from "@/components/agents-ui/agent-track-control";
 import { StartAudioButton } from "@/components/agents-ui/start-audio-button";
+import { FitList } from "@/components/app/fit-list";
 import { Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { clock, practiceNotice } from "@/lib/practice";
 import { startNow } from "@/lib/practice-start";
+import { cn } from "@/lib/utils";
 import { useVoiceCall, type VoiceRoom } from "@/lib/voice-call";
 
 /** `owner` comes with a call that has no booking: they are made up when it starts. */
@@ -72,17 +74,17 @@ export function PracticeRoom({
   });
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh flex-col fit:h-svh">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-pw-line bg-pw-surface px-5 py-3 text-pw-ink">
         <Link href={back.href} className="text-sm text-pw-ink2 underline">
           ← {back.label}
         </Link>
         <span className="font-bold">Practice Call</span>
       </header>
-      <main id="main" className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <Panel className="flex min-w-0 flex-col items-center gap-4 px-5 py-6 text-center text-pw-ink lg:min-h-[32rem] lg:justify-center">
+      <main id="main" className="grid flex-1 content-start gap-5 p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] fit:min-h-0 fit:content-stretch fit:grid-rows-[minmax(0,1fr)] fit-short:gap-4 fit-short:p-4">
+        <Panel className="flex min-w-0 flex-col items-center gap-4 px-5 py-6 text-center text-pw-ink lg:min-h-[32rem] lg:justify-center fit:min-h-0 fit-short:gap-2.5 fit-short:py-4">
           <div className="flex max-w-full flex-col gap-1">
-            <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium break-words">{owner}</h1>
+            <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium break-words fit-short:text-2xl">{owner}</h1>
             {business && <p className="m-0 break-words text-pw-ink2">{business}</p>}
           </div>
           {phase.at === "call" ? (
@@ -130,10 +132,10 @@ export function PracticeRoom({
           )}
         </Panel>
 
-        <Panel className="min-w-0 self-start">
+        <Panel aria-label={questions.title} className="flex min-w-0 flex-col self-start fit:min-h-0 fit:self-stretch">
           <PanelHead title={questions.title} />
-          <Questions title={questions.problemsTitle} items={questions.problems} />
-          <Questions title="Numbers To Ask" items={questions.numbers} />
+          <Questions title={questions.problemsTitle} items={questions.problems} max={4} className="flex-none" />
+          <Questions title="Numbers To Ask" items={questions.numbers} className="min-h-0" />
           {questions.problems.length + questions.numbers.length === 0 && (
             <p className="m-0 px-4 pb-4 text-sm sm:px-5 text-pw-ink2">The report has no questions. Ask about their enquiries, and what happens to each one.</p>
           )}
@@ -143,25 +145,35 @@ export function PracticeRoom({
   );
 }
 
-function Questions({ title, items }: { title: string; items: string[] }) {
+/** Questions to have in view on the call. Those the window has no room for are a press away. */
+function Questions({ title, items, max = Infinity, className }: { title: string; items: string[]; max?: number; className?: string }) {
   if (items.length === 0) return null;
   return (
-    <div className="px-4 pb-4 sm:px-5">
-      <h3 className="m-0 text-xs font-bold text-pw-ink3">{title}</h3>
-      <ul className="m-0 list-none p-0">
+    // Room to spare goes to the lists by how many questions they hold, so every question is as far from the next.
+    <div className={cn("flex flex-col", className)} style={{ flexGrow: Math.min(items.length, max) }}>
+      <FitList
+        heading={<h3 className="m-0 text-xs font-bold text-pw-ink3">{title}</h3>}
+        title={title}
+        more={`All ${items.length} Questions`}
+        max={max}
+        role="list"
+        aria-label={title}
+        className="grow px-4 pb-3 sm:px-5"
+        listClassName="flex flex-col fit:grow"
+      >
         {items.map((q) => (
-          <li key={q} className="border-t border-pw-line py-2.5 text-[0.9375rem] break-words text-pw-ink first:border-t-0">
+          <p key={q} role="listitem" className="m-0 flex flex-none items-center border-t border-pw-line py-2.5 text-[0.9375rem] break-words text-pw-ink first:border-t-0 fit:grow fit:text-lg fit-short:py-2 fit-short:text-[0.9375rem]">
             {q}
-          </li>
+          </p>
         ))}
-      </ul>
+      </FitList>
     </div>
   );
 }
 
 function Face({ initial }: { initial: string }) {
   return (
-    <span className="flex size-24 items-center justify-center rounded-full bg-pw-accent font-serif text-4xl text-pw-on-accent" aria-hidden="true">
+    <span className="flex size-24 items-center justify-center rounded-full bg-pw-accent font-serif text-4xl text-pw-on-accent fit:size-44 fit:text-7xl fit-short:size-28 fit-short:text-4xl" aria-hidden="true">
       {initial}
     </span>
   );
@@ -219,19 +231,21 @@ function ActiveCall({
         <AgentAudioVisualizerAura
           size="lg"
           // Aura's noise tints its whole square a little; the mask keeps that edge from showing on a light panel.
-          className="[mask-image:radial-gradient(closest-side,black_85%,transparent)]"
+          className="[mask-image:radial-gradient(closest-side,black_85%,transparent)] fit-short:h-28"
           state={call.owner.state}
           audioTrack={call.owner.track}
           themeMode={document.documentElement.dataset.pwMode === "light" ? "light" : "dark"}
         />
         <span className="absolute font-serif text-4xl">{initial}</span>
       </div>
-      <p role="status" className="m-0 font-bold">
-        {!live ? "Ringing…" : asking ? "Allow Your Microphone To Talk" : mic.on || mic.pending ? "On The Call" : "You Are Muted"}
-      </p>
-      <p role="timer" className="m-0 font-mono text-2xl tabular-nums">
-        {clock(seconds)}
-      </p>
+      <div className="flex flex-col items-center gap-4 fit-short:flex-row">
+        <p role="status" className="m-0 font-bold">
+          {!live ? "Ringing…" : asking ? "Allow Your Microphone To Talk" : mic.on || mic.pending ? "On The Call" : "You Are Muted"}
+        </p>
+        <p role="timer" className="m-0 font-mono text-2xl tabular-nums">
+          {clock(seconds)}
+        </p>
+      </div>
       {mic.problem && (
         <div role="alert" className="flex max-w-md flex-col items-center gap-2 rounded-pw-10 bg-pw-warn-bg px-4 py-3 text-sm text-pw-warn">
           <p className="m-0">{mic.problem}</p>
@@ -264,7 +278,7 @@ function ActiveCall({
         {/* Shown only when the browser holds back sound until a click. */}
         <StartAudioButton label="Turn On Sound" variant="outline" />
       </div>
-      <div className="flex h-64 w-full min-w-0 flex-col border-t border-pw-line pt-4 text-left text-[0.9375rem]">
+      <div className="flex h-64 w-full min-w-0 flex-col border-t border-pw-line pt-4 text-left text-[0.9375rem] fit:h-auto fit:min-h-0 fit:flex-1 fit-short:pt-3">
         {call.messages.length ? (
           <AgentChatTranscript messages={call.messages} />
         ) : (
