@@ -14,7 +14,7 @@ import { unpaidDeals } from '@prepwon/server/src/notices/unpaid.ts';
 import { findInPractice } from '@prepwon/server/src/practice/review.ts';
 
 import { practiceLines, type PreviewApi } from './api.ts';
-import { type Business, BUSINESSES, emailOf, siteOf } from './businesses.ts';
+import { type Business, BUSINESSES, emailOf, formOf, siteOf } from './businesses.ts';
 import type { ExampleAccounts } from './composio.ts';
 import { callScript } from './script.ts';
 import { callReader, laterEmailWriter } from './writers.ts';
@@ -174,8 +174,8 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
     const id = randomUUID();
     const meetingUrl = `https://meet.google.com/${b.id.replaceAll('-', '').slice(0, 10)}`;
     await run(
-      'INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, bookedAt, JSON.stringify({ prospectName: b.person, prospectEmail: emailOf(b), website: siteOf(b), meetingUrl, startAt: startsAt }), emailOf(b), siteOf(b), meetingUrl, startsAt, `example:${id}`],
+      'INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at, booking_key, form_answers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, bookedAt, JSON.stringify({ prospectName: b.person, prospectEmail: emailOf(b), website: siteOf(b), meetingUrl, startAt: startsAt }), emailOf(b), siteOf(b), meetingUrl, startsAt, `example:${id}`, JSON.stringify(formOf(b))],
     );
     await api.pastBooking(orgId, id, siteOf(b));
     return id;

@@ -1,5 +1,5 @@
-import { amountsText, basisText, CONFIRM_KEYS, type Confirmed, type Estimate, type Example, fmt, type LastCall, type Lever, likelyIn, rangeText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow, worthText } from "@prepwon/domain";
-import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Phone, Search, Sparkles, Star, Trophy, Wrench } from "lucide-react";
+import { amountsText, basisText, CONFIRM_KEYS, type Confirmed, type Estimate, type Example, fmt, type FormAnswer, type LastCall, type Lever, likelyIn, rangeText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow, worthText } from "@prepwon/domain";
+import { Building2, ChevronRight, ClipboardList, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Phone, Search, Sparkles, Star, Trophy, Wrench } from "lucide-react";
 import Link from "next/link";
 import { BetterVersion } from "@/components/better-version";
 import { CategoryTag } from "@/components/app/category-tag";
@@ -127,7 +127,7 @@ function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; ba
 }
 
 /** Tiles in one even row, or in even rows on a narrower screen. */
-const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5", "sm:grid-cols-2 lg:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-4"];
+const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5", "sm:grid-cols-2 lg:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-4", "sm:grid-cols-3"];
 
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
@@ -147,6 +147,7 @@ export function ReportView({
   example = null,
   last,
   confirmed,
+  wrote = [],
 }: {
   call: BookedCall;
   practice?: boolean;
@@ -162,6 +163,8 @@ export function ReportView({
   confirmed?: Confirmed;
   /** One finished job in their industry to mention, with whose work it was. */
   example?: Example | null;
+  /** What the prospect wrote on the booking form. */
+  wrote?: FormAnswer[];
 }) {
   const report = call.report?.content ?? null;
   const platform = platformName(call.meetingUrl);
@@ -175,10 +178,24 @@ export function ReportView({
       <ConfirmPlan bookingId={call.bookingId} confirmed={confirmed} />
     </PartTile>
   );
-  const body = report ? <ReportBody report={report} confirm={confirm} missed={ahead} last={last ?? null} example={example} /> : (
+  const written = wrote.length > 0 && (
+    <PartTile key="wrote" icon={ClipboardList} badge="bg-lime-500/15 text-lime-800 dark:text-lime-300" title="What They Wrote" line={wrote[0]!.answer}>
+      <p className="m-0 text-sm text-pw-ink2">Their own words, from the booking form.</p>
+      <dl aria-label="What They Wrote" className="m-0 flex flex-col gap-4">
+        {wrote.map((a, i) => (
+          <div key={i} className="flex flex-col gap-1 border-t border-pw-line pt-4 first:border-t-0 first:pt-0">
+            <dt className="text-sm font-bold break-words text-pw-ink">{a.question}</dt>
+            <dd className="m-0 text-[0.9375rem] break-words whitespace-pre-line text-pw-ink2">{a.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </PartTile>
+  );
+  const early = [written, confirm].filter(Boolean);
+  const body = report ? <ReportBody report={report} written={written} confirm={confirm} missed={ahead} last={last ?? null} example={example} /> : (
     <>
       <NoReport call={call} />
-      {confirm && <div className={cn("grid", TILE_COLUMNS[0])}>{confirm}</div>}
+      {early.length > 0 && <div className={cn("grid gap-3", TILE_COLUMNS[early.length - 1])}>{early}</div>}
     </>
   );
 
@@ -276,7 +293,7 @@ export function ReportView({
  * What a rep needs on the call fits one screen: where to start, what to ask, which numbers to get. Why to ask something and
  * where it was read open on a tap; who they are, how they talk and what came before open beside the page.
  */
-function ReportBody({ report, confirm, missed, last, example }: { report: Report; confirm: React.ReactNode; missed: PracticeMisses | null; last: LastCall | null; example: Example | null }) {
+function ReportBody({ report, written, confirm, missed, last, example }: { report: Report; written: React.ReactNode; confirm: React.ReactNode; missed: PracticeMisses | null; last: LastCall | null; example: Example | null }) {
   const points = talkingPoints(report);
   const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
   // Who buys is asked stage by stage, so a missed conversion is the last of them.
@@ -286,6 +303,7 @@ function ReportBody({ report, confirm, missed, last, example }: { report: Report
   const likely = likelyIn(report);
   const toGet = missed ? missedRows(missed) : [];
   const tiles = [
+    written,
     confirm,
     last && (
       <PartTile key="last" icon={History} badge="bg-amber-500/15 text-amber-800 dark:text-amber-300" title="Last Call" line={last.goal ?? last.agreed[0] ?? "What was settled"}>

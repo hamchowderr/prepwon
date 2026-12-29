@@ -655,6 +655,29 @@ describe('bookings from the calendar alone', () => {
     expect(await t.bookings()).toEqual([expect.objectContaining({ name: 'Dana Ortiz', website: 'https://www.ridgeroofing.test' })]);
   });
 
+  it('keeps what the prospect wrote on the form, and follows a change to it', async () => {
+    const t = await calendarOnly();
+    const wrote = async () => (await t.db.execute('SELECT form_answers FROM bookings ORDER BY starts_at')).rows.map((r) => JSON.parse(String(r.form_answers)) as unknown);
+    const saying = (text: string, over: Partial<RecallCalendarEvent> = {}) => booked(over, 'dana@roofing.test', { description: invite(text, 'dana@roofing.test'), location: 'https://meet.google.com/abc-defg-hij' });
+    await t.sync(saying('What do you need help with?: \nWe miss calls.'));
+    expect(await wrote()).toEqual([[{ question: 'What do you need help with?', answer: 'We miss calls.' }]]);
+
+    await t.sync(saying('What do you need help with?: \nQuotes take a week.'));
+    expect(await wrote()).toEqual([[{ question: 'What do you need help with?', answer: 'Quotes take a week.' }]]);
+    // Another rep's copy of the call, or a hand-made one, never replaces them.
+    await t.db.execute("UPDATE bookings SET booking_key = 'calendar:theirs'");
+    await t.sync(saying(''));
+    await t.sync(saying('Your role: \nOwner'));
+    expect(await wrote()).toEqual([[{ question: 'What do you need help with?', answer: 'Quotes take a week.' }]]);
+    await t.db.execute("UPDATE bookings SET booking_key = 'calendar:ev1'");
+    await t.sync(saying(''));
+    expect(await wrote()).toEqual([null]);
+    // A call booked before answers were kept gets them on the next sync, a phone call too.
+    await t.sync(saying('Your role: \nOwner', PHONE));
+    expect(await wrote()).toEqual([[{ question: 'Your role', answer: 'Owner' }]]);
+    expect(t.created).toHaveLength(1);
+  });
+
   it('books a Gmail guest with no website in the invite, and never takes our own or a tool\'s link for one', async () => {
     const t = await calendarOnly();
     await t.sync(booked({}, 'dana.roofs@gmail.com', { description: invite('Change it: https://book.acme-automation.test/?meeting=1\nhttps://calendly.com/reschedulings/1') }));

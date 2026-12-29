@@ -14,7 +14,7 @@ import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
 import { CallWordsForm } from "@/components/app/call-words-form";
 import { callNotesFor, stepsAfterYes } from "@/lib/server/call-notes";
-import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
+import { bookedCall, formAnswers, needsWebsite, noRecordingComing } from "@/lib/server/calls";
 import { dealFor, laterEmailFor } from "@/lib/server/deals";
 import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
@@ -120,7 +120,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} last={last} confirmed={confirmed} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} example={example} afterCall={afterCall} />
+      <ReportView call={shown} last={last} confirmed={confirmed} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} example={example} wrote={await formAnswers(db, bookingId)} afterCall={afterCall} />
     </div>
   );
 }

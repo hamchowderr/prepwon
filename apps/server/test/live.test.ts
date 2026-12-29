@@ -201,11 +201,13 @@ describe('live call replay', () => {
     const db = await t.server.control.openOrgDb(t.org.id);
     await db.execute("INSERT INTO team_answers (kind, answer, saved_by, saved_at) VALUES ('think', 'What part is still open for you?', 'u1', 'x')");
     expect((await t.view(t.rep)).body.pushback).toMatchObject({ ask: 'What part is still open for you?', team: true });
+    // What they wrote on the booking form is on the rep's report alone.
+    await db.execute({ sql: "UPDATE bookings SET form_answers = ? WHERE id = 'bk1'", args: [JSON.stringify([{ question: 'What do you need help with?', answer: 'Our crews sit idle' }])] });
     // The model also reported a price pushback in words that are not in the call.
     expect((await t.live().state(t.org.id, 'call1', await t.ref())).pushbacks).toHaveLength(1);
     const { status, body } = await t.screen();
     expect(status).toBe(200);
-    expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
+    expect(JSON.stringify(body)).not.toMatch(/push|think about|need help with|sit idle/i);
   });
 
   it("opens with the team's three lines until the call moves on, and an edit counts from the next call", async () => {

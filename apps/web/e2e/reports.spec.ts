@@ -517,3 +517,59 @@ test("the rep notes a confirmation call on the report, and its questions leave t
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-plan-360.png` });
   expect(errors).toEqual([]);
 });
+
+/** What bk1's prospect wrote on the booking form, and whether its report is written yet. */
+async function wroteOnForm(company: string, answers: { question: string; answer: string }[], report = true) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    await db.execute({ sql: "UPDATE bookings SET form_answers = ? WHERE id = 'bk1'", args: [JSON.stringify(answers)] });
+    if (!report) await db.execute("DELETE FROM reports WHERE booking_id = 'bk1'");
+  } finally {
+    control.close();
+  }
+}
+
+test("the report shows what the prospect wrote on the booking form, word for word", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
+  const company = `Form Agency ${Date.now()}`;
+  await signUp(page, `form-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  await expect(page.getByRole("button", { name: /^Confirmation Call/ })).toBeVisible();
+  await expect(page.getByText("What They Wrote")).toHaveCount(0);
+
+  const answers = [
+    { question: "What do you need help with?", answer: "We miss calls when we are on a roof.\n\nQuotes take about a week, <b>sometimes</b> two." },
+    { question: "Where can we read about you?", answer: `https://ridgeroofing.example/${"about-our-crew-".repeat(12)}` },
+  ];
+  await wroteOnForm(company, answers);
+  const tile = page.getByRole("button", { name: /^What They Wrote/ });
+  const panel = page.getByRole("dialog", { name: "What They Wrote" });
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
+    await page.goto(`${base()}/app/report/bk1`);
+    await expect(tile).toContainText("We miss calls when we are on a roof.");
+    const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(await sideways(), `report at ${width}px`).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/wrote-report-${width}.png` });
+    await tile.click();
+    await expect(panel.getByRole("term")).toHaveText(answers.map((a) => a.question));
+    expect(await panel.getByRole("definition").allInnerTexts()).toEqual(answers.map((a) => a.answer));
+    expect(await sideways(), `answers at ${width}px`).toBeLessThanOrEqual(0);
+    // A long link breaks inside the panel instead of being cut.
+    expect(await panel.getByRole("definition").last().evaluate((el) => el.scrollWidth - el.clientWidth), `long answer at ${width}px`).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/wrote-panel-${width}.png`, animations: "disabled" });
+  }
+
+  // They are there before the report is.
+  await wroteOnForm(company, answers, false);
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("tab", { name: "Report", exact: true }).click();
+  await tile.click();
+  await expect(panel.getByRole("definition").first()).toContainText("We miss calls");
+  expect(errors).toEqual([]);
+});
