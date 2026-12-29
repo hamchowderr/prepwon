@@ -1,11 +1,12 @@
 import { cpSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 3950;
 
 // Next's standalone server serves the browser files only from beside itself.
 if (!process.env.TEST_WORKER_INDEX) {
-  const web = new URL('../web/', import.meta.url).pathname;
+  const web = fileURLToPath(new URL('../web/', import.meta.url));
   cpSync(`${web}.next/static`, `${web}.next/standalone/apps/web/.next/static`, { recursive: true });
   cpSync(`${web}public`, `${web}.next/standalone/apps/web/public`, { recursive: true });
 }

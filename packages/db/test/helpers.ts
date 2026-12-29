@@ -1,12 +1,8 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach } from 'vitest';
-
-/** A temporary folder, removed after the test. */
+/** A temporary folder, removed at the end of the run (packages/db/test/global-setup.ts). */
 export function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'prepwon-db-'));
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  return mkdtempSync(join(tmpdir(), 'prepwon-db-'));
 }

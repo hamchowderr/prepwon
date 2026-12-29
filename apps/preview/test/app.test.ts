@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +37,6 @@ beforeAll(async () => {
 afterAll(() => {
   web.close();
   control.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 describe('the proxy', () => {

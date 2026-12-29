@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -60,7 +60,7 @@ describe('closed beta sign-in', () => {
         sent.push({ email, code });
       },
     );
-    return { ...server, sent, done: async () => (server.control.close(), rm(dir, { recursive: true, force: true })) };
+    return { ...server, sent, done: () => server.control.close() };
   }
 
   it('sends no code to a stranger, and one to an admin or an approved email', async () => {
@@ -149,9 +149,7 @@ describe('openMastraStore', () => {
       await storage.init();
       expect((await stat(file)).isFile()).toBe(true);
     } finally {
-      // Windows cannot delete an open database file, and keeps a memory-mapped one busy briefly after close.
       await storage?.close();
-      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 });
