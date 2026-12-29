@@ -11,10 +11,12 @@ import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
 import type { ConfirmedLine } from './confirm-call.ts'
+import { payoff } from './payoff.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
-import { heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
+import { halfTime, heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
 import { type OpeningLine, openingNow } from './opening.ts'
+import { heardPriceCheck, type HeardPriceCheck, type PriceCheck, priceCheck } from './price-check.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
@@ -34,7 +36,7 @@ export type Talk = Record<string, { name: string; seconds: number; since: number
 
 export type SpeechEvent = { participantId: number; name: string; on: boolean; at: number }
 
-export type CallState = {
+export type CallState = PriceCheck & {
   /** The rep's name in the meeting, to tell their lines apart; null when not known (the host is the rep). */
   repName: string | null
   prospect: string | null
@@ -91,7 +93,7 @@ export const HEARD_KEYS = [...NUMBER_KEYS, ...CAPACITY_KEYS, ...FUNNEL_KEYS, ...
 export type HeardKey = (typeof HEARD_KEYS)[number]
 
 /** What one pass of the model found in the newest lines. */
-export type Extraction = {
+export type Extraction = HeardPriceCheck & {
   /** `per` is the period a lead count or the tools' cost was said for; code turns it into the others. */
   numbers: { lever: HeardKey; value: number; per?: SaidPeriod | null; quote: string }[]
   checks: { check: SystemCheck; yes: boolean; quote: string }[]
@@ -99,6 +101,8 @@ export type Extraction = {
   gap: { lever: Lever; evidence: string } | null
   moneyQuestion: string | null
   pushbacks: HeardPushback[]
+  /** The owner's words when they answered a question back without saying what holds them back. */
+  vague?: string | null
   /** Likely pushbacks the owner just answered about before raising them, with their words. */
   settled?: HeardPushback[]
   decider?: HeardDecider | null
@@ -137,6 +141,10 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     problem: null,
     example: null,
     nextStep: null,
+    fix: null,
+    price: null,
+    rating: null,
+    missing: null,
     talk: {},
     talkAt: 0,
     showMath: false,
@@ -256,12 +264,13 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     step: Math.max(s.step, Math.min(CALL_STEPS.length - 1, Math.max(0, Math.round(x.step)))),
     askNext: x.askNext,
     moneyQuestion: x.moneyQuestion ? { text: x.moneyQuestion, at } : s.moneyQuestion,
-    pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to)),
+    pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to), x.vague),
     settled: [...new Set([...(s.settled ?? []), ...(x.settled ?? []).filter((p) => wasSaid(p.quote, theirs)).map((p) => p.kind)])],
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
+    ...heardPriceCheck(s, x, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,
   }
@@ -305,10 +314,14 @@ export function talkShare(talk: Talk, repName: string | null, now: number) {
 }
 
 /** The fixed question to ask now in place of the model's, or null. `left`: minutes of the booked time, null when not known. */
-export function askNow(s: CallState, left: number | null = null): { name: string; ask: string; why: string } | null {
+export function askNow(s: CallState, left: number | null = null, booked: number | null = null): { name: string; ask: string; why: string } | null {
   if (!s.nextStep && left !== null && left <= NEARLY_OVER_MINUTES) return SET_A_DAY
+  const late = halfTime({ gap: s.gap !== null, picked: !!s.fix || s.step >= CALL_STEPS.indexOf('Next Step'), left, booked })
+  if (late && s.transcript.length) return late
   // An example belongs to finding the gap; once the fix is being picked the call has moved on.
   if (s.step < CALL_STEPS.indexOf('Pick The Fix') && s.problem && !s.example) return REAL_EXAMPLE
+  const check = priceCheck(s)
+  if (check) return check
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider') || s.confirmed?.some((c) => c.key === 'decider')
   if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
   // A likely pushback is settled between finding the gap and naming a price: after that, it is answered when it comes.
@@ -346,9 +359,10 @@ function pastCustomersOf(used: Partial<Values>, said: Partial<Values>, years: nu
  * question, talk time, and the org's offers ranked on the numbers. Until all five
  * numbers are said, money figures rest on `estimates` (the playbook's usual
  * numbers). While a number is neither said nor published there are none.
- * `years` is how long the business has run, from its report.
+ * `years` is how long the business has run, from its report. `left` and
+ * `booked` are the minutes left and the minutes booked, null when not known.
  */
-export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, years: number | null = null, left: number | null = null, answers: TeamAnswers = {}) {
+export function repView(s: CallState, offers: Offer[], estimates: UsualValues | null, years: number | null = null, left: number | null = null, answers: TeamAnswers = {}, booked: number | null = null) {
   const said = saidValues(s)
   const used: Partial<Values> = { ...(estimates && publishedValues(estimates)), ...said }
   const input = hasFive(used) && { offers, said, estimates: used, leak: s.gap?.lever ?? null, signals: saidStages(s.funnel ?? {}) }
@@ -366,10 +380,11 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     talkTime: talkShare(s.talk, s.repName, s.talkAt),
     /** What they just pushed back with, and what to say back: the org's own answer, or the fixed question. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0, answers),
-    askNow: askNow(s, left),
+    askNow: askNow(s, left, booked),
     /** What to say first, until the call moves on. */
     opening: openingNow(s),
-    offers: ranked.map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
+    /** Each fix with what it is worth and, once they said enough, the customers that cover its price beside the enquiries they lose. */
+    offers: ranked.map(({ offer, ...r }) => ({ ...r, payoff: r.fromWork ? null : payoff(offer, said, s.funnel ?? {}), offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
     base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],

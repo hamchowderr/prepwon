@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import { openingStore } from '../company/opening.ts';
@@ -26,6 +26,8 @@ export interface LiveContext {
   answers: TeamAnswers;
   /** Minutes left of the booked time now; null when the calendar gave no end. */
   left: () => number | null;
+  /** Minutes the meeting was booked for; null when the calendar gave no start or end. */
+  booked: number | null;
   /** Years in business, from the booking's report. */
   years: number | null;
 }
@@ -90,11 +92,11 @@ export function liveCalls(deps: LiveDeps) {
     return (r?.booking_id as string | null | undefined) ?? null;
   }
 
-  /** When the meeting is booked to end, from the calendar event the call or its booking came from. */
-  async function endOf(orgId: string, callId: string, ref: LiveCallRef): Promise<string | null> {
+  /** When the meeting is booked to start and end, from the calendar event the call or its booking came from. */
+  async function timesOf(orgId: string, callId: string, ref: LiveCallRef): Promise<{ startsAt: string | null; endsAt: string | null }> {
     const db = await deps.control.openOrgDb(orgId);
-    const r = (await db.execute({ sql: 'SELECT ends_at FROM calendar_bots WHERE (id = ? OR booking_id = ?) AND ends_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1', args: [callId, ref.bookingId] })).rows[0];
-    return (r?.ends_at as string | undefined) ?? null;
+    const r = (await db.execute({ sql: 'SELECT starts_at, ends_at FROM calendar_bots WHERE (id = ? OR booking_id = ?) AND ends_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1', args: [callId, ref.bookingId] })).rows[0];
+    return { startsAt: (r?.starts_at as string | undefined) ?? null, endsAt: (r?.ends_at as string | undefined) ?? null };
   }
 
   /** A new call's state: the rep's name from their account, the prospect's from the booking, and their industry's unit from the report. */
@@ -251,10 +253,11 @@ export function liveCalls(deps: LiveDeps) {
 
     /** The org's priced services as offers, its own answers to pushbacks, and the playbook's numbers for a booking's researched industry. */
     async context(orgId: string, callId: string, ref: LiveCallRef): Promise<LiveContext> {
-      const endsAt = await endOf(orgId, callId, ref);
+      const { startsAt, endsAt } = await timesOf(orgId, callId, ref);
+      const booked = minutesBooked(startsAt, endsAt);
       const left = () => minutesLeft(endsAt, now());
       const answers = await answerStore(await deps.control.openOrgDb(orgId)).answers();
-      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null, answers, left };
+      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null, answers, left, booked };
       let industry: string | null = null;
       let variant: string | null = null;
       let years: number | null = null;
@@ -270,7 +273,7 @@ export function liveCalls(deps: LiveDeps) {
         sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values, said) => fixGain(v, sv, { said, numbers, years, lift: playbook?.lifts?.[sv.lever] }) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, answers, left };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, answers, left, booked };
     },
   };
 }

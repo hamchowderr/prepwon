@@ -1,5 +1,5 @@
-import type { ControlDb } from "@prepwon/db";
-import type { CallReview, Line } from "@prepwon/domain";
+import { type ControlDb, liveCallOf } from "@prepwon/db";
+import type { CallReview, Line, PriceCheck } from "@prepwon/domain";
 import { forward } from "./api";
 import { STUCK_MS } from "./practice";
 
@@ -28,6 +28,8 @@ export interface CallNotes {
     /** One real time a problem happened, in the owner's words. */
     example?: string | null;
   } | null;
+  /** How the plan sounded before the price, as the live call heard it. Null when it was not asked. */
+  plan: Pick<PriceCheck, "rating" | "missing"> | null;
   followUp: "drafted" | "kept" | "skipped" | "failed" | null;
   crm: "written" | "skipped" | "failed" | null;
   /** The bot recorded it, and nobody deleted that. */
@@ -61,11 +63,13 @@ function reviewOf(r: Record<string, unknown>, now: number): CallNotes["review"] 
 export async function callNotesFor(db: Client, bookingId: string, now = Date.now()): Promise<CallNotes | null> {
   const r = (await db.execute({ sql: "SELECT * FROM call_notes WHERE booking_id = ? ORDER BY updated_at DESC LIMIT 1", args: [bookingId] })).rows[0];
   if (!r) return null;
+  const live = await liveCallOf(db, bookingId);
   return {
     status: r.status as CallNotesStatus,
     error: str(r.error),
     typed: str(r.typed),
     notes: parse<CallNotes["notes"]>(r.notes),
+    plan: live?.rating || live?.missing ? { rating: live.rating, missing: live.missing } : null,
     followUp: str(r.follow_up) as CallNotes["followUp"],
     crm: str(r.crm) as CallNotes["crm"],
     recorded: r.recording_id !== null && r.recording_deleted_at === null,

@@ -338,7 +338,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await page.getByRole("button", { name: /^Likely Pushback/ }).click();
   const likely = page.getByRole("dialog", { name: "Likely Pushback" }).getByRole("listitem");
   await expect(likely).toHaveCount(3);
-  await expect(likely.nth(0)).toHaveText("Has A Cheaper WayThey already use Jobber and Mailchimp, and may expect a tool they have to do it.Ask early: “What have you already tried for this, and who set it up?”");
+  await expect(likely.nth(0)).toHaveText("Says Their CRM Does ItThey already use Jobber and Mailchimp, and may say a tool they have does it.Ask early: “Which software do you use for enquiries today, and what does it do on its own?”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/likely-report.png`, animations: "disabled" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
