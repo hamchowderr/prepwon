@@ -12,7 +12,7 @@ import { Peek } from "@/components/app/peek";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { CARD_PROBLEMS, type CallFacts, type CallPeek, startsIn } from "@/lib/call-card";
 import type { CardShape } from "@/lib/call-fit";
-import type { CallOwner, CallRowData, RowBot } from "@/lib/call-name";
+import type { CallOwner, CallRowData, RecordBy, RowBot } from "@/lib/call-name";
 import { LEVER_NAMES } from "@/lib/levers";
 import { STAGE_TONES } from "@/lib/stage";
 import { cn } from "@/lib/utils";
@@ -166,6 +166,12 @@ export const shapeOf = (call: CallRow, dense: boolean): CardShape => ({
   bot: !!call.bot,
 });
 
+/** How the call is set to be recorded, or null when its bot is missing, so picking the bot tries again. */
+function recordedBy(bot: RowBot | null): RecordBy | null {
+  if (!bot || bot.state === "none" || bot.state === "failed") return null;
+  return bot.state === "computer" || bot.state === "off" ? bot.state : "bot";
+}
+
 function DealChip({ facts }: { facts: CallFacts }) {
   if (!facts.deal) return <Chip>No Outcome Yet</Chip>;
   const { stage, value } = facts.deal;
@@ -185,7 +191,22 @@ function DealChip({ facts }: { facts: CallFacts }) {
  * shows the words behind it. A dense card keeps its problems behind their item.
  * A line added here needs its height in `cardUnits`.
  */
-export function CallCard({ call: c, dense, removing, onRemove }: { call: CallRow; dense: boolean; removing: boolean; onRemove: (notSales: boolean) => void }) {
+export function CallCard({
+  call: c,
+  dense,
+  desktop,
+  removing,
+  onRemove,
+  onRecordBy,
+}: {
+  call: CallRow;
+  dense: boolean;
+  /** The rep has the desktop app. */
+  desktop: boolean;
+  removing: boolean;
+  onRemove: (notSales: boolean) => void;
+  onRecordBy: (by: RecordBy) => void;
+}) {
   const [peek, setPeek] = useState<CallPeek | "failed" | null>(null);
   const past = c.group === "past";
   const items = itemsOf(c, dense);
@@ -233,7 +254,7 @@ export function CallCard({ call: c, dense, removing, onRemove }: { call: CallRow
             ))}
           </span>
         )}
-        <CallMenu name={c.name} canRuleOut={c.group === "upcoming"} disabled={removing} onRemove={onRemove} />
+        <CallMenu name={c.name} record={c.group === "upcoming" ? { current: recordedBy(c.bot), desktop, onChoose: onRecordBy } : null} disabled={removing} onRemove={onRemove} />
       </span>
       <span className="flex min-w-0 items-center justify-between gap-2">
         <Line icon={Clock}>{c.startsAt ? <LocalTime iso={c.startsAt} /> : "No Time Set"}</Line>

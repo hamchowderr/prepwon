@@ -48,6 +48,20 @@ describe('createBot', () => {
   })
 })
 
+describe('recordings made on a computer', () => {
+  it('are transcribed like a bot call, and hand back the token for one recording', async () => {
+    const upload = { id: 'up-1', upload_token: 'tok', recording_id: null }
+    const { fn, seen } = fakeFetch([json(upload, 201), json(upload)])
+    const recall = new RecallClient({ apiKey: 'key_123', fetch: fn })
+    const hook = 'https://api.example/hook?token=s'
+    expect(await recall.createSdkUpload({ transcriptWebhookUrl: hook, metadata: { org: 'o1' } })).toEqual(upload)
+    expect(await recall.getSdkUpload('up-1')).toEqual(upload)
+    expect(seen.map((s) => `${s.init.method} ${s.url}`)).toEqual(['POST https://us-west-2.recall.ai/api/v1/sdk_upload/', 'GET https://us-west-2.recall.ai/api/v1/sdk_upload/up-1/'])
+    const bot = createBotBody({ meetingUrl: 'https://meet.google.com/abc-defg-hij', botName: 'N', joinAt: new Date(), transcriptWebhookUrl: hook })
+    expect(JSON.parse(String(seen[0]!.init.body))).toEqual({ metadata: { org: 'o1' }, recording_config: bot.recording_config })
+  })
+})
+
 describe('who joined', () => {
   it('reads the list behind the recording without the API key, and gives null when there is none', async () => {
     const people = [{ id: 1, name: 'Dana Owner', is_host: false }]

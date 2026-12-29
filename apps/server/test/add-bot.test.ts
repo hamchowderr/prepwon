@@ -19,6 +19,7 @@ async function setup(options: { meetingUrl?: string; startsIn?: number; cap?: st
       if (refuse) throw new Error('Recall refused');
       return { id: `bot-${sent.length}` } as never;
     },
+    deleteBot: async () => undefined,
   };
   const usage = options.cap ? { check: async () => ({ message: options.cap! }) as never } : undefined;
   let control: ControlDb;

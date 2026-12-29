@@ -8,7 +8,7 @@ import type { UsageMeter } from '../usage/caps.ts';
 export interface BotDeps {
   control: ControlDb;
   /** Null when no Recall key is set. */
-  recall: Pick<RecallClient, 'createBot'> | null;
+  recall: Pick<RecallClient, 'createBot' | 'deleteBot'> | null;
   /** The server's public URL, for the bot's transcript webhook. */
   publicUrl: string;
   /** Monthly caps: no new bot past the company's notetaker minutes. */
@@ -17,6 +17,11 @@ export interface BotDeps {
 }
 
 export type CallStatus = 'pending' | 'scheduled' | 'no_bot' | 'failed';
+/** Why a call has no bot when its rep chose another way to record it. */
+export const CHOICE_NOTE = {
+  computer: 'This call is recorded on a computer, so no bot joins.',
+  none: 'This call is set to not be recorded.',
+} as const;
 export type BotResult = { callId: string; status: CallStatus; note: string | null };
 
 /** The bot joins two minutes early, or now when the call starts sooner. */
@@ -34,11 +39,18 @@ export function bookingBot(deps: BotDeps) {
   /** Sends the bot for a call row this caller has claimed ('pending'), and records what happened on it. */
   async function send(orgId: string, bookingId: string, callId: string): Promise<BotResult> {
     const db = await deps.control.openOrgDb(orgId);
+    const choice = async () => (await db.execute({ sql: 'SELECT record_by FROM bookings WHERE id = ?', args: [bookingId] })).rows[0]?.record_by as keyof typeof CHOICE_NOTE | null;
     const record = async (status: CallStatus, fields: { botId?: string; joinAt?: string; hookSecret?: string; note?: string } = {}): Promise<BotResult> => {
       await db.execute({
         sql: 'UPDATE calls SET status = ?, bot_id = ?, join_at = ?, hook_secret = ?, note = ? WHERE id = ?',
         args: [status, fields.botId ?? null, fields.joinAt ?? null, fields.hookSecret ?? null, fields.note ?? null, callId],
       });
+      // The rep may have turned the bot off while it was being sent. Read after the write: a choice made later finds the bot on the row.
+      const chosen = status === 'scheduled' ? await choice() : null;
+      if (chosen) {
+        if (fields.hookSecret && fields.botId) await deps.recall?.deleteBot(fields.botId);
+        return record('no_bot', { note: CHOICE_NOTE[chosen] });
+      }
       return { callId, status, note: fields.note ?? null };
     };
 
@@ -46,6 +58,8 @@ export function bookingBot(deps: BotDeps) {
     const booking = (await db.execute({ sql: 'SELECT meeting_url, starts_at, cancelled_at, hidden FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
     if (!booking || booking.cancelled_at != null) return record('no_bot', { note: 'The meeting was cancelled.' });
     if (booking.hidden != null) return record('no_bot', { note: 'The call was removed.' });
+    const chosen = await choice();
+    if (chosen) return record('no_bot', { note: CHOICE_NOTE[chosen] });
     if (!deps.recall) return record('no_bot', { note: 'Meeting bots are not set up on this server.' });
     const meetingUrl = String(booking.meeting_url ?? '');
     if (!meetingUrl) return record('no_bot', { note: 'This call has no meeting link (a phone or in-person call), so no bot joins.' });

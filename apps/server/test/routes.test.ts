@@ -78,6 +78,14 @@ describe('apiRoutes', () => {
         seen.push(`add bot ${orgId} ${bookingId}`);
         return new Response(null, { status: 200 });
       },
+      recordBy: async (_req, orgId, bookingId) => {
+        seen.push(`record by ${orgId} ${bookingId}`);
+        return new Response(null, { status: 200 });
+      },
+      startRecording: async (_req, orgId) => {
+        seen.push(`start recording ${orgId}`);
+        return new Response(null, { status: 201 });
+      },
       removeBookings: async (_req, orgId) => {
         seen.push(`remove calls ${orgId}`);
         return new Response(null, { status: 200 });
@@ -219,6 +227,8 @@ describe('apiRoutes', () => {
       ['POST', '/notices/slack/finish', false],
       ['POST', '/notices/discord/finish', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/audio', false],
+      ['POST', '/orgs/:orgId/recordings', false],
+      ['POST', '/orgs/:orgId/bookings/:bookingId/record-by', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');
@@ -251,7 +261,7 @@ describe('apiRoutes', () => {
     for (const i of [48, 49]) await handlerOf(routes[i]!)(context({ orgId: 'o1', platform: 'slack' }) as never, (async () => {}) as never);
     await handlerOf(routes[50]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
     await handlerOf(routes[55]!)(context({ orgId: 'o1' }) as never, (async () => {}) as never);
-    for (const i of [58, 59, 60, 61, 62, 63, 64, 65, 69]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
+    for (const i of [58, 59, 60, 61, 62, 63, 64, 65, 69, 70, 71]) await handlerOf(routes[i]!)(context({ orgId: 'o1', bookingId: 'b1' }) as never, (async () => {}) as never);
     const orgCalls = metered.length;
     for (const i of [44, 45, 51, 52, 53, 54, 56, 66, 67, 68]) await handlerOf(routes[i]!)(context() as never, (async () => {}) as never);
     // Each company route runs inside that company's model meter; the others run unmetered.
@@ -309,6 +319,8 @@ describe('apiRoutes', () => {
       'audit o1 b1 publish',
       'audit page o1 b1',
       'call audio o1 b1',
+      'start recording o1',
+      'record by o1 b1',
       'practice begin',
       'practice finish',
       'slack callback',
