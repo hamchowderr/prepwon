@@ -4,7 +4,7 @@ import { callNotesNote, writeCallNotes } from '../src/aftercall/notes.ts';
 
 const review = { step: 'contract review', who: 'their lawyer', quote: 'Our lawyer reads the contract first' };
 const invented = { step: 'board vote', who: null, quote: 'The board votes on it' };
-const agent = { generate: async () => ({ object: { summary: 'They want to start.', goal: null, problems: [], agreed: [], nextSteps: [], openQuestions: [], decider: null, afterYes: [review, invented], example: null, booked: 'A friend told me about you', answered: [] } }) } as never;
+const agent = { generate: async () => ({ object: { summary: 'They want to start.', goal: null, problems: [], agreed: [], nextSteps: [], openQuestions: [], decider: null, afterYes: [review, invented], example: null, booked: 'A friend told me about you', tried: null, answered: [] } }) } as never;
 const input = { prospect: { name: 'Dana', company: null }, reportProblems: [] };
 
 describe('the owner’s own words in the notes', () => {

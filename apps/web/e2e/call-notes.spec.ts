@@ -46,6 +46,7 @@ test("notes written after a call show on its report, and the notice links there"
   await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("What Made Them Book: “A neighbor told me you fixed this for them.”");
   await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("Before They Can StartContract review (their lawyer)");
   await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("A Time It Happened“Last Tuesday a lady rang about a leak");
+  await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("What They Tried Before“We paid an answering service, and they got the addresses wrong.”");
   await expect(page.getByRole("dialog", { name: "Call Notes" })).toContainText("How The Plan Sounded7 out of 10 “Probably a seven”To make it a 10 “I want to know the crews will use it”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-notes.png` });
   await page.keyboard.press("Escape");

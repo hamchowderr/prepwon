@@ -43,7 +43,7 @@ describe('settling one early on a live call', () => {
   const likely = [{ kind: 'cheaper' as const, why: 'They already use Jobber.' }, { kind: 'trust' as const, why: 'Common here.' }]
   const heard = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 2, askNext: { question: 'How many a week?', reason: '', alternates: [] }, ...over })
   const gap = { lever: 'conv' as const, evidence: 'Calls ring out.' }
-  const call = (over: Partial<CallState> = {}): CallState => ({ ...newCall({ repName: 'Sam', prospect: 'Dana', likely }), transcript: lines, showMath: true, ...over })
+  const call = (over: Partial<CallState> = {}): CallState => ({ ...newCall({ repName: 'Sam', prospect: 'Dana', likely }), transcript: lines, showMath: true, tried: { quote: 'My nephew set up an app', at: 9 }, ...over })
   const ask = (s: CallState) => repView(s, [], null).askNow
 
   it('is suggested once the gap is found, one at a time', () => {

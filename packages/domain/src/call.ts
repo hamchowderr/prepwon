@@ -10,14 +10,18 @@ import { closeOfAll, FUNNEL_KEYS, funnelGap, type FunnelKey, funnelToAsk, restat
 import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
+import type { ConfirmedLine } from './confirm-call.ts'
 import { payoff } from './payoff.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { halfTime, heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
+import { type OpeningLine, openingNow } from './opening.ts'
 import { heardPriceCheck, type HeardPriceCheck, type PriceCheck, priceCheck } from './price-check.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
 import { AFTER_YES, heardSteps, type YesStep } from './after-yes.ts'
+import { type RecapLine, recapNow } from './recap.ts'
+import { askTried, TRIED_BEFORE } from './tried-before.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
 import { addWork, referencePrice, type SaidWork, WORK_KEYS, type WorkKey, workCost } from './work-cost.ts'
 
@@ -40,6 +44,12 @@ export type CallState = PriceCheck & {
   repName: string | null
   prospect: string | null
   transcript: Line[]
+  /** What the rep says first, as it stood when the call began. Calls saved before these were kept have none. */
+  opening?: OpeningLine[]
+  /** What to go over from the last call, on a second call. Calls saved before it was kept have none. */
+  recap?: RecapLine[]
+  /** What the rep confirmed by phone before the call, in the rep's words. Calls saved before these were kept have none. */
+  confirmed?: ConfirmedLine[]
   said: Partial<Record<NumberKey, Said>>
   /** Their room for more work, in `unit`. Calls saved before it was heard have neither. */
   capacity?: Partial<Record<CapacityKey, Said>>
@@ -72,6 +82,8 @@ export type CallState = PriceCheck & {
   example?: OwnerWords | null
   /** What made them book this call. Calls saved before it was heard have none. */
   booked?: OwnerWords | null
+  /** What they already tried for it, what worked and what didn't. Calls saved before it was heard have none. */
+  tried?: OwnerWords | null
   /** The day or definite next step both agreed on. Calls saved before it was heard have none. */
   nextStep?: NextStep | null
   talk: Talk
@@ -113,17 +125,22 @@ export type Extraction = HeardPriceCheck & {
   example?: string | null
   /** The owner's words for what made them book. */
   booked?: string | null
+  /** The owner's words for what they already tried. */
+  tried?: string | null
   /** The words that agreed a next step. */
   nextStep?: string | null
   step: number
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null; opening?: OpeningLine[]; confirmed?: ConfirmedLine[]; recap?: RecapLine[] } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
     transcript: [],
+    opening: input.opening ?? [],
+    confirmed: input.confirmed ?? [],
+    recap: input.recap ?? [],
     said: {},
     capacity: {},
     unit: input.unit ?? null,
@@ -143,6 +160,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     problem: null,
     example: null,
     booked: null,
+    tried: null,
     nextStep: null,
     fix: null,
     price: null,
@@ -279,6 +297,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
     booked: heardWords(s.booked ?? null, x.booked, s.transcript.slice(0, to), at),
+    tried: heardWords(s.tried ?? null, x.tried, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
     ...heardPriceCheck(s, x, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
@@ -332,7 +351,8 @@ export function askNow(s: CallState, left: number | null = null, booked: number 
   if (s.step < CALL_STEPS.indexOf('Pick The Fix') && s.problem && !s.example) return REAL_EXAMPLE
   const check = priceCheck(s)
   if (check) return check
-  const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
+  if (s.step < CALL_STEPS.indexOf('Pick The Fix') && !s.fix && askTried(s)) return TRIED_BEFORE
+  const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider') || s.confirmed?.some((c) => c.key === 'decider')
   if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
   // The steps come once a price is on the table and before the next step is agreed.
   if ((s.step >= CALL_STEPS.indexOf('Next Step') || (s.step >= CALL_STEPS.indexOf('Pick The Fix') && s.moneyQuestion)) && !s.nextStep && !s.afterYes?.length) return AFTER_YES
@@ -393,6 +413,10 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     /** What they just pushed back with, and what to say back: the org's own answer, or the fixed question. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0, answers),
     askNow: askNow(s, left, booked),
+    /** What to say first, until the call moves on. */
+    opening: openingNow(s),
+    /** What to go over from the last call, in place of the opening. */
+    recap: recapNow(s),
     /** Each fix with what it is worth and, once they said enough, the customers that cover its price beside the enquiries they lose. */
     offers: ranked.map(({ offer, ...r }) => ({ ...r, payoff: r.fromWork ? null : payoff(offer, said, s.funnel ?? {}), offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),

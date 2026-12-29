@@ -1,7 +1,7 @@
 import type { Client } from '@libsql/client';
-import { type Answered, type CallState, type LastCall, NUMBER_KEYS, NUMBER_QUESTIONS, type Report, sameWebsite, settledProblems, type YesStep } from '@prepwon/domain';
+import { type Answered, type CallState, heardLast, type LastCall, NUMBER_KEYS, NUMBER_QUESTIONS, type Report, sameWebsite, settledProblems, type YesStep } from '@prepwon/domain';
 
-type Notes = { goal?: string | null; agreed?: string[]; nextSteps?: { step: string }[]; openQuestions?: string[]; answered?: Answered[]; afterYes?: YesStep[] };
+type Notes = { goal?: string | null; agreed?: string[]; nextSteps?: { step: string }[]; openQuestions?: string[]; answered?: Answered[]; afterYes?: YesStep[]; example?: string | null };
 
 function parse<T>(v: unknown): T | null {
   if (typeof v !== 'string') return null;
@@ -63,11 +63,13 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
     // A meeting nobody joined says nothing about the next one.
     if (!notes && !numbers.length && !page) continue;
 
+    const agreed = notes?.agreed?.length ? notes.agreed : (notes?.nextSteps ?? []).map((s) => s.step);
     last ??= {
       bookingId: id,
       at: String(b.starts_at),
       goal: notes?.goal ?? null,
-      agreed: notes?.agreed?.length ? notes.agreed : (notes?.nextSteps ?? []).map((s) => s.step),
+      agreed,
+      heard: heardLast(call, notes, agreed),
       open: notes?.openQuestions ?? [],
       numbers: [],
       answered: [],

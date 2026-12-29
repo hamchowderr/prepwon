@@ -1,4 +1,4 @@
-import { AFTER_YES, type Extraction, type FoundPushback, LEVERS, type Lever, type Line, NUMBER_QUESTIONS, PUSHBACK_KINDS, type PushbackKind, PUSHBACKS, REAL_EXAMPLE, WHO_ELSE } from '@prepwon/domain';
+import { AFTER_YES, type Extraction, type FoundPushback, type Lever, LEVERS, type Line, NUMBER_QUESTIONS, PUSHBACK_KINDS, type PushbackKind, PUSHBACKS, REAL_EXAMPLE, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 
 import type { Business } from './businesses.ts';
 
@@ -14,6 +14,8 @@ const REVIEW = 'Our lawyer reads every contract, and that takes about a week.';
 const WHY_NOW = 'Before we start, what made you book this call?';
 /** Told about each business's main problem, so it names no trade. */
 export const LAST_TIME = 'Last Tuesday. We only found out two days later, and by then it was too late.';
+/** Told about the same problem, so it names no trade either. */
+export const TRIED = 'We bought some software for it two years ago. It worked for a month, and then nobody kept it up.';
 const NEXT_STEP = 'Can I walk you through a plan with prices on Thursday at two?';
 
 export function callScript(b: Pick<Business, 'person' | 'goal' | 'booked' | 'problems' | 'said'>, rep: string, pushback: PushbackKind = 'think'): Line[] {
@@ -25,7 +27,7 @@ export function callScript(b: Pick<Business, 'person' | 'goal' | 'booked' | 'pro
     [false, OPENING],
     [true, b.goal],
     ...LEVERS.flatMap((lever): [boolean, string][] => (b.said[lever] ? [[false, NUMBER_QUESTIONS[lever]], [true, b.said[lever].quote]] : [])),
-    ...b.problems.flatMap((p, i): [boolean, string][] => [[false, p.ask], [true, p.answer], ...(i === 0 ? ([[false, REAL_EXAMPLE.ask], [true, LAST_TIME]] as [boolean, string][]) : [])]),
+    ...b.problems.flatMap((p, i): [boolean, string][] => [[false, p.ask], [true, p.answer], ...(i === 0 ? ([[false, REAL_EXAMPLE.ask], [true, LAST_TIME], [false, TRIED_BEFORE.ask], [true, TRIED]] as [boolean, string][]) : [])]),
     [false, SO_WHAT],
     [true, 'It would change my week. What would something like that be worth to me?'],
     [false, 'I can put a price beside each part, so you choose what goes first.'],
@@ -99,6 +101,7 @@ export function readLines(b: Business, lines: Line[], from: number, to: number):
     }),
     problem: heard(main!.answer) ? main!.answer : null,
     example: heard(LAST_TIME) ? LAST_TIME : null,
+    tried: heard(TRIED) ? TRIED : null,
     decider: heard(PARTNER) ? { role: 'business partner', quote: 'My business partner' } : null,
     afterYes: heard(REVIEW) ? [{ step: 'contract review', who: 'their lawyer', quote: 'Our lawyer reads every contract' }] : [],
     booked: b.booked && heard(b.booked) ? b.booked : null,
