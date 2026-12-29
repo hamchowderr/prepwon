@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Prepwon</title>
+    <style>
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body { margin: 0; min-height: 100vh; display: grid; background: #12131f; color: #f2eee6; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+      main { width: 100%; max-width: 1240px; margin: auto; padding: 28px 56px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; }
+      form { display: grid; gap: 18px; }
+      h1 { margin: 0; font: 500 36px/1.1 Georgia, serif; }
+      p { margin: 10px 0 0; font-size: 16px; color: #c3c1d3; }
+      ul { margin: 0; padding: 0; list-style: none; border: 1px solid #2c2d44; border-radius: 16px; background: #171828; }
+      li { display: flex; align-items: center; gap: 16px; padding: 12px 18px; }
+      li + li { border-top: 1px solid #2c2d44; }
+      li img, li svg { flex: none; width: 46px; height: 46px; padding: 9px; border-radius: 12px; background: #fff; }
+      li div { flex: 1; min-width: 0; }
+      li b, li span { display: block; }
+      li b { font-size: 16px; }
+      li span { font-size: 14px; color: #c3c1d3; }
+      li .problem { color: #ffc2a1; }
+      li .problem:empty { display: none; }
+      button { min-height: 44px; border: 0; border-radius: 12px; font: 700 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #fdcc5c; outline-offset: 2px; }
+      .allow, .windows, .finish { padding: 0 18px; background: #f2b89a; color: #14151f; }
+      .allow { min-width: 112px; }
+      .allow[aria-pressed="true"] { background: #20302f; color: #8fd1a5; }
+      .allow:disabled { background: #2c2d44; color: #c3c1d3; cursor: default; }
+      .switch { display: flex; align-items: center; gap: 14px; width: 100%; padding: 0; background: none; color: inherit; font-weight: 500; text-align: left; }
+      .switch i { flex: none; width: 44px; height: 26px; padding: 3px; border-radius: 13px; background: #6a6888; }
+      .switch i::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 10px; background: #14151f; }
+      .switch[aria-checked="true"] i { background: #8fd1a5; }
+      .switch[aria-checked="true"] i::before { margin-left: 18px; }
+      .finish { justify-self: start; min-width: 190px; min-height: 50px; }
+      figure { margin: 0; }
+      figure svg { display: block; width: 100%; }
+      figcaption { margin-top: 18px; font-size: 16px; color: #c3c1d3; text-align: center; }
+      @media (max-width: 899px) {
+        main { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; }
+        figure { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <form>
+        <div>
+          <h1>Let Prepwon Hear Your Calls</h1>
+          <p>Allow the apps you hold sales calls in. Prepwon notices when a call starts and asks if you want to record it.</p>
+        </div>
+        <ul>
+          <li data-app="meet">
+            <img src="logos/google-meet.svg" alt="" />
+            <div>
+              <b>Google Meet</b>
+              <span>In Chrome or Edge</span>
+              <span class="problem" role="status"></span>
+            </div>
+            <button type="button" class="allow" aria-label="Google Meet"></button>
+          </li>
+          <li data-app="zoom">
+            <img src="logos/zoom.svg" alt="" />
+            <div>
+              <b>Zoom</b>
+              <span>In the Zoom app</span>
+              <span class="problem" role="status"></span>
+            </div>
+            <button type="button" class="allow" aria-label="Zoom"></button>
+          </li>
+          <li data-app="teams">
+            <img src="logos/microsoft-teams.svg" alt="" />
+            <div>
+              <b>Microsoft Teams</b>
+              <span>In the Teams app</span>
+              <span class="problem" role="status"></span>
+            </div>
+            <button type="button" class="allow" aria-label="Microsoft Teams"></button>
+          </li>
+          <li id="microphone" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#c93a3f" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4M3 3l18 18" /></svg>
+            <div role="status">
+              <b>Your Microphone Is Blocked</b>
+              <span>Turn on microphone access for desktop apps in Windows.</span>
+            </div>
+            <button type="button" class="windows">Open Windows Settings</button>
+          </li>
+        </ul>
+        <div>
+          <button type="button" class="switch" role="switch" data-switch="openAtStart"><i></i>Open Prepwon When My Computer Starts</button>
+          <button type="button" class="switch" role="switch" data-switch="remindToAsk"><i></i>Remind Me To Ask Before Recording</button>
+          <button type="button" class="switch" role="switch" data-switch="chatNote"><i></i>Post A Recording Note In The Meeting Chat</button>
+          <button type="button" class="switch" role="switch" data-switch="hideQuestions"><i></i>Hide The Questions When I Share My Screen</button>
+        </div>
+        <button type="submit" class="finish"></button>
+      </form>
+      <figure>
+        <svg role="img" aria-label="The question window sits beside the meeting" viewBox="0 0 560 400">
+          <rect width="560" height="400" rx="16" fill="#575d8c" />
+          <path d="M0 250L120 180 260 260 400 190 560 270V384a16 16 0 0 1-16 16H16a16 16 0 0 1-16-16z" fill="#3b426d" />
+          <rect x="24" y="28" width="344" height="344" rx="10" fill="#202128" />
+          <rect x="34" y="52" width="324" height="270" rx="8" fill="#8fa3a6" />
+          <path d="M90 322c4-56 40-74 106-82 66 8 102 26 106 82z" fill="#3e5a4c" />
+          <path d="M150 178c-4-60 14-84 46-84s50 24 46 84c-1 22 4 34 8 46H142c4-12 9-24 8-46z" fill="#3a2620" />
+          <path d="M182 212h28v36q-14 14-28 0z" fill="#b97a58" />
+          <ellipse cx="196" cy="172" rx="33" ry="44" fill="#cf8f69" />
+          <path d="M162 174c-2-38 10-58 34-58s36 20 34 58c-4-20-10-32-20-40-12 10-30 14-40 14-4 8-6 16-8 26z" fill="#3a2620" />
+          <path d="M183 176h.01M209 176h.01" stroke="#2a1b17" stroke-width="6" stroke-linecap="round" />
+          <path d="M184 200q12 8 24 0" stroke="#7d3b30" stroke-width="3" fill="none" stroke-linecap="round" />
+          <path d="M170 347h.01M196 347h.01" stroke="#3a3b45" stroke-width="20" stroke-linecap="round" />
+          <circle cx="222" cy="347" r="10" fill="#c93a3f" />
+          <rect x="384" y="28" width="152" height="344" rx="10" fill="#12131f" stroke="#fdcc5c" stroke-width="3" />
+          <rect x="396" y="62" width="128" height="120" rx="8" fill="#3b426d" />
+          <path d="M408 78h42" stroke="#fdcc5c" stroke-width="5" stroke-linecap="round" />
+          <path d="M408 100h100M408 116h88M408 132h64" stroke="#fbf6ee" stroke-width="7" stroke-linecap="round" />
+          <circle cx="402" cy="46" r="5" fill="#e5484d" />
+          <path d="M414 46h40" stroke="#c3c1d3" stroke-width="5" stroke-linecap="round" />
+          <rect x="396" y="194" width="128" height="42" rx="8" fill="#1c2b2b" stroke="#8fd1a5" stroke-width="2" />
+          <path d="M408 215h56" stroke="#8fd1a5" stroke-width="6" stroke-linecap="round" />
+          <rect x="396" y="248" width="128" height="110" rx="8" fill="#1c1d30" />
+          <path d="M408 268h50M408 292h62M408 316h44M408 340h56M500 268h12M500 292h12M500 316h12M500 340h12" stroke="#9896ad" stroke-width="5" stroke-linecap="round" />
+        </svg>
+        <figcaption>Your questions sit beside the call.</figcaption>
+      </figure>
+    </main>
+    <script>
+      const all = (selector) => [...document.querySelectorAll(selector)];
+
+      function show(view) {
+        for (const row of all("[data-app]")) {
+          const { allowed, busy, problem } = view.apps[row.dataset.app];
+          const button = row.querySelector("button");
+          button.disabled = busy;
+          button.textContent = busy ? "Setting Up" : allowed ? "Allowed" : "Allow";
+          button.setAttribute("aria-pressed", String(allowed));
+          row.querySelector(".problem").textContent = problem ?? "";
+        }
+        for (const button of all("[data-switch]")) button.setAttribute("aria-checked", String(view.switches[button.dataset.switch]));
+        document.getElementById("microphone").hidden = !view.microphoneBlocked;
+        document.querySelector(".finish").textContent = view.first ? "Finish Setup" : "Done";
+      }
+
+      for (const row of all("[data-app]")) row.querySelector("button").addEventListener("click", () => setup.press("app", row.dataset.app));
+      for (const button of all("[data-switch]")) button.addEventListener("click", () => setup.press("switch", button.dataset.switch));
+      document.querySelector(".windows").addEventListener("click", () => setup.press("microphone"));
+      document.querySelector("form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        setup.press("finish");
+      });
+      setup.onChange(show);
+      setup.view().then(show);
+    </script>
+  </body>
+</html>

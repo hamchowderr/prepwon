@@ -10,6 +10,12 @@ describe('where a link goes', () => {
     expect(leaving(`${APP}/sign-in`, `${APP}/app`, APP)).toEqual({ to: 'window' });
   });
 
+  it("opens this computer's own settings, only from the web app's own link", () => {
+    const link = '/app/settings/this-computer';
+    expect(leaving(APP + link, `${APP}/app/settings`, APP)).toEqual({ to: 'setup' });
+    expect(newWindow(`https://elsewhere.example${link}`, APP).to).toBe('browser');
+  });
+
   it('opens other sites, emails and phone numbers outside', () => {
     for (const url of ['https://prepwon.com/', 'http://ridgeroofing.example/', 'mailto:dana@ridgeroofing.example', 'tel:+15550100']) {
       expect(newWindow(url, APP)).toEqual({ to: 'browser', url });

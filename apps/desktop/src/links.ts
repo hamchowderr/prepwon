@@ -6,10 +6,15 @@ export type Going =
   | { to: 'browser'; url: string }
   /** Another service's sign-in: start it again from the same page in the browser. */
   | { to: 'connect'; url: string }
+  /** The web app's link to this computer's own settings. */
+  | { to: 'setup' }
   | { to: 'nowhere' };
 
 /** Only these leave the app. Anything else, such as file: or another program's link, does nothing. */
 const OUTSIDE = new Set(['https:', 'http:', 'mailto:', 'tel:']);
+
+/** Not a page: the web app links here only inside this app. */
+const THIS_COMPUTER = '/app/settings/this-computer';
 
 /** Pages that send the rep to Google, HubSpot and others to connect an account. */
 const CONNECTS = /^\/app\/(connections|calendar|setup\/calendar)(\/|$)/;
@@ -26,8 +31,8 @@ export const isAppPage = (url: string, app: string): boolean => parse(url)?.orig
 
 /** A link that opens a new window. */
 export function newWindow(url: string, app: string): Going {
-  if (isAppPage(url, app)) return { to: 'window' };
   const u = parse(url);
+  if (u && isAppPage(url, app)) return { to: u.pathname === THIS_COMPUTER ? 'setup' : 'window' };
   return u && OUTSIDE.has(u.protocol) ? { to: 'browser', url: u.href } : { to: 'nowhere' };
 }
 

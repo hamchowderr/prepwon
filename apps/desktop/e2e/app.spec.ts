@@ -1,18 +1,23 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
 
 import { base, seedCallsList, signUp } from '../../web/e2e/helpers.ts';
+import type { fakeSdk } from '../test/fake-sdk.ts';
 
 let folder: string;
 let open: ElectronApplication | null = null;
+const settings = () => join(folder, 'settings.json');
 
 test.beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'prepwon-desktop-'));
+  // Set up already, except where a test is about setup.
+  writeFileSync(settings(), '{"done":true}');
 });
 test.afterEach(async () => {
   await quit();
@@ -20,21 +25,23 @@ test.afterEach(async () => {
 });
 
 /** What the tests write down inside the app: the menu by the clock, and what it sent to the browser. */
-type Seen = typeof globalThis & { menu?: Electron.Menu; opened: string[]; told: string[] };
+type Seen = typeof globalThis & { menu?: Electron.Menu; opened: string[]; told: string[]; login: Electron.Settings[]; recall: ReturnType<typeof fakeSdk> };
 
 /** Opens Prepwon with this test's own data folder. Nothing it sends to the browser really opens. */
-async function start(url = base()): Promise<{ app: ElectronApplication; page: Page }> {
+async function launch(url: string, ...args: string[]): Promise<ElectronApplication> {
   const app = await _electron.launch({
     // Linux will not run Chromium's sandbox as root; Windows runs with it.
-    args: ['.', `--user-data-dir=${folder}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+    args: ['.', `--user-data-dir=${folder}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...args],
     cwd: join(import.meta.dirname, '..'),
-    env: { ...(process.env as Record<string, string>), PREPWON_APP_URL: url },
+    env: { ...(process.env as Record<string, string>), PREPWON_APP_URL: url, PREPWON_RECALL_SDK: pathToFileURL(join(import.meta.dirname, 'stand-in-recall.ts')).href },
   });
   open = app;
-  await app.evaluate(({ shell, dialog, Tray }) => {
+  await app.evaluate(({ app: a, shell, dialog, Tray }) => {
     const seen = globalThis as Seen;
     seen.opened = [];
     seen.told = [];
+    seen.login = [];
+    a.setLoginItemSettings = (login) => void seen.login.push(login);
     shell.openExternal = async (to) => void seen.opened.push(to);
     dialog.showMessageBox = (async (_win: unknown, box: Electron.MessageBoxOptions) => {
       seen.told.push(box.message);
@@ -46,8 +53,12 @@ async function start(url = base()): Promise<{ app: ElectronApplication; page: Pa
       return set.call(this, menu);
     };
   });
-  const page = await app.firstWindow();
-  return { app, page };
+  return app;
+}
+
+async function start(url = base()): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await launch(url);
+  return { app, page: await app.firstWindow() };
 }
 
 async function quit() {
@@ -71,7 +82,7 @@ test('signs in with an emailed code, opens every page, and is still signed in th
   await expect(page).toHaveURL(/\/sign-in/);
   await expect.poll(() => menu(app)).toEqual(['Open Prepwon', 'Quit Prepwon']);
   await signUp(page, 'desktop@agency.example', 'Desktop Agency');
-  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Quit Prepwon']);
+  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']);
 
   const links = await page.getByLabel('App', { exact: true }).getByRole('link').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')!))]);
   expect(links.length).toBeGreaterThan(5);
@@ -93,7 +104,7 @@ test('the menu shows the next call, and closing the window keeps it there', asyn
   await signUp(page, 'desktop-menu@agency.example', 'Menu Agency');
   await seedCallsList('Menu Agency');
   await page.reload();
-  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Quit Prepwon']);
+  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']);
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
   expect(await showing(app)).toEqual([false]);
@@ -138,6 +149,99 @@ test('other sites open in the browser, and connecting an account starts there', 
   await expect.poll(() => told(app)).toEqual(['Finish Connecting In Your Browser']);
   expect((await opened(app)).slice(3)).toEqual([expect.stringMatching(new RegExp(`^${base()}/app/connections`))]);
   expect(await address(app)).toEqual([expect.stringMatching(new RegExp(`^${base()}/app/connections`))]);
+});
+
+test('sets recording up once, after the first sign-in, and changes it later from Settings', async () => {
+  test.setTimeout(120_000);
+  rmSync(settings());
+  let { app, page } = await start();
+  await expect(page).toHaveURL(/\/sign-in/);
+  expect(app.windows()).toHaveLength(1);
+  const opening = app.waitForEvent('window');
+  await signUp(page, 'desktop-setup@agency.example', 'Setup Agency');
+  let setup = await opening;
+  const allow = (name: string) => setup.getByRole('button', { name, exact: true });
+  const flip = (name: string) => setup.getByRole('switch', { name });
+  await expect(setup.getByRole('heading', { name: 'Let Prepwon Hear Your Calls' })).toBeVisible();
+  await expect(allow('Zoom')).toHaveText('Allow');
+  await expect(setup.getByText('Your Microphone Is Blocked')).toBeHidden();
+  if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup.png') });
+
+  // Not while a call is open.
+  await app.evaluate(() => (globalThis as Seen).recall.meeting('w1', true));
+  await allow('Zoom').click();
+  await expect(setup.getByText("You're in a call. Allow this after it ends.")).toBeVisible();
+  expect(await told(app)).toEqual([]);
+  await app.evaluate(() => (globalThis as Seen).recall.meeting('w1', false));
+  await allow('Zoom').click();
+  await expect(allow('Zoom')).toHaveText('Allowed');
+  await expect(allow('Google Meet')).toHaveText('Allow');
+  expect(await told(app)).toEqual(['Zoom May Close And Reopen']);
+  expect(await app.evaluate(() => (globalThis as Seen).recall.requests)).toEqual(['zoom-raw-media']);
+
+  for (const name of ['Open Prepwon When My Computer Starts', 'Remind Me To Ask Before Recording', 'Post A Recording Note In The Meeting Chat', 'Hide The Questions When I Share My Screen'])
+    await expect(flip(name)).toBeChecked();
+  await flip('Post A Recording Note In The Meeting Chat').click();
+  await expect(flip('Post A Recording Note In The Meeting Chat')).not.toBeChecked();
+  expect(await app.evaluate(() => (globalThis as Seen).login)).toEqual([]);
+  let closed = setup.waitForEvent('close');
+  await setup.getByRole('button', { name: 'Finish Setup' }).click().catch(() => {});
+  await closed;
+  expect(await app.evaluate(() => (globalThis as Seen).login.map((l) => [l.openAtLogin, l.args?.at(-1)]))).toEqual([[true, '--hidden']]);
+  expect(JSON.parse(readFileSync(settings(), 'utf8'))).toEqual({
+    done: true,
+    apps: { meet: false, zoom: true, teams: false },
+    switches: { openAtStart: true, remindToAsk: true, chatNote: false, hideQuestions: true },
+  });
+
+  await quit();
+  ({ app, page } = await start());
+  await expect.poll(() => menu(app)).toContain('Recording Settings');
+  expect(app.windows()).toHaveLength(1);
+  await page.goto(`${base()}/app/settings`);
+  const again = app.waitForEvent('window');
+  // Not .click(), which waits for the page change the app stops.
+  await page.getByRole('link', { name: 'Recording On This Computer' }).evaluate((a: HTMLElement) => a.click());
+  setup = await again;
+  await expect(allow('Zoom')).toHaveText('Allowed');
+  await expect(flip('Post A Recording Note In The Meeting Chat')).not.toBeChecked();
+  await flip('Open Prepwon When My Computer Starts').click();
+  await expect.poll(() => app.evaluate(() => (globalThis as Seen).login.map((l) => l.openAtLogin))).toEqual([false]);
+  closed = setup.waitForEvent('close');
+  await setup.getByRole('button', { name: 'Done' }).click().catch(() => {});
+  await closed;
+  expect(await address(app)).toEqual([`${base()}/app/settings`]);
+});
+
+test('names a blocked microphone, and opens the Windows setting for it', async () => {
+  rmSync(settings());
+  const { app, page } = await start();
+  // The test's own sound card says nothing about the rep's, so Windows' answer is given here.
+  await app.evaluate(({ systemPreferences }) => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    systemPreferences.getMediaAccessStatus = () => 'denied';
+  });
+  const opening = app.waitForEvent('window');
+  await signUp(page, 'desktop-microphone@agency.example', 'Microphone Agency');
+  const setup = await opening;
+  await expect(setup.getByText('Your Microphone Is Blocked')).toBeVisible();
+  await setup.getByRole('button', { name: 'Open Windows Settings' }).click();
+  await expect.poll(() => opened(app)).toEqual(['ms-settings:privacy-microphone']);
+  // Allowed in Windows, then back in this window.
+  await app.evaluate(({ BrowserWindow, systemPreferences }) => {
+    systemPreferences.getMediaAccessStatus = () => 'granted';
+    for (const w of BrowserWindow.getAllWindows()) w.emit('focus');
+  });
+  await expect(setup.getByText('Your Microphone Is Blocked')).toBeHidden();
+  if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-after.png') });
+});
+
+test('starts without a window when Windows opens it', async () => {
+  const app = await launch(base(), '--hidden');
+  await expect.poll(() => app.evaluate(({ app: a }) => a.isReady())).toBe(true);
+  expect(await showing(app)).toEqual([]);
+  await app.evaluate(({ app: a }) => a.emit('second-instance'));
+  await expect.poll(() => showing(app)).toEqual([true]);
 });
 
 test('says when it has no internet, and opens the app once it is back', async () => {

@@ -30,7 +30,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const query = await searchParams;
   const asked = (name: string) => (typeof query[name] === "string" ? query[name] : undefined);
   const { control } = await services();
-  const cookie = (await headers()).get("cookie");
+  const sent = await headers();
+  const cookie = sent.get("cookie");
+  const inDesktopApp = sent.get("user-agent")?.includes("Electron/");
   const [{ members, invites }, usage, look, fee, keeps, work, opening] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie), loadAuditFee(org.id, cookie), loadKeeps(org.id, cookie), loadPastWork(org.id, cookie), loadOpening(org.id, cookie)]);
   const rows = [
     { label: "Email", value: user.email },
@@ -76,7 +78,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   );
   return (
     <div className={cn(pageFrame, "flex-1")}>
-      <PageTitle title="Settings" lede="Your account, your team, the page your prospects get, this month's use and how the app looks on this device." />
+      <PageTitle title="Settings" lede="Your account, your team, the page your prospects get, this month's use and how the app looks on this device."
+        // The Windows app opens its own screen for this address, so it is a plain link and there is no page behind it.
+        aside={inDesktopApp && <a href="/app/settings/this-computer" className={secondaryAction}>Recording On This Computer</a>} />
       <SettingsTabs initial={openTab(query.tab)} panels={{
           account: (
             // Two blocks of one height beside the team, all ending on one line.
