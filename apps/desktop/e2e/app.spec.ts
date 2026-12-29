@@ -479,7 +479,18 @@ test('finishes a recording that was cut off, by the internet, a quit or a crash'
 
   try {
     let call = await record('m1');
-    await app.evaluate(() => (globalThis as Seen).recall.network('disconnected'));
+    // On a Mac, news can arrive while the window is still being drawn. The newest has to be what shows.
+    await app.evaluate(({ BrowserWindow }) => {
+      const { recall } = globalThis as Seen;
+      const w = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop())!;
+      const protect = w.setContentProtection.bind(w);
+      w.setContentProtection = (on) => {
+        w.setContentProtection = protect;
+        recall.network('disconnected');
+        protect(on);
+      };
+      recall.network('reconnected');
+    });
     await expect(call.getByText("Your internet dropped. If it isn't back in a minute, recording stops.")).toBeVisible();
     await shot(call, 'stop-offline');
     await app.evaluate(() => (globalThis as Seen).recall.ended('m1'));
