@@ -52,6 +52,7 @@ test('installs, moves to a new version by itself, and leaves nothing behind when
   });
   await new Promise<void>((ready) => site.listen(0, '127.0.0.1', ready));
   writeFileSync(join(folder, 'resources/app-update.yml'), `provider: generic\nurl: http://127.0.0.1:${(site.address() as AddressInfo).port}\nupdaterCacheDirName: prepwon-updater\n`);
+  const downloads = join(process.env.LOCALAPPDATA!, 'prepwon-updater');
   // Set up already, so Recall's program starts with the app.
   const data = join(process.env.APPDATA!, 'Prepwon');
   mkdirSync(data, { recursive: true });
@@ -76,6 +77,7 @@ test('installs, moves to a new version by itself, and leaves nothing behind when
     const offered = () => app.evaluate(() => (globalThis as Seen).menu?.items.some((i) => i.label === 'Restart To Update') ?? false);
     await expect.poll(offered, { timeout: 60_000 }).toBe(true);
     expect(asked).toContain(SETUP);
+    expect(existsSync(downloads)).toBe(true);
     const closed = app.waitForEvent('close');
     await app.evaluate(() => (globalThis as Seen).menu!.items.find((i) => i.label === 'Restart To Update')!.click()).catch(() => {});
     await closed;
@@ -91,6 +93,6 @@ test('installs, moves to a new version by itself, and leaves nothing behind when
 
   powershell(`Get-CimInstance Win32_Process | Where-Object { $_.Path -and $_.Path.StartsWith('${folder}\\') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`);
   powershell(`& ${listed()!.QuietUninstallString}`);
-  await expect.poll(() => [listed(), existsSync(program), opensAtStart()], { timeout: 60_000 }).toEqual([null, false, null]);
+  await expect.poll(() => [listed(), existsSync(program), opensAtStart(), existsSync(downloads)], { timeout: 60_000 }).toEqual([null, false, null, false]);
   rmSync(data, { recursive: true, force: true });
 });
