@@ -101,7 +101,7 @@ test("A call with no bot says Add Bot, and one click adds it", async ({ page }) 
   await expect(page).toHaveURL(`${base()}/app/calls`);
   await on.click();
   await expect(popup).toContainText("Bot Joins");
-  await expect(popup.getByRole("link", { name: "Calendar" })).toBeVisible();
+  await expect(popup).toContainText("pick Don't Record");
   if (shots) await page.screenshot({ path: `${shots}/bots-scheduled.png`, animations: "disabled" });
   // A click outside closes it.
   await page.getByRole("heading", { name: "Calls", level: 1 }).click();
@@ -125,6 +125,43 @@ test("A call with no bot says Add Bot, and one click adds it", async ({ page }) 
   if (shots) await page.screenshot({ path: `${shots}/bots-390.png`, animations: "disabled" });
   expect(errors).toEqual([]);
 });
+
+for (const desktop of [false, true])
+  test(`A call is set to be recorded another way ${desktop ? "by a rep with the desktop app" : "in a browser"}`, async ({ browser }) => {
+    // The desktop app's window says Electron in its browser name.
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, ...(desktop && { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Prepwon/0.1.0 Chrome/144.0.0.0 Electron/45.8.2 Safari/537.36" }) });
+    const company = `Record Agency ${desktop} ${Date.now()}`;
+    await signUp(page, `record-${desktop}-${Date.now()}@agency.example`, company);
+    await seedCallsList(company);
+    await seedCallBots(company);
+    await page.goto(`${base()}/app/calls`);
+    const shots = process.env.SHOTS_DIR;
+    const first = page.getByRole("list", { name: "Upcoming calls" }).locator("> li").first();
+    const pick = async (way: string) => {
+      await first.getByRole("button", { name: "More: Dana Ortiz" }).click();
+      await page.getByRole("menuitemradio", { name: way }).click();
+    };
+
+    await pick("Meeting Bot");
+    await expect(first.getByRole("button", { name: /^Bot Joins/ })).toBeVisible();
+    await first.getByRole("button", { name: "More: Dana Ortiz" }).click();
+    await expect(page.getByRole("menuitemradio")).toHaveText(desktop ? ["Meeting Bot", "On This Computer", "Don't Record"] : ["Meeting Bot", "Don't Record"]);
+    await expect(page.getByRole("menuitemradio", { name: "Meeting Bot" })).toBeChecked();
+    if (shots) await page.screenshot({ path: `${shots}/record-menu-${desktop}.png`, animations: "disabled" });
+    await page.getByRole("menuitemradio", { name: "Don't Record" }).click();
+    await expect(first.getByRole("button", { name: /^Not Recorded/ })).toBeVisible();
+    if (desktop) {
+      await pick("On This Computer");
+      await expect(first.getByRole("button", { name: /^On A Computer/ })).toBeVisible();
+      if (shots) await page.screenshot({ path: `${shots}/record-computer.png`, animations: "disabled" });
+    }
+    await page.reload();
+    await expect(first.getByRole("button", { name: desktop ? /^On A Computer/ : /^Not Recorded/ })).toBeVisible();
+    await fitsWindow(page, "after a choice");
+    await pick("Meeting Bot");
+    await expect(first.getByRole("button", { name: /^Bot Joins/ })).toBeVisible();
+    await page.close();
+  });
 
 /** On a computer, the page never scrolls. */
 async function fitsWindow(page: Page, at: string) {

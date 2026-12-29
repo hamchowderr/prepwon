@@ -1,10 +1,34 @@
 "use client";
 
 import { CalendarX2, EllipsisVertical, Trash2 } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { RecordBy } from "@/lib/call-name";
 
-/** What can be done with a call besides opening it. A call still coming up can also be ruled out as a sales call. */
-export function CallMenu({ name, canRuleOut, disabled, onRemove }: { name: string; canRuleOut: boolean; disabled: boolean; onRemove: (notSales: boolean) => void }) {
+const WAYS: { id: RecordBy; label: string }[] = [
+  { id: "bot", label: "Meeting Bot" },
+  { id: "computer", label: "On This Computer" },
+  { id: "off", label: "Don't Record" },
+];
+
+/** How a call still coming up is recorded. `current` is null when it was to have a bot and has none. */
+export interface RecordChoice {
+  current: RecordBy | null;
+  /** The rep has the desktop app, which is what records on a computer. */
+  desktop: boolean;
+  onChoose: (by: RecordBy) => void;
+}
+
+/** What can be done with a call besides opening it. A call still coming up can also be ruled out as a sales call, or recorded another way. */
+export function CallMenu({ name, record, disabled, onRemove }: { name: string; record: RecordChoice | null; disabled: boolean; onRemove: (notSales: boolean) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -15,7 +39,20 @@ export function CallMenu({ name, canRuleOut, disabled, onRemove }: { name: strin
         <EllipsisVertical className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {canRuleOut && (
+        {record && (
+          <>
+            <DropdownMenuLabel id="record-with">Record With</DropdownMenuLabel>
+            <DropdownMenuRadioGroup aria-labelledby="record-with" value={record.current ?? ""} onValueChange={(by) => record.onChoose(by as RecordBy)}>
+              {WAYS.filter((w) => w.id !== "computer" || record.desktop || record.current === "computer").map((w) => (
+                <DropdownMenuRadioItem key={w.id} value={w.id}>
+                  {w.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {record && (
           <DropdownMenuItem onSelect={() => onRemove(true)}>
             <CalendarX2 aria-hidden="true" />
             Not A Sales Call

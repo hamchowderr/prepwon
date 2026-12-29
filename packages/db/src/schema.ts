@@ -656,4 +656,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'CREATE INDEX desktop_recordings_booking ON desktop_recordings (booking_id)',
   // SHA-256 (hex) of the secret in the address its live speech is sent to.
   'ALTER TABLE desktop_recordings ADD COLUMN hook_secret TEXT',
+  // How a rep chose to record a call: on their computer, or not at all. NULL: the meeting bot.
+  "ALTER TABLE bookings ADD COLUMN record_by TEXT CHECK (record_by IN ('computer', 'none'))",
 ];

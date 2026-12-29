@@ -32,9 +32,9 @@ export function bookingChanges(deps: ChangeDeps) {
     const db = await deps.control.openOrgDb(orgId);
     const call = (await db.execute({ sql: 'SELECT id, status, bot_id FROM calls WHERE booking_id = ?', args: [bookingId] })).rows[0];
     if (call && change === 'moved') {
-      const booking = (await db.execute({ sql: 'SELECT meeting_url, starts_at FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
+      const booking = (await db.execute({ sql: 'SELECT meeting_url, starts_at, record_by FROM bookings WHERE id = ?', args: [bookingId] })).rows[0];
       const bot = (await db.execute({ sql: "SELECT bot_id FROM calendar_bots WHERE booking_id = ? AND status = 'scheduled' AND bot_id IS NOT NULL", args: [bookingId] })).rows[0];
-      if (bot && call.status === 'no_bot') {
+      if (bot && call.status === 'no_bot' && booking!.record_by == null) {
         await db.execute({
           sql: "UPDATE calls SET status = 'scheduled', bot_id = ?, join_at = ?, note = ? WHERE id = ?",
           args: [String(bot.bot_id), String(booking!.starts_at), "The rep's calendar already gave this meeting a bot.", String(call.id)],

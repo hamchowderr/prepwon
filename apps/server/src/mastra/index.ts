@@ -5,6 +5,7 @@ import { crmFromEnv } from '../crm.ts';
 import { calendarAppsFromEnv, calendarAuth } from '../calendar/oauth.ts';
 import { bookingBot } from '../bookings/bot.ts';
 import { bookingChanges } from '../bookings/changes.ts';
+import { bookingRecordBy } from '../bookings/record-by.ts';
 import { calendarService } from '../calendar/service.ts';
 import { firecrawlBrandReader, readSiteLook } from '../company/look.ts';
 import { draftProfile, firecrawlReader } from '../company/profile.ts';
@@ -101,6 +102,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
   onBookingChange,
   readLook: (website) => readSiteLook(firecrawlBrandReader(), website),
   addBot: (orgId, bookingId) => bookingBot({ control, recall, publicUrl: config.publicUrl, usage }).retry(orgId, bookingId),
+  recordBy: (orgId, bookingId, by, calendars) => bookingRecordBy({ control, recall, publicUrl: config.publicUrl, usage, calendars })(orgId, bookingId, by),
   draftCompany: (website) => draftProfile(mastra.getAgent('companyProfile'), firecrawlReader(), website),
   // Calendars need Recall and at least one sign-in app (GOOGLE_CALENDAR_CLIENT_ID/SECRET, MICROSOFT_CALENDAR_CLIENT_ID/SECRET).
   calendars: recall && calendarLogin.platforms.length ? (control) =>
