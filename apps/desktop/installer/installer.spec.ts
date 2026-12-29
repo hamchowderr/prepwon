@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, dirname, join } from 'node:path';
@@ -78,9 +78,42 @@ test('installs, moves to a new version by itself, and leaves nothing behind when
     await expect.poll(offered, { timeout: 60_000 }).toBe(true);
     expect(asked).toContain(SETUP);
     expect(existsSync(downloads)).toBe(true);
-    const closed = app.waitForEvent('close');
-    await app.evaluate(() => (globalThis as Seen).menu!.items.find((i) => i.label === 'Restart To Update')!.click()).catch(() => {});
-    await closed;
+    // TEMPORARY: when each part of quitting happens.
+    const times = join(data, '..', `prepwon-times-${Date.now()}.txt`);
+    writeFileSync(times, '');
+    await app.evaluate(({ app: a, BrowserWindow }, file) => {
+      const fs = process.getBuiltinModule('fs') as typeof import('node:fs');
+      const note = (what: string) => fs.appendFileSync(file, `${Date.now()} ${what}\n`);
+      (globalThis as { note?: typeof note }).note = note;
+      a.on('before-quit', () => note('before-quit'));
+      a.on('will-quit', () => note('will-quit'));
+      a.prependListener('quit', () => note('quit begins'));
+      a.on('quit', () => note('quit done'));
+      process.prependListener('exit', () => note('exit begins'));
+      process.on('exit', () => note('exit done'));
+      for (const w of BrowserWindow.getAllWindows()) {
+        const id = `window ${w.id} ${w.webContents.getURL().slice(-60)}`;
+        w.on('close', (e) => note(`${id} close prevented=${e.defaultPrevented}`));
+        w.on('closed', () => note(`${id} closed`));
+      }
+      setInterval(() => note('beat'), 1000);
+    }, times);
+    const began = Date.now();
+    const program_ = app.process();
+    program_.on('exit', (code) => console.log('PROCESS EXIT', Date.now() - began, code));
+    program_.on('close', () => console.log('PROCESS CLOSE', Date.now() - began));
+    const closed = app.waitForEvent('close', { timeout: 120_000 });
+    const asks = () => powershell(`Get-CimInstance Win32_Process | Where-Object { $_.Path -and ($_.Path.StartsWith('${folder}\\') -or $_.Name -like '*Prepwon*' -or $_.Name -like '*installer*') } | Select-Object ProcessId, ParentProcessId, Name, CommandLine | ConvertTo-Json -Compress`);
+    const slow = setTimeout(() => console.log('RUNNING AT 12 S', asks()), 12_000);
+    await app.evaluate(() => {
+      (globalThis as { note?: (w: string) => void }).note!('click');
+      (globalThis as Seen).menu!.items.find((i) => i.label === 'Restart To Update')!.click();
+    }).then(() => console.log('CLICK ANSWERED', Date.now() - began), (e) => console.log('CLICK', Date.now() - began, String(e).slice(0, 200)));
+    await closed.finally(() => {
+      clearTimeout(slow);
+      console.log('CLOSED', Date.now() - began);
+      for (const line of readFileSync(times, 'utf8').trim().split('\n')) console.log('TIME', Number(line.split(' ')[0]) - began, line.split(' ').slice(1).join(' '));
+    });
     await expect.poll(() => listed()?.DisplayVersion, { timeout: 120_000 }).toBe('0.0.2');
     // It comes back by itself, and still opens with Windows.
     await expect.poll(() => running(folder), { timeout: 60_000 }).toContain(basename(program));

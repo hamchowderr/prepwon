@@ -80,6 +80,10 @@ jobs:
       - run: npm run test:e2e -w @prepwon/desktop
   # Installs the Windows app, updates it and removes it, the way a rep's computer would.
   installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -90,7 +94,7 @@ jobs:
       - run: npm ci
       - run: npm run dist -w @prepwon/desktop -- "-c.extraMetadata.version=0.0.1" "-c.directories.output=dist/old"
       - run: npm run dist -w @prepwon/desktop -- "-c.extraMetadata.version=0.0.2" "-c.directories.output=dist/new"
-      - run: npm run test:installer -w @prepwon/desktop
+      - run: npm run test:installer -w @prepwon/desktop -- --repeat-each=2
   server-image:
     # Builds the image Coolify builds, and waits for the server in it to answer.
     runs-on: ubuntu-latest
