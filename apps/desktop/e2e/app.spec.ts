@@ -62,7 +62,10 @@ async function launch(url: string, ...args: string[]): Promise<ElectronApplicati
 
 async function start(url = base()): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await launch(url);
-  return { app, page: await app.firstWindow() };
+  const page = await app.firstWindow();
+  // Electron 45 can crash when Playwright is attached and a second window opens before this one has loaded.
+  await page.waitForLoadState();
+  return { app, page };
 }
 
 async function quit() {
@@ -247,6 +250,22 @@ test('names a blocked microphone, and opens the Windows setting for it', async (
   if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-after.png') });
 });
 
+/** Its process is gone, and with it the hold on being the only copy: `close` comes earlier. */
+const ended = (app: ElectronApplication) => new Promise((done) => app.process().once('exit', done));
+
+/** The call's window is over the meeting and as tall as what it says, or as tall as fits on a small screen. */
+const shot = async (win: Page, name: string) => {
+  const spare = async () => {
+    const window = await open!.evaluate(({ BrowserWindow, screen }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop() && x.isVisible());
+      return w && { height: w.getContentBounds().height, most: screen.getDisplayMatching(w.getBounds()).workArea.height - 48 };
+    });
+    return window ? window.height - Math.min(window.most, await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height))) : null;
+  };
+  await expect.poll(spare).toBe(0);
+  if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
+};
+
 test('asks about each call that opens, and records only what the rep picks', async () => {
   test.setTimeout(120_000);
   writeFileSync(settings(), JSON.stringify({ done: true, apps: { meet: true, zoom: true } }));
@@ -256,19 +275,6 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await moveCall('Calls Agency', 1);
   const meeting = (id: string, isOpen: boolean, platform: string) => app.evaluate((_, m) => (globalThis as Seen).recall.meeting(...m), [id, isOpen, platform] as const);
   const started = () => app.evaluate(() => (globalThis as Seen).recall.started);
-  /** Shown over the meeting, and as tall as what it says. */
-  const shot = async (win: Page, name: string) => {
-    // On a small screen it is as tall as fits, and scrolls.
-    const spare = async () => {
-      const window = await app.evaluate(({ BrowserWindow, screen }) => {
-        const w = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop() && x.isVisible());
-        return w && { height: w.getContentBounds().height, most: screen.getDisplayMatching(w.getBounds()).workArea.height - 48 };
-      });
-      return window ? window.height - Math.min(window.most, await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height))) : null;
-    };
-    await expect.poll(spare).toBe(0);
-    if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
-  };
   /** The window a call brings up. */
   const asked = async (id: string, platform = 'google-meet') => {
     const opening = app.waitForEvent('window');
@@ -434,10 +440,6 @@ test('finishes a recording that was cut off, by the internet, a quit or a crash'
   await moveCall('Saves Agency', 1);
   const answers = async (state: string) => expect((await fetch(`${process.env.PREPWON_E2E_API}/__recording?state=${state}`, { method: 'POST' })).ok).toBe(true);
   await answers('saving');
-  const shot = async (win: Page, name: string) => {
-    await expect.poll(async () => (await win.evaluate(() => window.innerHeight - Math.ceil(document.body.getBoundingClientRect().height)))).toBe(0);
-    if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
-  };
   const record = async (id: string) => {
     await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
     const opening = app.waitForEvent('window');
@@ -482,7 +484,7 @@ test('finishes a recording that was cut off, by the internet, a quit or a crash'
     await expect.poll(() => told(app)).toEqual(['This Call Is Being Recorded', 'This Call Is Being Recorded', 'Your Recording Is Still Saving']);
     await expect(call.getByText('Nia Cole')).toBeVisible();
     // It leaves by itself once that is saved.
-    const gone = app.waitForEvent('close');
+    const gone = ended(app);
     await app.evaluate(({ app: a }) => {
       (globalThis as Seen).reply = 1;
       setTimeout(() => a.quit(), 0);
@@ -495,7 +497,7 @@ test('finishes a recording that was cut off, by the internet, a quit or a crash'
     await answers('saving');
     ({ app, page } = await start());
     call = await record('m2');
-    const crashed = app.waitForEvent('close');
+    const crashed = ended(app);
     app.process().kill('SIGKILL');
     await crashed;
     open = null;
