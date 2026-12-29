@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendTypedNotes } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -20,14 +20,17 @@ async function orgDb() {
   await control.migrate();
   const org = await control.createOrg({ name: "Acme Automation" });
   const db = await control.openOrgDb(org.id);
-  const book = async (id: string, startsAt: string, name: string) => {
+  const booking = (id: string, startsAt: string, name: string) => {
     const payload = { prospectName: name, prospectEmail: `${id}@prospect.example`, website: `https://${id}.example`, meetingUrl: "https://meet.google.com/abc-defg-hij", startAt: startsAt };
-    await db.execute({
+    return {
       sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       args: [id, startsAt, JSON.stringify(payload), payload.prospectEmail, payload.website, payload.meetingUrl, startsAt],
-    });
+    };
   };
-  return { db, book };
+  const book = async (id: string, startsAt: string, name: string) => {
+    await db.execute(booking(id, startsAt, name));
+  };
+  return { db, book, booking };
 }
 
 describe("booked calls", () => {
@@ -215,21 +218,22 @@ describe("a call nobody recorded", () => {
   it("sends the notes and passes on what was wrong with them", async () => {
     const env = { PREPWON_API_URL: "https://api.test" };
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ status: "writing" }, { status: 202 }));
-    expect(await sendTypedNotes("org1", "bk1", "What Dana said", "c=1", env, fetcher)).toEqual({ ok: true });
+    expect(await sendCallWords("org1", "bk1", { text: "What Dana said" }, "c=1", env, fetcher)).toEqual({ ok: true });
     expect(fetcher.mock.calls[0]![0]).toBe("https://api.test/orgs/org1/bookings/bk1/notes");
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toEqual({ text: "What Dana said" });
     const refuse = async () => Response.json({ message: "This call already has notes" }, { status: 409 });
-    expect(await sendTypedNotes("org1", "bk1", "x", null, env, refuse)).toEqual({ error: "This call already has notes." });
+    expect(await sendCallWords("org1", "bk1", { text: "x" }, null, env, refuse)).toEqual({ error: "This call already has notes." });
     const down = async () => Response.json({ message: "boom" }, { status: 500 });
-    expect(await sendTypedNotes("org1", "bk1", "x", null, env, down)).toEqual({ error: "Your notes could not be saved. Try again in a moment." });
+    expect(await sendCallWords("org1", "bk1", { text: "x" }, null, env, down)).toEqual({ error: "That could not be saved. Try again in a moment." });
   });
 });
 
 describe("every call, for the Calls page", () => {
   it("lists them in the same order as bookedCalls, past its limit, with the company the report found", async () => {
-    const { db, book } = await orgDb();
+    const { db, book, booking } = await orgDb();
     const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString();
-    for (let i = 1; i <= 105; i++) await book(`old${i}`, at(-24 * i), "Old");
+    // One batch: a write of its own for each takes seconds on a slow disk.
+    await db.batch(Array.from({ length: 105 }, (_, i) => booking(`old${i + 1}`, at(-24 * (i + 1)), "Old")), "write");
     await book("later", at(48), "Later");
     await book("soon", at(24), "Soon");
     await book("off", at(30), "Off");
