@@ -15,6 +15,8 @@ async function start(): Promise<Recall | null> {
       opened: (meeting) => listeners.forEach((l) => l.opened?.(meeting)),
       closed: (id) => listeners.forEach((l) => l.closed?.(id)),
       ended: (id) => listeners.forEach((l) => l.ended?.(id)),
+      joined: (id, who) => listeners.forEach((l) => l.joined?.(id, who)),
+      noteFailed: (id) => listeners.forEach((l) => l.noteFailed?.(id)),
     });
   } catch (error) {
     console.error('Recall could not start', error);

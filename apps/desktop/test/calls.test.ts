@@ -7,6 +7,8 @@ const booked = (bookingId: string, name: string, person: string | null = null): 
 const TODAY = [booked('b1', 'Ridge Roofing', 'Dana Ortiz'), booked('b2', 'Priya Raman')];
 
 let watching: boolean;
+let choices: ReturnType<CallDeps['choices']>;
+let clock: number;
 const recall = { record: vi.fn(async (_id: string, _token: string) => {}), stop: vi.fn(async (_id: string) => {}) };
 const today = vi.fn<CallDeps['today']>();
 const token = vi.fn<CallDeps['token']>();
@@ -14,7 +16,7 @@ const recordBy = vi.fn<CallDeps['recordBy']>();
 const name = vi.fn<CallDeps['name']>();
 
 const make = (over: Partial<CallDeps> = {}) =>
-  createCalls({ recall: Promise.resolve(recall), today, token, recordBy, name, allowed: (app) => app !== 'teams', watching: () => watching, changed: () => {}, againMs: 5, ...over });
+  createCalls({ recall: Promise.resolve(recall), today, token, recordBy, name, choices: () => choices, now: () => clock, allowed: (app) => app !== 'teams', watching: () => watching, changed: () => {}, againMs: 5, ...over });
 type Calls = ReturnType<typeof make>;
 
 const asked = (calls: Calls) => vi.waitFor(() => expect(calls.view()?.stage).toBe('choosing'));
@@ -39,6 +41,8 @@ async function recording(pick: string) {
 beforeEach(() => {
   vi.resetAllMocks();
   watching = true;
+  choices = { remindToAsk: false, chatNote: true };
+  clock = 0;
   today.mockResolvedValue(TODAY);
   token.mockResolvedValue({ uploadToken: 'tok' });
   recordBy.mockResolvedValue(null);
@@ -54,6 +58,11 @@ describe('when a call opens', () => {
       calls: [{ id: 'b1', name: 'Ridge Roofing', detail: 'Dana Ortiz, Today at 5:30 PM' }, { id: 'b2', name: 'Priya Raman', detail: 'Today at 5:30 PM' }],
       pick: null,
       title: 'A New Prospect',
+      who: null,
+      chatNote: false,
+      noteFailed: false,
+      late: null,
+      canAskAgain: true,
       busy: false,
       problem: null,
     });
@@ -115,7 +124,7 @@ describe('when a call opens', () => {
 describe('recording on this computer', () => {
   it('goes to the picked call, and ends with it', async () => {
     const calls = await recording('b1');
-    expect(token).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'b1');
+    expect(token).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'b1', true);
     expect(recall.record).toHaveBeenCalledExactlyOnceWith('m1', 'tok');
     expect(calls.view()!.title).toBe('Ridge Roofing');
     watching = false;
@@ -278,5 +287,148 @@ describe('not recording on this computer', () => {
     expect(calls.view()).toBeNull();
     expect(token).not.toHaveBeenCalled();
     expect(recordBy).not.toHaveBeenCalled();
+  });
+});
+
+describe('asking first', () => {
+  beforeEach(() => void (choices = { remindToAsk: true, chatNote: true }));
+
+  async function askedFor(pick = 'b1') {
+    const calls = await opened();
+    calls.pick(pick);
+    await calls.record();
+    expect(calls.view()).toMatchObject({ stage: 'asking', busy: false, problem: null });
+    return calls;
+  }
+  async function saidYes(pick = 'b1') {
+    const calls = await askedFor(pick);
+    await calls.answer(true);
+    expect(calls.view()!.stage).toBe('recording');
+    clock = 60_000;
+    return calls;
+  }
+
+  it('records nothing before a yes, with the bot already off the call', async () => {
+    const calls = await askedFor();
+    expect(token).toHaveBeenCalledOnce();
+    expect(recall.record).not.toHaveBeenCalled();
+    expect(calls.view()).toMatchObject({ who: 'Dana', chatNote: true });
+    await calls.answer(true);
+    expect(recall.record).toHaveBeenCalledExactlyOnceWith('m1', 'tok');
+    expect(token).toHaveBeenCalledOnce();
+    expect(calls.view()!.stage).toBe('recording');
+  });
+
+  it('records nothing after a no, and stays until the call ends or the rep is done', async () => {
+    const calls = await askedFor();
+    recordBy.mockRejectedValueOnce(new Error('offline'));
+    await calls.answer(false);
+    expect(recordBy).toHaveBeenCalledExactlyOnceWith('b1', 'off');
+    expect(calls.view()).toMatchObject({ stage: 'declined', busy: false, problem: null, canAskAgain: true });
+    calls.joined('m1', { id: 3, name: 'Lee Park' });
+    expect(calls.view()!.late).toBeNull();
+    calls.closed('m1');
+    expect(calls.view()).toBeNull();
+    expect(recall.record).not.toHaveBeenCalled();
+
+    const other = await askedFor(NEW_PROSPECT);
+    await other.answer(false);
+    expect(recordBy).toHaveBeenCalledOnce();
+    other.done();
+    await quiet(other);
+  });
+
+  it('can ask again after a no, and puts the call back on this computer', async () => {
+    const calls = await askedFor();
+    await calls.answer(false);
+    calls.askAgain();
+    expect(calls.view()!.stage).toBe('asking');
+    await calls.answer(true);
+    expect(calls.view()!.stage).toBe('recording');
+    expect(token.mock.calls[1]).toEqual(token.mock.calls[0]);
+  });
+
+  it('gets leave again when a yes could not start, and closes with the call', async () => {
+    const calls = await askedFor();
+    recall.record.mockRejectedValueOnce(new Error('no'));
+    await calls.answer(true);
+    expect(calls.view()).toMatchObject({ stage: 'asking', problem: 'The recording could not start. Try again.' });
+    await calls.answer(true);
+    expect(token.mock.calls[1]).toEqual(token.mock.calls[0]);
+    expect(calls.view()!.stage).toBe('recording');
+
+    const other = await askedFor();
+    other.closed('m1');
+    await other.answer(true);
+    expect(other.view()).toBeNull();
+    expect(recall.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks each late joiner once, by name', async () => {
+    const calls = await askedFor();
+    calls.joined('m1', { id: 1, name: 'Sam Rep' });
+    await calls.answer(true);
+    // Recall names who is already there as the recording begins.
+    clock = 9_000;
+    calls.joined('m1', { id: 2, name: 'Dana Ortiz' });
+    clock = 60_000;
+    calls.joined('m1', { id: 2, name: 'Dana Ortiz' });
+    calls.joined('m1', { id: 9, name: 'Dana Ortiz' });
+    expect(calls.view()!.late).toBeNull();
+    calls.joined('other', { id: 3, name: 'Lee Park' });
+    calls.joined('m1', { id: 3, name: 'Lee Park' });
+    calls.joined('m1', { id: 4, name: null });
+    expect(calls.view()!.late).toEqual({ name: 'Lee Park' });
+    await calls.lateAnswer(true);
+    expect(calls.view()!.late).toEqual({ name: null });
+    await calls.lateAnswer(true);
+    expect(calls.view()).toMatchObject({ stage: 'recording', late: null });
+    calls.joined('m1', { id: 3, name: 'Lee Park' });
+    expect(calls.view()!.late).toBeNull();
+    expect(recall.stop).not.toHaveBeenCalled();
+  });
+
+  it('stops for a late joiner who says no, and a later yes is a new recording', async () => {
+    const calls = await saidYes();
+    calls.joined('m1', { id: 3, name: 'Lee Park' });
+    recall.stop.mockRejectedValueOnce(new Error('busy'));
+    await calls.lateAnswer(false);
+    expect(calls.view()).toMatchObject({ stage: 'recording', late: { name: 'Lee Park' }, problem: 'The recording could not be stopped. Try again.' });
+    await calls.lateAnswer(false);
+    calls.ended('m1');
+    expect(calls.view()).toMatchObject({ stage: 'declined', late: null, problem: null });
+    calls.askAgain();
+    await calls.answer(true);
+    expect(calls.view()!.stage).toBe('recording');
+    expect(token.mock.calls[1]![0]).not.toBe(token.mock.calls[0]![0]);
+  });
+
+  it('still names a new prospect whose recording was cut short by a no', async () => {
+    const calls = await saidYes(NEW_PROSPECT);
+    calls.joined('m1', { id: 3, name: null });
+    await calls.lateAnswer(false);
+    calls.ended('m1');
+    expect(calls.view()).toMatchObject({ stage: 'declined', canAskAgain: false });
+    calls.askAgain();
+    expect(calls.view()!.stage).toBe('declined');
+    calls.closed('m1');
+    expect(calls.view()!.stage).toBe('naming');
+  });
+
+  it('says when the chat note was not posted', async () => {
+    const calls = await saidYes();
+    calls.noteFailed('other');
+    expect(calls.view()!.noteFailed).toBe(false);
+    calls.noteFailed('m1');
+    expect(calls.view()!.noteFailed).toBe(true);
+  });
+
+  it('asks nobody when the rep turned the reminder off, and leaves the note out when that is off', async () => {
+    choices = { remindToAsk: false, chatNote: false };
+    const calls = await recording('b1');
+    expect(token).toHaveBeenCalledWith(expect.any(String), 'b1', false);
+    clock = 60_000;
+    calls.joined('m1', { id: 3, name: 'Lee Park' });
+    expect(calls.view()!.late).toBeNull();
   });
 });

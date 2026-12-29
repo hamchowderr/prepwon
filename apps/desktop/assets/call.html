@@ -13,6 +13,8 @@
       header svg { flex: none; width: 24px; height: 24px; }
       header span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       header em { display: flex; align-items: center; gap: 8px; font-style: normal; font-weight: 600; font-size: 14px; }
+      header em.off { color: #c3c1d3; }
+      header em.off::before { background: #6a6888; }
       header em::before { content: ""; width: 10px; height: 10px; border-radius: 5px; background: #e5484d; }
       form { display: grid; gap: 16px; padding: 22px 20px 20px; }
       h1 { margin: 0; font: 500 28px/1.15 Georgia, serif; }
@@ -35,6 +37,9 @@
       button:disabled { opacity: 0.5; cursor: default; }
       :is(button, .field input):focus-visible { outline: 3px solid #fdcc5c; outline-offset: 2px; }
       .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      blockquote { margin: 0; padding: 14px 16px; border-radius: 12px; background: #1e2033; font: 500 20px/1.35 Georgia, serif; }
+      .late { display: grid; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid #2c2d44; }
+      .late h1 { font-size: 24px; }
       .buttons { display: grid; gap: 8px; }
       .problem { color: #ffc2a1; }
       .problem:empty { display: none; }
@@ -60,7 +65,34 @@
         <button type="button" class="quiet" data-press="not-sales">This Isn't A Sales Call</button>
       </div>
     </form>
+    <form data-stage="asking" hidden>
+      <h1>Ask Before You Record</h1>
+      <blockquote>“Is it okay if I record this, so I can listen instead of taking notes?”</blockquote>
+      <p>Recording starts when you press yes.<span id="will-post"> Prepwon also posts a note in the meeting chat, so everyone can see it.</span></p>
+      <p class="problem" role="alert"></p>
+      <div class="two">
+        <button type="button" class="main" data-press="yes"><span data-who></span> Said Yes</button>
+        <button type="button" data-press="no"><span data-who></span> Said No</button>
+      </div>
+    </form>
+    <form data-stage="declined" hidden>
+      <h1>Nothing Is Being Recorded</h1>
+      <p class="problem" role="alert"></p>
+      <div class="two">
+        <button type="button" data-press="again">Ask Again</button>
+        <button type="button" data-press="done">Close</button>
+      </div>
+    </form>
     <form data-stage="recording" hidden>
+      <div class="late" role="alert" hidden>
+        <h1><span id="joined"></span> Just Joined</h1>
+        <p>Ask if it's okay to record them too.</p>
+        <div class="two">
+          <button type="button" class="main" data-press="late-yes">They Said Yes</button>
+          <button type="button" data-press="late-no">They Said No</button>
+        </div>
+      </div>
+      <p id="no-note" role="alert" hidden>The note didn't post in the meeting chat. Tell everyone you're recording.</p>
       <p class="problem" role="alert"></p>
       <button type="submit" data-press="stop">End Recording</button>
     </form>
@@ -113,14 +145,26 @@
           const { needs } = button.dataset;
           button.disabled = view.busy || (needs && !view.pick) || (needs === "booking" && view.pick === "new");
         }
-        document.getElementById("sign").hidden = view.stage !== "recording";
-        document.getElementById("title").textContent = view.stage === "recording" ? view.title : "prepwon";
+        const at = (id) => document.getElementById(id);
+        const recording = view.stage === "recording";
+        const unrecorded = view.stage === "asking" || view.stage === "declined";
+        at("sign").hidden = !recording && !unrecorded;
+        at("sign").className = recording ? "" : "off";
+        at("sign").textContent = recording ? "Recording" : "Not Recording";
+        at("title").textContent = recording || unrecorded ? view.title : "prepwon";
+        at("will-post").hidden = !view.chatNote;
+        at("no-note").hidden = !view.noteFailed;
+        for (const who of all("[data-who]")) who.textContent = view.who ?? "They";
+        document.querySelector(".late").hidden = !view.late;
+        if (view.late) at("joined").textContent = view.late.name ?? "Someone";
+        document.querySelector("[data-press=again]").hidden = !view.canAskAgain;
       }
 
       for (const form of all("form"))
         form.addEventListener("submit", (event) => {
           event.preventDefault();
-          const { press } = form.querySelector("[type=submit]").dataset;
+          const { press } = form.querySelector("[type=submit]")?.dataset ?? {};
+          if (!press) return;
           call.press(press, press === "name" ? Object.fromEntries(new FormData(form)) : undefined);
         });
       for (const button of all("button[type=button]")) button.addEventListener("click", () => call.press(button.dataset.press));

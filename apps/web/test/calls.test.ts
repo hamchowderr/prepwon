@@ -89,7 +89,7 @@ describe("booked calls", () => {
       await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES (?, ?, ?, 'scheduled', ?, 'x', 'x')", args: [`k-${id}`, `ev-${id}`, cal, id] });
     }
     const link = "https://meet.google.com/abc-defg-hij";
-    expect(await nextCall(db, "u1", NOW)).toEqual({ bookingId: "mine", name: "Dana Ortiz", person: null, startsAt: "2026-12-17T14:00:00Z", meetingUrl: link });
+    expect(await nextCall(db, "u1", NOW)).toEqual({ bookingId: "mine", name: "Dana Ortiz", person: "Dana Ortiz", startsAt: "2026-12-17T14:00:00Z", meetingUrl: link });
     // Once a report names the company, the person is told apart from it.
     await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r', 'mine', 'ready', ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Ridge Roofing" } })] });
     expect(await nextCall(db, "u1", NOW)).toMatchObject({ name: "Ridge Roofing", person: "Dana Ortiz" });
@@ -115,7 +115,7 @@ describe("booked calls", () => {
     const day = [new Date("2026-12-17T00:00:00-08:00"), new Date("2026-12-18T00:00:00-08:00")] as const;
     const calls = await callsBetween(db, "u1", ...day, NOW);
     expect(calls.map((c) => c.bookingId)).toEqual(["over", "later"]);
-    expect(calls[0]).toEqual({ bookingId: "over", name: "Olive Over", person: null, startsAt: "2026-12-17T08:00:00Z", meetingUrl: "https://meet.google.com/abc-defg-hij" });
+    expect(calls[0]).toEqual({ bookingId: "over", name: "Olive Over", person: "Olive Over", startsAt: "2026-12-17T08:00:00Z", meetingUrl: "https://meet.google.com/abc-defg-hij" });
     expect((await callsBetween(db, "u2", ...day, NOW)).map((c) => c.bookingId)).toEqual(["over", "theirs", "later"]);
   });
 

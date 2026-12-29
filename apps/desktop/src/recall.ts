@@ -23,6 +23,10 @@ export interface Hears {
   closed?(id: string): void;
   /** A recording stopped, whoever stopped it. */
   ended?(id: string): void;
+  /** Someone is in a recorded meeting: there when it began, or joining later. Null when the app gives no name. */
+  joined?(id: string, who: { id: number; name: string | null }): void;
+  /** The note about recording did not get into the meeting's chat. */
+  noteFailed?(id: string): void;
 }
 
 export interface Recall {
@@ -88,6 +92,13 @@ export async function startRecall(sdk: Sdk, hears: Hears, waitMs = 90_000, found
     start.started();
   });
   sdk.addEventListener('recording-ended', ({ window }) => end(window.id));
+  sdk.addEventListener('realtime-event', ({ window, event, data }) => {
+    const who = (data as { data?: { participant?: { id?: unknown; name?: unknown } } } | undefined)?.data?.participant;
+    if (event === 'participant_events.join' && typeof who?.id === 'number') hears.joined?.(window.id, { id: who.id, name: typeof who.name === 'string' ? who.name.trim() || null : null });
+  });
+  sdk.addEventListener('compliance-message-status', ({ window, status }) => {
+    if (status === 'timeout') hears.noteFailed?.(window.id);
+  });
   // It starts again by itself and reports the meetings still open. A recording it was making is over.
   sdk.addEventListener('shutdown', () => {
     for (const id of new Set([...starting.keys(), ...recording])) end(id);

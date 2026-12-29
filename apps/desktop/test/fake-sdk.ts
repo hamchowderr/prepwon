@@ -49,6 +49,8 @@ export function fakeSdk() {
     stopped,
     recording,
     ended,
+    join: (id: string, who: number, name: string | null) => emit('realtime-event', { window: { id }, event: 'participant_events.join', data: { data: { participant: { id: who, name } } } }),
+    note: (id: string, sent: 'sent' | 'timeout' | 'cancelled') => emit('compliance-message-status', { window: { id }, status: sent }),
     meeting: (id: string, open: boolean, platform?: string) => emit(open ? 'meeting-detected' : 'meeting-closed', { window: { id, platform } }),
     updated: (id: string, platform: string) => emit('meeting-updated', { window: { id, platform } }),
     exit: () => emit('shutdown', { code: 1, signal: '' }),

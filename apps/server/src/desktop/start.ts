@@ -7,7 +7,10 @@ import { type DesktopRecording, desktopRecordings, type RecordingDeps } from './
 import type { UsageMeter } from '../usage/caps.ts';
 
 /** `id` is the app's own, one per call it notices: asking again with it gives the same recording. */
-export const startRecordingInput = z.strictObject({ id: z.uuid(), bookingId: z.string().min(1).max(128).optional() });
+export const startRecordingInput = z.strictObject({ id: z.uuid(), bookingId: z.string().min(1).max(128).optional(), chatNote: z.boolean().default(false) });
+
+/** What the meeting's chat says, in the rep's name, when a recording starts. */
+export const CHAT_NOTE = "I'm recording this call with Prepwon, so I can listen instead of taking notes.";
 
 export interface StartDeps extends Pick<RecordingDeps, 'control' | 'now'> {
   recall: Pick<RecallClient, 'createSdkUpload' | 'getSdkUpload'>;
@@ -44,7 +47,7 @@ export function recordingStarter({ control, recall, publicUrl, usage, now = () =
     return { ok: true, id: r.id, callId: await callOf(orgId, r.id, r.bookingId), uploadToken: upload_token };
   }
 
-  async function make(orgId: string, userId: string, id: string, bookingId?: string): Promise<StartResult> {
+  async function make(orgId: string, userId: string, id: string, bookingId?: string, chatNote = false): Promise<StartResult> {
     const known = await recordings.get(orgId, id);
     if (known && known.userId !== userId) return { ok: false, error: 'not_found' };
     if (known?.uploadId) return again(orgId, known);
@@ -62,6 +65,7 @@ export function recordingStarter({ control, recall, publicUrl, usage, now = () =
     try {
       const upload = await recall.createSdkUpload({
         transcriptWebhookUrl: `${publicUrl}/orgs/${orgId}/calls/${callId}/transcript?token=${secret}`,
+        ...(chatNote && { chatMessage: CHAT_NOTE }),
         metadata: { org: orgId, call: callId, recording: id, user: userId, ...(bookingId && { booking: bookingId }) },
       });
       await recordings.setUpload(orgId, id, upload.id);
@@ -72,12 +76,12 @@ export function recordingStarter({ control, recall, publicUrl, usage, now = () =
     }
   }
 
-  return async (orgId: string, userId: string, id: string, bookingId?: string): Promise<StartResult> => {
+  return async (orgId: string, userId: string, id: string, bookingId?: string, chatNote?: boolean): Promise<StartResult> => {
     // A second press while the first is on its way waits for it, and gets the same answer.
     const key = `${orgId}/${userId}/${id}`;
     let run = starting.get(key);
     if (!run) {
-      run = make(orgId, userId, id, bookingId).catch((error: unknown): StartResult => {
+      run = make(orgId, userId, id, bookingId, chatNote).catch((error: unknown): StartResult => {
         console.warn(`[DESKTOP] recording not started for ${orgId}: ${error instanceof Error ? error.message : String(error)}`);
         return { ok: false, error: 'recall', message: 'The recording could not start. Try again.' };
       });

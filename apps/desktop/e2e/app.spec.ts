@@ -281,10 +281,35 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await call.getByRole('radio', { name: /Dana Ortiz/ }).check();
   await shot(call, 'call-picked');
   await button('Record On This Computer').click();
+  await expect(call.getByRole('heading', { name: 'Ask Before You Record' })).toBeVisible();
+  await expect(call.getByRole('status')).toHaveText('Not Recording');
+  await expect(call.getByText('Prepwon also posts a note in the meeting chat')).toBeVisible();
+  await shot(call, 'call-ask-first');
+  await button('Dana Said No').click();
+  await expect(call.getByRole('heading', { name: 'Nothing Is Being Recorded' })).toBeVisible();
+  await shot(call, 'call-said-no');
+  expect(await started()).toEqual([]);
+  await button('Ask Again').click();
+  await button('Dana Said Yes').click();
   await expect(call.getByRole('status')).toHaveText('Recording');
   await expect(call.locator('header')).toContainText('Ridge Roofing Co');
   await shot(call, 'call-recording');
   expect(await started()).toEqual(['m1 token-bk1']);
+  await app.evaluate(() => {
+    const { recall } = globalThis as Seen;
+    // A minute into the call.
+    const now = Date.now;
+    Date.now = () => now() + 60_000;
+    recall.join('m1', 7, 'Lee Park');
+    recall.note('m1', 'timeout');
+  });
+  await expect(call.getByRole('heading', { name: 'Lee Park Just Joined' })).toBeVisible();
+  await expect(call.getByText("The note didn't post in the meeting chat.")).toBeVisible();
+  await expect(button('End Recording')).toBeVisible();
+  await shot(call, 'call-late');
+  await button('They Said Yes').click();
+  await expect(call.getByRole('heading', { name: 'Lee Park Just Joined' })).toBeHidden();
+  await expect(call.getByRole('status')).toHaveText('Recording');
   await answer(call, 'End Recording');
   expect(await app.evaluate(() => (globalThis as Seen).recall.stopped)).toEqual(['m1']);
   await meeting('m1', false, 'google-meet');
@@ -294,6 +319,7 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await call.getByRole('radio', { name: /A New Prospect/ }).check();
   await expect(button('Send Meeting Bot')).toBeDisabled();
   await button('Record On This Computer').click();
+  await button('They Said Yes').first().click();
   await expect(call.getByRole('status')).toHaveText('Recording');
   expect((await started()).at(-1)).toBe('z1 token-new');
   await app.evaluate(() => {
