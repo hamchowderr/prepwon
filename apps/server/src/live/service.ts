@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { Row } from '@libsql/client';
 import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, recapLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, recapLines, type ReportQuestions, type SaidFunnel, type SpeechEvent, type TeamAnswers, TRIED_BEFORE, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import { openingStore } from '../company/opening.ts';
@@ -35,6 +35,8 @@ export interface LiveContext {
   booked: number | null;
   /** Years in business, from the booking's report. */
   years: number | null;
+  /** The booking's report, for a rep who asks its questions alone. */
+  report: ReportQuestions | null;
 }
 
 export interface LiveDeps {
@@ -274,23 +276,17 @@ export function liveCalls(deps: LiveDeps) {
       const booked = minutesBooked(startsAt, endsAt);
       const left = () => minutesLeft(endsAt, now());
       const answers = await answerStore(await deps.control.openOrgDb(orgId)).answers();
-      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null, answers, left, booked };
-      let industry: string | null = null;
-      let variant: string | null = null;
-      let years: number | null = null;
-      if (ref.bookingId) {
-        const report = await reportOf(orgId, ref.bookingId);
-        industry = report?.industry ?? null;
-        variant = report?.variant ?? null;
-        years = report?.yearsInBusiness ?? null;
-      }
-      const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
+      const report = ref.bookingId ? await reportOf(orgId, ref.bookingId) : null;
+      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null, answers, left, booked, report };
+      const industry = report?.industry ?? null;
+      const years = report?.yearsInBusiness ?? null;
+      const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant: report?.variant ?? null });
       const numbers = playbook?.templateId ? funnelNumbersFor(playbook.templateId, playbook.kind ?? null) : null;
       const offers: Offer[] = services.flatMap((sv) =>
         sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values, said) => fixGain(v, sv, { said, numbers, years, lift: playbook?.lifts?.[sv.lever] }) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, answers, left, booked };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, answers, left, booked, report };
     },
   };
 }

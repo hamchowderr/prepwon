@@ -31,6 +31,8 @@ export interface CallView {
   late: { name: string | null } | null;
   /** The rep can ask again after a no. */
   canAskAgain: boolean;
+  /** The call whose questions show, once it is recorded or was refused. */
+  live: string | null;
   busy: boolean;
   /** What went wrong, for the rep to read. */
   problem: string | null;
@@ -43,7 +45,7 @@ export interface CallDeps {
   recall: Promise<Pick<Recall, 'record' | 'stop'> | null>;
   /** Today's calls, or null while they can't be read: offline, or signed out. */
   today(): Promise<NextCall[] | null>;
-  token(id: string, bookingId: string | undefined, chatNote: boolean): Promise<{ uploadToken: string } | { problem: string }>;
+  token(id: string, bookingId: string | undefined, chatNote: boolean): Promise<{ callId: string; uploadToken: string } | { problem: string }>;
   recordBy(bookingId: string, by: 'bot' | 'off'): Promise<Problem>;
   name(id: string, who: { name: string; email: string }): Promise<Problem>;
   /** What the rep chose in setup. */
@@ -68,6 +70,8 @@ interface Current {
   ids: Map<string, string>;
   /** Lets this computer record the pick, once. */
   token: string | null;
+  /** The pick's live call. It stays the same when it is recorded again. */
+  callId: string | null;
   /** As chosen when the rep pressed Record. */
   remind: boolean;
   chatNote: boolean;
@@ -119,6 +123,7 @@ export function createCalls(deps: CallDeps) {
             ended: false,
             ids: new Map(),
             token: null,
+            callId: null,
             remind: true,
             chatNote: false,
             noteFailed: false,
@@ -182,6 +187,7 @@ export function createCalls(deps: CallDeps) {
     const answer = await deps.token(id, pick === NEW_PROSPECT ? undefined : pick, call.chatNote);
     if ('problem' in answer) return answer.problem;
     call.token = answer.uploadToken;
+    call.callId = answer.callId;
     return null;
   }
 
@@ -233,7 +239,7 @@ export function createCalls(deps: CallDeps) {
   return {
     view(): CallView | null {
       if (!current) return null;
-      const { meeting, stage, calls, pick, busy, problem, ids, chatNote, noteFailed, late, since } = current;
+      const { meeting, stage, calls, pick, busy, problem, ids, chatNote, noteFailed, late, since, callId } = current;
       const picked = calls.find((c) => c.bookingId === pick);
       const today = new Date();
       return {
@@ -248,6 +254,7 @@ export function createCalls(deps: CallDeps) {
         late: late[0] ?? null,
         // A second recording needs a booking to belong to.
         canAskAgain: pick !== NEW_PROSPECT || since === null,
+        live: stage === 'recording' || stage === 'declined' ? callId : null,
         busy,
         problem,
       };

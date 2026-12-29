@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { type CallState, prospectView, repView } from '@prepwon/domain';
+import { besideView, type CallState, prospectView, questionsByHand, repView } from '@prepwon/domain';
 import { speechFrom, utteranceFrom } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -136,7 +136,10 @@ export function createLiveHandlers({ live, access, screenSecret, appUrl }: LiveH
       if (a.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       const ctx: LiveContext = await live.context(orgId, callId, ref);
       const screenUrl = `${appUrl}/screen/${orgId}/${callId}?token=${screenToken(screenSecret, orgId, callId)}`;
-      const view = (s: CallState) => ({ ...repView(s, ctx.offers, ctx.estimates, ctx.years, ctx.left(), ctx.answers, ctx.booked), source: ref.source, screenUrl });
+      const view = (s: CallState) => {
+        const rep = repView(s, ctx.offers, ctx.estimates, ctx.years, ctx.left(), ctx.answers, ctx.booked);
+        return { ...rep, beside: besideView(rep, questionsByHand(s, ctx.report)), source: ref.source, screenUrl };
+      };
       const state = await live.state(orgId, callId, ref);
       return action === 'stream' ? sse(request, live, orgId, callId, state, view) : json(view(state));
     },

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { confirmStore, type ControlDb } from '@prepwon/db';
-import { AFTER_YES, funnel, HALF_TIME, OPENING, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
+import { AFTER_YES, askingNow, funnel, HALF_TIME, OPENING, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -126,6 +126,11 @@ describe('live call replay', () => {
     const db = await t.server.control.openOrgDb(t.org.id);
     await db.execute({ sql: "UPDATE reports SET content = ? WHERE id = 'r1'", args: [JSON.stringify({ industry: 'Roofing', variant: 'Insurance Claims' })] });
     const { body } = await t.view(t.rep);
+    // The desktop window gets the same question as text, and a list to go through when nothing is recorded.
+    expect(body.beside.now).toEqual(askingNow(body as Parameters<typeof askingNow>[0]));
+    expect(body.beside.numbers).toHaveLength(5);
+    expect(body.beside.byHand.map((q: { ask: string }) => q.ask)).toContain(WHO_ELSE.ask);
+    expect((await t.screen()).body).not.toHaveProperty('beside');
     expect(kinds).toEqual([{ variant: 'Insurance Claims' }]);
     expect(body.board.map((b: { lever: string; value: number | null }) => [b.lever, b.value])).toEqual([['leads', null], ['conv', 0.4], ['tx', 1], ['sale', 17631], ['margin', null]]);
     expect(body.offers).toEqual([]);

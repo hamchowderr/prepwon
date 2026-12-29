@@ -1,6 +1,6 @@
 "use client";
 
-import { CALL_STEPS, fmt, money, amountsText, payoffText, stepLines } from "@prepwon/domain";
+import { askingNow, CALL_STEPS, fmt, money, amountsText, NOTHING_YET, payoffText, stepLines } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -36,8 +36,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   const shown = showing.math ?? v.showMath;
   const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
   const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
-  // Something the owner just said, or time running out, comes before the opening.
-  const opening = v.pushback || v.askNow ? null : (v.recap ?? v.opening);
+  const now = askingNow(v);
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
   // It sits beside the fixes from the moment one is picked, so nobody offers the same thing again.
   const picking = v.step >= CALL_STEPS.indexOf("Pick The Fix");
@@ -114,68 +113,48 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : opening ? (v.recap ? "Go Over The Last Call" : "Open The Call") : "Ask Next"}</p>
-            {v.pushback || v.askNow ? (
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{now.label}</p>
+            {now.said && (
+              <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
+                {prospectFirst} said: “{now.said}”
+              </p>
+            )}
+            {!now.lines.length ? (
               <>
-                {v.pushback && (
-                  <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
-                    {prospectFirst} said: “{v.pushback.quote}”
-                  </p>
-                )}
-                {/* A team's own answer is what someone said on a call, so it can be long. */}
-                <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", (v.pushback ?? v.askNow!).ask.length <= 160 && "sm:text-[2.125rem]")}>“{(v.pushback ?? v.askNow!).ask}”</h1>
-                {v.pushback?.team && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">Your team&apos;s answer</p>}
-                {!v.pushback && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{v.askNow!.why}</p>}
-                {v.askNext && (
-                  <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
-                    <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
-                  </p>
-                )}
+                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium">Waiting For The Call</h1>
+                <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{NOTHING_YET}</p>
               </>
-            ) : opening ? (
+            ) : now.lines[0]!.name === null ? (
+              // A team's own answer is what someone said on a call, so it can be long.
+              <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", now.lines[0]!.text.length <= 160 && "sm:text-[2.125rem]")}>“{now.lines[0]!.text}”</h1>
+            ) : (
               <>
                 <h1 className="m-0 mt-2 text-[0.9375rem] font-normal text-[#e9e2f2]">Say these in your own words.</h1>
                 <ol className="m-0 mt-3 flex list-none flex-col gap-4 p-0">
-                  {opening.map((l) => (
+                  {now.lines.map((l) => (
                     <li key={l.name}>
                       <b className="text-sm text-[#f2b89a]">{l.name}</b>
-                      <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words">“{l.line}”</p>
+                      <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words">“{l.text}”</p>
                     </li>
                   ))}
                 </ol>
-                <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
-                  {v.askNext ? (
-                    <>
-                      <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
-                    </>
-                  ) : (
-                    "The next question shows here once the meeting bot hears the conversation."
-                  )}
-                </p>
+                {!now.then && <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2]">{NOTHING_YET}</p>}
               </>
-            ) : v.askNext ? (
-              <>
-                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">
-                  “{v.askNext.question}”
-                </h1>
-                <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{v.askNext.reason}</p>
-                {v.askNext.alternates.length > 0 && (
-                  <div className="mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2]">
-                    {v.askNext.alternates.map((q) => (
-                      <p key={q} className="m-0 mt-1 first:mt-0">
-                        <b className="text-[#f2b89a]">or</b> “{q}”
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium">Waiting For The Call</h1>
-                <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">
-                  The next question shows here once the meeting bot hears the conversation.
-                </p>
-              </>
+            )}
+            {now.why && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{now.why}</p>}
+            {now.or.length > 0 && (
+              <div className="mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2]">
+                {now.or.map((q) => (
+                  <p key={q} className="m-0 mt-1 first:mt-0">
+                    <b className="text-[#f2b89a]">or</b> “{q}”
+                  </p>
+                ))}
+              </div>
+            )}
+            {now.then && (
+              <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
+                <b className="text-[#f2b89a]">After that</b> “{now.then}”
+              </p>
             )}
           </section>
 

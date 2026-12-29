@@ -34,6 +34,8 @@ export interface AppRow {
 export interface SetupView {
   first: boolean;
   microphoneBlocked: boolean;
+  /** This Windows shows a black box in a shared screen where the question window is. */
+  cannotHide: boolean;
   apps: Record<MeetingApp, AppRow>;
   switches: Settings['switches'];
 }
@@ -44,11 +46,18 @@ interface Computer {
   settings(): Settings;
   save(settings: Settings): void;
   microphoneBlocked(): boolean;
+  cannotHide: boolean;
   /** Asks before an app may restart. True to go on. */
   confirm(ask: { message: string; detail: string }): Promise<boolean>;
   openAtStart(on: boolean): void;
   changed(): void;
 }
+
+/** Windows 10 version 2004, the first that leaves a window out of a shared screen. */
+const FIRST_TO_HIDE = 19041;
+
+/** Whether this Windows is too old to hide a window. `release` is like "10.0.19045". */
+export const cannotHide = (platform: string, release: string): boolean => platform === 'win32' && Number(release.split('.')[2]) < FIRST_TO_HIDE;
 
 /** What the setup screen can do. Everything the page sends is checked by the caller. */
 export function createSetup(computer: Computer) {
@@ -93,6 +102,7 @@ export function createSetup(computer: Computer) {
       return {
         first: !done,
         microphoneBlocked: computer.microphoneBlocked(),
+        cannotHide: computer.cannotHide,
         apps: Object.fromEntries(MEETING_APPS.map((app) => [app, row(app)])) as SetupView['apps'],
         switches,
       };

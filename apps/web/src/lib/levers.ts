@@ -1,13 +1,6 @@
-import { BASE_INFO, type CapacityKey, type CapacityUnit, FUNNEL_STAGES, type FunnelKey, LEVER_INFO, type Lever, money, type NumberKey, percent, type SaidPeriod, type WorkKey, type WorksheetKey } from "@prepwon/domain";
+import { BASE_INFO, type CapacityKey, type CapacityUnit, FUNNEL_STAGES, type FunnelKey, LEVER_NAMES, type Lever, money, type NumberKey, percent, type SaidPeriod, type WorkKey, type WorksheetKey } from "@prepwon/domain";
 
-/** Lever names as the app shows them. */
-export const LEVER_NAMES: Record<Lever, string> = {
-  leads: "Leads",
-  conv: "Conversion",
-  tx: "Repeat Purchases",
-  sale: "Average Sale",
-  margin: LEVER_INFO.margin.name,
-};
+export { LEVER_NAMES };
 
 /** Every number an owner may say, as the app shows it. */
 export const NUMBER_NAMES: Record<NumberKey, string> = {

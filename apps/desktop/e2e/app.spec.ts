@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
 
+import { CALL_ID } from '../../web/e2e/api-stub.ts';
 import { base, moveCall, seedBooking, seedCallsList, signUp } from '../../web/e2e/helpers.ts';
 import type { fakeSdk } from '../test/fake-sdk.ts';
 
@@ -222,11 +223,16 @@ test('names a blocked microphone, and opens the Windows setting for it', async (
   await app.evaluate(({ systemPreferences }) => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     systemPreferences.getMediaAccessStatus = () => 'denied';
+    // The last Windows 10 that can't leave a window out of a shared screen.
+    const os = process.getBuiltinModule('node:os');
+    os.release = () => '10.0.18363';
+    process.getBuiltinModule('node:module').syncBuiltinESMExports();
   });
   const opening = app.waitForEvent('window');
   await signUp(page, 'desktop-microphone@agency.example', 'Microphone Agency');
   const setup = await opening;
   await expect(setup.getByText('Your Microphone Is Blocked')).toBeVisible();
+  await expect(setup.getByText("This version of Windows can't hide the question window.")).toBeVisible();
   await setup.getByRole('button', { name: 'Open Windows Settings' }).click();
   await expect.poll(() => opened(app)).toEqual(['ms-settings:privacy-microphone']);
   // Allowed in Windows, then back in this window.
@@ -287,13 +293,63 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await shot(call, 'call-ask-first');
   await button('Dana Said No').click();
   await expect(call.getByRole('heading', { name: 'Nothing Is Being Recorded' })).toBeVisible();
+  // The rep goes through the questions alone.
+  await expect(call.getByText('Your questions stay here for the call.')).toBeVisible();
+  const alone = call.locator('#by-hand');
+  await expect(alone).toContainText(/What The Call Is For · 1 Of \d+/);
+  await button('Next Question').press('Enter');
+  await expect(alone).toContainText(/Have A Pen Ready · 2 Of \d+/);
   await shot(call, 'call-said-no');
+  await button('Back').press('Enter');
+  await expect(alone).toContainText('What The Call Is For');
+  await button('Shrink').press('Enter');
+  await expect(call.locator('header')).toContainText('Today I want to understand how your business runs');
+  await button('Next Question').press('Enter');
+  await expect(call.locator('header')).toContainText('Do you have a pen and paper close by?');
+  await shot(call, 'call-bar-alone');
+  await button('Open').press('Enter');
   expect(await started()).toEqual([]);
   await button('Ask Again').click();
   await button('Dana Said Yes').click();
   await expect(call.getByRole('status')).toHaveText('Recording');
   await expect(call.locator('header')).toContainText('Ridge Roofing Co');
+  // The same call on its web page asks the same thing, and both follow the prospect.
+  await page.goto(`${base()}/app/live/${CALL_ID}`);
+  const live = call.locator('#live');
+  const same = async (label: string) => {
+    await expect(live).toContainText(label);
+    await expect(page.getByTestId('ask-next')).toContainText(label);
+    await expect(live.locator('.ask blockquote').first()).toHaveText(await page.getByTestId('ask-next').getByRole('heading').innerText());
+  };
+  await expect(live).toContainText('Open The Call');
   await shot(call, 'call-recording');
+  const nextStep = async () => expect((await fetch(`${process.env.PREPWON_E2E_API}/__step`, { method: 'POST' })).ok).toBe(true);
+  await nextStep();
+  await same('Ask Next · Ask For A Real Example');
+  await expect(live.getByRole('row', { name: /^Leads/ })).toHaveText('Leads600Said');
+  await shot(call, 'call-question');
+  const box = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isAlwaysOnTop())!.getBounds());
+  const before = await box();
+  await button('Shrink').press('Enter');
+  await expect(call.locator('header')).toContainText('When was the last time that happened?');
+  await expect(live).toBeHidden();
+  await shot(call, 'call-bar');
+  const small = await box();
+  expect(small.height).toBeLessThan(120);
+  expect(small.x + small.width).toBe(before.x + before.width);
+  // Moved to the bottom of the screen, it still opens whole.
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const { x, y, height } = screen.getPrimaryDisplay().workArea;
+    BrowserWindow.getAllWindows().find((w) => w.isAlwaysOnTop())!.setPosition(x + 40, y + height - 90);
+  });
+  for (let i = 0; i < 3; i++) await nextStep();
+  await expect(call.locator('header')).not.toContainText('When was the last time that happened?');
+  await expect(button('Open')).toBeFocused();
+  await call.keyboard.press('Enter');
+  await expect(live).toContainText('Gap Found · Conversion');
+  await shot(call, 'call-gap');
+  await same((await page.getByTestId('ask-next').locator('p').first().textContent())!);
+  await button('Shrink').click();
   expect(await started()).toEqual(['m1 token-bk1']);
   await app.evaluate(() => {
     const { recall } = globalThis as Seen;
@@ -305,6 +361,7 @@ test('asks about each call that opens, and records only what the rep picks', asy
   });
   await expect(call.getByRole('heading', { name: 'Lee Park Just Joined' })).toBeVisible();
   await expect(call.getByText("The note didn't post in the meeting chat.")).toBeVisible();
+  // It opened by itself, because someone has to be asked.
   await expect(button('End Recording')).toBeVisible();
   await shot(call, 'call-late');
   await button('They Said Yes').click();

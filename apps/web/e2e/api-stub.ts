@@ -46,7 +46,9 @@ import {
   servicesOn,
   withKeeps,
   withProof,
+  besideView,
   exampleFor,
+  questionsByHand,
   type PastWork,
 } from "@prepwon/domain";
 
@@ -356,7 +358,10 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER, opening: openingLines().filter((l) => l.key !== "booked"), confirmed: confirmedLines({ ticked: ["booked", "invite"], notes: { booked: "Two leaks went unanswered last week" }, enquiries: null }) });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 5 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => {
+    const rep = repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 5 ? 14 : 20, answers, 30);
+    return { ...rep, beside: besideView(rep, questionsByHand(state, null)), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` };
+  };
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
@@ -616,7 +621,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const asked = JSON.parse(body) as { bookingId?: string; name?: string };
       if (recordings[2]) return send(200, { bookingId: await stubNameRecording(recordings[1]!, asked.name!) });
       if (asked.bookingId) await stubRecordBy(recordings[1]!, asked.bookingId, "computer");
-      return send(200, { uploadToken: `token-${asked.bookingId ?? "new"}` });
+      return send(200, { callId: CALL_ID, uploadToken: `token-${asked.bookingId ?? "new"}` });
     }
     const removed = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/remove$/);
     if (removed && req.method === "POST") {
@@ -964,7 +969,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (rep) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
     } else if (url.searchParams.get("token") !== SCREEN_TOKEN) return send(401, { error: "unauthorized" });
-    let view = rep ? repJson : () => prospectView(state);
+    let view: () => unknown = rep ? repJson : () => prospectView(state);
     if (callId === SECOND_CALL_ID && action.startsWith("live")) {
       const last = { problem: { quote: "We miss a lot of calls", at: 30 }, said: { leads: { value: 600, quote: "fifty a month", at: 40 }, sale: { value: 12000, quote: "about twelve grand", at: 50 } }, funnel: { enquiries: { value: 50, per: "month" as const, quote: "fifty a month", at: 40 } } };
       const second = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", opening: openingLines(), recap: recapLines(heardLast(last, null, ["Sam sends a plan with prices", "Dana talks it over with her brother"])) });
