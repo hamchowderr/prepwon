@@ -56,8 +56,26 @@ function follow(callId: string | null, site: string) {
 /** Picking a call lists other prospects, so that never shows in a shared screen. The questions show there only when the rep chose so. */
 const hidden = (view: CallView | null) => !view?.live || settings().switches.hideQuestions;
 
-/** Small, over the meeting at the right, and never taking the keyboard from it. */
+let drawing = false;
+let drawAgain = false;
+
+/** Shows how things stand. On a Mac, news can arrive half way through a drawing: it is drawn after that one, so an older view never lands on a newer one. */
 function draw(site: string) {
+  drawAgain = true;
+  if (drawing) return;
+  drawing = true;
+  try {
+    while (drawAgain) {
+      drawAgain = false;
+      drawNow(site);
+    }
+  } finally {
+    drawing = false;
+  }
+}
+
+/** Small, over the meeting at the right, and never taking the keyboard from it. */
+function drawNow(site: string) {
   const view = calls?.view() ?? null;
   follow(view?.live ?? null, site);
   const page = shown();
