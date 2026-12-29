@@ -1,6 +1,5 @@
 import { hasDesktopApp } from "@prepwon/auth";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { BotChip, ReportChip } from "@/components/app/report-view";
 import { NO_FACTS } from "@/lib/call-card";
 import { type CallGroup, callName, personName } from "@/lib/call-name";
@@ -26,7 +25,7 @@ export default async function CallsPage() {
     bookingOwners(db),
     teamView(control, org.id),
     callFacts(db, { userId: user.id, owner: org.role === "owner" }),
-    hasDesktopApp(auth, await headers()),
+    hasDesktopApp(auth, user.id),
   ]);
   if (upcoming.length === 0 && past.length === 0 && !(await hasBookings(db))) return <CallsView />;
   // Alone, every call is yours, so no row needs to say whose it is.
