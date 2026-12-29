@@ -1,5 +1,5 @@
 import { betaApprovedEmail, type SendMail } from "@prepwon/auth";
-import { BETA_QUESTIONS, BetaError, type BetaPlace, type BetaSignup, type BetaStore } from "@prepwon/db";
+import { BETA_QUESTIONS, type BetaPlace, type BetaSignup, type BetaStore, isBetaError } from "@prepwon/db";
 import { NEXT_BATCH } from "@/lib/beta-waitlist";
 import { companyWebsite } from "./setup";
 
@@ -57,7 +57,7 @@ async function guarded(deps: BetaAdminDeps, admin: string, run: () => Promise<Ad
   try {
     return await run();
   } catch (error) {
-    if (error instanceof BetaError) return { ok: false, error: error.message };
+    if (isBetaError(error)) return { ok: false, error: error.message };
     throw error;
   }
 }

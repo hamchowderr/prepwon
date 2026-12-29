@@ -1,4 +1,4 @@
-import { BetaError } from "@prepwon/db";
+import { isBetaError } from "@prepwon/db";
 import { readConfig } from "@/lib/server/config";
 import { joinLimit } from "@/lib/server/join-limit";
 import { services } from "@/lib/server/services";
@@ -35,7 +35,7 @@ export async function POST(request: Request): Promise<Response> {
     const share = `${readConfig().siteURL}/start?${new URLSearchParams({ ref: signup.referralCode }).toString()}`;
     return Response.json({ ok: true, place: standing.place, friends: standing.friends, shareUrl: share });
   } catch (error) {
-    if (error instanceof BetaError) return Response.json({ error: error.message }, { status: 400 });
+    if (isBetaError(error)) return Response.json({ error: error.message }, { status: 400 });
     console.error("[waitlist] Could not add a sign-up", error);
     return Response.json({ error: "We couldn't add you just now. Try again in a minute." }, { status: 503 });
   }
