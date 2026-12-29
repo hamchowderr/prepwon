@@ -10,21 +10,22 @@ const call: NextCall = {
   startsAt: new Date(2026, 11, 29, 17, 30).toISOString(),
   meetingUrl: 'https://meet.google.com/abc-defg-hij',
 };
-const actions = () => ({ open: vi.fn(), join: vi.fn(), quit: vi.fn() });
+const actions = () => ({ open: vi.fn(), join: vi.fn(), setup: vi.fn(), quit: vi.fn() });
 const labels = (c: NextCall | null | undefined) => trayMenu(c, actions(), NOW).map((i) => i.label ?? i.type);
 const press = (menu: ReturnType<typeof trayMenu>, label: string) => (menu.find((i) => i.label === label)!.click as () => void)();
 
 describe('the menu by the clock', () => {
   it('shows the next call and what can be done with it', () => {
-    expect(labels(call)).toEqual(['Next Call: Heating && Cooling Co', 'Dana Ortiz, Today at 5:30 PM', 'Join Call', 'Read Report', 'separator', 'Open Prepwon', 'Quit Prepwon']);
+    expect(labels(call)).toEqual(['Next Call: Heating && Cooling Co', 'Dana Ortiz, Today at 5:30 PM', 'Join Call', 'Read Report', 'separator', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']);
   });
 
   it('joins, opens the report, opens the app and quits', () => {
     const a = actions();
     const menu = trayMenu(call, a, NOW);
-    for (const label of ['Join Call', 'Read Report', 'Open Prepwon', 'Quit Prepwon']) press(menu, label);
+    for (const label of ['Join Call', 'Read Report', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']) press(menu, label);
     expect(a.join).toHaveBeenCalledExactlyOnceWith('https://meet.google.com/abc-defg-hij');
     expect(a.open.mock.calls).toEqual([['/app/report/b%201'], []]);
+    expect(a.setup).toHaveBeenCalledOnce();
     expect(a.quit).toHaveBeenCalledOnce();
   });
 
@@ -33,7 +34,7 @@ describe('the menu by the clock', () => {
   });
 
   it('says when nothing is booked, and says nothing about calls while signed out', () => {
-    expect(labels(null)).toEqual(['No Calls Booked', 'separator', 'Open Prepwon', 'Quit Prepwon']);
+    expect(labels(null)).toEqual(['No Calls Booked', 'separator', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']);
     expect(labels(undefined)).toEqual(['Open Prepwon', 'Quit Prepwon']);
   });
 

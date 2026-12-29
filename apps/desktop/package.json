@@ -14,5 +14,8 @@
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "electron": "45.8.2"
+  },
+  "optionalDependencies": {
+    "@recallai/desktop-sdk": "2.0.50"
   }
 }

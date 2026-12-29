@@ -12,6 +12,7 @@ export interface NextCall {
 export interface MenuActions {
   open(path?: string): void;
   join(meetingUrl: string): void;
+  setup(): void;
   quit(): void;
 }
 
@@ -44,5 +45,6 @@ export function trayMenu(call: NextCall | null | undefined, actions: MenuActions
     if (isWeb(meetingUrl)) next.push({ label: 'Join Call', click: () => actions.join(meetingUrl) });
     next.push({ label: 'Read Report', click: () => actions.open(`/app/report/${encodeURIComponent(call.bookingId)}`) }, { type: 'separator' });
   }
-  return [...next, { label: 'Open Prepwon', click: () => actions.open() }, { label: 'Quit Prepwon', click: actions.quit }];
+  const settings: MenuItemConstructorOptions[] = call === undefined ? [] : [{ label: 'Recording Settings', click: actions.setup }];
+  return [...next, { label: 'Open Prepwon', click: () => actions.open() }, ...settings, { label: 'Quit Prepwon', click: actions.quit }];
 }

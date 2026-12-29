@@ -10,6 +10,8 @@
     // Read by their runners: vitest and the LiveKit worker.
     { "file": "{apps,packages}/*/test/global-setup.ts", "exports": ["default"] },
     { "file": "apps/voice/src/worker.ts", "exports": ["default"] },
+    // Loaded by the desktop app itself, from an address its tests give it.
+    { "file": "apps/desktop/e2e/stand-in-recall.ts", "exports": ["default"] },
     // Copied from component registries: kept whole, spare parts included, so they can be copied again.
     { "file": "apps/web/src/components/{ui,agents-ui}/**", "exports": ["*"] },
     { "file": "apps/web/src/components/{calendar-types,calendar-header,event-detail-parts,scheduling-provider,week-view-types}.{ts,tsx}", "exports": ["*"] },

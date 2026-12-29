@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, Menu, nativeImage, net, session, shell, Tra
 
 import { type Going, isAppPage, leaving, newWindow } from './links.ts';
 import { type NextCall, trayMenu } from './menu.ts';
+import { HIDDEN, openSetup, setupDone } from './setup-window.ts';
 
 /** The web app this window shows. Only a copy run from source can be pointed elsewhere. */
 const APP = (!app.isPackaged && process.env.PREPWON_APP_URL) || 'https://app.prepwon.com';
@@ -13,8 +14,12 @@ const NEXT_CALL_EVERY_MS = 5 * 60 * 1000;
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
+let offered = false;
+
+const showSetup = () => openSetup(() => openWindow());
 
 function go(going: Going) {
+  if (going.to === 'setup') showSetup();
   if (going.to === 'browser') void shell.openExternal(going.url);
   if (going.to === 'connect') {
     void shell.openExternal(going.url);
@@ -93,7 +98,11 @@ async function nextCall(): Promise<NextCall | null | undefined> {
 
 async function refresh() {
   const call = await nextCall();
-  tray?.setContextMenu(Menu.buildFromTemplate(trayMenu(call, { open: openWindow, join: (url) => void shell.openExternal(url), quit: () => app.quit() })));
+  tray?.setContextMenu(Menu.buildFromTemplate(trayMenu(call, { open: openWindow, join: (url) => void shell.openExternal(url), setup: showSetup, quit: () => app.quit() })));
+  // Signed in with a company: the first time on this computer, setup opens by itself.
+  if (call === undefined || offered || !win?.isVisible() || setupDone()) return;
+  offered = true;
+  showSetup();
 }
 
 /** What the page may ask Windows for: the microphone (practice calls), and copying text. */
@@ -135,7 +144,8 @@ else {
     tray = new Tray(nativeImage.createFromPath(join(ASSETS, 'tray.png')));
     tray.setToolTip('Prepwon');
     tray.on('click', () => tray?.popUpContextMenu());
-    openWindow();
+    if (process.argv.includes(HIDDEN)) void refresh();
+    else openWindow();
     setInterval(() => void refresh(), NEXT_CALL_EVERY_MS);
   });
 }
