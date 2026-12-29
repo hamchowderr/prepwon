@@ -110,15 +110,15 @@ function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; ba
         </IconTitle>
       }
       trigger={
-        <button type="button" className="group/part flex min-w-0 cursor-pointer items-center gap-3 rounded-pw-14 border border-pw-line bg-pw-surface px-4 py-3 text-left transition-colors hover:border-pw-ink3">
+        <button type="button" className="group/part flex min-w-0 cursor-pointer items-center gap-3 rounded-pw-14 border border-pw-line bg-pw-surface px-4 py-3 text-left transition-colors hover:border-pw-ink3 xl:group-data-many/tiles:flex-col xl:group-data-many/tiles:gap-1.5 xl:group-data-many/tiles:px-2 xl:group-data-many/tiles:py-2.5 xl:group-data-many/tiles:text-center">
           <span className={cn("inline-flex size-9 flex-none items-center justify-center rounded-pw-8", badge)}>
             <Icon className="size-4.5" aria-hidden="true" />
           </span>
-          <span className="flex min-w-0 grow flex-col">
-            <span className="text-[0.9375rem] font-bold text-pw-ink">{title}</span>
-            <span className="truncate text-sm text-pw-ink2">{line}</span>
+          <span className="flex min-w-0 grow flex-col xl:group-data-many/tiles:justify-center">
+            <span className="text-[0.9375rem] font-bold text-pw-ink xl:group-data-many/tiles:text-sm">{title}</span>
+            <span className="truncate text-sm text-pw-ink2 xl:group-data-many/tiles:hidden">{line}</span>
           </span>
-          <ChevronRight className="size-4 flex-none text-pw-ink3 transition-transform group-hover/part:translate-x-0.5" aria-hidden="true" />
+          <ChevronRight className="size-4 flex-none text-pw-ink3 transition-transform group-hover/part:translate-x-0.5 xl:group-data-many/tiles:hidden" aria-hidden="true" />
         </button>
       }
     >
@@ -127,8 +127,8 @@ function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; ba
   );
 }
 
-/** Tiles in one even row, or in even rows on a narrower screen. */
-const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5", "sm:grid-cols-2 lg:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-4", "sm:grid-cols-3"];
+/** Tiles in one even row, or in even rows on a narrower screen. Past four, a wide screen shows only icons and names, so they still take one row. */
+const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6", "sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7", "sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8", "sm:grid-cols-3 xl:grid-cols-9"];
 
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
@@ -299,8 +299,10 @@ function ReportBody({ report, written, confirm, missed, last, example }: { repor
   const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
   // Who buys is asked stage by stage, so a missed conversion is the last of them.
   const missedNumber = (n: { key: string }) => !!missed?.numbers.some((m) => m.lever === n.key || (m.lever === "conv" && n.key === "closed"));
-  const [firstNumbers, moreNumbers] = fold(missedFirst(numberRows(report), missedNumber), 7);
-  const [firstPoints, morePoints] = fold(missedFirst(points, missedPoint), 5);
+  // Services in rows of their own take the room of a few questions and numbers, so the page still fits a laptop.
+  const tall = !!report.focus && report.fixes.length > 1;
+  const [firstNumbers, moreNumbers] = fold(missedFirst(numberRows(report), missedNumber), tall ? 4 : 7);
+  const [firstPoints, morePoints] = fold(missedFirst(points, missedPoint), tall ? 3 : 5);
   const likely = likelyIn(report);
   const toGet = missed ? missedRows(missed) : [];
   const tiles = [
@@ -376,7 +378,9 @@ function ReportBody({ report, written, confirm, missed, last, example }: { repor
   ].filter(Boolean);
   return (
     <div className="flex flex-col gap-4">
-      <div className={cn("grid gap-3", TILE_COLUMNS[tiles.length - 1])}>{tiles}</div>
+      <div data-many={tiles.length > 4 || undefined} className={cn("group/tiles grid gap-3", TILE_COLUMNS[tiles.length - 1])}>
+        {tiles}
+      </div>
       {report.focus && <WhereToStart report={report} focus={report.focus} />}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -728,7 +732,7 @@ const SERVICE_COLUMNS: Record<number, string> = {
   6: "@lg:grid-cols-2 @3xl:grid-cols-3",
 };
 /** The first row: where to look, then what stands beside it. */
-const BAND_COLUMNS = ["", "@2xl:grid-cols-2", "@2xl:grid-cols-[1.3fr_1fr_1fr]", "@2xl:grid-cols-2 @5xl:grid-cols-[1.1fr_1fr_1fr_1fr] @2xl:@max-5xl:*:nth-3:border-l-0 @2xl:@max-5xl:*:nth-3:pl-0"];
+const BAND_COLUMNS = ["", "@2xl:grid-cols-2", "@2xl:grid-cols-[1.6fr_1fr_1fr]", "@2xl:grid-cols-2 @5xl:grid-cols-[1.1fr_1fr_1fr_1fr] @2xl:@max-5xl:*:nth-3:border-l-0 @2xl:@max-5xl:*:nth-3:pl-0"];
 const serviceTile = "flex min-w-0 rounded-pw-10 bg-white/10 px-3.5 py-2 text-left text-sm";
 const bandLabel = "m-0 text-sm font-bold text-[#f2b89a]";
 const bandStat = "min-w-0 @max-2xl:border-t @max-2xl:border-white/20 @max-2xl:pt-3 @2xl:border-l @2xl:border-white/20 @2xl:pl-6";
