@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agreedPage, chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, lineText, runningText, servicesOn, trialText, withoutAmounts } from '../src/index.ts'
+import { agreedPage, chargeOf, chargeText, type FollowUpPage, keepLines, payUrlOn, priceLines, amountsText, lineText, runningText, servicesOn, trialText, withoutAmounts } from '../src/index.ts'
 
 const services = [
   { id: 's1', name: 'Missed-Call Text Back', price: 1500 },
@@ -138,5 +138,18 @@ describe('withoutAmounts', () => {
       'Calls go to voicemail during jobs. We will fix it.',
     )
     expect(withoutAmounts('It is 3k dollars. You get 4 trucks back on the road.')).toBe('You get 4 trucks back on the road.')
+  })
+})
+
+describe('the pay link on the page', () => {
+  const rep = { url: 'https://pay.example.com/a', source: 'rep' as const }
+  const page = { lines: [], total: null }
+
+  it('goes while there are two ways to pick from, and a rep\'s own link once only part of the plan is kept', () => {
+    expect(payUrlOn(rep, {})).toBe(rep.url)
+    expect(payUrlOn(null, {})).toBeNull()
+    expect(payUrlOn({ ...rep, source: 'stripe' }, { second: { names: ['A', 'B'], ...page } })).toBeNull()
+    expect(payUrlOn(rep, { offered: [] })).toBeNull()
+    expect(payUrlOn({ ...rep, source: 'stripe' }, { offered: [] })).toBe(rep.url)
   })
 })

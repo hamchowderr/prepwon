@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { betaStore, contactStore, orgLibrary, pastWorkStore, resultsStore } from '@prepwon/db';
-import { type Closeness, type ContactCounts, industryOwner, monthlyOf, NO_AUDIT_INPUTS, type PracticeIndustry, type PracticeOwner, practiceReview, SERVICE_TEMPLATES, totalOf } from '@prepwon/domain';
+import { type Closeness, type ContactCounts, type DealStage, industryOwner, monthlyOf, NO_AUDIT_INPUTS, type PracticeIndustry, type PracticeOwner, practiceReview, SERVICE_TEMPLATES, totalOf } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
@@ -10,6 +10,7 @@ import { followUpStore } from '@prepwon/server/src/followup/store.ts';
 import { nextOffers } from '@prepwon/server/src/notices/next-offer.ts';
 import { quietDeals } from '@prepwon/server/src/notices/quiet.ts';
 import { noticeStore } from '@prepwon/server/src/notices/store.ts';
+import { unpaidDeals } from '@prepwon/server/src/notices/unpaid.ts';
 import { findInPractice } from '@prepwon/server/src/practice/review.ts';
 
 import { practiceLines, type PreviewApi } from './api.ts';
@@ -58,14 +59,14 @@ const LIVE = BUSINESSES[6]!;
 type Past = {
   business: Business;
   daysAgo: number;
-  deal?: { stage: 'open' | 'won' | 'lost'; reason?: string; next?: [step: string, inDays: number]; value?: number; monthly?: number };
+  deal?: { stage: DealStage; reason?: string; next?: [step: string, inDays: number]; value?: number; monthly?: number };
   /** What happened to the page sent after the call. */
   page?: 'published' | 'opened' | 'accepted';
   /** Its page has a second way to start: the first service on its own, or all of them. */
   two?: true;
   /** The one service they accepted on the page, by its template. All of them when left out. */
   bought?: string;
-  notes?: 'none' | 'failed' | 'typed';
+  notes?: 'none' | 'failed' | 'typed' | 'missed';
   /** How many times more leads became customers a month after the work, which the owner agreed to share. */
   after?: number;
 };
@@ -79,8 +80,11 @@ const PAST: Past[] = [
   { business: BUSINESSES[12]!, daysAgo: 13, deal: { stage: 'won', reason: 'Wanted quotes followed up without the owner doing it', value: 5700, monthly: 500 }, page: 'opened' },
   { business: BUSINESSES[13]!, daysAgo: 20, deal: { stage: 'lost', reason: 'Went with a cousin who builds websites' }, notes: 'none' },
   { business: BUSINESSES[14]!, daysAgo: 27, deal: { stage: 'won', reason: 'The usual numbers matched theirs', value: 3400, monthly: 270 } },
-  { business: BUSINESSES[15]!, daysAgo: 41, deal: { stage: 'lost', reason: 'No budget until next year' }, notes: 'failed' },
+  { business: BUSINESSES[15]!, daysAgo: 41, deal: { stage: 'not_fit', reason: 'Two people and a full calendar, with nothing to automate yet' }, notes: 'failed' },
   { business: BUSINESSES[3]!, daysAgo: 48, page: 'accepted', bought: 'admin-automation', after: 1.4 },
+  // Two who did not come and booked again: one is recorded, the other is for the rep to confirm.
+  { business: BUSINESSES[2]!, daysAgo: 16, deal: { stage: 'no_show' }, notes: 'none' },
+  { business: BUSINESSES[4]!, daysAgo: 5, notes: 'missed' },
 ];
 
 const PRACTICE: { industry: PracticeIndustry; hoursAgo: number; mate?: boolean; result?: 'failed' | 'short'; leaveOut?: number }[] = [
@@ -190,18 +194,19 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
     await run("UPDATE calls SET status = 'scheduled', bot_id = ?, join_at = ?, note = NULL WHERE booking_id = ?", [randomUUID(), startsAt, bookingId]);
     if (p.notes !== 'none') {
       const callId = String((await run('SELECT id FROM calls WHERE booking_id = ?', [bookingId])).rows[0]!.id);
+      const unwritten = p.notes === 'failed' || p.notes === 'missed';
       const lines = callScript(b, EXAMPLE_USER.name);
       const typed = p.notes === 'typed' ? [b.goal, ...b.problems.map((x) => x.answer)].join(' ') : null;
       await run(
-        `INSERT INTO call_notes (id, source, booking_id, user_id, bot_id, transcript_id, status, transcript, lines, typed, error, created_at, updated_at)
-         VALUES (?, 'booking', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO call_notes (id, source, booking_id, user_id, bot_id, transcript_id, status, transcript, lines, typed, error, missed, created_at, updated_at)
+         VALUES (?, 'booking', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          callId, bookingId, me, randomUUID(), p.notes ? null : randomUUID(), p.notes === 'failed' ? 'failed' : 'writing',
+          callId, bookingId, me, randomUUID(), p.notes ? null : randomUUID(), unwritten ? 'failed' : 'writing',
           p.notes ? null : lines.map((l) => `${l.speaker}: ${l.text}`).join('\n'), p.notes ? null : JSON.stringify(lines), typed,
-          p.notes === 'failed' ? 'The transcript is empty: nobody spoke while the bot recorded.' : null, ended, ended,
+          unwritten ? 'The transcript is empty: nobody spoke while the bot recorded.' : null, p.notes === 'missed' ? 1 : null, ended, ended,
         ],
       );
-      if (p.notes !== 'failed') await api.afterCall(orgId, callId);
+      if (!unwritten) await api.afterCall(orgId, callId);
       await run('UPDATE call_notes SET updated_at = ?, reviewed_at = CASE WHEN reviewed_at IS NULL THEN NULL ELSE ? END WHERE id = ?', [ended, ended, callId]);
       await run('UPDATE notices SET created_at = ? WHERE link = ?', [ended, `/app/report/${bookingId}`]);
     }
@@ -223,10 +228,11 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       if (p.page === 'accepted') {
         const kept = SERVICE_TEMPLATES.find((t) => t.id === p.bought)?.name;
         await pages.accept(bookingId, b.person, { serviceIds: kept ? services.filter((s) => s.name === kept).map((s) => s.id) : undefined });
-        // They accepted a few days after the call.
-        const at = new Date(start + 3 * DAY).toISOString();
+        // They accepted two days after the call.
+        const at = new Date(start + 2 * DAY).toISOString();
         await run('UPDATE follow_ups SET published_at = ?, accepted_at = ? WHERE booking_id = ?', [ended, at, bookingId]);
         await run('UPDATE deals SET created_at = ?, updated_at = ? WHERE booking_id = ?', [at, at, bookingId]);
+        if (p.after) await run('UPDATE follow_ups SET paid_at = ? WHERE booking_id = ?', [at, bookingId]);
       }
     }
     if (p.deal) {
@@ -252,11 +258,11 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
     }
   }
 
-  // One deal's next step has passed, and one client is ready for more: the daily checks find them, as they do on the live app.
+  // One deal's next step has passed, one client has not paid, and one is ready for more: the daily checks find them, as they do on the live app.
   const now = new Date();
   const later = { control, files: api.files, emailAgent: laterEmailWriter, secret: api.authSecret, appUrl: api.publicUrl };
   const today = new Date(now.getTime() - 8 * 3_600_000).toISOString().slice(0, 10);
-  for (const due of (await Promise.all([quietDeals(later), nextOffers(later)].map((check) => check({ db, orgId, now, today })))).flat()) {
+  for (const due of (await Promise.all([quietDeals(later), unpaidDeals({ files: api.files, payLinks: null }), nextOffers(later)].map((check) => check({ db, orgId, now, today })))).flat()) {
     await due.prepare?.();
     await noticeStore(control).add(orgId, due);
   }

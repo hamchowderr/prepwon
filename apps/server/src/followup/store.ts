@@ -43,6 +43,8 @@ export interface FollowUp {
   publishedAt: string | null;
   acceptedAt: string | null;
   acceptedName: string | null;
+  /** When the pay link was paid, as Stripe or the rep said; null until then. */
+  paidAt: string | null;
   opens: number;
   lastOpenedAt: string | null;
   /** The pay link on the page, if any. */
@@ -122,6 +124,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       publishedAt: str(row.published_at),
       acceptedAt: str(row.accepted_at),
       acceptedName: str(row.accepted_name),
+      paidAt: str(row.paid_at),
       opens: Number(opens.n ?? 0),
       lastOpenedAt: str(opens.last),
       pay:
@@ -222,6 +225,14 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       });
     },
 
+    /** Records that the accepted page was paid, keeping the first time, or takes it back. */
+    async setPaid(bookingId: string, paid: boolean): Promise<void> {
+      await db.execute({
+        sql: 'UPDATE follow_ups SET paid_at = CASE WHEN ? THEN COALESCE(paid_at, ?) END WHERE booking_id = ? AND accepted_at IS NOT NULL',
+        args: [paid ? 1 : 0, now().toISOString(), bookingId],
+      });
+    },
+
     /** Records an open of a published page; true when it is the page's first. */
     async opened(bookingId: string): Promise<boolean> {
       const r = await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'open', ?)", args: [bookingId, now().toISOString()] });
@@ -263,7 +274,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
               ON CONFLICT (booking_id) DO UPDATE SET stage = 'won', reason = excluded.reason, value = COALESCE(deals.value, excluded.value),
                 monthly = COALESCE(deals.monthly, excluded.monthly),
                 updated_by = excluded.updated_by, updated_at = excluded.updated_at
-              WHERE deals.stage = 'open'`,
+              WHERE deals.stage NOT IN ('won', 'lost')`,
         args: [bookingId, `Accepted the follow-up page (${name})${agreed?.picked ? `: ${agreed.picked}` : ''}`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
       await resultsStore(db, now).keep(bookingId);

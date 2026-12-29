@@ -51,7 +51,9 @@ export const notesWriter = writer((prompt) => {
     ],
     openQuestions: ['Who on the team would use this every day?', 'When is the slowest week to switch it on?'],
     decider: 'business partner',
+    afterYes: [{ step: 'contract review', who: 'their lawyer', quote: 'Our lawyer reads every contract' }],
     example: LAST_TIME,
+    booked: b.booked ?? null,
     tried: TRIED,
     answered: [...prompt.matchAll(/^(\d+)[.:)]? (.+)$/gm)].flatMap((m) => {
       const p = b.problems.find((x) => m[2]!.includes(x.ask));

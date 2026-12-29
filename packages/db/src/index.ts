@@ -28,6 +28,7 @@ export {
 export { type Invite, type Member, TeamError, teamStore } from './team.ts';
 export { type OrgPlaybook, type OrgService, orgLibrary, playbookInput, playbookPatch, serviceInput, servicePatch } from './library.ts';
 export { answerStore } from './answers.ts';
+export { type WhyBooked, whyBookedStore } from './why-booked.ts';
 export { confirmStore } from './confirm-call.ts';
 export { lastCallFor, liveCallOf } from './last-call.ts';
 export { pastWorkInput, pastWorkStore } from './past-work.ts';

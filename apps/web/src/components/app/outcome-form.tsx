@@ -15,9 +15,12 @@ const field =
   "min-h-11 rounded-pw-8 border-pw-ink3 bg-pw-surface px-3.5 text-base text-pw-ink placeholder:text-pw-ink3 focus-visible:border-pw-accent focus-visible:ring-pw-accent/30 md:text-base";
 
 /** Shown in this order: the decided outcomes first. */
-const CHOICES: DealStage[] = ["won", "lost", "open"];
+const CHOICES: DealStage[] = ["won", "lost", "open", "no_show", "not_fit"];
 
-const REASON_LABEL: Record<DealStage, string> = { won: "What Closed It", lost: "Why They Said No", open: "" };
+/** A call the other side never joined is most likely a no-show. */
+const MISSED_FIRST: DealStage[] = ["no_show", ...CHOICES.filter((s) => s !== "no_show")];
+
+const REASON_LABEL: Record<DealStage, string> = { won: "What Closed It", lost: "Why They Said No", open: "", no_show: "", not_fit: "Why They Were Not A Fit" };
 
 const toFields = (deal: Deal | null): OutcomeFields => ({
   stage: deal?.stage ?? "",
@@ -28,8 +31,8 @@ const toFields = (deal: Deal | null): OutcomeFields => ({
   monthly: deal?.monthly == null ? "" : String(deal.monthly),
 });
 
-/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `short` leaves the reason to the panel, for when a new email takes its room. */
-export function OutcomeForm({ bookingId, deal, results = null, short = false }: { bookingId: string; deal: Deal | null; results?: DealResults | null; short?: boolean }) {
+/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `short` leaves the reason to the panel, for when a new email takes its room. `missed` is a call only the rep's side joined: the card suggests Didn't Show, and the rep confirms it. */
+export function OutcomeForm({ bookingId, deal, results = null, short = false, missed = false, before = [] }: { bookingId: string; deal: Deal | null; results?: DealResults | null; short?: boolean; missed?: boolean; /** What has to happen on their side before the work can start. */ before?: string[] }) {
   const [open, setOpen] = useState(false);
   // Typed but not saved. Kept here, so closing the panel by mistake loses nothing.
   const [typed, setTyped] = useState<OutcomeFields | null>(null);
@@ -50,9 +53,11 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false }: 
   return (
     <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
       {deal ? (
-        <Summary deal={deal} results={results} short={short} />
+        <Summary deal={deal} results={results} short={short} before={before} />
       ) : (
-        <p className="m-0 text-sm text-pw-ink2">Pick how the call went, then add what decided it, the next step and what the deal is worth.</p>
+        <p className="m-0 text-sm text-pw-ink2">
+          {missed ? "Only your side joined this call. If they didn't show, save that here." : "Pick how the call went, then add what decided it, the next step and what the deal is worth."}
+        </p>
       )}
       {typed && !open && <p className="m-0 text-sm font-semibold text-pw-warn">This outcome is not saved yet.</p>}
       {state.saved && !typed && (
@@ -66,7 +71,7 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false }: 
             {typed ? "Finish The Outcome" : "Change Outcome"}
           </button>
         ) : (
-          CHOICES.map((s) => (
+          (missed ? MISSED_FIRST : CHOICES).map((s) => (
             <button
               key={s}
               type="button"
@@ -74,7 +79,7 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false }: 
                 change({ stage: s });
                 setOpen(true);
               }}
-              className={cn(secondaryAction, "min-h-11")}
+              className={cn(missed && s === "no_show" ? primaryAction : secondaryAction, "min-h-11")}
             >
               {STAGE_NAMES[s]}
             </button>
@@ -89,16 +94,18 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false }: 
   );
 }
 
-function Summary({ deal, results, short }: { deal: Deal; results: DealResults | null; short: boolean }) {
+function Summary({ deal, results, short, before }: { deal: Deal; results: DealResults | null; short: boolean; before: string[] }) {
   const by = deal.nextAt && new Date(`${deal.nextAt}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const rows = [
     [REASON_LABEL[deal.stage], short ? null : deal.reason],
     ["Next Step", deal.nextStep && by ? `${deal.nextStep} (by ${by})` : (deal.nextStep ?? (by && `By ${by}`))],
+    // Once results are in, they have started.
+    ["Before They Can Start", (deal.stage === "won" || deal.stage === "open") && !(results && resultLine(results)) ? before.join(", ") : null],
     ["Deal Value", amountsText({ price: deal.value, monthly: deal.monthly }, "")],
     ["Results", results && resultLine(results)],
   ].filter(([, text]) => text);
   return (
-    <dl className="m-0 flex flex-col gap-3 text-sm">
+    <dl className="m-0 flex flex-col gap-2 text-sm">
       {rows.map(([label, text]) => (
         <div key={label} className={cn(label === "Deal Value" && "flex flex-wrap gap-x-2")}>
           <dt className="font-bold text-pw-ink">{label}</dt>
@@ -109,7 +116,7 @@ function Summary({ deal, results, short }: { deal: Deal; results: DealResults | 
   );
 }
 
-/** The rep records how the call went: won, lost, or the next step. */
+/** The rep records how the call went. A call with no deal in it asks for no amounts. */
 function Fields({
   bookingId,
   fields,
@@ -154,7 +161,7 @@ function Fields({
         {err("stage")}
       </fieldset>
 
-      {(stage === "won" || stage === "lost") && (
+      {(stage === "won" || stage === "lost" || stage === "not_fit") && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-reason`} className="text-sm font-bold text-pw-ink">
             {REASON_LABEL[stage]}
@@ -193,22 +200,26 @@ function Fields({
             onChange={(e) => change({ nextAt: e.target.value })} aria-invalid={errors.nextAt ? true : undefined} className={field} />
             {err("nextAt")}
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${id}-value`} className="text-sm font-bold text-pw-ink">
-              Deal Value
-            </Label>
-            <Input id={`${id}-value`} name="value" inputMode="decimal" placeholder="4500" value={fields.value}
-            onChange={(e) => change({ value: e.target.value })} aria-invalid={errors.value ? true : undefined} className={field} />
-            {err("value")}
-          </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor={`${id}-monthly`} className="text-sm font-bold text-pw-ink">
-              Monthly Value
-            </Label>
-            <Input id={`${id}-monthly`} name="monthly" inputMode="decimal" placeholder="497" value={fields.monthly}
-            onChange={(e) => change({ monthly: e.target.value })} aria-invalid={errors.monthly ? true : undefined} className={field} />
-            {err("monthly")}
-          </div>
+          {stage !== "no_show" && stage !== "not_fit" && (
+            <>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor={`${id}-value`} className="text-sm font-bold text-pw-ink">
+                  Deal Value
+                </Label>
+                <Input id={`${id}-value`} name="value" inputMode="decimal" placeholder="4500" value={fields.value}
+                onChange={(e) => change({ value: e.target.value })} aria-invalid={errors.value ? true : undefined} className={field} />
+                {err("value")}
+              </div>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor={`${id}-monthly`} className="text-sm font-bold text-pw-ink">
+                  Monthly Value
+                </Label>
+                <Input id={`${id}-monthly`} name="monthly" inputMode="decimal" placeholder="497" value={fields.monthly}
+                onChange={(e) => change({ monthly: e.target.value })} aria-invalid={errors.monthly ? true : undefined} className={field} />
+                {err("monthly")}
+              </div>
+            </>
+          )}
         </div>
       )}
 

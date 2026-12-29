@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, seedPastCall, seedPushbacks, signUp } from "./helpers";
+import { base, seedMissedCall, seedPastCall, seedPushbacks, seedReasons, signUp } from "./helpers";
 
 test("a call's outcome saved on its report shows on the Deals screen with its playbook", async ({ page }) => {
   test.setTimeout(90_000);
@@ -68,6 +68,47 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
   expect(errors).toEqual([]);
 });
 
+test("a call nobody came to is suggested as a no-show, and counts as booked but not lost", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `No-Show Agency ${Date.now()}`;
+  await signUp(page, `no-show-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedMissedCall(company);
+  await page.goto(`${base()}/app/report/bk1`);
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Call Outcome", level: 2 }) });
+  await expect(card).toContainText("Only your side joined this call.");
+  await expect(card.getByRole("button").first()).toHaveText("Didn't Show");
+  if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/missed-card.png` });
+  await card.getByRole("button", { name: "Didn't Show" }).click();
+  const form = page.getByRole("form", { name: "Call Outcome" });
+  await expect(form.getByLabel("Deal Value")).toHaveCount(0);
+  if (process.env.SHOTS_DIR) await page.waitForTimeout(400), await page.screenshot({ path: `${process.env.SHOTS_DIR}/missed-panel.png` });
+  await form.getByRole("button", { name: "Save Outcome" }).click();
+  await expect(card).toContainText("Didn't Show");
+
+  await page.goto(`${base()}/app/deals`);
+  const calls = page.getByRole("region", { name: "The Team's Calls" });
+  await expect(calls.locator("dl")).toHaveText("Booked1Showed0A Fit0Won0");
+  await expect(page.getByRole("region", { name: "Every Deal" })).toContainText("Didn't Show");
+  await expect(page.getByText("0 decided")).toBeVisible();
+
+  // They came to the next one, and it was not for them.
+  await page.goto(`${base()}/app/report/bk1`);
+  await card.getByRole("button", { name: "Change Outcome" }).click();
+  await form.getByText("Not A Fit", { exact: true }).click();
+  await form.getByLabel("Why They Were Not A Fit").fill("One van, and no more work wanted");
+  await form.getByRole("button", { name: "Save Outcome" }).click();
+  await expect(card).toContainText("One van, and no more work wanted");
+  await page.goto(`${base()}/app/deals`);
+  await calls.getByRole("link", { name: "90 Days" }).click();
+  await expect(calls.getByRole("link", { name: "90 Days" })).toHaveAttribute("aria-current", "true");
+  await expect(calls.locator("dl")).toHaveText("Booked1Showed1A Fit0Won0");
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 test("pushbacks from every call come together by kind, and a reply that worked becomes the team's answer", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -118,6 +159,45 @@ test("pushbacks from every call come together by kind, and a reply that worked b
   await inUse.getByRole("button", { name: "Use The Standard Question" }).click();
   await expect(inUse).toContainText("What would it need to bring in each month");
   expect(errors).toEqual([]);
+});
+
+test("why people book lists each reason with how the call ended, and a rep can change or remove one", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Reasons Agency ${Date.now()}`;
+  await signUp(page, `reasons-${Date.now()}@agency.example`, company);
+  await page.goto(`${base()}/app/deals`);
+  await page.getByRole("link", { name: "Why People Book" }).click();
+  await expect(page.getByText("No Reasons Yet")).toBeVisible();
+  await seedReasons(company);
+  await page.reload();
+  const reasons = page.getByRole("list", { name: "Their Reasons" }).getByRole("listitem");
+  await expect(reasons).toHaveCount(3);
+  await expect(reasons.nth(0)).toContainText("“A friend told me you fixed this for her.”");
+  await expect(reasons.nth(0)).toContainText("A FitWon");
+  await expect(reasons.nth(1)).toContainText("Not A Fit");
+  await expect(reasons.nth(1).getByText("A Fit", { exact: true })).toHaveCount(0);
+  await expect(reasons.nth(2)).toContainText("No Outcome Yet");
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/why-${width}.png`, fullPage: true });
+  }
+
+  const panel = page.getByRole("dialog", { name: "Why Robin Example Booked" });
+  await page.getByRole("button", { name: "Edit why Robin Example booked" }).click();
+  await panel.getByLabel("Their Reason").fill(" ");
+  await panel.getByRole("button", { name: "Save The Reason" }).click();
+  await expect(panel.getByRole("alert")).toHaveText("Write the reason, or remove it from the list.");
+  await panel.getByLabel("Their Reason").fill("Referred by a past client");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/why-edit.png` });
+  await panel.getByRole("button", { name: "Save The Reason" }).click();
+  await expect(panel).toBeHidden();
+  await expect(reasons.nth(0)).toContainText("Referred by a past client");
+  await page.getByRole("button", { name: "Edit why Lee Example booked" }).click();
+  await page.getByRole("button", { name: "Remove From The List" }).click();
+  await expect(reasons).toHaveCount(2);
+  await page.reload();
+  await expect(reasons).toHaveCount(2);
 });
 
 test("a won deal keeps numbers before and after, and shares the result only once the client agrees", async ({ page }) => {

@@ -11,6 +11,7 @@ import { draftFollowUp } from '../followup/draft.ts';
 import { followUpStore, type PageFiles } from '../followup/store.ts';
 import { type EmailWriterDeps, writeFollowUpEmail } from '../followup/write-email.ts';
 import type { Notify } from '../notices/store.ts';
+import { callPeople, noNotesText } from './missed.ts';
 import { type CallNotes, callNotesNote, writeCallNotes } from './notes.ts';
 import { type CallReader, reviewCall } from './review.ts';
 
@@ -82,9 +83,8 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
 
   /** The call's lines, with the company's own people marked as the rep. */
   const sides = async (orgId: string, bookingId: unknown, parts: Parameters<typeof spokenLines>[0]) => {
-    const team = await deps.control.client.execute({ sql: 'SELECT u.name FROM org_members m JOIN auth_user u ON u.id = m.user_id WHERE m.org_id = ?', args: [orgId] });
-    const booking = typeof bookingId === 'string' ? (await (await deps.control.openOrgDb(orgId)).execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [bookingId] })).rows[0] : undefined;
-    return markSides(spokenLines(parts), team.rows.map((r) => String(r.name ?? '')), parse<{ prospectName?: string }>(booking?.payload)?.prospectName ?? null);
+    const { team, prospect } = await callPeople(deps.control, orgId, typeof bookingId === 'string' ? bookingId : null);
+    return markSides(spokenLines(parts), team, prospect);
   };
 
   const load = createStep({
@@ -254,7 +254,7 @@ export async function runAfterCall(mastra: Mastra, control: ControlDb, notify: N
   if (result.status === 'success') return result.result as z.infer<typeof Done>;
   const message = result.status === 'failed' ? errorText(result.error) : result.status;
   const db = await control.openOrgDb(orgId);
-  const row = (await db.execute({ sql: 'SELECT booking_id, user_id FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
+  const row = (await db.execute({ sql: 'SELECT booking_id, user_id, missed FROM call_notes WHERE id = ?', args: [callId] })).rows[0];
   await db.execute({
     sql: "UPDATE call_notes SET status = 'failed', error = ?, updated_at = ? WHERE id = ?",
     args: ['The notes could not be written from this call.', new Date().toISOString(), callId],
@@ -262,7 +262,7 @@ export async function runAfterCall(mastra: Mastra, control: ControlDb, notify: N
   await notify(orgId, {
     userId: (row?.user_id as string | null) ?? null,
     kind: 'notes_failed',
-    text: 'Notes from your call could not be written.',
+    text: noNotesText(row?.missed, 'Notes from your call could not be written.'),
     link: notesLink((row?.booking_id as string | null) ?? null),
   });
   throw new Error(`After-call workflow ${result.status}: ${message}`);

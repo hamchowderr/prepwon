@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 
 import { confirmStore, type ControlDb } from '@prepwon/db';
-import { funnel, HALF_TIME, OPENING, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
+import { AFTER_YES, funnel, HALF_TIME, OPENING, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
 import { agentExtractor, promptFor } from '../src/live/extract.ts';
@@ -298,6 +298,22 @@ describe('live call replay', () => {
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/brother|say in a decision/);
   });
 
+  it('asks what has to happen after a yes, keeps the step and who handles it, and never asks again', async () => {
+    const t = await setup();
+    const part = async (...lines: ReturnType<typeof said>[]) => {
+      for (const l of lines) await t.post('call1', l);
+      await t.live().flush(t.org.id, 'call1', await t.ref());
+      return (await t.view(t.rep)).body;
+    };
+    expect((await part(REP('So the plan starts with the missed calls. Who signs it off?', 1), PROSPECT('It is just me.', 5))).askNow).toEqual(AFTER_YES);
+    const after = await part(REP('If you say yes, what has to happen on your side before we can start?', 9), PROSPECT('Our lawyer reads the contract first.', 13));
+    // The model also reported a step in words that are not in the call.
+    expect(after).toMatchObject({ askNow: null, afterYes: [{ step: 'contract review', who: 'their lawyer', quote: 'Our lawyer reads the contract first' }] });
+    expect(promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 4)).toContain('"afterYes":["contract review"]');
+    await t.math(t.rep, true);
+    expect(JSON.stringify((await t.screen()).body)).not.toMatch(/lawyer|before we can start/);
+  });
+
   it('asks for the last time a general problem happened, keeps the example, and never asks again', async () => {
     const t = await setup();
     const part = async (...lines: ReturnType<typeof said>[]) => {
@@ -404,14 +420,14 @@ describe('live call replay', () => {
     expect((await t.view(t.rep)).body.askNow).toBeNull();
   });
 
-  it('knows who else decides from an earlier call', async () => {
+  it('knows who else decides, and the steps after the yes, from an earlier call', async () => {
     const t = await setup();
     const db = await t.server.control.openOrgDb(t.org.id);
     await db.execute("UPDATE bookings SET prospect_email = 'dana@roofing.test', starts_at = '2026-12-17T10:00:00Z' WHERE id = 'bk1'");
     await db.execute("INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES ('bk0', 'x', '{}', 'dana@roofing.test', '2026-12-10T10:00:00Z')");
-    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }, { question: TRIED_BEFORE.ask, answer: 'An answering service' }] });
+    const notes = JSON.stringify({ answered: [{ question: WHO_ELSE.ask, answer: 'Just me' }, { question: TRIED_BEFORE.ask, answer: 'An answering service' }], afterYes: [{ step: 'contract review', who: null, quote: 'our lawyer reads it' }] });
     await db.execute({ sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES ('call0', 'booking', 'bk0', 'bot-0', 'ready', ?, 'x', 'x')", args: [notes] });
-    expect((await t.view(t.rep)).body).toMatchObject({ decider: { role: null, quote: 'Just me', at: 0 }, tried: { quote: 'An answering service', at: 0 } });
+    expect((await t.view(t.rep)).body).toMatchObject({ decider: { role: null, quote: 'Just me', at: 0 }, tried: { quote: 'An answering service', at: 0 }, afterYes: [{ step: 'contract review' }] });
   });
 
   it('starts a second call with the numbers from the first, so they are not asked again', async () => {

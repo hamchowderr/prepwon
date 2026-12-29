@@ -1,6 +1,8 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it } from "vitest";
+import { countCalls } from "@prepwon/domain";
+import { callOutcomes } from "@/lib/server/calls";
 import { dealFor, listDeals, saveOutcome } from "@/lib/server/deals";
 import { tempDir } from "./helpers";
 
@@ -63,5 +65,58 @@ describe("deals", () => {
       ["b", "Best Dental", "won", null],
       ["a", "Ann Able", "lost", null],
     ]);
+  });
+});
+
+describe("calls from booked to won", () => {
+  const now = new Date("2026-12-28T18:00:00Z");
+  const since = new Date("2026-11-28T18:00:00Z");
+  const said = (stage: "won" | "lost" | "no_show" | "not_fit") => ({ ...won, stage, value: null, monthly: null });
+
+  /** Calls of two reps: u1's own calendar holds the first three, u2's the next, and none the last. */
+  async function twoReps() {
+    const { db } = await orgDb();
+    const add = async (id: string, startsAt: string, user?: string, more: { cancelled?: true; hidden?: true } = {}) => {
+      await db.execute({
+        sql: "INSERT INTO bookings (id, created_at, payload, starts_at, cancelled_at, hidden) VALUES (?, 'x', '{}', ?, ?, ?)",
+        args: [id, startsAt, more.cancelled ? "x" : null, more.hidden ? "removed" : null],
+      });
+      if (!user) return;
+      await db.execute({ sql: "INSERT OR IGNORE INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES (?, ?, 'google_calendar', 'connected', 'x', 'x')", args: [`c-${user}`, user] });
+      await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, booking_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'scheduled', 'x', 'x')", args: [`k-${id}`, `e-${id}`, `c-${user}`, id] });
+    };
+    await add("won", "2026-12-20T15:00:00Z", "u1");
+    await add("missed", "2026-12-21T15:00:00Z", "u1");
+    await add("unsaid", "2026-12-22T15:00:00.000Z", "u1");
+    await add("poor", "2026-12-23T15:00:00Z", "u2");
+    await add("alone", "2026-12-24T15:00:00Z");
+    await add("old", "2026-10-01T15:00:00Z", "u1");
+    await add("soon", "2026-12-29T15:00:00Z", "u1");
+    await add("off", "2026-12-19T15:00:00Z", "u1", { cancelled: true });
+    await add("gone", "2026-12-18T15:00:00Z", "u1", { hidden: true });
+    await saveOutcome(db, "won", said("won"), "u1");
+    await saveOutcome(db, "missed", said("no_show"), "u1");
+    await saveOutcome(db, "poor", said("not_fit"), "u2");
+    await saveOutcome(db, "alone", said("lost"), "u2");
+    await saveOutcome(db, "old", said("lost"), "u1");
+    return db;
+  }
+
+  it("counts the company's for an owner, and a rep's own", async () => {
+    const db = await twoReps();
+    const count = async (userId: string, owner: boolean, from: Date | null = since) => countCalls(await callOutcomes(db, { userId, owner }, from, now));
+    expect(await count("boss", true)).toEqual({ booked: 5, showed: 3, fit: 2, won: 1, unsaid: 1 });
+    expect(await count("u1", false)).toEqual({ booked: 3, showed: 1, fit: 1, won: 1, unsaid: 1 });
+    // The call on nobody's calendar counts for the rep who recorded it.
+    expect(await count("u2", false)).toEqual({ booked: 2, showed: 2, fit: 1, won: 0, unsaid: 0 });
+    expect(await count("u3", false)).toMatchObject({ booked: 0 });
+    expect(await count("u1", false, null)).toMatchObject({ booked: 4, showed: 2 });
+  });
+
+  it("moves with an outcome that is changed", async () => {
+    const db = await twoReps();
+    await saveOutcome(db, "missed", said("lost"), "u1");
+    expect(countCalls(await callOutcomes(db, { userId: "u1", owner: false }, since, now))).toMatchObject({ booked: 3, showed: 2, fit: 2, won: 1 });
+    expect(await dealFor(db, "missed")).toMatchObject({ stage: "lost" });
   });
 });

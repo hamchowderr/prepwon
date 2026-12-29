@@ -19,6 +19,7 @@ import { type OpeningLine, openingNow } from './opening.ts'
 import { heardPriceCheck, type HeardPriceCheck, type PriceCheck, priceCheck } from './price-check.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
+import { AFTER_YES, heardSteps, type YesStep } from './after-yes.ts'
 import { type RecapLine, recapNow } from './recap.ts'
 import { askTried, TRIED_BEFORE } from './tried-before.ts'
 import { type Decider, type HeardDecider, heardDecider, WHO_ELSE } from './who-else.ts'
@@ -74,9 +75,13 @@ export type CallState = PriceCheck & {
   settled?: PushbackKind[]
   /** Who else has a say, once the prospect said. Calls saved before it was heard have none. */
   decider?: Decider | null
+  /** What has to happen on their side between a yes and starting. Empty until they answer; calls saved before it was heard have none. */
+  afterYes?: YesStep[]
   /** A problem they told in general terms, and one real time it happened. Calls saved before these were heard have neither. */
   problem?: OwnerWords | null
   example?: OwnerWords | null
+  /** What made them book this call. Calls saved before it was heard have none. */
+  booked?: OwnerWords | null
   /** What they already tried for it, what worked and what didn't. Calls saved before it was heard have none. */
   tried?: OwnerWords | null
   /** The day or definite next step both agreed on. Calls saved before it was heard have none. */
@@ -112,10 +117,14 @@ export type Extraction = HeardPriceCheck & {
   /** Likely pushbacks the owner just answered about before raising them, with their words. */
   settled?: HeardPushback[]
   decider?: HeardDecider | null
+  /** The steps the owner just named between a yes and starting, or one with no step when they said nothing is needed. */
+  afterYes?: YesStep[]
   /** The owner's words for a problem told in general terms. */
   problem?: string | null
   /** The owner's words for one real time it happened. */
   example?: string | null
+  /** The owner's words for what made them book. */
+  booked?: string | null
   /** The owner's words for what they already tried. */
   tried?: string | null
   /** The words that agreed a next step. */
@@ -147,8 +156,10 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     likely: input.likely ?? [],
     settled: [],
     decider: null,
+    afterYes: [],
     problem: null,
     example: null,
+    booked: null,
     tried: null,
     nextStep: null,
     fix: null,
@@ -193,6 +204,11 @@ export function markSides(lines: SpokenLine[], team: string[], prospect: string 
   }
   const named = lines.some((l) => side(l.speaker))
   return lines.map(({ speaker, isHost, text, at }) => ({ speaker, text, at, rep: side(speaker) ?? (!named && isHost) }))
+}
+
+/** Whether everyone who joined a call is on the rep's side, so the other side never came. False when nobody joined at all. */
+export function onlyOurSide(people: { name: string; isHost: boolean }[], team: string[], prospect: string | null): boolean {
+  return people.length > 0 && markSides(people.map((p) => ({ speaker: p.name, isHost: p.isHost, text: '', at: 0 })), team, prospect).every((l) => l.rep)
 }
 
 /** Plausible ranges after normalizing; anything outside is dropped as a mishearing. */
@@ -277,8 +293,10 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     pushbacks: addPushbacks(s.pushbacks ?? [], x.pushbacks, s.transcript.slice(0, to), x.vague),
     settled: [...new Set([...(s.settled ?? []), ...(x.settled ?? []).filter((p) => wasSaid(p.quote, theirs)).map((p) => p.kind)])],
     decider: heardDecider(s.decider ?? null, x.decider, s.transcript.slice(0, to), at),
+    afterYes: heardSteps(s.afterYes ?? [], x.afterYes, s.transcript.slice(0, to)),
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
+    booked: heardWords(s.booked ?? null, x.booked, s.transcript.slice(0, to), at),
     tried: heardWords(s.tried ?? null, x.tried, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
     ...heardPriceCheck(s, x, s.transcript.slice(0, to), at),
@@ -336,6 +354,8 @@ export function askNow(s: CallState, left: number | null = null, booked: number 
   if (s.step < CALL_STEPS.indexOf('Pick The Fix') && !s.fix && askTried(s)) return TRIED_BEFORE
   const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider') || s.confirmed?.some((c) => c.key === 'decider')
   if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
+  // The steps come once a price is on the table and before the next step is agreed.
+  if ((s.step >= CALL_STEPS.indexOf('Next Step') || (s.step >= CALL_STEPS.indexOf('Pick The Fix') && s.moneyQuestion)) && !s.nextStep && !s.afterYes?.length) return AFTER_YES
   // A likely pushback is settled between finding the gap and naming a price: after that, it is answered when it comes.
   return s.gap && !s.moneyQuestion && s.step < CALL_STEPS.indexOf('Next Step') ? settleEarly(s) : null
 }

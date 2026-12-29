@@ -1,7 +1,7 @@
 "use client";
 
 import type { DealStage, Lever } from "@prepwon/domain";
-import { chargeText } from "@prepwon/domain";
+import { chargeText, STAGE_NAMES } from "@prepwon/domain";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -57,6 +57,8 @@ const STAGES: Record<DealStage, { title: string; tone: string }> = {
   won: { title: "Won", tone: "bg-pw-good-bg text-pw-good" },
   lost: { title: "Lost", tone: "bg-pw-warn-bg text-pw-warn" },
   open: { title: "Still Open", tone: "bg-pw-hl text-pw-ink" },
+  no_show: { title: STAGE_NAMES.no_show, tone: PLAIN },
+  not_fit: { title: STAGE_NAMES.not_fit, tone: PLAIN },
 };
 
 /** What a card says under the name: a coloured line, what stands beside or under it, and the words below. */

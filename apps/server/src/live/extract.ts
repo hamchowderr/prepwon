@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, SAID_PERIODS, settledPushbacks, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
+import { AFTER_YES, CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, SAID_PERIODS, settledPushbacks, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS, TRIED_BEFORE, WHO_ELSE } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -54,6 +54,15 @@ export const extractionSchema = z.object({
     })
     .nullable()
     .describe('Only when the PROSPECT says in the newest lines who else has a say in buying, or that nobody else does. Null otherwise.'),
+  afterYes: z
+    .array(
+      z.object({
+        step: z.string().nullable().describe('The step in a few words, like "contract review" or "purchase order". Null when the prospect says nothing is needed'),
+        who: z.string().nullable().describe('Who handles it, as a role with no name, like "their lawyer". Null if not said'),
+        quote: z.string().describe("The prospect's exact words, copied from the transcript, short"),
+      }),
+    )
+    .describe('What the PROSPECT says in the newest lines has to happen on their side between saying yes and starting. Empty if they said nothing about it.'),
   problem: z
     .string()
     .nullable()
@@ -62,6 +71,10 @@ export const extractionSchema = z.object({
     .string()
     .nullable()
     .describe('The exact words, copied from the transcript, one to three sentences, when the PROSPECT tells one real time a problem happened in the newest lines. Null otherwise'),
+  booked: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, one or two sentences, when the PROSPECT says in the newest lines what made them book this call or get in touch now. Null otherwise'),
   tried: z
     .string()
     .nullable()
@@ -130,8 +143,11 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
 - settled is for the likely pushbacks still to settle: the rep brought the subject up and the prospect answered. Its quote is the prospect's answer, word for word.
 - decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
   Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
+- afterYes is each step between a yes and starting: a contract or legal review, accounting, a purchase order, an approval, a setup or a deposit on their side.
+  The rep is shown a fixed question for it ("${AFTER_YES.ask}"), so askNext never asks it. A person who has a say is the decider; what that person has to do is a step.
 - problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
   The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
+- booked is what brought them to this call: something that happened, something they saw, or someone who sent them. What they want from the work is the goal, not this.
 - tried is something they did, bought or paid someone for to fix a problem, with how it went when they say so. What they use today with no word on how it went is not it.
   The rep is shown a fixed question for it ("${TRIED_BEFORE.ask}"), so askNext never asks what they tried.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
@@ -170,8 +186,10 @@ export function promptFor(s: CallState, to: number): string {
     goal: s.goal,
     gap: s.gap,
     decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
+    afterYes: (s.afterYes ?? []).map((x) => x.step ?? 'nothing is needed'),
     problem: s.problem?.quote ?? null,
     example: s.example?.quote ?? null,
+    booked: s.booked?.quote ?? null,
     tried: s.tried?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
     confirmedBefore: s.confirmed?.length ? Object.fromEntries(s.confirmed.map((c) => [c.name, c.answer ?? true])) : undefined,

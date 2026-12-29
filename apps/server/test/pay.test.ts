@@ -44,6 +44,24 @@ describe('pay links', () => {
     ]);
   });
 
+  it('asks Stripe whether a link was paid, and never reads a broken answer as unpaid', async () => {
+    const asked: unknown[] = [];
+    const status = (answer: Record<string, unknown>) =>
+      stripePayLinks({
+        async execute(slug, args) {
+          asked.push([slug, args]);
+          return answer;
+        },
+      }).status('plink_1');
+    expect(await status({ data: [] })).toBe('unpaid');
+    expect(asked).toEqual([['STRIPE_LIST_CHECKOUT_SESSIONS', { payment_link: 'plink_1', status: 'complete', limit: 100 }]]);
+    expect(await status({ data: { object: 'list', data: [{ payment_status: 'unpaid' }, { payment_status: 'paid' }] } })).toBe('paid');
+    expect(await status({ response_data: { data: [{ payment_status: 'no_payment_required' }] } })).toBe('paid');
+    // A bank payment still on its way.
+    expect(await status({ data: [{ payment_status: 'unpaid' }] })).toBe('processing');
+    await expect(status({})).rejects.toThrow(/did not return the payments/);
+  });
+
   it('refuses a page with nothing priced, and an answer without a link', async () => {
     const maker = stripePayLinks({ execute: async () => ({ id: 'plink_1' }) });
     await expect(maker.create({ lines: [lines[2]!], bookingId: 'bk1' })).rejects.toThrow(/No priced services/);

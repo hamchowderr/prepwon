@@ -184,7 +184,7 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. Two people spend ten hours a week each typing quotes, at thirty dollars an hour. My brother decides with me.", rep: false }],
+    lines: [{ speaker: "Dana Ortiz", text: "We look after about eighty roofs on a yearly plan. Nine in ten renew. The crews can do five roofs a week and two of those are open. A roof is about nine grand. Two people spend ten hours a week each typing quotes, at thirty dollars an hour. My brother decides with me. Our lawyer reads the contract first. A friend told me to book.", rep: false }],
     extraction: {
       numbers: [
         { lever: "existing", value: 80, quote: "about eighty roofs on a yearly plan" },
@@ -202,6 +202,8 @@ const REPLAY: Step[] = [
       moneyQuestion: null,
       pushbacks: [],
       decider: { role: "brother", quote: "My brother decides with me" },
+      booked: "A friend told me to book",
+      afterYes: [{ step: "contract review", who: "their lawyer", quote: "Our lawyer reads the contract first" }],
       step: 3,
       askNext: { question: "What would it take to get the rest to renew?", reason: "She has a base of plans to keep.", alternates: [] },
     },
@@ -293,6 +295,7 @@ type StubFollowUp = {
   opens: number;
   lastOpenedAt: string | null;
   acceptedAt: string | null;
+  paidAt?: string | null;
   acceptedName: string | null;
   pay: { url: string; source: "rep" | "stripe"; linkId: string | null; amount: number | null; monthly: number | null } | null;
   email: { subject: string; body: string; writtenAt: string; to: string | null } | null;
@@ -820,7 +823,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       return send(202, { status: "writing" });
     }
-    const fu = url.pathname.match(/^\/orgs\/([^/]+)\/follow-ups\/([^/]+)(?:\/(draft|publish|email))?$/);
+    const fu = url.pathname.match(/^\/orgs\/([^/]+)\/follow-ups\/([^/]+)(?:\/(draft|publish|email|paid|unpaid))?$/);
     if (fu) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const [, org, bookingId, action] = fu as unknown as [string, string, string, string | undefined];
@@ -832,6 +835,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       }
       if (!f) return send(404, { error: "not_found" });
       if (action === "publish") f.status = "published";
+      else if (action === "paid" || action === "unpaid") f.paidAt = action === "paid" ? new Date().toISOString() : null;
       else if (action === "email") {
         f.email = stubEmail(org, bookingId, f.page);
         return send(201, forRep(org, bookingId));

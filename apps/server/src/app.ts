@@ -818,7 +818,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.followUp(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
-    ...(['draft', 'publish', 'email'] as const).map((action: FollowUpAction) =>
+    ...(['draft', 'publish', 'email', 'paid', 'unpaid'] as const).map((action: FollowUpAction) =>
       registerApiRoute(`/orgs/:orgId/follow-ups/:bookingId/${action}`, {
         method: 'POST',
         ...open,

@@ -1,5 +1,5 @@
 import { type ControlDb, liveCallOf } from "@prepwon/db";
-import type { CallReview, Line, PriceCheck } from "@prepwon/domain";
+import { type CallReview, type Line, type PriceCheck, stepLines, type YesStep } from "@prepwon/domain";
 import { forward } from "./api";
 import { STUCK_MS } from "./practice";
 
@@ -25,8 +25,12 @@ export interface CallNotes {
     nextSteps: { step: string; owner: "rep" | "prospect"; when: string | null }[];
     openQuestions: string[];
     decider?: string | null;
+    /** What has to happen on their side between a yes and starting. */
+    afterYes?: YesStep[];
     /** One real time a problem happened, in the owner's words. */
     example?: string | null;
+    /** What made them book, in their words. */
+    booked?: string | null;
     tried?: string | null;
   } | null;
   /** How the plan sounded before the price, as the live call heard it. Null when it was not asked. */
@@ -35,6 +39,8 @@ export interface CallNotes {
   crm: "written" | "skipped" | "failed" | null;
   /** The bot recorded it, and nobody deleted that. */
   recorded: boolean;
+  /** Nobody but the rep's side joined the call. */
+  missed: boolean;
   /** Everything said, with each side marked. Empty before the recording is done, and on calls from before lines were kept. */
   lines: Line[];
   /** The call checked for what practice checks. Null before it starts, and on calls from before there were reviews. */
@@ -74,9 +80,16 @@ export async function callNotesFor(db: Client, bookingId: string, now = Date.now
     followUp: str(r.follow_up) as CallNotes["followUp"],
     crm: str(r.crm) as CallNotes["crm"],
     recorded: r.recording_id !== null && r.recording_deleted_at === null,
+    missed: r.missed === 1,
     lines: parse<Line[]>(r.lines) ?? [],
     review: reviewOf(r, now),
   };
+}
+
+/** The steps between a yes and starting, from the notes, or from the live call while the notes have none. */
+export async function stepsAfterYes(db: Client, bookingId: string, notes: CallNotes | null): Promise<string[]> {
+  const noted = stepLines(notes?.notes?.afterYes);
+  return noted.length ? noted : stepLines((await liveCallOf(db, bookingId))?.afterYes);
 }
 
 /** Asks the API server to write a real call's failed review again. */

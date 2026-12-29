@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseOutcome, tallyDeals, winRate, winRatesByPlaybook } from '../src/index.ts'
+import { countCalls, parseOutcome, tallyDeals, winRate, winRatesByPlaybook } from '../src/index.ts'
 
 const blank = { stage: '', reason: '', nextStep: '', nextAt: '', value: '', monthly: '' }
 
@@ -33,6 +33,18 @@ describe('parseOutcome', () => {
     expect(parseOutcome({ ...blank, stage: 'won', reason: 'ok', monthly: '497' })).toMatchObject({ outcome: { value: null, monthly: 497 } })
   })
 
+  it('asks nothing more of a no-show or a poor fit, and keeps no amount for them', () => {
+    expect(parseOutcome({ ...blank, stage: 'no_show', reason: 'ignored', value: '4500' })).toEqual({
+      ok: true,
+      outcome: { stage: 'no_show', reason: null, nextStep: null, nextAt: null, value: null, monthly: null },
+    })
+    expect(parseOutcome({ ...blank, stage: 'not_fit', nextStep: 'Ask again in spring', monthly: '497' })).toEqual({
+      ok: true,
+      outcome: { stage: 'not_fit', reason: null, nextStep: 'Ask again in spring', nextAt: null, value: null, monthly: null },
+    })
+    expect(parseOutcome({ ...blank, stage: 'not_fit', reason: ' Too small ' })).toMatchObject({ outcome: { reason: 'Too small' } })
+  })
+
   it('refuses a bad amount, a bad date and long text', () => {
     const r = parseOutcome({ stage: 'lost', reason: 'x'.repeat(501), nextStep: '', nextAt: '2026-02-30', value: '-3', monthly: 'some' })
     expect(r).toEqual({
@@ -60,6 +72,12 @@ describe('win rates', () => {
     ).toEqual({ open: 1, won: 2, lost: 1, rate: 2 / 3, wonValue: 4000, wonMonthly: 497 })
   })
 
+  it('leaves no-shows and poor fits out of the win rate and the playbooks', () => {
+    const deals = (['won', 'no_show', 'not_fit'] as const).map((stage) => ({ stage, value: 100, monthly: null, playbook: stage }))
+    expect(tallyDeals(deals)).toEqual({ open: 0, won: 1, lost: 0, rate: 1, wonValue: 100, wonMonthly: 0 })
+    expect(winRatesByPlaybook(deals).map((r) => r.playbook)).toEqual(['won'])
+  })
+
   it('groups by playbook, most decided deals first', () => {
     const rows = winRatesByPlaybook([
       { stage: 'won', value: 1, monthly: null, playbook: 'Dental' },
@@ -72,5 +90,12 @@ describe('win rates', () => {
       ['Dental', 1, 0, 0, 1],
       ['No Playbook', 0, 0, 1, null],
     ])
+  })
+})
+
+describe('countCalls', () => {
+  it('counts who was booked, came, was a fit and bought, with calls not recorded yet set apart', () => {
+    expect(countCalls(['won', 'lost', 'open', 'not_fit', 'no_show', null])).toEqual({ booked: 6, showed: 4, fit: 3, won: 1, unsaid: 1 })
+    expect(countCalls([])).toEqual({ booked: 0, showed: 0, fit: 0, won: 0, unsaid: 0 })
   })
 })

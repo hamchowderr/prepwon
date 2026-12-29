@@ -8,6 +8,8 @@ export interface FollowUp {
   publishedAt: string | null;
   acceptedAt: string | null;
   acceptedName: string | null;
+  /** When the pay link was paid, as Stripe or the rep said. */
+  paidAt: string | null;
   opens: number;
   lastOpenedAt: string | null;
   /** The pay link on the page: made in the org's Stripe, or pasted by the rep. */

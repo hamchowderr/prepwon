@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
+import type { FollowUpAction } from '../src/followup/handlers.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
 import { dueResults } from '../src/followup/results.ts';
 import { endingTrials } from '../src/followup/trials.ts';
@@ -41,7 +42,7 @@ async function setup(payLinks?: PayLinksFor) {
       new Request(`${PUBLIC_URL}/orgs/${org.id}/follow-ups/bk1${path}`, { method, headers: { 'content-type': 'application/json', ...(who ? { cookie: who.cookie } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }),
       org.id,
       'bk1',
-      path ? (path.slice(1) as 'draft' | 'publish' | 'email') : undefined,
+      path ? (path.slice(1) as FollowUpAction) : undefined,
     );
   const token = followUpToken(SECRET, org.id, 'bk1');
   const page = (t = token, extra = '', cookie?: string) =>
@@ -53,6 +54,26 @@ async function setup(payLinks?: PayLinksFor) {
 }
 
 describe('follow-up pages', () => {
+  it('lets the rep mark an accepted page as paid, and take it back', async () => {
+    const { rep_, accept, stranger } = await setup();
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect((await rep_('POST', '/paid')).status).toBe(409);
+    await accept('Dana Owner');
+    // Accepted, but there is no pay link to be paid.
+    expect((await rep_('POST', '/paid')).status).toBe(409);
+    const { followUp } = (await (await rep_('GET')).json()) as { followUp: { page: { headline: string; intro: string; sections: { kind: string; body: string }[]; lines: { serviceId: string }[] } } };
+    const { headline, intro, sections, lines } = followUp.page;
+    const edit = { headline, intro, sections: sections.map(({ kind, body }) => ({ kind, body })), serviceIds: lines.map((l) => l.serviceId), payUrl: 'https://pay.example.com/acme' };
+    expect((await rep_('PUT', '', edit)).status).toBe(200);
+    expect([401, 403, 404]).toContain((await rep_('POST', '/paid', undefined, stranger)).status);
+    const paidAt = async (action: string) => ((await (await rep_('POST', action)).json()) as { followUp: { paidAt: string | null } }).followUp.paidAt;
+    const first = await paidAt('/paid');
+    expect(first).toEqual(expect.any(String));
+    expect(await paidAt('/paid')).toBe(first);
+    expect(await paidAt('/unpaid')).toBeNull();
+  });
+
   it('drafts a page with the org prices, publishes it, records opens and turns an accept into a won deal', async () => {
     const { org, db, rep_, page, accept, token } = await setup();
     expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable', sources: [], example: null });
@@ -129,6 +150,7 @@ describe('follow-up pages', () => {
     const { db, rep_, page, accept } = await setup(async () => ({
       create: async (r) => ({ id: `p${made.push(r.lines.map((l) => l.trial?.price ?? l.price))}`, url: `https://buy.stripe.test/${made.length}` }),
       deactivate: async () => undefined,
+      status: async () => 'unpaid',
     }));
     await db.execute({ sql: "UPDATE services SET monthly = 600, trial = ? WHERE id = 'sv3'", args: [JSON.stringify(TRIAL)] });
     await rep_('POST', '/draft');
@@ -152,6 +174,7 @@ describe('follow-up pages', () => {
     const { db, rep_, page, accept, token, notices } = await setup(async () => ({
       create: async (r) => ({ id: 'p1', url: `https://buy.stripe.test/${r.lines.map((l) => l.serviceId).join('-')}` }),
       deactivate: async () => undefined,
+      status: async () => 'unpaid',
     }));
     await db.execute("UPDATE services SET monthly = 497 WHERE id = 'sv3'");
     await rep_('POST', '/draft');
@@ -275,6 +298,18 @@ describe('follow-up pages', () => {
     expect((await forRep()).example).toBeNull();
   });
 
+  it('wins the deal of a call the rep had marked a no-show or a poor fit, but leaves a lost one', async () => {
+    const stageAfter = async (stage: string) => {
+      const { db, rep_, accept } = await setup();
+      await db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('bk1', ?, 'rep', 'x', 'x')", args: [stage] });
+      await rep_('POST', '/draft');
+      await rep_('POST', '/publish');
+      await accept('Dana Owner');
+      return (await db.execute('SELECT stage FROM deals')).rows[0]!.stage;
+    };
+    expect([await stageAfter('no_show'), await stageAfter('not_fit'), await stageAfter('lost')]).toEqual(['won', 'won', 'lost']);
+  });
+
   it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {
     const t = await setup();
     await t.db.execute({ sql: "UPDATE services SET trial = ? WHERE id IN ('sv1', 'sv3')", args: [JSON.stringify(TRIAL)] });
@@ -295,8 +330,10 @@ describe('follow-up pages', () => {
     expect(await on(15)).toBe(1);
     expect((await t.notices()).map((n) => n[1])).toContain(text('ended'));
     await t.db.execute('DELETE FROM reminders_sent');
-    await t.db.execute("UPDATE deals SET stage = 'lost'");
-    expect(await on(15)).toBe(0);
+    for (const stage of ['lost', 'not_fit']) {
+      await t.db.execute({ sql: 'UPDATE deals SET stage = ?', args: [stage] });
+      expect(await on(15), stage).toBe(0);
+    }
   });
 
   it('asks once, 30 days after the yes, for the numbers now, and for one from before when none was said', async () => {
@@ -490,6 +527,7 @@ describe('follow-up pages', () => {
     const maker: PayLinkMaker = {
       create: async (r) => ({ id: `p${made.push(r.lines.map((l) => l.serviceId))}`, url: `https://buy.stripe.test/${made.length}` }),
       deactivate: async () => undefined,
+      status: async () => 'unpaid',
     };
     const t = await setup(async () => maker);
     await t.rep_('POST', '/draft');
@@ -516,6 +554,7 @@ describe('follow-up pages', () => {
         return { id: 'p1', url: 'https://buy.stripe.test/1' };
       },
       deactivate: async () => undefined,
+      status: async () => 'unpaid',
     }));
     await t.rep_('POST', '/draft');
     await t.rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1', 'sv3'] });
@@ -542,6 +581,7 @@ describe('follow-up pages', () => {
       async deactivate(id) {
         calls.push(['deactivate', id]);
       },
+      status: async () => 'unpaid',
     };
     const orgs: string[] = [];
     const { org, rep_, page, accept } = await setup(async (orgId) => {
@@ -591,6 +631,7 @@ describe('follow-up pages', () => {
         return { id: `p${made.push(r.lines.map((l) => `${l.price}/${l.monthly ?? 0}`).join())}`, url: `https://buy.stripe.test/${made.length}` };
       },
       deactivate: async (id) => void off.push(id),
+      status: async () => 'unpaid',
     }));
     const seen = async () => (await (await t.page()).json()) as any;
     await t.db.execute("UPDATE services SET monthly = 99 WHERE id = 'sv2'");
@@ -634,6 +675,7 @@ describe('follow-up pages', () => {
         throw new Error('stripe down');
       },
       deactivate: async () => undefined,
+      status: async () => 'unpaid',
     }));
     await failing.rep_('POST', '/draft');
     const res = (await (await failing.rep_('POST', '/publish')).json()) as any;

@@ -7,6 +7,7 @@ const PAGES: [path: string, shows: string | RegExp][] = [
   ['/app/practice', 'Who Do You Want To Call?'],
   ['/app/deals', 'Win Rate By Playbook'],
   ['/app/deals/answers', 'On The Live Panel'],
+  ['/app/deals/why', 'I missed a repipe last week'],
   ['/app/first-clients', 'Nina Castillo'],
   ['/app/calendar', /Bots Scheduled/],
   ['/app/playbooks', 'Speed to Lead'],
@@ -41,12 +42,18 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(page.getByText('Coastal Shine Cleaning').filter({ visible: true }).first()).toBeVisible();
 
     await page.goto('/app/deals');
+    await expect(page.getByRole('region', { name: "The Team's Calls" })).toContainText('2 with no outcome yet');
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-deals-${size}.png`, fullPage: true });
     // The filled-in page fits a laptop, with the older deals a page away.
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);
     await page.goto('/app/deals/answers');
     await expect(page.getByRole('list', { name: 'Replies' })).toBeVisible();
     if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'Answers That Worked scrolls').toBeLessThanOrEqual(viewport.height);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-answers-${size}.png`, fullPage: true });
+    await page.goto('/app/deals/why');
+    await expect(page.getByRole('list', { name: 'Their Reasons' }).getByRole('listitem')).toHaveCount(5);
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'Why People Book scrolls').toBeLessThanOrEqual(viewport.height);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-why-${size}.png`, fullPage: true });
     await page.goto('/app/deals');
     const deals = page.getByRole('region', { name: 'Every Deal' });
     await expect(deals.getByRole('listitem')).toHaveCount(5);
@@ -165,3 +172,42 @@ test('opens for more visitors in an hour than one email may have sign-in codes',
     expect(res.status(), `visitor ${visitor}`).toBe(303);
   }
 });
+
+for (const width of [1440, 390, 360])
+  test(`a client who has not paid opens from the bell, and can be marked as paid (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    await open(page);
+    await page.getByRole('button', { name: /^Notices/ }).first().click();
+    const notice = page.getByText(/^Gloss Garage Detailing accepted your plan on .* and has not paid yet\. Call them/);
+    await expect(notice).toBeVisible();
+    const picture = async (name: string) => {
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/unpaid-${name}-${width}.png`, animations: 'disabled' });
+    };
+    await picture('notice');
+    await notice.click();
+    await page.waitForURL(/\/app\/report\//);
+    await expect(page.getByText(/^Accepted by .*(Not paid yet|Paid on)/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+    await page.getByText(/^Accepted by /).scrollIntoViewIfNeeded();
+    await picture('panel');
+    // The widths run side by side on one server, so only one of them changes the page.
+    if (width !== 360) return;
+    await page.getByRole('button', { name: 'Mark As Paid' }).click();
+    await expect(page.getByText(/Paid on/)).toBeVisible();
+    await page.getByRole('button', { name: 'Mark As Not Paid' }).click();
+    await expect(page.getByText(/^Accepted by .*Not paid yet/)).toBeVisible();
+  });
+
+for (const width of [1440, 390, 360])
+  test(`what has to happen after a yes shows with an open deal (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    await open(page);
+    await page.goto('/app/deals');
+    await page.getByRole('region', { name: 'Every Deal' }).getByRole('link', { name: /Northside Plumbing/ }).click();
+    await page.waitForURL(/\/app\/report\//);
+    await expect(page.getByText('Contract review (their lawyer)')).toBeVisible();
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/after-yes-${width}.png`, animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+  });

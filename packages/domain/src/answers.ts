@@ -8,7 +8,7 @@ export type TeamAnswers = Partial<Record<PushbackKind, string>>
 /** One pushback from a real call, with who it was and how the deal went (null while nobody has said). */
 export type CallPushback = ReviewedPushback & { callId: string; bookingId: string; who: string; at: string | null; stage: DealStage | null }
 
-const RANK = { won: 0, open: 1, lost: 2 } as const
+const RANK: Record<DealStage, number> = { won: 0, open: 1, no_show: 1, not_fit: 1, lost: 2 }
 const rank = (p: CallPushback) => RANK[p.stage ?? 'open']
 
 /** Every kind heard, the most heard first; within one, replies from won deals first, then the order given. */

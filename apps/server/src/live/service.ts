@@ -133,7 +133,7 @@ export function liveCalls(deps: LiveDeps) {
       said.leads = { value: yearly(count, per, funnel), quote: '', at: 0 };
     }
     const opening = openingLines(await openingStore(orgDb).get()).filter((l) => l.key !== 'booked' || !before.ticked.includes('booked'));
-    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before), recap: recapLines(last?.heard) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null, tried: tried ? { quote: tried, at: 0 } : null };
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before), recap: recapLines(last?.heard) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null, tried: tried ? { quote: tried, at: 0 } : null, afterYes: last?.afterYes ?? [] };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {

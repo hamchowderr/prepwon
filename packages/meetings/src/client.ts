@@ -39,7 +39,13 @@ export type RecallBot = {
 type RecallMedia = { data?: { download_url?: string | null } | null } | null
 
 /** A recording. The download URLs are signed, need no API key and end after a while: ask again for a fresh one. */
-export type RecallRecording = { id: string; media_shortcuts?: { audio_mixed?: RecallMedia; video_mixed?: RecallMedia } | null }
+export type RecallRecording = {
+  id: string
+  media_shortcuts?: { audio_mixed?: RecallMedia; video_mixed?: RecallMedia; participant_events?: { data?: { participants_download_url?: string | null } | null } | null } | null
+}
+
+/** Someone who was in the meeting. `name` is null when the platform gave none. */
+export type RecallParticipant = { id: number; name: string | null; is_host: boolean | null }
 
 /** A Calendar V2 calendar: one connected Google or Outlook mailbox. */
 export type RecallCalendar = {
@@ -210,6 +216,15 @@ export class RecallClient {
     return this.call('GET', `/recording/${encodeURIComponent(recordingId)}/`)
   }
 
+  /** Everyone who was in a recorded meeting, or null when Recall has no list. https://docs.recall.ai/docs/download-schemas */
+  async getParticipants(recordingId: string): Promise<RecallParticipant[] | null> {
+    const url = (await this.getRecording(recordingId)).media_shortcuts?.participant_events?.data?.participants_download_url
+    if (!url) return null
+    const res = await this.fetchImpl(url)
+    if (!res.ok) throw new RecallError(`Participants download failed (${res.status})`, res.status, null)
+    return (await res.json()) as RecallParticipant[]
+  }
+
   /** Deletes a recording and all its media at Recall, for good. */
   deleteRecording(recordingId: string): Promise<unknown> {
     return this.call('DELETE', `/recording/${encodeURIComponent(recordingId)}/`)
@@ -240,6 +255,12 @@ export const REALTIME_EVENTS = ['transcript.data', 'participant_events.speech_on
 
 /** Other notetakers' names: when only these remain, the bot leaves. Case-insensitive substrings. */
 export const NOTETAKER_NAMES = ['notetaker', 'recorder', 'assistant', 'copilot', 'otter', 'fireflies', 'fathom', 'read.ai', 'tl;dv', 'grain', 'fellow', 'gong', 'chorus', 'avoma', 'meetgeek', 'krisp', 'bot']
+
+/** Whether a participant is a notetaker, by a whole word of its name, so a person called Abbott is not a bot. */
+export function isNotetaker(name: string): boolean {
+  const words = (s: string) => ` ${s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `
+  return NOTETAKER_NAMES.some((n) => words(name).includes(words(n)))
+}
 
 /**
  * When the bot leaves on its own (seconds). A call that nobody joins, or that only other

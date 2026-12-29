@@ -173,3 +173,8 @@ export function withoutAmounts(text: string): string {
     .join('')
     .trim()
 }
+
+/** The pay link the prospect may use. A rep's own link asks for the whole plan, so it goes once they keep only part of it; with two ways to start there is none until they pick. */
+export function payUrlOn(pay: { url: string; source: 'stripe' | 'rep' } | null, page: Pick<FollowUpPage, 'second' | 'offered'>): string | null {
+  return pay && !page.second && !(pay.source === 'rep' && page.offered) ? pay.url : null
+}

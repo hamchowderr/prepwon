@@ -607,4 +607,34 @@ export const ORG_MIGRATIONS: readonly string[] = [
     saved_by TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // Deals again without the fixed list of stages, which the app checks: a call can also end with nobody there or a poor fit.
+  `CREATE TABLE deals_next (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id),
+    stage TEXT NOT NULL,
+    reason TEXT,
+    next_step TEXT,
+    next_at TEXT,
+    value REAL CHECK (value IS NULL OR value >= 0),
+    playbook TEXT,
+    lever TEXT,
+    updated_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    monthly REAL CHECK (monthly IS NULL OR monthly >= 0)
+  )`,
+  `INSERT INTO deals_next (booking_id, stage, reason, next_step, next_at, value, playbook, lever, updated_by, created_at, updated_at, monthly)
+    SELECT booking_id, stage, reason, next_step, next_at, value, playbook, lever, updated_by, created_at, updated_at, monthly FROM deals`,
+  'DROP TABLE deals',
+  'ALTER TABLE deals_next RENAME TO deals',
+  // 1 when only the rep's side joined the call.
+  'ALTER TABLE call_notes ADD COLUMN missed INTEGER',
+  // When an accepted page's pay link was paid: Stripe said so, or the rep did.
+  'ALTER TABLE follow_ups ADD COLUMN paid_at TEXT',
+  // Why an owner booked, where the rep changed it. NULL takes it off the list. No row: what was heard on the call.
+  `CREATE TABLE why_booked (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    reason TEXT,
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
