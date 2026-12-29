@@ -455,7 +455,7 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await answer(call, "This Isn't A Sales Call");
 });
 
-for (let turn = 0; turn < 20; turn++) test(`trace ${turn}`, async () => {
+for (let turn = 0; turn < 150; turn++) test(`trace ${turn}`, async () => {
   test.setTimeout(120_000);
   writeFileSync(settings(), JSON.stringify({ done: true, apps: { meet: true, zoom: true } }));
   const { app, page } = await start();
@@ -487,19 +487,14 @@ for (let turn = 0; turn < 20; turn++) test(`trace ${turn}`, async () => {
   win.on('pageerror', (e) => errors.push(String(e.stack)));
   win.on('console', (m) => errors.push(m.text()));
   await win.getByRole('radio', { name: /A New Prospect/ }).check();
-  await win.evaluate(() => {
-    const g = globalThis as unknown as { got: unknown[]; call: { onChange(l: (v: Record<string, unknown>) => void): void } };
-    g.got = [];
-    g.call.onChange((v) => g.got.push([Date.now(), v?.stage, v?.offline, v?.busy, v?.lost, (document.getElementById('offline') as HTMLElement).hidden]));
-  });
   await win.getByRole('button', { name: 'Record On This Computer' }).click();
   await win.getByRole('button', { name: 'They Said Yes' }).first().click();
   await expect(win.getByRole('button', { name: 'End Recording' })).toBeVisible();
   const from = Date.now();
   await app.evaluate(() => (globalThis as Seen).recall.network('disconnected'));
   const shown = await expect(win.getByText('Your internet dropped.')).toBeVisible().then(() => true, () => false);
-  const out = { turn, shown, from, took: Date.now() - from, errors, sent: await app.evaluate(() => (globalThis as unknown as { sent: unknown[] }).sent), got: await win.evaluate(() => (globalThis as unknown as { got: unknown[] }).got), body: await win.evaluate(() => [document.body.className, document.visibilityState, document.body.innerText]), windows: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => [w.id, w.isVisible(), w.webContents.getURL().slice(-30)])) };
-  console.log(`TRACE ${JSON.stringify(shown ? { turn, took: out.took, sent: out.sent.length, got: out.got.length, errors } : out)}`);
+  const out = { turn, shown, from, took: Date.now() - from, errors, sent: await app.evaluate(() => (globalThis as unknown as { sent: unknown[] }).sent), view: await win.evaluate(() => (globalThis as unknown as { call: { view(): Promise<unknown> } }).call.view()), body: await win.evaluate(() => [document.body.className, document.visibilityState, document.body.innerText]), windows: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => [w.id, w.isVisible(), w.webContents.getURL().slice(-30)])) };
+  console.log(`TRACE ${JSON.stringify(shown ? { turn, took: out.took, sent: out.sent.length, errors } : out)}`);
   expect(shown).toBe(true);
 });
 
