@@ -78,14 +78,7 @@ test('installs, moves to a new version by itself, and leaves nothing behind when
     expect(asked).toContain(SETUP);
     const closed = app.waitForEvent('close');
     await app.evaluate(() => (globalThis as Seen).menu!.items.find((i) => i.label === 'Restart To Update')!.click()).catch(() => {});
-    await closed.catch(async (error) => {
-      // TEMPORARY: what holds it up.
-      const late = <T>(p: Promise<T>) => Promise.race([p, new Promise<string>((r) => setTimeout(() => r('no answer'), 5000))]).catch(String);
-      console.log('RUNNING', powershell(`Get-CimInstance Win32_Process | Where-Object { $_.Path -and ($_.Path.StartsWith('${folder}\\') -or $_.Name -like '*Prepwon*' -or $_.Name -like '*installer*') } | Select-Object ProcessId, ParentProcessId, Name, CommandLine | ConvertTo-Json -Compress`));
-      console.log('LISTED', JSON.stringify(listed()), 'EXIT', app.process().exitCode);
-      console.log('INSIDE', JSON.stringify(await late(app.evaluate(({ BrowserWindow }) => ({ windows: BrowserWindow.getAllWindows().map((w) => [w.isVisible(), w.isDestroyed(), w.webContents.getURL(), w.webContents.isLoading(), w.webContents.isCrashed()]), up: process.uptime() })))));
-      throw error;
-    });
+    await closed;
     await expect.poll(() => listed()?.DisplayVersion, { timeout: 120_000 }).toBe('0.0.2');
     // It comes back by itself, and still opens with Windows.
     await expect.poll(() => running(folder), { timeout: 60_000 }).toContain(basename(program));
