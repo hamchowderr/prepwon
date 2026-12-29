@@ -184,7 +184,9 @@ export function PracticePicker({
         <div className="relative flex size-40 items-center justify-center max-lg:hidden" aria-hidden="true">
           <Aura
             size="lg"
-            state="listening"
+            // "listening" pulses by setting React state on every frame. On a slow computer that
+            // keeps React from ever finishing the move to the next page.
+            state="idle"
             themeMode={appearance.mode === "light" ? "light" : "dark"}
             className="absolute inset-0 h-full [mask-image:radial-gradient(closest-side,black_85%,transparent)]"
           />

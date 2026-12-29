@@ -7,7 +7,7 @@ export default defineConfig({
     testTimeout: 30_000,
     // turbo runs every package's tests at once; half the cores each keeps a test within its time limit.
     maxWorkers: '50%',
-    globalSetup: ['test/global-setup.ts'],
+    globalSetup: ['../../packages/db/test/global-setup.ts', 'test/global-setup.ts'],
     setupFiles: ['test/setup.ts'],
   },
 });

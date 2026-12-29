@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@libsql/client';
@@ -34,7 +34,6 @@ beforeAll(async () => {
 
 afterAll(() => {
   api.control.close();
-  rmSync(dataDir, { recursive: true, force: true });
 });
 
 it('knows a person by the cookie the web app gave them, though the preview is on https', async () => {

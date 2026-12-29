@@ -20,14 +20,17 @@ async function orgDb() {
   await control.migrate();
   const org = await control.createOrg({ name: "Acme Automation" });
   const db = await control.openOrgDb(org.id);
-  const book = async (id: string, startsAt: string, name: string) => {
+  const booking = (id: string, startsAt: string, name: string) => {
     const payload = { prospectName: name, prospectEmail: `${id}@prospect.example`, website: `https://${id}.example`, meetingUrl: "https://meet.google.com/abc-defg-hij", startAt: startsAt };
-    await db.execute({
+    return {
       sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, prospect_website, meeting_url, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       args: [id, startsAt, JSON.stringify(payload), payload.prospectEmail, payload.website, payload.meetingUrl, startsAt],
-    });
+    };
   };
-  return { db, book };
+  const book = async (id: string, startsAt: string, name: string) => {
+    await db.execute(booking(id, startsAt, name));
+  };
+  return { db, book, booking };
 }
 
 describe("booked calls", () => {
@@ -227,9 +230,10 @@ describe("a call nobody recorded", () => {
 
 describe("every call, for the Calls page", () => {
   it("lists them in the same order as bookedCalls, past its limit, with the company the report found", async () => {
-    const { db, book } = await orgDb();
+    const { db, book, booking } = await orgDb();
     const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000).toISOString();
-    for (let i = 1; i <= 105; i++) await book(`old${i}`, at(-24 * i), "Old");
+    // One batch: a write of its own for each takes seconds on a slow disk.
+    await db.batch(Array.from({ length: 105 }, (_, i) => booking(`old${i + 1}`, at(-24 * (i + 1)), "Old")), "write");
     await book("later", at(48), "Later");
     await book("soon", at(24), "Soon");
     await book("off", at(30), "Off");

@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     include: ["test/**/*.test.ts"],
+    globalSetup: ["../../packages/db/test/global-setup.ts"],
     // turbo runs every package's tests at once; half the cores each keeps a test within its time limit.
     maxWorkers: "50%",
   },

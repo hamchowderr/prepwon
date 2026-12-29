@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,11 +14,9 @@ afterEach(() => {
   for (const s of opened.splice(0)) s.control.close();
 });
 
-/** A temporary folder, removed after the test. */
+/** A temporary folder, removed at the end of the run (packages/db/test/global-setup.ts). */
 export function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'prepwon-server-'));
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  return mkdtempSync(join(tmpdir(), 'prepwon-server-'));
 }
 
 /** A server on temp files, with every sign-in code captured instead of sent. */
