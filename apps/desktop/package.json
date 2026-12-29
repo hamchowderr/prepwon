@@ -1,0 +1,18 @@
+{
+  "name": "@prepwon/desktop",
+  "productName": "Prepwon",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "scripts": {
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "electron": "45.8.2"
+  }
+}
