@@ -9,7 +9,7 @@ import type { LiveCallRef, LiveCalls, LiveContext } from './service.ts';
 export type LiveAction = 'view' | 'stream' | 'math' | 'better';
 
 export interface LiveHandlers {
-  /** Recall's realtime webhook for one call's bot: transcript lines and speech events. */
+  /** Recall's realtime webhook for one call's bot or computer recording: transcript lines and speech events. */
   transcript(request: Request, orgId: string, callId: string): Promise<Response>;
   /** The rep's live view, its stream, and the switches that show the numbers and the before and after on the prospect's screen. */
   call(request: Request, orgId: string, callId: string, action: LiveAction): Promise<Response>;

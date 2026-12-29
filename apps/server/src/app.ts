@@ -70,6 +70,7 @@ import type { createBookingWorkflow } from './report/workflow.ts';
 import { type CallAudioDeps, type CallAudioHandlers, createCallAudioHandlers } from './aftercall/audio.ts';
 import { readGivenCall, saveGivenCall } from './aftercall/given.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
+import { recordingStarter, type StartDeps, startRecordingInput } from './desktop/start.ts';
 import { siteUrl } from './site.ts';
 import type { UsageMeter } from './usage/caps.ts';
 
@@ -122,6 +123,8 @@ export interface ServerDeps {
   /** Practice calls through LiveKit. Without it, those routes answer 503. */
   /** Where real calls' recordings are played from and deleted. */
   recordings?: CallRecordingDeps['recordings'];
+  /** Makes uploads for calls recorded on reps' own computers. Without it, that route answers 503. */
+  desktop?: StartDeps['recall'] | null;
   /** Turns an audio file of a call into words. Without it, only a pasted transcript can be added. */
   transcribe?: CallAudioDeps['transcribe'];
   practice?: PracticeConfig | null;
@@ -170,6 +173,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   /** Adds a meeting bot to a call that has none. */
   addBot(request: Request, orgId: string, bookingId: string): Promise<Response>;
   removeBookings(request: Request, orgId: string): Promise<Response>;
+  /** Lets a rep's desktop app record a call: answers with a token for that one recording. */
+  startRecording(request: Request, orgId: string): Promise<Response>;
 }
 
 export const calendarSkipInput = z.strictObject({ scope: z.enum(['event', 'series']) });
@@ -258,7 +263,9 @@ export function createHandlers({
   callReader,
   transcribe,
   usage,
+  desktop,
 }: ServerDeps): Handlers {
+  const startRecording = desktop && recordingStarter({ control, recall: desktop, publicUrl: publicUrl ?? '', usage });
   const research = draftCompany && companyResearch(control.client, draftCompany);
   const mayRead = readLimit();
   const readTooMany = () => json({ error: 'too_many', message: 'You had many websites read today. Try again tomorrow.' }, 429);
@@ -656,6 +663,19 @@ export function createHandlers({
       return json({ status, note });
     },
 
+    async startRecording(request, orgId) {
+      // Reps record their own calls, so members may write there.
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!startRecording) return json({ error: 'unavailable', message: 'Recording on a computer is not set up on this server' }, 503);
+      const b = await readBody(request, startRecordingInput);
+      if ('error' in b) return b.error;
+      const r = await startRecording(orgId, a.userId, b.data.id, b.data.bookingId);
+      if (r.ok) return json({ id: r.id, callId: r.callId, uploadToken: r.uploadToken }, 201);
+      return json({ error: r.error, message: r.message }, { not_found: 404, over: 409, cap: 409, recall: 502 }[r.error]);
+    },
+
     async removeBookings(request, orgId) {
       const a = await access(request, orgId, { memberWrites: true });
       if ('error' in a) return a.error;
@@ -916,6 +936,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       ...open,
       handler: (c) => handlers.callAudio(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
+    registerApiRoute('/orgs/:orgId/recordings', { method: 'POST', ...open, handler: (c) => handlers.startRecording(c.req.raw, c.req.param('orgId')) }),
   ]);
 }
 
