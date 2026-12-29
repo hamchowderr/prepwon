@@ -14,6 +14,8 @@
 @custom-variant fit (@media (min-width: 75rem) and (min-height: 36rem));
 /* The same page on a small laptop, where text steps down a size. */
 @custom-variant fit-short (@media (min-width: 75rem) and (min-height: 36rem) and (max-height: 50rem));
+/* A big screen, where the same words can be read from further away. */
+@custom-variant fit-tall (@media (min-width: 100rem) and (min-height: 60rem));
 
 /* Prepwon website. Colours from the Otaku Solutions tokens (see DESIGN.md, Website).
    Home is the "Night" design; the other pages are the light "Day" design. */

@@ -27,7 +27,21 @@ async function roomFits(page: Page, at: string) {
   // One thing to say, and one panel beside it that a glance can take in.
   await expect(page.getByRole("tabpanel"), `one panel ${at}`).toHaveCount(1);
   expect(await page.getByRole("tabpanel").getByRole("listitem").count(), `few things beside the question ${at}`).toBeLessThanOrEqual(12);
-  if (await page.getByTestId("board").isVisible()) await inView("the five numbers", page.getByTestId("board"));
+  if (await page.getByTestId("board").isVisible()) {
+    await inView("the five numbers", page.getByTestId("board"));
+    // A number sits next to its name, and the words under the name use the row's height.
+    const rows = await page.getByTestId("board").locator("li").evaluateAll((all) =>
+      all.map((li) => {
+        const [value, words] = [...li.children].map((e) => e.getBoundingClientRect());
+        return { apart: Math.round(words!.left - value!.right), used: words!.height / li.getBoundingClientRect().height };
+      }),
+    );
+    expect(rows).toHaveLength(5);
+    for (const r of rows) {
+      expect(r.apart, `a gap between a number and its name ${at}`).toBeLessThanOrEqual(24);
+      expect(r.used, `how much of a row its words use ${at}`).toBeGreaterThan(0.4);
+    }
+  }
   if (await page.getByTestId("fixes").isVisible()) await inView("the first fix", page.getByTestId("fixes").locator('[role="listitem"], p').first());
   await inView("the buttons", page.getByRole("button", { name: /The Numbers$/ }));
   // No strip of numbers leaves one alone on a row, and every column reaches the foot of the page.
@@ -358,6 +372,12 @@ test("a call with everything on it fits a laptop, and what has no room is one pr
   await expect(tab(page, "Transcript"), "the last tab on a phone").toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("offers").getByRole("listitem")).toHaveCount(3);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-390.png`, fullPage: true });
+  await tab(page, "Numbers").click();
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(noSideScroll), `the numbers at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.getByTestId("beside").screenshot({ path: `${process.env.SHOTS_DIR}/full-numbers-${width}.png` });
+  }
   expect(errors).toEqual([]);
 });
 
@@ -368,6 +388,9 @@ test("before any fix can be weighed, the panel shows the numbers", async ({ page
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
   await expect(page.getByTestId("fixes")).toHaveCount(0);
   await expect(tab(page, "Numbers")).toHaveAttribute("aria-selected", "true");
+  // Beside each number are their own words for it, or the question that gets it.
+  await expect(page.locator('[data-lever="leads"]').getByTestId("board-words")).toHaveText("“about fifty a month”");
+  await expect(page.locator('[data-lever="tx"]').getByTestId("board-words")).toHaveText("Ask “How many times does a customer buy from you in a year?”");
   // Other ways to ask stay out of the way until the rep wants one.
   await expect(page.getByText("Do people who bought a roof")).toHaveCount(0);
   await page.getByRole("button", { name: "Other Ways To Ask" }).click();

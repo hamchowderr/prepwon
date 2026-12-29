@@ -1,4 +1,4 @@
-import { fmt, money } from "@prepwon/domain";
+import { fmt, money, NUMBER_QUESTIONS } from "@prepwon/domain";
 import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
 import { FitList } from "@/components/app/fit-list";
 import { ManualWork } from "@/components/app/manual-work";
@@ -15,16 +15,22 @@ const card = "overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface"
 /** The prospect's numbers as they say them: the five, then the rest the call has brought up. Beside the question it shows the five and one sum. */
 export function CallNumbers({ view: v, toHear }: { view: RepView; toHear: number }) {
   const blocks = (compact: boolean) => [
-    <ul key="board" className={cn(card, "m-0 flex list-none flex-col p-0 grow")} data-testid="board">
+    // The value sits right before what it is, and the words beside it fill the row: theirs, or the question that gets the number.
+    <ul key="board" className={cn(card, "m-0 grid list-none grow grid-cols-[auto_minmax(0,1fr)] p-0")} data-testid="board">
       {v.board.map((b) => (
-        <li key={b.lever} data-lever={b.lever} className={cn("grid grow grid-cols-[auto_minmax(0,1fr)_auto_3.25rem] items-center gap-2.5 border-t border-pw-line px-3 py-1.5 first:border-t-0", b.weakest && "bg-pw-hl")}>
-          <NumberIcon of={b.lever} small />
-          <span className={cn("text-sm leading-tight font-bold text-pw-ink", compact && "fit:text-base")}>{LEVER_NAMES[b.lever]}</span>
-          <span className={cn("font-serif text-lg leading-tight text-pw-ink tabular-nums", compact && "fit:text-[1.75rem] fit-short:text-xl")} data-testid="board-value">
+        <li key={b.lever} data-lever={b.lever} className={cn("col-span-full grid grid-cols-subgrid items-center gap-x-3 border-t border-pw-line px-3 py-2 sm:gap-x-4 sm:px-4 first:border-t-0 fit-short:py-1", b.weakest && "bg-pw-hl")}>
+          <span className={cn("font-serif text-xl leading-tight sm:text-2xl text-pw-ink tabular-nums", compact && "fit:text-[2rem] fit-short:text-xl fit-tall:text-5xl")} data-testid="board-value">
             {b.value != null ? fmt(b.lever, b.value) : "?"}
           </span>
-          <span className="flex justify-end">
-            <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
+          <span className="min-w-0">
+            <span className={cn("flex items-center gap-2 text-sm leading-tight font-bold text-pw-ink", compact && "fit:text-base fit-short:text-sm fit-tall:text-2xl")}>
+              <NumberIcon of={b.lever} small />
+              {LEVER_NAMES[b.lever]}
+              {b.value != null && <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : "Est"}</Chip>}
+            </span>
+            <span className={cn("mt-1 block text-sm leading-snug break-words text-pw-ink2 fit-short:mt-0.5 fit-short:text-xs", compact && "fit:line-clamp-2 fit:text-base fit-tall:text-xl")} data-testid="board-words">
+              {b.said ? `“${v.said[b.lever]?.quote}”` : <><b className="text-pw-accent">Ask</b> “{NUMBER_QUESTIONS[b.lever]}”</>}
+            </span>
           </span>
         </li>
       ))}
