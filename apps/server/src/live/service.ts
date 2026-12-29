@@ -1,8 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, matchIndustry, newCall, type Offer, type SpeechEvent, unitOf, type UsualValues, type Values } from '@prepwon/domain';
-import { isRep } from '@prepwon/domain';
+import { answerStore, type ControlDb, lastCallFor } from '@prepwon/db';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesLeft, newCall, type Offer, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import type { FindPlaybook, Report } from '../report/build.ts';
@@ -22,6 +21,10 @@ export interface LiveCallRef {
 export interface LiveContext {
   offers: Offer[];
   estimates: UsualValues | null;
+  /** The org's own answers to pushbacks. */
+  answers: TeamAnswers;
+  /** Minutes left of the booked time now; null when the calendar gave no end. */
+  left: () => number | null;
   /** Years in business, from the booking's report. */
   years: number | null;
 }
@@ -86,11 +89,20 @@ export function liveCalls(deps: LiveDeps) {
     return (r?.booking_id as string | null | undefined) ?? null;
   }
 
+  /** When the meeting is booked to end, from the calendar event the call or its booking came from. */
+  async function endOf(orgId: string, callId: string, ref: LiveCallRef): Promise<string | null> {
+    const db = await deps.control.openOrgDb(orgId);
+    const r = (await db.execute({ sql: 'SELECT ends_at FROM calendar_bots WHERE (id = ? OR booking_id = ?) AND ends_at IS NOT NULL ORDER BY updated_at DESC LIMIT 1', args: [callId, ref.bookingId] })).rows[0];
+    return (r?.ends_at as string | undefined) ?? null;
+  }
+
   /** A new call's state: the rep's name from their account, the prospect's from the booking, and their industry's unit from the report. */
   async function fresh(orgId: string, callId: string, ref: LiveCallRef): Promise<CallState> {
     let repName: string | null = null;
     let prospect: string | null = null;
     let unit: CapacityUnit | null = null;
+    const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
+    const report = bookingId ? await reportOf(orgId, bookingId) : null;
     if (ref.userId) {
       const u = (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [ref.userId] })).rows[0];
       repName = (u?.name as string | undefined) || null;
@@ -99,15 +111,15 @@ export function liveCalls(deps: LiveDeps) {
       const db = await deps.control.openOrgDb(orgId);
       const b = (await db.execute({ sql: 'SELECT payload FROM bookings WHERE id = ?', args: [ref.bookingId] })).rows[0];
       prospect = b ? ((JSON.parse(b.payload as string) as { prospectName?: string }).prospectName ?? null) : null;
-      const match = matchIndustry((await reportOf(orgId, ref.bookingId))?.industry ?? null);
+      const match = matchIndustry(report?.industry ?? null);
       unit = match && unitOf(match);
     }
     // What they said on an earlier call still counts, so the coach does not ask for it again.
-    const bookingId = ref.bookingId ?? (await bookingOfEvent(orgId, callId));
     const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
     const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
+    const told = last?.answered.find((a) => a.question === WHO_ELSE.ask)?.answer;
     const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
-    return { ...newCall({ repName, prospect, unit }), said, funnel };
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {
@@ -205,6 +217,10 @@ export function liveCalls(deps: LiveDeps) {
       return update(orgId, callId, ref, (cur) => ({ ...cur, showMath: show }));
     },
 
+    showBetter(orgId: string, callId: string, ref: LiveCallRef, show: boolean): Promise<CallState> {
+      return update(orgId, callId, ref, (cur) => ({ ...cur, showBetter: show }));
+    },
+
     /** Runs the pending model pass now instead of after the quiet moment, and waits for it. */
     async flush(orgId: string, callId: string, ref: LiveCallRef): Promise<void> {
       const e = entry(orgId, callId);
@@ -223,9 +239,12 @@ export function liveCalls(deps: LiveDeps) {
       return () => e.listeners.delete(listener);
     },
 
-    /** The org's priced services as offers, and the playbook's numbers for a booking's researched industry. */
-    async context(orgId: string, ref: LiveCallRef): Promise<LiveContext> {
-      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null };
+    /** The org's priced services as offers, its own answers to pushbacks, and the playbook's numbers for a booking's researched industry. */
+    async context(orgId: string, callId: string, ref: LiveCallRef): Promise<LiveContext> {
+      const endsAt = await endOf(orgId, callId, ref);
+      const left = () => minutesLeft(endsAt, now());
+      const answers = await answerStore(await deps.control.openOrgDb(orgId)).answers();
+      if (!deps.findPlaybook) return { offers: [], estimates: null, years: null, answers, left };
       let industry: string | null = null;
       let variant: string | null = null;
       let years: number | null = null;
@@ -236,11 +255,12 @@ export function liveCalls(deps: LiveDeps) {
         years = report?.yearsInBusiness ?? null;
       }
       const { playbook, services } = await deps.findPlaybook(orgId, industry, { variant });
+      const numbers = playbook?.templateId ? funnelNumbersFor(playbook.templateId, playbook.kind ?? null) : null;
       const offers: Offer[] = services.flatMap((sv) =>
-        sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values) => fixGain(v, sv, playbook?.lifts?.[sv.lever] ?? 0.1) }],
+        sv.price === null && sv.monthly == null ? [] : [{ id: sv.id, name: sv.name, lever: sv.lever, stage: sv.stage, price: sv.price, monthly: sv.monthly, value: (v: Values, said) => fixGain(v, sv, { said, numbers, years, lift: playbook?.lifts?.[sv.lever] }) }],
       );
       // Industry numbers only for a booking: a calendar event has no research behind it.
-      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years };
+      return { offers, estimates: industry ? (playbook?.values ?? null) : null, years, answers, left };
     },
   };
 }

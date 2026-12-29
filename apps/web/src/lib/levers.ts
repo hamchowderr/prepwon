@@ -1,4 +1,4 @@
-import { BASE_INFO, type CapacityKey, type CapacityUnit, type FunnelKey, LEVER_INFO, type Lever, type NumberKey, percent, type SaidPeriod } from "@prepwon/domain";
+import { BASE_INFO, type CapacityKey, type CapacityUnit, FUNNEL_STAGES, type FunnelKey, LEVER_INFO, type Lever, money, type NumberKey, percent, type SaidPeriod, type WorkKey, type WorksheetKey } from "@prepwon/domain";
 
 /** Lever names as the app shows them. */
 export const LEVER_NAMES: Record<Lever, string> = {
@@ -35,6 +35,21 @@ export function funnelText({ key, value, per }: { key: keyof typeof FUNNEL_NAMES
   return key === "contacts" ? value.toLocaleString("en-US") : percent(value);
 }
 
+/** The parts of what work done by hand costs, as the app shows them. */
+export const WORK_NAMES: Record<WorkKey, string> = {
+  people: "People",
+  hours: "Hours A Week Each",
+  teamHours: "Hours A Week",
+  hourly: "Cost Of An Hour",
+  rework: "Hours A Week Fixing Mistakes",
+  tools: "Tools",
+};
+
+export function workText({ key, value, per }: { key: WorkKey; value: number; per: SaidPeriod | null }): string {
+  if (key === "tools") return `${money(value)} A ${title(per ?? "month")}`;
+  return key === "hourly" ? money(value) : value.toLocaleString("en-US");
+}
+
 /** Short category names for tags. */
 export const CATEGORY_NAMES: Record<Lever, string> = { ...LEVER_NAMES, margin: "Kept From Each Sale" };
 
@@ -54,6 +69,9 @@ export const CATEGORY_COLORS: Record<Lever, { tag: string; text: string; fill: s
 export function categoryOf(key: NumberKey): Lever {
   return key === "existing" || key === "stay" ? "tx" : key;
 }
+
+/** The category of a worksheet's row: each stage an enquiry goes through is part of conversion. */
+export const rowCategory = (key: WorksheetKey): Lever => ((FUNNEL_STAGES as readonly string[]).includes(key) ? "conv" : categoryOf(key as NumberKey));
 
 const title = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 

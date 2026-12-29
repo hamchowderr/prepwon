@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
+import { ManualWork } from "@/components/app/manual-work";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
 import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
@@ -27,26 +28,27 @@ const FIT: Record<RepView["offers"][number]["fit"], { text: string; tone: "good"
  */
 export function LiveRoom({ callId, initial }: { callId: string; initial: RepView }) {
   const { value: v, status } = useLiveStream<RepView>(`/api/live/${callId}/stream`, initial);
-  const [showMath, setShowMath] = useState<boolean | null>(null);
-  const [mathError, setMathError] = useState(false);
+  const [showing, setShowing] = useState<{ math?: boolean; better?: boolean }>({});
+  const [showError, setShowError] = useState(false);
   const [copied, setCopied] = useState(false);
-  const shown = showMath ?? v.showMath;
+  const shown = showing.math ?? v.showMath;
+  const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
+  const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
   const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
 
-  async function toggleMath() {
-    const next = !shown;
-    setShowMath(next);
-    setMathError(false);
-    const res = await fetch(`/api/live/${callId}/math`, {
+  async function show(what: "math" | "better", next: boolean) {
+    setShowing((s) => ({ ...s, [what]: next }));
+    setShowError(false);
+    const res = await fetch(`/api/live/${callId}/${what}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ show: next }),
     }).catch(() => null);
     if (!res?.ok) {
-      setShowMath(null);
-      setMathError(true);
+      setShowing((s) => ({ ...s, [what]: undefined }));
+      setShowError(true);
     }
   }
 
@@ -99,13 +101,18 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : "Ask Next"}</p>
-            {v.pushback ? (
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : "Ask Next"}</p>
+            {v.pushback || v.askNow ? (
               <>
-                <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
-                  {prospectFirst} said: “{v.pushback.quote}”
-                </p>
-                <h1 className="m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words sm:text-[2.125rem]">“{v.pushback.ask}”</h1>
+                {v.pushback && (
+                  <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
+                    {prospectFirst} said: “{v.pushback.quote}”
+                  </p>
+                )}
+                {/* A team's own answer is what someone said on a call, so it can be long. */}
+                <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", (v.pushback ?? v.askNow!).ask.length <= 160 && "sm:text-[2.125rem]")}>“{(v.pushback ?? v.askNow!).ask}”</h1>
+                {v.pushback?.team && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">Your team&apos;s answer</p>}
+                {!v.pushback && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{v.askNow!.why}</p>}
                 {v.askNext && (
                   <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
                     <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
@@ -154,13 +161,14 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
           )}
 
           {v.funnel && <CallFunnel funnel={v.funnel} />}
+          {v.work && <ManualWork work={v.work} />}
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion) && (
+          {(v.goal || v.moneyQuestion || v.example || v.decider) && (
             <section className="grid gap-3 sm:grid-cols-2">
               {v.goal && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:last:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>Their Goal</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
                     {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
@@ -170,9 +178,23 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 </div>
               )}
               {v.moneyQuestion && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:first:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
                   <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
+                </div>
+              )}
+              {v.example && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="example">
+                  <p className={cn(label, "text-pw-ink2")}>A Time It Happened</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
+                </div>
+              )}
+              {v.decider && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="decider">
+                  <p className={cn(label, "text-pw-ink2")}>Who Else Decides</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">
+                    {v.decider.role && <><b className="inline-block first-letter:uppercase">{v.decider.role}</b> </>}“{v.decider.quote}”
+                  </p>
                 </div>
               )}
             </section>
@@ -300,6 +322,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                         {LEVER_NAMES[o.offer.lever]} · {amountsText(o.offer, "No Price Set")}
                         {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
                       </span>
+                      {o.fromWork && <span className="block text-sm text-pw-ink2">What the work by hand costs them today</span>}
                       {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
                     </span>
                     <span className="flex flex-col items-end gap-1">
@@ -312,7 +335,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 ))}
               </ol>
             )}
-            {v.estimated && v.offers.length > 0 && (
+            {v.offers.some((o) => o.estimated) && (
               <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>
             )}
           </section>
@@ -334,8 +357,8 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
       <footer className="flex flex-wrap items-center gap-3 border-t border-pw-line bg-pw-surface px-5 py-3">
         <p className="m-0 text-sm text-pw-ink2" data-testid="prospect-sees">
           {prospectFirst} sees:{" "}
-          <b className="text-pw-ink">{shown ? "The numbers they said" : "Nothing yet"}</b>
-          {mathError && <span className="text-pw-warn"> · That didn&apos;t save. Try again.</span>}
+          <b className="text-pw-ink">{sees || "Nothing yet"}</b>
+          {showError && <span className="text-pw-warn"> · That didn&apos;t save. Try again.</span>}
         </p>
         <span className="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
           <button type="button" onClick={copyLink} className={secondaryAction}>
@@ -346,7 +369,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             <ExternalLink className="size-4" aria-hidden="true" />
             <span>Preview Their Screen</span>
           </a>
-          <button type="button" onClick={toggleMath} aria-pressed={shown} className={primaryAction}>
+          {v.better && (
+            <button type="button" onClick={() => show("better", !betterShown)} aria-pressed={betterShown} title={v.better.service} className={secondaryAction}>
+              {betterShown ? "Hide The Example" : "Show Them The Example"}
+            </button>
+          )}
+          <button type="button" onClick={() => show("math", !shown)} aria-pressed={shown} className={primaryAction}>
             {shown ? "Hide The Numbers" : "Show Them The Numbers"}
           </button>
         </span>

@@ -1,17 +1,19 @@
 "use client";
 
 import { fmt, money, NUMBER_KEYS } from "@prepwon/domain";
+import { BetterVersion } from "@/components/better-version";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { FUNNEL_NAMES, funnelText, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
+import { FUNNEL_NAMES, funnelText, LEVER_NAMES, NUMBER_NAMES, WORK_NAMES, workText } from "@/lib/levers";
 import type { ProspectView } from "@/lib/live";
 
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 
-const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, funnel: [], goal: null, gap: null };
+const EMPTY: ProspectView = { prospect: null, showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null, better: null };
 
 /**
  * What the prospect sees on a shared link during the call: only the numbers
- * they said, their goal and the gap, and only while the rep shows them.
+ * they said, their goal and the gap, and an example of the service that fits,
+ * each only while the rep shows it.
  * The API server strips everything else before it reaches this page.
  */
 export function ProspectScreen({ stream, initial }: { stream: string; initial: ProspectView | null }) {
@@ -19,6 +21,7 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
   const said = [
     ...v.funnel.map((f) => ({ key: f.key as string, name: FUNNEL_NAMES[f.key], value: funnelText(f), quote: f.quote })),
     ...NUMBER_KEYS.flatMap((l) => (v.said[l] ? [{ key: l as string, name: NUMBER_NAMES[l], value: fmt(l, v.said[l].value), quote: v.said[l].quote }] : [])),
+    ...(v.work?.parts.map((p) => ({ key: p.key as string, name: WORK_NAMES[p.key], value: workText(p), quote: p.quote })) ?? []),
   ];
   return (
     <div className="pw-app flex min-h-svh flex-col">
@@ -29,14 +32,16 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
         </span>
       </header>
       <main id="main" className="mx-auto flex w-full max-w-3xl min-w-0 flex-1 flex-col gap-5 p-5">
-        <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium text-pw-ink">
-          {v.prospect ? `${v.prospect}'s Numbers` : "Your Numbers"}
-        </h1>
-        {!v.showMath ? (
+        {v.better && <BetterVersion better={v.better} heading={v.showMath ? "h2" : "h1"} className="md:grid-cols-2" />}
+        {(v.showMath || !v.better) && (
+          <h1 className="m-0 font-serif text-[2rem] leading-tight font-medium text-pw-ink">{v.prospect ? `${v.prospect}'s Numbers` : "Your Numbers"}</h1>
+        )}
+        {!v.showMath && !v.better && (
           <p className="m-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink2" data-testid="waiting">
             The numbers from your conversation show here when they are shared with you.
           </p>
-        ) : (
+        )}
+        {v.showMath && (
           <>
             {v.goal && (v.goal.amount || v.goal.why) && (
               <section className="rounded-[14px] bg-pw-surface p-5">
@@ -67,6 +72,11 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
                     </li>
                   ))}
                 </ul>
+              )}
+              {v.work?.total && (
+                <p className="mt-3 mb-0 rounded-[14px] bg-pw-surface p-5 text-pw-ink" data-testid="work-total">
+                  The work done by hand comes to <b>{money(v.work.total.cost.week)} a week</b>, or {money(v.work.total.cost.year)} a year.
+                </p>
               )}
             </section>
           </>

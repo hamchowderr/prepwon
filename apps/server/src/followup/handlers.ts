@@ -2,14 +2,14 @@ import { timingSafeEqual } from 'node:crypto';
 
 import type { Agent } from '@mastra/core/agent';
 import type { ControlDb } from '@prepwon/db';
-import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, keepLines, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
+import { BLOCK_KEYS, blockSources, chargeOf, type FollowUpPage, forProspect, keepLines, type PriceLine, priceLines, SECTION_HEADINGS, SECTION_KINDS, withDemosOf, withoutAmounts } from '@prepwon/domain';
 import { z } from 'zod';
 
 import { lookStore } from '../company/look.ts';
 import type { Notify } from '../notices/store.ts';
 import { draftFollowUp } from './draft.ts';
 import type { PayLinksFor } from './pay.ts';
-import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles, type Pay } from './store.ts';
+import { type FollowUp, type FollowUpStore, followUpStore, type PageFiles, type Pay, prospectOf } from './store.ts';
 import { followUpToken, pageLink, writeFollowUpEmail } from './write-email.ts';
 
 export type FollowUpAction = 'draft' | 'publish' | 'email';
@@ -59,6 +59,8 @@ export const followUpEdit = z.strictObject({
   intro: body(600),
   sections: z.array(z.strictObject({ kind: z.enum(SECTION_KINDS), body: body(1200) })).max(SECTION_KINDS.length),
   serviceIds: z.array(z.string()).max(8),
+  /** The ones offered as their trial. Left out, each stays as it is. */
+  trialIds: z.array(z.string()).max(8).optional(),
   /** A pay link the rep pastes; an empty string removes it. Left out, the link stays as it is. */
   payUrl: z
     .string()
@@ -77,6 +79,8 @@ export const acceptInput = z.strictObject({
   /** The services they kept switched on; left out, all of them. */
   serviceIds: z.array(z.string()).max(8).optional(),
 });
+
+const trials = (lines: PriceLine[]) => lines.flatMap((l) => (l.trial ? [l.serviceId] : []));
 
 /** The page as the prospect gets it: no hidden parts, and nothing on where a part came from. */
 const publicPage = ({ hidden, blocks, ...page }: FollowUpPage) => ({ ...page, ...(blocks && { blocks: forProspect(withDemosOf(blocks, page.lines.map((l) => l.serviceId)), hidden) }) });
@@ -153,8 +157,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
    */
   function tell(orgId: string, store: FollowUpStore, f: FollowUp, kind: 'page_opened' | 'page_accepted') {
     if (!notify) return;
-    const { name, company } = f.page.to;
-    const who = company && company !== name ? `${name} at ${company}` : name;
+    const who = prospectOf(f.page);
     const text = kind === 'page_opened' ? `${who} opened the page you sent.` : `${who} accepted your plan.`;
     void store
       .rep(f.bookingId)
@@ -198,7 +201,7 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         if (!parsed.success) return json({ error: 'invalid', message: parsed.error.issues[0]?.message ?? 'Invalid page' }, 400);
         const input = await store.input(bookingId);
         const fixes = Object.fromEntries((current.page.offered ?? current.page.lines).flatMap((l) => (l.fixes ? [[l.serviceId, l.fixes]] : [])));
-        const { lines, total, monthly } = priceLines(parsed.data.serviceIds, input?.services ?? [], fixes);
+        const { lines, total, monthly } = priceLines(parsed.data.serviceIds, input?.services ?? [], { fixes, trialIds: parsed.data.trialIds ?? trials(current.page.lines) });
         const page: FollowUpPage = {
           ...current.page,
           headline: withoutAmounts(parsed.data.headline) || current.page.headline,
@@ -213,7 +216,8 @@ export function createFollowUpHandlers({ control, access, files, agent, emailAge
         };
         await store.save(bookingId, page);
         if (parsed.data.email && current.email) await store.saveEmail(bookingId, parsed.data.email);
-        const sameServices = lines.map((l) => l.serviceId).join() === current.page.lines.map((l) => l.serviceId).join();
+        const named = (page: Pick<FollowUpPage, 'lines'>) => page.lines.map((l) => `${l.serviceId} ${l.trial?.days ?? ''}`).join();
+        const sameServices = named({ lines }) === named(current.page);
         const payUrl = parsed.data.payUrl;
         if (payUrl !== undefined && payUrl !== (current.pay?.source === 'rep' ? current.pay.url : '')) {
           // The rep's own link replaces a Stripe one, and removing it lets Stripe make one again.

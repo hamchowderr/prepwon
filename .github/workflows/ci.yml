@@ -59,10 +59,21 @@ jobs:
       - run: Add-Content $env:GITHUB_ENV "TEMP=$env:RUNNER_TEMP`nTMP=$env:RUNNER_TEMP"
       - run: npm ci
       - run: npm run check
+  server-image:
+    # Builds the image Coolify builds, and waits for the server in it to answer.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: docker build -f apps/server/Dockerfile -t prepwon-server .
+      - name: The server starts and answers
+        run: |
+          # It will not start without these three; no email is sent.
+          docker run -d --name server -p 4111:4111 -e BETTER_AUTH_SECRET=ci-only-secret-that-signs-nothing -e TOSEND_API_KEY=ci -e MAIL_FROM=ci@example.com prepwon-server
+          curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:4111/health || { docker logs server; exit 1; }
   deploy:
-    # Ships main to Coolify once check and e2e pass; a red main deploys nothing.
+    # Ships main to Coolify once every check but windows passes; a red main deploys nothing.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, e2e]
+    needs: [check, e2e, server-image]
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-main

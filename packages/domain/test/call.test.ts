@@ -132,9 +132,9 @@ describe('views', () => {
   })
 
   it('shows the prospect only what they said, and only while the math is on', () => {
-    expect(prospectView(s)).toEqual({ prospect: 'Dana', showMath: false, said: {}, funnel: [], goal: null, gap: null })
+    expect(prospectView(s)).toEqual({ prospect: 'Dana', showMath: false, said: {}, funnel: [], work: null, goal: null, gap: null, better: null })
     const on = prospectView({ ...s, showMath: true })
     expect(on.said).toEqual(s.said)
-    expect(Object.keys(on).sort()).toEqual(['funnel', 'gap', 'goal', 'prospect', 'said', 'showMath'])
+    expect(Object.keys(on).sort()).toEqual(['better', 'funnel', 'gap', 'goal', 'prospect', 'said', 'showMath', 'work'])
   })
 })

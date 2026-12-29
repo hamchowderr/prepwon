@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, funnelToAsk, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
+import { CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -18,9 +18,9 @@ export const extractionSchema = z.object({
         value: z
           .number()
           .describe(
-            'Normalized: leads = the count they said, for the period in per, conv = 0-1 share of ALL enquiries that become customers, margin = 0-1 share of a sale left after the labor and materials for that job, tx purchases per customer per year, sale in dollars, existing = customers they have today, stay = 0-1 share of customers still there a year later, leaveMonthly = 0-1 share of customers who leave each MONTH, room = how much work they can take when full, empty = how much of that room sits empty now, worth = dollars one of those brings in. Count room and empty in the unit you are given, for a WEEK unless it says at one time. workdays = days a week they are open, reached = 0-1 share of enquiries they answer or get back to, booked = 0-1 share of those who book, showed = 0-1 share of those who turn up, closed = 0-1 share of the people they talk to or quote who buy, contacts = people in their list or database, urgency = how urgent fixing it is to them, 0 to 10',
+            'Normalized: leads = the count they said, for the period in per, conv = 0-1 share of ALL enquiries that become customers, margin = 0-1 share of a sale left after the labor and materials for that job, tx purchases per customer per year, sale in dollars, existing = customers they have today, stay = 0-1 share of customers still there a year later, leaveMonthly = 0-1 share of customers who leave each MONTH, room = how much work they can take when full, empty = how much of that room sits empty now, worth = dollars one of those brings in. Count room and empty in the unit you are given, for a WEEK unless it says at one time. workdays = days a week they are open, reached = 0-1 share of enquiries they answer or get back to, booked = 0-1 share of those who book, showed = 0-1 share of those who turn up, closed = 0-1 share of the people they talk to or quote who buy, contacts = people in their list or database, urgency = how urgent fixing it is to them, 0 to 10. For work done by hand: people = how many do it, hours = hours a WEEK each of them spends, teamHours = hours a WEEK all together when they give one figure for everyone, hourly = dollars an hour costs, rework = hours a WEEK spent putting mistakes right, tools = dollars paid for tools that work needs, for the period in per',
           ),
-        per: z.enum(SAID_PERIODS).nullable().describe('For leads: the period the count is for, as they said it. Null for every other number'),
+        per: z.enum(SAID_PERIODS).nullable().describe('For leads and tools: the period the figure is for, as they said it. Null for every other number'),
         quote: z.string().describe("The prospect's own words, short"),
       }),
     )
@@ -40,6 +40,28 @@ export const extractionSchema = z.object({
   pushbacks: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each time the PROSPECT held back from agreeing in the newest lines. Empty if they did not.'),
+  settled: z
+    .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
+    .describe('Each likely pushback listed as still to settle that the PROSPECT just answered about, without holding back. Empty if none, or if none are listed.'),
+  decider: z
+    .object({
+      role: z.string().nullable().describe('Who else has a say, as a role with no name, like "business partner" or "spouse". Null when the prospect says nobody else does'),
+      quote: z.string().describe("The prospect's exact words, copied from the transcript, short"),
+    })
+    .nullable()
+    .describe('Only when the PROSPECT says in the newest lines who else has a say in buying, or that nobody else does. Null otherwise.'),
+  problem: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT describes a problem only in general terms in the newest lines, like "we miss a lot of calls", without telling one time it happened. Null otherwise'),
+  example: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, one to three sentences, when the PROSPECT tells one real time a problem happened in the newest lines. Null otherwise'),
+  nextStep: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when both sides just agreed on something definite to do next with a day or a time. Null otherwise'),
   step: z
     .number()
     .int()
@@ -76,17 +98,27 @@ Rules:
   "we close about one in five" = closed 0.2; "2,000 people in our system" = contacts 2000; "it's an eight" when asked how urgent = urgency 8.
   closed is out of the people they talk to or quote; conv is out of every enquiry. When it is not clear which they mean, leave it out and ask.
   The quote for each of these, and for leads, must be the prospect's exact words, copied from the transcript.
+- Work done by hand is priced from its parts: "two people spend about ten hours a week each retyping quotes, at about $30 an hour" =
+  people 2, hours 10, hourly 30. Never multiply or add them yourself. Their quotes must be the prospect's exact words too.
 - A share said per month goes in leaveMonthly as said. Never turn it into a yearly share yourself.
 - Never invent a number. If unsure, leave it out.
 - A pushback is the prospect holding back from buying or from a next step. Its kinds:
 ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   Its quote must be the prospect's exact words, copied from the transcript. A plain question, a detail about the business, or asking
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
+- settled is for the likely pushbacks still to settle: the rep brought the subject up and the prospect answered. Its quote is the prospect's answer, word for word.
+- decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
+  Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
+- problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
+  The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
+- nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
   In Find The Gap, follow an enquiry: ask for the first thing in "Still to ask" below, one at a time, in that order, in words that fit
   the business. Owners think by the day or the week, so let them pick the period. Say their own number back before the next question.
+  When they mention work done by hand, ask for its parts one at a time: who does it, how many hours a week each, what an hour costs,
+  the time spent putting mistakes right, and the tools they pay for.
   Then go through the system check, then the rest of the five numbers. Close the gap by asking how urgent fixing it is, out of 10. When customers keep buying (members, patients, tenants, plans, regular visits), also ask
   how many customers they have today and how many stay each year. Skip both when customers buy once.
   When staff or space may be the limit, ask how many they can take when full and how many sit empty.
@@ -104,12 +136,18 @@ export const liveCallAgent = new Agent({
 export function promptFor(s: CallState, to: number): string {
   const known = {
     step: CALL_STEPS[s.step],
-    numbers: Object.fromEntries(Object.entries({ ...s.said, ...s.capacity, ...s.funnel }).map(([k, v]) => [k, v.value])),
+    numbers: Object.fromEntries(Object.entries({ ...s.said, ...s.capacity, ...s.funnel, ...s.work }).map(([k, v]) => [k, v.value])),
     enquiriesPer: s.funnel?.enquiries?.per,
     checks: Object.fromEntries(Object.entries(s.checks ?? {}).map(([k, v]) => [k, v.yes])),
     goal: s.goal,
     gap: s.gap,
+    decider: s.decider ? (s.decider.role ?? s.decider.quote) : null,
+    problem: s.problem?.quote ?? null,
+    example: s.example?.quote ?? null,
+    nextStep: s.nextStep?.quote ?? null,
   };
+  const settled = settledPushbacks(s);
+  const toSettle = (s.likely ?? []).filter((p) => !settled.has(p.kind)).map((p) => `${p.kind}: ${PUSHBACKS[p.kind].means}`);
   const label = (l: CallState['transcript'][number]) => `${l.rep ? 'REP' : 'PROSPECT'} (${l.speaker}): ${l.text}`;
   const unit = s.unit ?? DEFAULT_UNIT;
   const earlier = s.transcript.slice(Math.max(0, s.extractedTo - 8), s.extractedTo);
@@ -118,6 +156,7 @@ export function promptFor(s: CallState, to: number): string {
     `Already known: ${JSON.stringify(known)}`,
     `Still to ask, in order: ${funnelToAsk(s.funnel ?? {}, !!s.said.sale).join(', ') || 'none'}`,
     `Count room and empty in: ${unit.many}, ${unit.per === 'week' ? 'for a week' : 'at one time'}`,
+    toSettle.length ? `Likely pushbacks still to settle:\n${toSettle.join('\n')}` : '',
     earlier.length ? `Earlier lines, for context only:\n${earlier.map(label).join('\n')}` : '',
     `Newest lines:\n${fresh.map(label).join('\n')}`,
   ]

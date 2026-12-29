@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { openControlDb } from "@prepwon/db";
 import type { Page } from "@playwright/test";
+import type { Trial } from "@prepwon/domain";
 
 export const base = () => process.env.BASE_URL!;
 
@@ -43,7 +44,7 @@ export async function signUp(page: Page, email: string, company: string) {
 }
 
 /** A past booking with a finished report and two priced services, as the server's booking workflow writes them. */
-export async function seedPastCall(company: string) {
+export async function seedPastCall(company: string, trial?: Trial) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -70,7 +71,40 @@ export async function seedPastCall(company: string) {
     };
     for (const [id, name, price] of [["sv1", "Missed-Call Text Back", 1500], ["sv2", "Review Requests", 900], ["sv3", "Online Booking", null]] as const)
       await db.execute({ sql: "INSERT INTO services (id, name, lever, does, price, created_at, updated_at) VALUES (?, ?, 'conv', 'Does it.', ?, ?, ?)", args: [id, name, price, startsAt, startsAt] });
+    if (trial)
+      await db.execute({
+        sql: "INSERT INTO services (id, name, lever, does, price, monthly, trial, created_at, updated_at) VALUES ('sv4', 'Voice Agent', 'conv', 'Does it.', 3000, 600, ?, ?, ?)",
+        args: [JSON.stringify(trial), startsAt, startsAt],
+      });
     await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r1', 'bk1', 'ready', ?, ?, ?)", args: [JSON.stringify(report), startsAt, startsAt] });
+  } finally {
+    control.close();
+  }
+}
+
+/** Reviewed calls that met pushbacks: bk1 and three more about the price, one of them won, and one that wanted an email. */
+export async function seedPushbacks(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const price = (rep: string | null) => ({ kind: "price", line: 4, owner: "That is a lot of money for us right now.", rep });
+    const calls = [
+      ["bk1", "Dana Ortiz", [price("It is worth it, trust me.")], "lost"],
+      ["pb2", "Robin Example", [price("What if we start with the missed calls and add the rest once it pays?")], "won"],
+      ["pb3", "Sam Example", [price(null), { kind: "email", line: 9, owner: "Just send me an email.", rep: "What should it cover?" }], null],
+      ["pb4", "Lee Example", [price("What did you expect it to cost?")], "open"],
+    ] as const;
+    for (const [i, [id, name, pushbacks, stage]] of calls.entries()) {
+      const at = new Date(Date.now() - (i + 3) * 60 * 60 * 1000).toISOString();
+      await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING", args: [id, at, JSON.stringify({ prospectName: name }), `${id}@owner.example`, at] });
+      await db.execute({
+        sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at, review_status, review, reviewed_at) VALUES (?, 'booking', ?, 'bot', 'ready', ?, ?, 'ready', ?, ?)",
+        args: [`note-${id}`, id, at, at, JSON.stringify({ repPercent: 40, numbers: [], problems: [], nextStep: null, pushbacks }), at],
+      });
+      if (stage) await db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES (?, ?, 'u1', ?, ?)", args: [id, stage, at, at] });
+    }
   } finally {
     control.close();
   }
@@ -133,7 +167,7 @@ export async function finishTypedNotes(company: string) {
 }
 
 /** Notes the server's after-call workflow wrote for bk1's call, and the notice it sent every member. `recorded`: Recall still has the call. */
-export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready", recorded = false) {
+export async function seedCallNotes(company: string, reviewStatus: "ready" | "failed" = "ready", recorded = false, nextStep = true) {
   const data = process.env.PREPWON_E2E_DATA!;
   const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
   try {
@@ -147,6 +181,8 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       agreed: ["We send a plan with prices."],
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
+      decider: "business partner",
+      example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.",
     };
     const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
     const review = {
@@ -162,7 +198,8 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
         ask("sale", "What does a typical sale come to?", "What does a roof usually come to?", "Around twelve thousand."),
         ask("margin", "Out of every $100 from a sale, how much is left after the labor and materials for that job?"),
       ],
-      nextStep: { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." },
+      example: { rep: "When was the last time that happened?", owner: "Last Tuesday. A lady rang about a leak, and when we called at six she had booked someone else." },
+      nextStep: nextStep ? { rep: "Can I walk you through the plan on Thursday?", owner: "Thursday at two is good." } : null,
       pushbacks: [{ kind: "decider", line: 1, owner: "I would have to ask my brother, he owns half of it.", rep: null }],
     };
     const lines = [

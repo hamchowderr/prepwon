@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { betaStore, contactStore, orgLibrary } from '@prepwon/db';
-import { type Closeness, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { type Closeness, type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
@@ -14,6 +14,14 @@ import { type Business, BUSINESSES, emailOf, siteOf } from './businesses.ts';
 import type { ExampleAccounts } from './composio.ts';
 import { callScript } from './script.ts';
 import { callReader } from './writers.ts';
+
+/** What a contact export of this business would count to. */
+const exampleList = (b: Business): ContactCounts => ({
+  people: 1_840,
+  stages: { interested: 760, active: 410, past: 520, unsorted: 150 },
+  services: b.services.slice(0, 3).map((name, i) => ({ name, interested: 340 - i * 110, active: 190 - i * 50, past: 240 - i * 70, unsorted: 40 - i * 10 })),
+  oldLeads: 412, pastQuiet: 365, conflicts: 58, loneTags: 23, duplicates: 96, emailedNoSignup: 31,
+});
 
 /** Who the filled-in account signs in as. */
 export const EXAMPLE_USER = { name: 'Alex Morgan', email: 'alex@northline.example' };
@@ -31,6 +39,13 @@ const SERVICES: [id: string, price: number | null, monthly: number | null][] = [
   ['review-requests', 900, 120],
   ['admin-automation', 3500, 250],
 ];
+/** What some of them cost to run, billed by others. */
+const RUNNING: Record<string, { runningNote: string; runningLimit: number }> = {
+  'missed-call-text': { runningNote: 'Texts, billed to you by the phone company', runningLimit: 40 },
+  'voice-agent': { runningNote: 'Call minutes, billed to you by the phone company', runningLimit: 150 },
+};
+/** The one service they offer as a trial first. */
+const VOICE_TRIAL = { price: 500, days: 14, works: 'It answers nine calls in ten and books at least three visits', after: 'Keep it at the full price, or we switch it off' };
 const PLAYBOOKS = ['roofing', 'dental', 'hvac', 'property', 'medspa', 'moving', 'law', 'gym', 'cleaning', 'plumbing', 'detailing', 'salon', 'contractor', 'clinic', 'restaurant', 'pest'];
 
 const DAY = 86_400_000;
@@ -116,7 +131,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   const run = (sql: string, args: (string | number | null)[]) => db.execute({ sql, args });
 
   const library = orgLibrary(db);
-  for (const [templateId, price, monthly] of SERVICES) await library.addService({ templateId, price, monthly });
+  for (const [templateId, price, monthly] of SERVICES) await library.addService({ templateId, price, monthly, ...RUNNING[templateId], ...(templateId === 'voice-agent' && { trial: VOICE_TRIAL }) });
   for (const templateId of PLAYBOOKS) await library.addPlaybook({ templateId });
   const company = companyStore(db);
   const services = await library.services();
@@ -176,7 +191,7 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       // The owner read their phone log out after the call.
       await audits.make(bookingId);
       const phone = { from: 'log', agreed: false, period: 'week', total: 64, missed: 9, slow: 6 } as const;
-      await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null });
+      await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null, contacts: exampleList(b) });
       await audits.publish(bookingId, await auditPageNow(control, db, orgId, bookingId, (await audits.read(bookingId))!));
       await pages.publish(bookingId);
       await pages.setPay(bookingId, { url: api.connectUrl('Stripe Checkout', '/'), source: 'rep', linkId: null, amount: null, monthly: null });
