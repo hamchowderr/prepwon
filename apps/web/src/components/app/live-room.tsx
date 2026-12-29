@@ -1,31 +1,55 @@
 "use client";
 
-import { askingNow, CALL_STEPS, fmt, money, amountsText, NOTHING_YET, payoffText, stepLines } from "@prepwon/domain";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { askingNow, CALL_STEPS, money, NOTHING_YET, stepLines } from "@prepwon/domain";
+import { Check, ChevronUp, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
-import { ManualWork } from "@/components/app/manual-work";
-import { NumberIcon } from "@/components/app/number-icon";
+import { CallFixes } from "@/components/app/call-fixes";
+import { CallNumbers } from "@/components/app/call-numbers";
+import { FitList } from "@/components/app/fit-list";
 import { PlanWords } from "@/components/app/plan-words";
-import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
+import { primaryAction, secondaryAction } from "@/components/app/parts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLiveStream } from "@/hooks/use-live-stream";
-import { capacityName, LEVER_NAMES, NUMBER_NAMES } from "@/lib/levers";
+import { LEVER_NAMES } from "@/lib/levers";
 import type { RepView } from "@/lib/live";
 import { cn } from "@/lib/utils";
 
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 
-const FIT: Record<RepView["offers"][number]["fit"], { text: string; tone: "good" | "live" | "plain" }> = {
-  strong: { text: "Fits The Gap", tone: "good" },
-  possible: { text: "Possible", tone: "live" },
-  ask: { text: "Ask First", tone: "plain" },
-};
+type Said = { name: string; testid: string; body: React.ReactNode };
+
+function Note({ name, testid, body }: Said) {
+  return (
+    <div className="border-t border-pw-line py-3 first:border-t-0 fit:py-4 fit-short:py-2" data-testid={testid}>
+      <p className={cn(label, "whitespace-normal text-pw-ink2")}>{name}</p>
+      <div className="mt-1 text-base leading-snug break-words text-pw-ink fit:text-xl fit-short:text-base">{body}</div>
+    </div>
+  );
+}
+
+const TABS = { said: "What They Said", numbers: "Numbers", fixes: "Fixes", transcript: "Transcript" } as const;
+type Tab = keyof typeof TABS;
+/** What helps at each step of the call, in the order of CALL_STEPS. */
+const STEP_TAB: Tab[] = ["said", "numbers", "numbers", "fixes", "said"];
+/** The notes that matter most at each step. The rest follow in the order they come up. */
+const STEP_NOTES = [
+  ["confirmed", "goal", "booked"],
+  ["goal", "example", "booked"],
+  ["example", "goal", "tried", "money-question"],
+  ["tried", "money-question", "goal", "plan-sounds"],
+  ["decider", "after-yes", "plan-sounds", "goal"],
+];
+/** As many notes as a rep can take in at a glance. */
+const NOTES_SHOWN = 4;
+const tabPanel = "flex min-h-0 flex-1 flex-col px-4 pb-3 data-[state=inactive]:hidden";
 
 /**
- * The rep's screen during a call: the next question first (or, when the owner
- * just pushed back, the question that finds out what they mean), then the five
- * numbers as the prospect says them, the fixes they point to, and the transcript.
+ * The rep's screen during a call. A rep who is talking can read one thing, so the
+ * next question (or, when the owner just pushed back, the question that finds out
+ * what they mean) is the largest thing on it. Beside it one small panel shows what
+ * helps at this step of the call; the rest is one press away in its tabs.
  * Updates arrive as the API server hears the call.
  */
 export function LiveRoom({ callId, initial }: { callId: string; initial: RepView }) {
@@ -33,22 +57,72 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   const [showing, setShowing] = useState<{ math?: boolean; better?: boolean }>({});
   const [showError, setShowError] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [picked, setPicked] = useState<{ tab: Tab; step: number } | null>(null);
+  const [others, setOthers] = useState<string | null>(null);
   const shown = showing.math ?? v.showMath;
   const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
   const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
   const now = askingNow(v);
+  const question = now.lines[0]?.text ?? null;
+  const othersShown = others !== null && others === question;
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
-  // It sits beside the fixes from the moment one is picked, so nobody offers the same thing again.
-  const picking = v.step >= CALL_STEPS.indexOf("Pick The Fix");
-  const tried = v.tried && (
-    <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="tried">
-      <p className={cn(label, "text-pw-ink2")}>What They Tried Before</p>
-      <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.tried.quote}”</p>
-    </div>
-  );
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
   const before = stepLines(v.afterYes);
-  const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
+  const toHear = [...v.board, ...v.base].filter((n) => !n.said).length;
+  const said: Said[] = [
+    v.booked && { name: "What Made Them Book", testid: "booked", body: `“${v.booked.quote}”` },
+    v.goal && {
+      name: "Their Goal",
+      testid: "goal",
+      body: (
+        <>
+          {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
+          {v.goal.why}
+          {v.urgency !== null && <span className="block text-pw-ink2">Urgency: {v.urgency} out of 10</span>}
+        </>
+      ),
+    },
+    v.moneyQuestion && { name: "They Asked What It's Worth", testid: "money-question", body: `“${v.moneyQuestion.text}”` },
+    v.example && { name: "A Time It Happened", testid: "example", body: `“${v.example.quote}”` },
+    v.tried && { name: "What They Tried Before", testid: "tried", body: `“${v.tried.quote}”` },
+    (v.rating || v.missing) && { name: "How The Plan Sounds", testid: "plan-sounds", body: <PlanWords plan={v} /> },
+    v.decider && {
+      name: "Who Else Decides",
+      testid: "decider",
+      body: (
+        <>
+          {v.decider.role && <><b className="inline-block first-letter:uppercase">{v.decider.role}</b> </>}“{v.decider.quote}”
+        </>
+      ),
+    },
+    before.length > 0 && { name: "Before They Can Start", testid: "after-yes", body: before.join(", ") },
+    !!v.confirmed?.length && {
+      name: "Confirmed Before The Call · Your Notes",
+      testid: "confirmed",
+      body: (
+        <dl className="m-0 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+          {v.confirmed.map((c) => (
+            <div key={c.key} className="min-w-0">
+              <dt className="font-bold">{c.name}</dt>
+              <dd className="m-0 text-pw-ink2">{c.answer ?? "Confirmed"}</dd>
+            </div>
+          ))}
+        </dl>
+      ),
+    },
+  ].filter((n) => !!n);
+  const first = STEP_NOTES[v.step] ?? [];
+  const rank = (n: Said) => (first.includes(n.testid) ? first.indexOf(n.testid) : first.length);
+  const notes = said.sort((a, b) => rank(a) - rank(b)).map((n) => <Note key={n.name} {...n} />);
+  const counts: Record<Tab, number> = { said: notes.length, numbers: v.board.length, fixes: v.offers.length, transcript: v.transcript.length };
+  // The panel follows the call. What the rep picks stays until the call moves on a step.
+  const step = STEP_TAB[v.step] ?? "said";
+  const tab = picked?.step === v.step ? picked.tab : counts[step] ? step : "numbers";
+  const lines = v.transcript.map((line, i) => (
+    <p key={`${line.at}-${i}`} className="m-0 py-1 text-[0.9375rem] leading-snug break-words text-pw-ink2">
+      <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
+    </p>
+  ));
 
   async function show(what: "math" | "better", next: boolean) {
     setShowing((s) => ({ ...s, [what]: next }));
@@ -71,7 +145,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   }
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh flex-col fit:h-svh">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-[#1e2033] px-5 py-3 text-[#f2eee6]">
         <Link href="/app/live" className="text-sm text-[#c3c1d3] underline">
           ← Back To Live Calls
@@ -105,14 +179,14 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
         )}
       </header>
 
-      <main id="main" className="grid flex-1 gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <main id="main" className="grid flex-1 gap-4 p-4 fit:min-h-0 fit:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] fit:grid-rows-[minmax(0,1fr)]">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
           {v.error && (
             <p role="status" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-2 text-sm text-pw-warn">
               {v.error}
             </p>
           )}
-          <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
+          <section className="flex flex-none flex-col justify-center rounded-pw-14 bg-[#3b426d] px-5 py-5 fit:px-10 text-[#fbf6ee] fit:grow fit-short:py-3" data-testid="ask-next">
             <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{now.label}</p>
             {now.said && (
               <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
@@ -126,41 +200,40 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               </>
             ) : now.lines[0]!.name === null ? (
               // A team's own answer is what someone said on a call, so it can be long.
-              <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", now.lines[0]!.text.length <= 160 && "sm:text-[2.125rem]")}>“{now.lines[0]!.text}”</h1>
+              <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", now.lines[0]!.text.length <= 160 ? "sm:text-[2rem] fit:text-[3.25rem] fit-short:text-[2.375rem]" : "fit:text-[2rem] fit-short:text-[1.75rem]")}>“{now.lines[0]!.text}”</h1>
             ) : (
               <>
                 <h1 className="m-0 mt-2 text-[0.9375rem] font-normal text-[#e9e2f2]">Say these in your own words.</h1>
-                <ol className="m-0 mt-3 flex list-none flex-col gap-4 p-0">
+                <ol className="m-0 mt-3 flex list-none flex-col gap-4 p-0 fit-short:mt-2 fit-short:gap-2">
                   {now.lines.map((l) => (
                     <li key={l.name}>
                       <b className="text-sm text-[#f2b89a]">{l.name}</b>
-                      <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words">“{l.text}”</p>
+                      <p className={"m-0 mt-0.5 font-serif text-xl leading-snug break-words fit:text-[1.75rem] fit-short:mt-0 fit-short:text-xl fit-short:leading-tight"}>“{l.text}”</p>
                     </li>
                   ))}
                 </ol>
-                {!now.then && <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2]">{NOTHING_YET}</p>}
+                {!now.then && <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2] fit-short:mt-2 fit-short:pt-2">{NOTHING_YET}</p>}
               </>
             )}
             {now.why && <p className="m-0 mt-3 text-[0.9375rem] text-[#e9e2f2]">{now.why}</p>}
             {now.or.length > 0 && (
-              <div className="mt-4 border-t border-white/20 pt-3 text-sm text-[#e9e2f2]">
-                {now.or.map((q) => (
-                  <p key={q} className="m-0 mt-1 first:mt-0">
-                    <b className="text-[#f2b89a]">or</b> “{q}”
-                  </p>
-                ))}
+              <div className="mt-4 text-sm text-[#e9e2f2] fit-short:mt-2">
+                <button type="button" aria-expanded={othersShown} onClick={() => setOthers(othersShown ? null : question)} className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[#f2b89a] underline underline-offset-2">
+                  {othersShown ? "Hide Other Ways To Ask" : "Other Ways To Ask"}
+                </button>
+                {othersShown && now.or.map((q) => <p key={q} className="m-0 mt-2 text-lg leading-snug">“{q}”</p>)}
               </div>
             )}
             {now.then && (
-              <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
+              <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2] fit-short:mt-2 fit-short:pt-2">
                 <b className="text-[#f2b89a]">After that</b> “{now.then}”
               </p>
             )}
           </section>
 
           {v.gap && (
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-pw-14 border-2 border-pw-good bg-pw-good-bg p-5" data-testid="gap">
-              <div className="max-w-[26rem]">
+            <section className="grid flex-none grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-pw-14 border-2 border-pw-good bg-pw-good-bg px-4 py-2.5" data-testid="gap">
+              <div>
                 <p className={cn(label, "text-pw-good")}>Gap Found · {LEVER_NAMES[v.gap.lever]}</p>
                 <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">{v.gap.evidence}</p>
               </div>
@@ -172,259 +245,61 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               )}
             </section>
           )}
-
-          {v.funnel && <CallFunnel funnel={v.funnel} />}
-          {v.work && <ManualWork work={v.work} />}
-
-          {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
-
-          {(v.booked || v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing || before.length > 0) && (
-            <section className="grid gap-3 sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
-              {v.booked && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="booked">
-                  <p className={cn(label, "text-pw-ink2")}>What Made Them Book</p>
-                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.booked.quote}”</p>
-                </div>
-              )}
-              {v.goal && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4">
-                  <p className={cn(label, "text-pw-ink2")}>Their Goal</p>
-                  <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
-                    {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
-                    {v.goal.why}
-                  </p>
-                  {v.urgency !== null && <p className="m-0 mt-1 text-sm text-pw-ink2">Urgency: {v.urgency} out of 10</p>}
-                </div>
-              )}
-              {v.moneyQuestion && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4">
-                  <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
-                  <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
-                </div>
-              )}
-              {v.example && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="example">
-                  <p className={cn(label, "text-pw-ink2")}>A Time It Happened</p>
-                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
-                </div>
-              )}
-              {!picking && tried}
-              {(v.rating || v.missing) && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="plan-sounds">
-                  <p className={cn(label, "text-pw-ink2")}>How The Plan Sounds</p>
-                  <PlanWords plan={v} className="mt-1 text-[0.9375rem] text-pw-ink" />
-                </div>
-              )}
-              {v.decider && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="decider">
-                  <p className={cn(label, "text-pw-ink2")}>Who Else Decides</p>
-                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">
-                    {v.decider.role && <><b className="inline-block first-letter:uppercase">{v.decider.role}</b> </>}“{v.decider.quote}”
-                  </p>
-                </div>
-              )}
-              {before.length > 0 && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="after-yes">
-                  <p className={cn(label, "text-pw-ink2")}>Before They Can Start</p>
-                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">{before.join(", ")}</p>
-                </div>
-              )}
-            </section>
-          )}
-
-          {!!v.confirmed?.length && (
-            <section className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="confirmed">
-              <p className={cn(label, "whitespace-normal text-pw-ink2")}>Confirmed Before The Call · Your Notes</p>
-              <dl className="m-0 mt-2 grid gap-x-6 gap-y-2 text-[0.9375rem] sm:grid-cols-2">
-                {v.confirmed.map((c) => (
-                  <div key={c.key} className="min-w-0">
-                    <dt className="text-sm font-bold text-pw-ink">{c.name}</dt>
-                    <dd className="m-0 break-words text-pw-ink2">{c.answer ?? "Confirmed"}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-
-          {toHear.length > 0 && (
-            <section>
-              <p className={cn(label, "mb-2 text-pw-ink2")}>Still To Hear · {toHear.length} Left</p>
-              <div className="flex flex-wrap gap-2 text-sm">
-                {toHear.map((b) => (
-                  <span key={b.key} className="rounded-pw-8 border border-dashed border-pw-ink3 px-2.5 py-1 text-pw-ink2">
-                    {NUMBER_NAMES[b.key]}
-                    {b.value != null ? ` · Est ${fmt(b.key, b.value)}` : ""}
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
-          <section>
-            <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
-              <h2 className={label}>Their Five Numbers</h2>
-              <span className={label}>Said · Est = Industry Usual</span>
-            </div>
-            <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="board">
-              {v.board.map((b) => (
-                <li
-                  key={b.lever}
-                  data-lever={b.lever}
-                  className={cn(
-                    "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0",
-                    b.weakest && "bg-pw-hl",
-                  )}
-                >
-                  <NumberIcon of={b.lever} />
-                  <span className="font-bold text-pw-ink">{LEVER_NAMES[b.lever]}</span>
-                  <span className="font-serif text-xl text-pw-ink tabular-nums" data-testid="board-value">
-                    {b.value != null ? fmt(b.lever, b.value) : "?"}
-                  </span>
-                  <span className="flex min-w-12 sm:min-w-[5.5rem] items-center justify-end gap-2">
-                    <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {(v.base.length > 0 || v.pastCustomers) && (
-            <section>
-              <h2 className={cn(label, "mb-2 text-pw-ink2")}>Customers They Already Have</h2>
-              <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="base">
-                {v.base.map((b) => (
-                  <li key={b.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
-                    <NumberIcon of={b.key} />
-                    <span className="font-bold text-pw-ink">{NUMBER_NAMES[b.key]}</span>
-                    <span className="font-serif text-xl text-pw-ink tabular-nums">{b.value != null ? fmt(b.key, b.value) : "?"}</span>
-                    <span className="flex min-w-12 sm:min-w-[5.5rem] items-center justify-end">
-                      <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
-                    </span>
-                  </li>
-                ))}
-                {v.pastCustomers && (
-                  <li className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 border-t border-pw-line px-4 py-3 first:border-t-0">
-                    <span className="row-span-2 row-start-1 flex">
-                      <NumberIcon of="past" />
-                    </span>
-                    <span className="col-start-2 row-start-1 font-bold text-pw-ink">Past Customers</span>
-                    <span className="col-span-3 col-start-2 row-start-2 text-sm text-pw-ink2">
-                      {v.pastCustomers.years} {v.pastCustomers.years === 1 ? "year" : "years"} in business × {v.pastCustomers.said ? "the customers a year they said" : "the usual customers a year"}
-                    </span>
-                    <span className="row-start-1 font-serif text-xl text-pw-ink tabular-nums">
-                      {v.pastCustomers.low.toLocaleString("en-US")} to {v.pastCustomers.high.toLocaleString("en-US")}
-                    </span>
-                    <span className="row-start-1 flex min-w-12 sm:min-w-[5.5rem] items-center justify-end">
-                      <Chip>Est</Chip>
-                    </span>
-                  </li>
-                )}
-              </ul>
-            </section>
-          )}
-
-          {v.capacity && (
-            <section>
-              <h2 className={cn(label, "mb-2 text-pw-ink2")}>Room For More Work</h2>
-              <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="capacity">
-                {v.capacity.rows.map((r) => (
-                  <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
-                    <NumberIcon of={r.key} />
-                    <span className="font-bold text-pw-ink">{capacityName(r.key, v.capacity!.unit)}</span>
-                    <span className="font-serif text-xl text-pw-ink tabular-nums">{r.value === null ? "?" : r.key === "worth" ? money(r.value) : r.value.toLocaleString("en-US")}</span>
-                    <span className="flex min-w-12 sm:min-w-[5.5rem] items-center justify-end">
-                      <Chip tone={r.value === null ? "plain" : "accent"}>{r.value === null ? "Ask" : "Said"}</Chip>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {v.capacity.sums?.monthly ? (
-                <p className="mt-2 mb-0 text-sm text-pw-ink2">The empty ones would bring in about {money(v.capacity.sums.monthly)} a month, before costs.</p>
-              ) : null}
-            </section>
-          )}
-
-          <section>
-            <div className="mb-2 flex flex-wrap justify-between gap-2 text-pw-ink2">
-              <h2 className={label}>Fixes To Weigh</h2>
-              <span className={label}>From Your Playbook</span>
-            </div>
-            {picking && tried && <div className="mb-2">{tried}</div>}
-            {v.offers.length === 0 ? (
-              <p className="m-0 rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
-                Fixes show once there are numbers to weigh them on. Add prices to your services to see what each is worth.
-              </p>
-            ) : (
-              <ol className="m-0 flex list-none flex-col gap-2 p-0" data-testid="offers">
-                {v.offers.map((o, i) => (
-                  <li
-                    key={o.offer.id}
-                    className={cn(
-                      "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-pw-14 border border-pw-line bg-pw-surface px-4 py-3",
-                      i === 0 && o.fit === "strong" && "border-2 border-pw-good shadow-[0_0_0_4px_var(--pw-good-bg)]",
-                    )}
-                  >
-                    <span className="font-serif text-2xl text-pw-ink">{i + 1}</span>
-                    <span className="min-w-0 leading-tight">
-                      <b className="block break-words text-pw-ink">{o.offer.name}</b>
-                      <span className="text-sm text-pw-ink2">
-                        {LEVER_NAMES[o.offer.lever]} · {amountsText(o.offer, "No Price Set")}
-                        {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
-                      </span>
-                      {o.fromWork && <span className="block text-sm text-pw-ink2">What the work by hand costs them today</span>}
-                      {o.payoff && (
-                        <span className="mt-1 block text-sm text-pw-ink2" data-testid="payoff">
-                          <b className="text-pw-ink">{payoffText(o.payoff).needed}</b> {payoffText(o.payoff).lost}
-                        </span>
-                      )}
-                      {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
-                    </span>
-                    <span className="flex flex-col items-end gap-1">
-                      <span className="font-serif text-xl whitespace-nowrap text-pw-good">
-                        {o.value > 0 ? `${money(o.value)}/yr` : "—"}
-                      </span>
-                      <Chip tone={FIT[o.fit].tone}>{FIT[o.fit].text}</Chip>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {v.offers.some((o) => o.estimated) && (
-              <p className="m-0 mt-2 text-sm text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>
-            )}
-          </section>
-
-          <section aria-label="Transcript" className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-[0.9375rem]">
-            {v.transcript.length === 0 ? (
-              <p className="m-0 text-pw-ink2">No one has spoken yet.</p>
-            ) : (
-              v.transcript.map((line, i) => (
-                <p key={`${line.at}-${i}`} className="m-0 py-0.5 break-words text-pw-ink2">
-                  <b className="text-pw-ink">{line.rep ? "You" : line.speaker}</b> {line.text}
-                </p>
-              ))
-            )}
-          </section>
-        </div>
+        <Tabs value={tab} onValueChange={(t) => setPicked({ tab: t as Tab, step: v.step })} className="min-h-0 min-w-0 gap-0 rounded-pw-14 border border-pw-line bg-pw-surface" data-testid="beside">
+          <TabsList variant="line" className="scrollbar-hide h-auto! w-full flex-none justify-start gap-0 overflow-x-auto sm:gap-1 border-b border-pw-line px-2 py-1.5" aria-label="About This Call">
+            {(Object.keys(TABS) as Tab[]).map((t) => (
+              <TabsTrigger key={t} value={t} className="flex-none rounded-pw-8 px-2 py-1.5 text-[0.8125rem] font-bold transition-none after:hidden sm:px-2.5 sm:text-sm data-[state=active]:bg-pw-hl!">
+                {TABS[t]}
+                {(t === "said" || t === "fixes") && counts[t] > 0 && <span className="hidden font-normal text-pw-ink2 sm:inline">{counts[t]}</span>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="said" forceMount className={tabPanel}>
+            <FitList title="What They Said" more={`All ${notes.length} Notes`} max={NOTES_SHOWN}>
+              {notes.length ? notes : <p className="m-0 py-3 text-base text-pw-ink2">Their goal and what they say about the problem show here.</p>}
+            </FitList>
+          </TabsContent>
+          <TabsContent value="numbers" forceMount className={tabPanel}>
+            <CallNumbers view={v} toHear={toHear} />
+          </TabsContent>
+          <TabsContent value="fixes" forceMount className={tabPanel}>
+            <CallFixes view={v} />
+          </TabsContent>
+          <TabsContent value="transcript" forceMount className={tabPanel}>
+            <FitList title="Transcript" more="More Of The Transcript" newest aria-label="Transcript" role="region" className="flex-1" listClassName="max-h-96 fit:max-h-none fit:flex-1">
+              {lines.length ? lines : <p className="m-0 py-3 text-base text-pw-ink2">No one has spoken yet.</p>}
+            </FitList>
+          </TabsContent>
+        </Tabs>
       </main>
 
-      <footer className="flex flex-wrap items-center gap-3 border-t border-pw-line bg-pw-surface px-5 py-3">
+      <footer className="flex flex-none flex-wrap items-center gap-3 border-t border-pw-line bg-pw-surface px-5 py-2.5 sm:sticky sm:bottom-0">
         <p className="m-0 text-sm text-pw-ink2" data-testid="prospect-sees">
           {prospectFirst} sees:{" "}
           <b className="text-pw-ink">{sees || "Nothing yet"}</b>
           {showError && <span className="text-pw-warn"> · That didn&apos;t save. Try again.</span>}
         </p>
         <span className="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
-          <button type="button" onClick={copyLink} className={secondaryAction}>
-            <Copy className="size-4" aria-hidden="true" />
-            <span>{copied ? "Copied" : "Copy Prospect Link"}</span>
-          </button>
-          <a href={v.screenUrl} target="_blank" rel="noreferrer" className={secondaryAction}>
-            <ExternalLink className="size-4" aria-hidden="true" />
-            <span>Preview Their Screen</span>
-          </a>
+          <DropdownMenu>
+            <DropdownMenuTrigger className={secondaryAction}>
+              <span>{copied ? "Link Copied" : "Their Screen"}</span>
+              <ChevronUp className="size-4" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={copyLink}>
+                <Copy aria-hidden="true" />
+                Copy Prospect Link
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={v.screenUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink aria-hidden="true" />
+                  Preview Their Screen
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {v.better && (
             <button type="button" onClick={() => show("better", !betterShown)} aria-pressed={betterShown} title={v.better.service} className={secondaryAction}>
               {betterShown ? "Hide The Example" : "Show Them The Example"}
