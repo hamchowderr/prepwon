@@ -61,7 +61,7 @@ export interface CallView {
 type Problem = string | null;
 
 export interface CallDeps {
-  recall: Promise<Pick<Recall, 'prepare' | 'record' | 'stop'> | null>;
+  recall: Promise<Pick<Recall, 'mayHear' | 'prepare' | 'record' | 'stop'> | null>;
   /** Today's calls, or null while they can't be read: offline, or signed out. */
   today(): Promise<NextCall[] | null>;
   token(id: string, bookingId: string | undefined, how: { chatNote: boolean; source?: SoundSource }): Promise<{ callId: string; uploadToken: string } | { problem: string }>;
@@ -122,6 +122,8 @@ interface Current {
 }
 
 const FAILED = 'The recording could not start. Try again.';
+/** Only a Mac asks its owner for this. */
+const NO_SOUND = "Your Mac won't let Prepwon hear the call. In System Settings, open Privacy & Security and turn on Prepwon under Microphone and under Screen & System Audio Recording. Then quit Prepwon and open it again.";
 
 /** What happens when a call opens on this computer, one call at a time. The rep decides; nothing is recorded by itself. */
 export function createCalls(deps: CallDeps) {
@@ -232,7 +234,9 @@ export function createCalls(deps: CallDeps) {
   /** Takes the bot off the call and gets leave to record it, before the rep asks: a yes then starts at once. */
   async function allow(call: Current, pick: string): Promise<Problem> {
     if (call.token) return null;
-    if (!(await deps.recall)) return FAILED;
+    const recall = await deps.recall;
+    if (!recall) return FAILED;
+    if (call.own && !(await recall.mayHear())) return NO_SOUND;
     const id = call.ids.get(pick) ?? randomUUID();
     call.ids.set(pick, id);
     const answer = await deps.token(id, pick === NEW_PROSPECT ? undefined : pick, { chatNote: call.chatNote, source: call.own?.source });

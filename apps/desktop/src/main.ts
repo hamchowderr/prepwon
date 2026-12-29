@@ -1,19 +1,21 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { app, BrowserWindow, dialog, Menu, nativeImage, net, powerMonitor, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeImage, net, powerMonitor, session, shell, systemPreferences, Tray } from 'electron';
 
 import { callsWatching, nothingGoing, recordMyself, watchCalls } from './call-window.ts';
 import { type Going, isAppPage, leaving, newWindow } from './links.ts';
 import { type MenuActions, type NextCall, trayMenu } from './menu.ts';
 import { isQuitting } from './quit.ts';
 import { isWatching, watch } from './settings.ts';
-import { HIDDEN, openSetup, save, settings } from './setup-window.ts';
+import { openSetup, save, settings, startedByItself } from './setup-window.ts';
 import { createUpdates, type Updater } from './updates.ts';
 
 /** The web app this window shows. Only a copy run from source can be pointed elsewhere. */
 const APP = (!app.isPackaged && process.env.PREPWON_APP_URL) || 'https://app.prepwon.com';
+const MAC = process.platform === 'darwin';
 const ASSETS = join(import.meta.dirname, '../assets');
+const SEPARATOR = { type: 'separator' as const };
 const NEXT_CALL_EVERY_MS = 5 * 60 * 1000;
 /** Nobody touched the computer for this long, so nobody is at it. */
 const AWAY_SECONDS = 5 * 60;
@@ -84,7 +86,10 @@ function openWindow(path?: string) {
     win.on('close', (event) => {
       if (isQuitting()) return;
       event.preventDefault();
-      win?.hide();
+      if (!win?.isFullScreen()) return win?.hide();
+      // A Mac keeps a black screen where a hidden window was full screen.
+      win.once('leave-full-screen', () => win?.hide());
+      win.setFullScreen(false);
     });
     win.on('closed', () => (win = null));
     // A mouse's Back button.
@@ -147,9 +152,9 @@ function cameBackQuietly(): boolean {
   }
 }
 
-/** Only an installed copy updates itself. */
+/** Only an installed copy updates itself. The Mac has no installer yet (prepwon-zh2.166.16). */
 async function startUpdates() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || MAC) return;
   const { default: { autoUpdater } } = await import('electron-updater');
   updates = createUpdates({
     updater: autoUpdater as unknown as Updater,
@@ -161,26 +166,32 @@ async function startUpdates() {
   });
 }
 
-/** What the page may ask Windows for: the microphone (practice calls), and copying text. */
+/** What the page may ask the computer for: the microphone (practice calls), and copying text. */
 function limitPermissions() {
   const allowed = (permission: string, url: string, media?: readonly string[]) =>
     isAppPage(url, APP) && (permission === 'clipboard-sanitized-write' || (permission === 'media' && !media?.includes('video')));
-  session.defaultSession.setPermissionRequestHandler((_page, permission, answer, details) =>
-    answer(allowed(permission, details.requestingUrl, 'mediaTypes' in details ? details.mediaTypes : undefined)),
-  );
+  session.defaultSession.setPermissionRequestHandler((_page, permission, answer, details) => {
+    const may = allowed(permission, details.requestingUrl, 'mediaTypes' in details ? details.mediaTypes : undefined);
+    // A Mac asks its owner too, the first time.
+    if (MAC && may && permission === 'media') void systemPreferences.askForMediaAccess('microphone').then(answer, () => answer(false));
+    else answer(may);
+  });
   session.defaultSession.setPermissionCheckHandler((_page, permission, origin, details) => allowed(permission, origin, details.mediaType ? [details.mediaType] : undefined));
 }
 
-/** Hidden until Alt is pressed; its keys work all the time. */
+/** Hidden until Alt is pressed on Windows, and at the top of the screen on a Mac. Its keys work all the time. */
 function windowMenu() {
   const back = () => win?.webContents.navigationHistory.goBack();
+  const leave = { label: 'Quit Prepwon', accelerator: 'CmdOrCtrl+Q', click: quit };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { label: 'File', submenu: [{ role: 'close', label: 'Close Window' }, { label: 'Quit Prepwon', accelerator: 'CmdOrCtrl+Q', click: quit }] },
+      // A Mac's first menu is the app's own.
+      ...(MAC ? [{ label: 'Prepwon', submenu: [{ role: 'about' as const, label: 'About Prepwon' }, SEPARATOR, { role: 'hide' as const, label: 'Hide Prepwon' }, { role: 'hideOthers' as const }, { role: 'unhide' as const }, SEPARATOR, leave] }] : []),
+      { label: 'File', submenu: [{ role: 'close', label: 'Close Window' }, ...(MAC ? [] : [leave])] },
       { role: 'editMenu' },
       {
         label: 'View',
-        submenu: [{ label: 'Back', accelerator: 'Alt+Left', click: back }, { role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }],
+        submenu: [{ label: 'Back', accelerator: MAC ? 'Cmd+[' : 'Alt+Left', click: back }, { role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }],
       },
     ]),
   );
@@ -191,16 +202,19 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.setAppUserModelId('com.prepwon.desktop');
   app.on('second-instance', () => openWindow());
+  // Its icon in a Mac's Dock was pressed.
+  app.on('activate', () => openWindow());
   // Closing the window leaves the menu by the clock.
   app.on('window-all-closed', () => {});
   void app.whenReady().then(() => {
     limitPermissions();
     windowMenu();
-    tray = new Tray(nativeImage.createFromPath(join(ASSETS, 'tray.png')));
+    tray = new Tray(nativeImage.createFromPath(join(ASSETS, MAC ? 'trayTemplate.png' : 'tray.png')));
     tray.setToolTip('Prepwon');
-    tray.on('click', () => tray?.popUpContextMenu());
+    // A Mac opens it by itself.
+    if (!MAC) tray.on('click', () => tray?.popUpContextMenu());
     const quietly = cameBackQuietly();
-    if (quietly || process.argv.includes(HIDDEN)) void refresh();
+    if (quietly || startedByItself()) void refresh();
     else openWindow();
     if (settings().done) watchCalls(APP, openWindow);
     setInterval(() => void refresh(), NEXT_CALL_EVERY_MS);

@@ -250,6 +250,25 @@ test('names a blocked microphone, and opens the Windows setting for it', async (
   if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-after.png') });
 });
 
+test('speaks of the Mac on a Mac, and never of Windows', async () => {
+  rmSync(settings());
+  const { app, page } = await start();
+  await app.evaluate(({ systemPreferences }) => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    systemPreferences.getMediaAccessStatus = () => 'denied';
+  });
+  const opening = app.waitForEvent('window');
+  await signUp(page, 'desktop-mac@agency.example', 'Mac Agency');
+  const setup = await opening;
+  await expect(setup.getByText('In Chrome, Arc, Brave, Comet or Dia')).toBeVisible();
+  await expect(setup.getByText('A Mac can still show the question window')).toBeVisible();
+  await expect(setup.getByText('Turn on Prepwon in System Settings.')).toBeVisible();
+  await expect(setup.getByText('Windows')).toHaveCount(0);
+  if (process.env.SHOTS_DIR) await setup.screenshot({ path: join(process.env.SHOTS_DIR, 'setup-mac.png') });
+  await setup.getByRole('button', { name: 'Open Settings' }).click();
+  await expect.poll(() => opened(app)).toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone']);
+});
+
 /** Its process is gone, and with it the hold on being the only copy: `close` comes earlier. */
 const ended = (app: ElectronApplication) => new Promise((done) => app.process().once('exit', done));
 
