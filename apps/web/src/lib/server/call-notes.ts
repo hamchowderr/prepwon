@@ -29,6 +29,8 @@ export interface CallNotes {
     afterYes?: YesStep[];
     /** One real time a problem happened, in the owner's words. */
     example?: string | null;
+    /** What made them book, in their words. */
+    booked?: string | null;
   } | null;
   followUp: "drafted" | "kept" | "skipped" | "failed" | null;
   crm: "written" | "skipped" | "failed" | null;

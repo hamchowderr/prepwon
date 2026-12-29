@@ -617,4 +617,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE call_notes ADD COLUMN missed INTEGER',
   // When an accepted page's pay link was paid: Stripe said so, or the rep did.
   'ALTER TABLE follow_ups ADD COLUMN paid_at TEXT',
+  // Why an owner booked, where the rep changed it. NULL takes it off the list. No row: what was heard on the call.
+  `CREATE TABLE why_booked (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    reason TEXT,
+    updated_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

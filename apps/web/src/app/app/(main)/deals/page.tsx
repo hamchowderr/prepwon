@@ -59,7 +59,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   const counts = countCalls(sample ? SAMPLE_DEALS.map((d) => d.stage) : calls);
   return (
     <div className={pageFrame}>
-      <PageTitle title="Deals" lede="How each call ended, and which playbooks close." aside={<Link href="/app/deals/answers" className={secondaryAction}>Answers That Worked</Link>} />
+      <PageTitle title="Deals" lede="How each call ended, and which playbooks close." aside={<div className="flex flex-wrap gap-2"><Link href="/app/deals/why" className={secondaryAction}>Why People Book</Link><Link href="/app/deals/answers" className={secondaryAction}>Answers That Worked</Link></div>} />
       {sample && <SampleNote>Sample deals show how this screen works. After a call, save how it went on its report and your own deals replace these.</SampleNote>}
       {deals.length === 0 && booked ? <NoDeals /> : (
         <DealsBoard deals={sample ? SAMPLE_DEALS : deals} linked={!sample} query={query}>

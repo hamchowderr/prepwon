@@ -68,6 +68,8 @@ export type CallState = {
   /** A problem they told in general terms, and one real time it happened. Calls saved before these were heard have neither. */
   problem?: OwnerWords | null
   example?: OwnerWords | null
+  /** What made them book this call. Calls saved before it was heard have none. */
+  booked?: OwnerWords | null
   /** The day or definite next step both agreed on. Calls saved before it was heard have none. */
   nextStep?: NextStep | null
   talk: Talk
@@ -105,6 +107,8 @@ export type Extraction = {
   problem?: string | null
   /** The owner's words for one real time it happened. */
   example?: string | null
+  /** The owner's words for what made them book. */
+  booked?: string | null
   /** The words that agreed a next step. */
   nextStep?: string | null
   step: number
@@ -134,6 +138,7 @@ export function newCall(input: { repName?: string | null; prospect?: string | nu
     afterYes: [],
     problem: null,
     example: null,
+    booked: null,
     nextStep: null,
     talk: {},
     talkAt: 0,
@@ -265,6 +270,7 @@ export function applyExtraction(s: CallState, x: Extraction, to: number): CallSt
     afterYes: heardSteps(s.afterYes ?? [], x.afterYes, s.transcript.slice(0, to)),
     problem: heardWords(s.problem ?? null, x.problem, s.transcript.slice(0, to), at),
     example: heardWords(s.example ?? null, x.example, s.transcript.slice(0, to), at),
+    booked: heardWords(s.booked ?? null, x.booked, s.transcript.slice(0, to), at),
     nextStep: heardNextStep(s.nextStep ?? null, x.nextStep, s.transcript.slice(0, to), at),
     extractedTo: Math.max(s.extractedTo, to),
     error: null,

@@ -28,6 +28,10 @@ it('reads a live call as it is said: the step moves on and the next question is 
   expect(early.askNext!.question).toBe(NUMBER_QUESTIONS.conv);
   const all = readLines(b, lines, half, lines.length);
   expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me'), pushbacks: [{ kind: 'think' }], decider: { role: 'business partner' }, afterYes: [{ step: 'contract review', who: 'their lawyer' }], example: LAST_TIME });
+  expect(all.booked).toBeNull();
+  const asked = BUSINESSES.find((x) => x.booked)!;
+  const talk = callScript(asked, 'Alex Morgan');
+  expect(readLines(asked, talk, 0, talk.length).booked).toBe(asked.booked);
 });
 
 it('puts calls on working days', () => {

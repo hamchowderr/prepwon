@@ -53,6 +53,7 @@ export const notesWriter = writer((prompt) => {
     decider: 'business partner',
     afterYes: [{ step: 'contract review', who: 'their lawyer', quote: 'Our lawyer reads every contract' }],
     example: LAST_TIME,
+    booked: b.booked ?? null,
     answered: [...prompt.matchAll(/^(\d+)[.:)]? (.+)$/gm)].flatMap((m) => {
       const p = b.problems.find((x) => m[2]!.includes(x.ask));
       return p ? [{ question: Number(m[1]), answer: p.answer }] : [];

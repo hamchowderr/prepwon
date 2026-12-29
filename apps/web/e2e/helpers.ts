@@ -135,6 +135,33 @@ export async function seedPushbacks(company: string) {
   }
 }
 
+/** Past calls whose owners said what made them book, and one who did not. */
+export async function seedReasons(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const db = await control.openOrgDb(org.id);
+    const calls = [
+      ["wb1", "Robin Example", "A friend told me you fixed this for her.", "won"],
+      ["wb2", "Lee Example", "I saw your video about missed calls and it sounded exactly like our Mondays, with the phone ringing and nobody free to pick it up.", "not_fit"],
+      ["wb3", "Sam Example", null, "won"],
+      ["wb4", "Kim Example", "Our office manager quit.", null],
+    ] as const;
+    for (const [i, [id, name, booked, stage]] of calls.entries()) {
+      const at = new Date(Date.now() - (i + 3) * 60 * 60 * 1000).toISOString();
+      await db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, prospect_email, starts_at) VALUES (?, ?, ?, ?, ?)", args: [id, at, JSON.stringify({ prospectName: name }), `${id}@owner.example`, at] });
+      await db.execute({
+        sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, notes, created_at, updated_at) VALUES (?, 'booking', ?, 'bot', 'ready', ?, ?, ?)",
+        args: [`note-${id}`, id, JSON.stringify({ booked }), at, at],
+      });
+      if (stage) await db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES (?, ?, 'u1', ?, ?)", args: [id, stage, at, at] });
+    }
+  } finally {
+    control.close();
+  }
+}
+
 /** A second call booked with bk1's prospect, with its report; bk1's page was sent and opened twice, and its live call heard two numbers. */
 export async function seedSecondCall(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;
@@ -207,6 +234,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
       decider: "business partner",
+      booked: "A neighbor told me you fixed this for them.",
       afterYes: [{ step: "contract review", who: "their lawyer", quote: "our lawyer reads the contract first" }],
       example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.",
     };

@@ -20,6 +20,8 @@ export interface Business {
   problems: { lever: Lever; /** The part of the business it sits in. Left out when the lever says it. */ stage?: WorkStage; problem: string; quote: string; page: string; ask: string; /** What the owner answers on the call. */ answer: string }[];
   /** What they want, in their words. */
   goal: string;
+  /** What made them book the call. Left out when nobody asked. */
+  booked?: string;
   /** What they answer when asked for each number; `value` is a year, or a share. A number left out was never asked. */
   said: Partial<Record<Lever, { value: number; quote: string }>>;
   /** The library services that would fix it, main one first. */
@@ -75,6 +77,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'margin', problem: 'Maintenance requests may be typed into two systems by hand.', quote: 'Email maintenance and our coordinator will create your work order', page: '/tenants', ask: 'Who turns a tenant email into a work order?', answer: 'Two people, all day. It gets typed into the portal and then into a spreadsheet.' },
       { lever: 'leads', stage: 'reached', problem: 'Owners who ask about management may wait for a reply.', quote: 'We respond to owner inquiries within 3 to 5 days', page: '/owners', ask: 'When an owner fills in that form, who calls them?', answer: 'Me, when I get to it.' },
     ],
+    booked: 'An owner left us because nobody called back for four days.',
     goal: 'I want to add a hundred doors without adding two more coordinators.',
     said: { leads: { value: 180, quote: 'Fifteen owners a month reach out.' }, conv: { value: 0.2, quote: 'One in five signs.' }, sale: { value: 1900, quote: 'A door brings in about nineteen hundred a year.' } },
     fixes: ['admin-automation', 'speed-to-lead', 'crm-reporting'],
@@ -127,6 +130,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'tx', problem: 'Members can stop coming weeks before they cancel.', quote: 'Cancel anytime with 30 days notice', page: '/membership', ask: 'How do you spot someone who has stopped coming?', answer: 'We do not, until the cancel form lands. Five percent leave every month.' },
       { lever: 'conv', stage: 'closed', problem: 'Trial sign-ups may not be followed up.', quote: 'Claim your free week', page: '/trial', ask: 'What happens after someone claims the free week?', answer: 'They get one email. One in three never shows up.' },
     ],
+    booked: 'January is coming, and last year we lost half the free weeks we gave out.',
     goal: 'I want to stop refilling a leaky bucket every January.',
     said: { leads: { value: 1080, quote: 'Ninety trials a month.' }, conv: { value: 0.33, quote: 'A third join.' }, sale: { value: 79, quote: 'Seventy-nine a month.' } },
     fixes: ['reactivation', 'speed-to-lead', 'crm-reporting'],
@@ -140,6 +144,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'tx', problem: 'One-time customers may never be asked to go recurring.', quote: 'Book a one-time or recurring clean', page: '/book', ask: 'What do you send someone after a one-time clean?', answer: 'An invoice. That is it, and maybe one in ten comes back.' },
       { lever: 'leads', problem: 'Happy customers may not be asked for a review.', quote: 'We love feedback', page: '/about', ask: 'How do you ask for reviews today?', answer: 'I ask when I remember.' },
     ],
+    booked: 'A friend with a cleaning company told me you set hers up, and she stopped working Sundays.',
     goal: 'I want eighty percent of the calendar to be recurring homes.',
     said: { leads: { value: 720, quote: 'Sixty requests a month.' }, conv: { value: 0.45, quote: 'Just under half book.' }, tx: { value: 6, quote: 'Six times a year on average.' }, sale: { value: 190, quote: 'One ninety a clean.' } },
     fixes: ['reactivation', 'review-requests', 'online-booking'],
@@ -153,6 +158,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'leads', stage: 'reached', problem: 'Calls can go unanswered while everyone is on a job.', quote: 'Call us today', page: '/', ask: 'Who picks up when all five vans are out?', answer: 'My wife, if she is home. We miss ten a day easy.' },
       { lever: 'conv', stage: 'closed', problem: 'Estimates can go quiet with no follow-up.', quote: 'Free estimates on every job', page: '/services', ask: 'What happens to an estimate nobody answers?', answer: 'It dies in my truck.' },
     ],
+    booked: 'I missed a repipe last week because my phone was in the truck.',
     goal: 'I want to stop losing work to whoever answers the phone first.',
     said: { leads: { value: 3000, quote: 'Two fifty a month call in.' }, conv: { value: 0.5, quote: 'Half of the ones we pick up.' }, sale: { value: 640, quote: 'Six forty a ticket.' } },
     fixes: ['voice-agent', 'missed-call-text', 'quote-follow-up'],
@@ -166,6 +172,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'sale', problem: 'Coating is listed but not compared with a basic detail.', quote: 'Details starting at $180', page: '/pricing', ask: 'How does a customer choose between a detail and a coating?', answer: 'They pick the cheap one because that is the only price they see.' },
       { lever: 'tx', problem: 'Past customers may not hear from the shop again.', quote: 'See you next time', page: '/thank-you', ask: 'When do you reach out to a past customer?', answer: 'Never. I should.' },
     ],
+    booked: 'I saw your video about the missed calls and thought, that is me.',
     goal: 'I want three coatings a week instead of ten washes.',
     said: { leads: { value: 600, quote: 'Fifty texts a month.' }, conv: { value: 0.5, quote: 'Half book.' }, sale: { value: 240, quote: 'Two forty right now.' } },
     fixes: ['tiered-options', 'reactivation', 'online-booking'],
@@ -192,6 +199,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'conv', stage: 'booked', problem: 'Homeowners may wait weeks between the form and a visit.', quote: 'We will schedule your site visit within 14 days', page: '/start', ask: 'What do homeowners do while they wait for the visit?', answer: 'They call two more builders. I would too.' },
       { lever: 'margin', problem: 'Change orders may be tracked by email.', quote: 'Email your project manager with changes', page: '/process', ask: 'How is a change order approved?', answer: 'A text, mostly. We ate eleven thousand last year.' },
     ],
+    booked: 'My estimator quit in October, and quotes have been piling up since.',
     goal: 'I want fewer site visits that go nowhere.',
     said: { leads: { value: 300, quote: 'Twenty-five a month.' }, conv: { value: 0.1, quote: 'One in ten becomes a project.' }, sale: { value: 48000, quote: 'Forty-eight thousand on average.' } },
     fixes: ['speed-to-lead', 'admin-automation', 'tiered-options'],
@@ -218,6 +226,7 @@ export const BUSINESSES: Business[] = [
       { lever: 'tx', problem: 'Customers can cancel in the first year without a call.', quote: 'Cancel your plan online', page: '/account', ask: 'What happens when someone cancels in the first ninety days?', answer: 'Nothing. We find out from the report at the end of the month.' },
       { lever: 'conv', stage: 'reached', problem: 'New requests may wait for the office to call.', quote: 'Same-day service available', page: '/', ask: 'How soon does a new request get a call?', answer: 'Same day, but the big guys call in five minutes.' },
     ],
+    booked: 'A big chain opened across town, and we are losing the fast calls to them.',
     goal: 'I want to keep the customers I already paid to get.',
     said: { leads: { value: 1320, quote: 'A hundred and ten a month.' }, conv: { value: 0.38, quote: 'Thirty-eight percent sign up.' }, tx: { value: 4, quote: 'Four visits a year.' }, sale: { value: 129, quote: 'One twenty-nine a visit.' } },
     fixes: ['reactivation', 'speed-to-lead', 'crm-reporting'],
