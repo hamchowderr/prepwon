@@ -495,6 +495,16 @@ for (let turn = 0; turn < 150; turn++) test(`trace ${turn}`, async () => {
   const shown = await expect(win.getByText('Your internet dropped.')).toBeVisible().then(() => true, () => false);
   const out = { turn, shown, from, took: Date.now() - from, errors, sent: await app.evaluate(() => (globalThis as unknown as { sent: unknown[] }).sent), view: await win.evaluate(() => (globalThis as unknown as { call: { view(): Promise<unknown> } }).call.view()), body: await win.evaluate(() => [document.body.className, document.visibilityState, document.body.innerText]), windows: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => [w.id, w.isVisible(), w.webContents.getURL().slice(-30)])) };
   console.log(`TRACE ${JSON.stringify(shown ? { turn, took: out.took, sent: out.sent.length, errors } : out)}`);
+  const pid = await app.evaluate(() => process.pid);
+  const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<'late'>((r) => setTimeout(() => r('late'), ms))]);
+  if ((await within(quit(), 20_000)) === 'late') {
+    const state = await within(app.evaluate(({ BrowserWindow }) => [(globalThis as Seen).told, BrowserWindow.getAllWindows().map((w) => [w.id, w.isVisible(), w.webContents.getURL().slice(-30)]), (globalThis as unknown as { sent: unknown[] }).sent.slice(-5)]).catch(String), 3_000);
+    const { spawnSync } = await import('node:child_process');
+    console.log(`HANG ${turn} ${JSON.stringify(state)}`);
+    console.log(spawnSync('sample', [String(pid), '2'], { encoding: 'utf8' }).stdout?.slice(0, 9000));
+    process.kill(pid, 'SIGKILL');
+    expect('hung').toBe('quit');
+  }
   expect(shown).toBe(true);
 });
 
