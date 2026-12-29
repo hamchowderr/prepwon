@@ -8,6 +8,7 @@ import { Chip, PageTitle, Panel, PanelHead, pageFrame, secondaryAction } from "@
 import { pageOf } from "@/lib/paging";
 import { services } from "@/lib/server/services";
 import { requireOrg } from "@/lib/server/session";
+import { STAGE_TONES } from "@/lib/stage";
 import { cn } from "@/lib/utils";
 import { clearAnswer, saveAnswer } from "./actions";
 
@@ -126,7 +127,7 @@ function Reply({ p, saved }: { p: CallPushback; saved: boolean }) {
             </>
           )}
         </Link>
-        <Chip tone={p.stage === "won" ? "good" : p.stage === "lost" ? "warn" : undefined}>{p.stage ? STAGE_NAMES[p.stage] : "No Outcome Yet"}</Chip>
+        <Chip tone={p.stage && p.stage !== "open" ? STAGE_TONES[p.stage] : undefined}>{p.stage ? STAGE_NAMES[p.stage] : "No Outcome Yet"}</Chip>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1 text-[0.9375rem] break-words text-pw-ink2">

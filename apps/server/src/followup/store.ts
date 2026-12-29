@@ -263,7 +263,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
               ON CONFLICT (booking_id) DO UPDATE SET stage = 'won', reason = excluded.reason, value = COALESCE(deals.value, excluded.value),
                 monthly = COALESCE(deals.monthly, excluded.monthly),
                 updated_by = excluded.updated_by, updated_at = excluded.updated_at
-              WHERE deals.stage = 'open'`,
+              WHERE deals.stage NOT IN ('won', 'lost')`,
         args: [bookingId, `Accepted the follow-up page (${name})${agreed?.picked ? `: ${agreed.picked}` : ''}`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
       await resultsStore(db, now).keep(bookingId);

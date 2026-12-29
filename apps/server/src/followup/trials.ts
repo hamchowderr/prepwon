@@ -8,7 +8,7 @@ const NOTICE_MS = 3 * 86_400_000;
 export const endingTrials: DailyCheck = async ({ db, now }) => {
   const { rows } = await db.execute({
     sql: `SELECT t.* FROM trials t LEFT JOIN deals d ON d.booking_id = t.booking_id
-          WHERE t.ends_at <= ? AND COALESCE(d.stage, '') <> 'lost' ORDER BY t.ends_at`,
+          WHERE t.ends_at <= ? AND COALESCE(d.stage, '') NOT IN ('lost', 'not_fit') ORDER BY t.ends_at`,
     args: [new Date(now.getTime() + NOTICE_MS).toISOString()],
   });
   const reps = new Map<string, string | null>();

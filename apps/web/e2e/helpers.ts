@@ -91,6 +91,22 @@ export async function seedPastCall(company: string, trial?: Trial) {
   }
 }
 
+/** The recording of bk1 ended with nobody but the rep in the call. */
+export async function seedMissedCall(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const at = new Date().toISOString();
+    await (await control.openOrgDb(org.id)).execute({
+      sql: "INSERT INTO call_notes (id, source, booking_id, bot_id, status, missed, created_at, updated_at) VALUES ('c1', 'booking', 'bk1', 'bot-1', 'failed', 1, ?, ?)",
+      args: [at, at],
+    });
+  } finally {
+    control.close();
+  }
+}
+
 /** Reviewed calls that met pushbacks: bk1 and three more about the price, one of them won, and one that wanted an email. */
 export async function seedPushbacks(company: string) {
   const data = process.env.PREPWON_E2E_DATA!;

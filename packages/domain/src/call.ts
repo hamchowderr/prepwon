@@ -195,6 +195,11 @@ export function markSides(lines: SpokenLine[], team: string[], prospect: string 
   return lines.map(({ speaker, isHost, text, at }) => ({ speaker, text, at, rep: side(speaker) ?? (!named && isHost) }))
 }
 
+/** Whether everyone who joined a call is on the rep's side, so the other side never came. False when nobody joined at all. */
+export function onlyOurSide(people: { name: string; isHost: boolean }[], team: string[], prospect: string | null): boolean {
+  return people.length > 0 && markSides(people.map((p) => ({ speaker: p.name, isHost: p.isHost, text: '', at: 0 })), team, prospect).every((l) => l.rep)
+}
+
 /** Plausible ranges after normalizing; anything outside is dropped as a mishearing. */
 export const SAID_RANGE: Record<HeardKey, [number, number]> = {
   leads: [1, 1_000_000],

@@ -67,10 +67,10 @@ it('gives every call a report whose problems and industry were found', async () 
   for (const r of reports) expect({ name: r.company.name, problems: r.problems.length, focus: Boolean(r.focus) }).toEqual({ name: r.company.name, problems: 2, focus: true });
 });
 
-it('fills the Deals page with open, won and lost calls and one still to record', async () => {
+it('fills the Deals page with calls of every outcome and two still to record', async () => {
   const stages = Object.fromEntries((await rows('SELECT stage, COUNT(*) AS n FROM deals GROUP BY stage')).map((r) => [r.stage, r.n]));
-  expect(stages).toEqual({ open: 3, won: 4, lost: 2 });
-  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND datetime(b.starts_at) < datetime('now', '-1 hour')")).toHaveLength(1);
+  expect(stages).toEqual({ open: 3, won: 4, lost: 1, no_show: 1, not_fit: 1 });
+  expect(await rows("SELECT b.id FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id WHERE d.booking_id IS NULL AND b.cancelled_at IS NULL AND datetime(b.starts_at) < datetime('now', '-1 hour')")).toHaveLength(2);
 });
 
 it('has one deal gone quiet, with an email from its call', async () => {
@@ -88,7 +88,7 @@ it('has one client ready for a service they have not bought', async () => {
 it('writes notes, a review and a follow-up page for the recorded calls', async () => {
   const notes = await rows('SELECT status, review_status, follow_up, error FROM call_notes');
   expect(notes.filter((n) => n.status === 'ready')).toHaveLength(8);
-  expect(notes.filter((n) => n.status === 'failed')).toHaveLength(1);
+  expect(notes.filter((n) => n.status === 'failed')).toHaveLength(2);
   expect(notes.filter((n) => n.review_status === 'ready')).toHaveLength(7);
   // Each problem is shown with the question that found it, whatever order the report put them in.
   for (const { review } of await rows('SELECT review FROM call_notes WHERE review IS NOT NULL'))

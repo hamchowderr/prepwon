@@ -28,6 +28,7 @@ import { reportVersions } from "@/lib/server/report-versions";
 import { services } from "@/lib/server/services";
 import { teamView } from "@/lib/server/team";
 import { requireOrg } from "@/lib/server/session";
+import { STAGE_TONES } from "@/lib/stage";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Report" };
@@ -72,10 +73,10 @@ export default async function BookingReportPage({
     <Panel className="flex flex-col">
       <PanelHead
         title="Call Outcome"
-        aside={deal && <Chip tone={deal.stage === "won" ? "good" : deal.stage === "lost" ? "warn" : "accent"}>{STAGE_NAMES[deal.stage]}</Chip>}
+        aside={deal && <Chip tone={STAGE_TONES[deal.stage]}>{STAGE_NAMES[deal.stage]}</Chip>}
       />
       {later && <LaterEmailCard draft={later} />}
-      <OutcomeForm bookingId={bookingId} deal={deal} results={results} short={Boolean(later)} />
+      <OutcomeForm bookingId={bookingId} deal={deal} results={results} short={Boolean(later)} missed={notes?.missed} />
     </Panel>
   );
   // An owner sees the whole company's practice calls, so another person's says whose it is.

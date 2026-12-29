@@ -1,7 +1,8 @@
 import type { ControlDb } from "@prepwon/db";
-import { type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
+import { type DealStage, type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
 import type { RowBot } from "@/lib/call-name";
 import { forward } from "./api";
+import type { Viewer } from "./practice";
 
 type Env = Record<string, string | undefined>;
 
@@ -149,6 +150,26 @@ export async function bookingOwners(db: Client): Promise<Map<string, string[]>> 
   const owners = new Map<string, string[]>();
   for (const r of rows) owners.set(String(r.booking_id), [...(owners.get(String(r.booking_id)) ?? []), String(r.user_id)]);
   return owners;
+}
+
+/**
+ * How each call booked since a day ended, or null for one with no outcome yet:
+ * every listed call that is over, or already has an outcome. An owner gets the
+ * company's; anyone else gets the calls on their own calendar, or that they
+ * recorded when no calendar holds them.
+ */
+export async function callOutcomes(db: Client, viewer: Viewer, since: Date | null, now: Date = new Date()): Promise<(DealStage | null)[]> {
+  const [{ rows }, owners] = await Promise.all([
+    db.execute({
+      sql: `SELECT b.id, d.stage, d.updated_by FROM bookings b LEFT JOIN deals d ON d.booking_id = b.id
+        WHERE ${LISTED} AND b.cancelled_at IS NULL AND (b.starts_at < ? OR d.stage IS NOT NULL OR ${RECORDED})
+          AND julianday(b.starts_at) >= julianday(?)`,
+      args: [upcomingCutoff(now), since?.toISOString() ?? "0001-01-01"],
+    }),
+    bookingOwners(db),
+  ]);
+  const mine = (r: Row) => owners.get(String(r.id))?.includes(viewer.userId) ?? r.updated_by === viewer.userId;
+  return rows.filter((r) => viewer.owner || mine(r as Row)).map((r) => str(r.stage) as DealStage | null);
 }
 
 /** Whether the org has any booking at all, cancelled or not: samples show only before the first. */

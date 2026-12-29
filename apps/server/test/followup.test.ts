@@ -275,6 +275,18 @@ describe('follow-up pages', () => {
     expect((await forRep()).example).toBeNull();
   });
 
+  it('wins the deal of a call the rep had marked a no-show or a poor fit, but leaves a lost one', async () => {
+    const stageAfter = async (stage: string) => {
+      const { db, rep_, accept } = await setup();
+      await db.execute({ sql: "INSERT INTO deals (booking_id, stage, updated_by, created_at, updated_at) VALUES ('bk1', ?, 'rep', 'x', 'x')", args: [stage] });
+      await rep_('POST', '/draft');
+      await rep_('POST', '/publish');
+      await accept('Dana Owner');
+      return (await db.execute('SELECT stage FROM deals')).rows[0]!.stage;
+    };
+    expect([await stageAfter('no_show'), await stageAfter('not_fit'), await stageAfter('lost')]).toEqual(['won', 'won', 'lost']);
+  });
+
   it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {
     const t = await setup();
     await t.db.execute({ sql: "UPDATE services SET trial = ? WHERE id IN ('sv1', 'sv3')", args: [JSON.stringify(TRIAL)] });
@@ -295,8 +307,10 @@ describe('follow-up pages', () => {
     expect(await on(15)).toBe(1);
     expect((await t.notices()).map((n) => n[1])).toContain(text('ended'));
     await t.db.execute('DELETE FROM reminders_sent');
-    await t.db.execute("UPDATE deals SET stage = 'lost'");
-    expect(await on(15)).toBe(0);
+    for (const stage of ['lost', 'not_fit']) {
+      await t.db.execute({ sql: 'UPDATE deals SET stage = ?', args: [stage] });
+      expect(await on(15), stage).toBe(0);
+    }
   });
 
   it('asks once, 30 days after the yes, for the numbers now, and for one from before when none was said', async () => {
