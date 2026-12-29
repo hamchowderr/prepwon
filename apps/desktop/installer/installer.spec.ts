@@ -78,9 +78,9 @@ test('installs, moves to a new version by itself, and leaves nothing behind when
     await expect.poll(offered, { timeout: 60_000 }).toBe(true);
     expect(asked).toContain(SETUP);
     expect(existsSync(downloads)).toBe(true);
-    const closed = app.waitForEvent('close');
     await app.evaluate(() => (globalThis as Seen).menu!.items.find((i) => i.label === 'Restart To Update')!.click()).catch(() => {});
-    await closed;
+    // Playwright's own "close" comes only once the installer has finished too, up to 45 seconds later on a slow computer.
+    await expect.poll(() => app.process().exitCode, { timeout: 60_000 }).toBe(0);
     await expect.poll(() => listed()?.DisplayVersion, { timeout: 120_000 }).toBe('0.0.2');
     // It comes back by itself, and still opens with Windows.
     await expect.poll(() => running(folder), { timeout: 60_000 }).toContain(basename(program));
