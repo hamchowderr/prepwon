@@ -709,7 +709,7 @@ export function createHandlers({
           return json({ error: 'bot', message: 'The meeting bot is still on this call, so it does the recording.' }, 409);
         }
       }
-      const r = await startRecording(orgId, a.userId, b.data.id, b.data.bookingId);
+      const r = await startRecording(orgId, a.userId, b.data.id, b.data.bookingId, b.data.chatNote);
       if (r.ok) return json({ id: r.id, callId: r.callId, uploadToken: r.uploadToken }, 201);
       return json({ error: r.error, message: r.message }, { not_found: 404, over: 409, cap: 409, recall: 502 }[r.error]);
     },

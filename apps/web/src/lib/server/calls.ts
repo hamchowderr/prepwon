@@ -165,7 +165,7 @@ export async function bookingOwners(db: Client): Promise<Map<string, string[]>> 
 export interface AppCall {
   bookingId: string;
   name: string;
-  /** Null when the name is already the person's. */
+  /** Who booked it. Null when the booking doesn't say. */
   person: string | null;
   startsAt: string;
   meetingUrl: string | null;
@@ -178,8 +178,7 @@ async function repCalls(db: Client, userId: string, now: Date): Promise<(AppCall
     if (!c.startsAt || c.cancelledAt || !(owners.get(c.bookingId)?.includes(userId) ?? true)) return [];
     const { name: prospectName, email, website } = c.prospect;
     const name = callName({ company: c.company, prospectName, email, website });
-    const person = personName(prospectName, email);
-    return [{ bookingId: c.bookingId, name, person: person === name ? null : person, startsAt: c.startsAt, meetingUrl: c.meetingUrl, over: c.over }];
+    return [{ bookingId: c.bookingId, name, person: personName(prospectName, email), startsAt: c.startsAt, meetingUrl: c.meetingUrl, over: c.over }];
   });
 }
 

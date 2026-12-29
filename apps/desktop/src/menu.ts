@@ -4,6 +4,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 export interface NextCall {
   bookingId: string;
   name: string;
+  /** Who booked it. Null when the booking doesn't say. */
   person: string | null;
   startsAt: string;
   meetingUrl: string | null;
@@ -16,6 +17,9 @@ export interface MenuActions {
   watch(on: boolean): void;
   quit(): void;
 }
+
+/** Under a call's name: who it is with, unless that is its name, and when. */
+export const detail = ({ name, person, startsAt }: NextCall, now: Date): string => (person && person !== name ? `${person}, ` : '') + when(startsAt, now);
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -44,7 +48,7 @@ export function trayMenu(call: NextCall | null | undefined, watching: boolean | 
     const { meetingUrl } = call;
     next.push(
       { label: plain(`Next Call: ${call.name}`), enabled: false },
-      { label: plain([call.person, when(call.startsAt, now)].filter(Boolean).join(', ')), enabled: false },
+      { label: plain(detail(call, now)), enabled: false },
     );
     if (isWeb(meetingUrl)) next.push({ label: 'Join Call', click: () => actions.join(meetingUrl) });
     next.push({ label: 'Read Report', click: () => actions.open(`/app/report/${encodeURIComponent(call.bookingId)}`) }, { type: 'separator' });

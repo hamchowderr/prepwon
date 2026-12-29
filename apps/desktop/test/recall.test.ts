@@ -11,7 +11,13 @@ async function setup() {
   const heard: string[] = [];
   const recall = await startRecall(
     fake.sdk,
-    { opened: ({ id, app }) => heard.push(`opened ${id} ${app}`), closed: (id) => heard.push(`closed ${id}`), ended: (id) => heard.push(`ended ${id}`) },
+    {
+      opened: ({ id, app }) => heard.push(`opened ${id} ${app}`),
+      closed: (id) => heard.push(`closed ${id}`),
+      ended: (id) => heard.push(`ended ${id}`),
+      joined: (id, who) => heard.push(`joined ${id} ${who.id} ${who.name}`),
+      noteFailed: (id) => heard.push(`no note ${id}`),
+    },
     WAIT,
     FOUND_AGAIN,
   );
@@ -84,5 +90,14 @@ describe('recording a meeting', () => {
     await record('b');
     fake.exit();
     expect(heard).toEqual(['ended b']);
+  });
+
+  it('hears who joins, and when the chat note was not posted', async () => {
+    const { fake, heard } = await setup();
+    fake.join('a', 1, ' Dana Ortiz ');
+    fake.join('a', 2, '');
+    fake.join('a', 3, null);
+    for (const sent of ['sent', 'cancelled', 'timeout'] as const) fake.note('a', sent);
+    expect(heard).toEqual(['joined a 1 Dana Ortiz', 'joined a 2 null', 'joined a 3 null', 'no note a']);
   });
 });

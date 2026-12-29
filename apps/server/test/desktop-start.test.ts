@@ -6,6 +6,7 @@ import type { CreateSdkUploadInput } from '@prepwon/meetings';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ServerDeps } from '../src/app.ts';
+import { CHAT_NOTE } from '../src/desktop/start.ts';
 import { desktopRecordings } from '../src/desktop/recordings.ts';
 import { type LiveCalls, liveCalls } from '../src/live/service.ts';
 import { usageMeter } from '../src/usage/caps.ts';
@@ -84,6 +85,14 @@ describe("recording a call on a rep's computer", () => {
     expect((await record(stranger, { id: randomUUID(), bookingId: 'bk1' }, other.id)).status).toBe(404);
     expect((await record(rep, { id: 'not-an-id' })).status).toBe(400);
     expect(made).toHaveLength(1);
+  });
+
+  it('has a note posted in the meeting chat only when the rep wants one', async () => {
+    const { rep, made, record } = await setup();
+    await record(rep, { id: randomUUID(), chatNote: true });
+    await record(rep, { id: randomUUID(), chatNote: false });
+    await record(rep, { id: randomUUID() });
+    expect(made.map((m) => m.chatMessage)).toEqual([CHAT_NOTE, undefined, undefined]);
   });
 
   it('makes one recording however often record is pressed', async () => {

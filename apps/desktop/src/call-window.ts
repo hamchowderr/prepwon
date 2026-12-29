@@ -84,20 +84,21 @@ export function watchCalls(site: string): void {
   };
 
   const made = createCalls({
-    recall: sharedRecall({ opened: (m) => made.opened(m), closed: (id) => made.closed(id), ended: (id) => made.ended(id) }),
+    recall: sharedRecall({ opened: (m) => made.opened(m), closed: (id) => made.closed(id), ended: (id) => made.ended(id), joined: (id, who) => made.joined(id, who), noteFailed: (id) => made.noteFailed(id) }),
     async today() {
       const now = new Date();
       const day = (add: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + add).toISOString();
       const res = await net.fetch(new URL(`/api/calls-today?from=${day(0)}&to=${day(1)}`, site).href, { credentials: 'include' });
       return res.ok ? ((await res.json()) as { calls: NextCall[] }).calls : null;
     },
-    async token(id, bookingId) {
-      const done = await ask('/api/recordings', { id, bookingId }, 'The recording could not start. Try again.');
+    async token(id, bookingId, chatNote) {
+      const done = await ask('/api/recordings', { id, bookingId, chatNote }, 'The recording could not start. Try again.');
       return 'problem' in done ? done : { uploadToken: String(done.answer.uploadToken) };
     },
     recordBy: (bookingId, by) => problem(`/api/calls/${encodeURIComponent(bookingId)}/record-by`, { by }, "That didn't work. Try again."),
     name: (id, who) => problem(`/api/recordings/${id}/name`, who, "That didn't save. Check the email and try again."),
     allowed: (meetingApp) => settings().apps[meetingApp],
+    choices: () => settings().switches,
     watching: () => isWatching(settings()),
     changed: draw,
   });
@@ -110,6 +111,10 @@ export function watchCalls(site: string): void {
     if (what === 'pick' && typeof which === 'string') return made.pick(which);
     if (what === 'record') return made.record();
     if (what === 'bot' || what === 'off') return made.leave(what);
+    if (what === 'yes' || what === 'no') return made.answer(what === 'yes');
+    if (what === 'late-yes' || what === 'late-no') return made.lateAnswer(what === 'late-yes');
+    if (what === 'again') return made.askAgain();
+    if (what === 'done') return made.done();
     if (what === 'not-sales') return made.notSales();
     if (what === 'stop') return made.stop();
     if (what === 'later') return made.name(null);
