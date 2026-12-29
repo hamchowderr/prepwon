@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { type NextCall, trayMenu, when } from '../src/menu.ts';
+
+const NOW = new Date(2026, 11, 29, 9, 0);
+const call: NextCall = {
+  bookingId: 'b 1',
+  name: 'Heating & Cooling Co',
+  person: 'Dana Ortiz',
+  startsAt: new Date(2026, 11, 29, 17, 30).toISOString(),
+  meetingUrl: 'https://meet.google.com/abc-defg-hij',
+};
+const actions = () => ({ open: vi.fn(), join: vi.fn(), quit: vi.fn() });
+const labels = (c: NextCall | null | undefined) => trayMenu(c, actions(), NOW).map((i) => i.label ?? i.type);
+const press = (menu: ReturnType<typeof trayMenu>, label: string) => (menu.find((i) => i.label === label)!.click as () => void)();
+
+describe('the menu by the clock', () => {
+  it('shows the next call and what can be done with it', () => {
+    expect(labels(call)).toEqual(['Next Call: Heating && Cooling Co', 'Dana Ortiz, Today at 5:30 PM', 'Join Call', 'Read Report', 'separator', 'Open Prepwon', 'Quit Prepwon']);
+  });
+
+  it('joins, opens the report, opens the app and quits', () => {
+    const a = actions();
+    const menu = trayMenu(call, a, NOW);
+    for (const label of ['Join Call', 'Read Report', 'Open Prepwon', 'Quit Prepwon']) press(menu, label);
+    expect(a.join).toHaveBeenCalledExactlyOnceWith('https://meet.google.com/abc-defg-hij');
+    expect(a.open.mock.calls).toEqual([['/app/report/b%201'], []]);
+    expect(a.quit).toHaveBeenCalledOnce();
+  });
+
+  it.each([null, 'file:///C:/bad.exe', 'zoommtg://zoom.us/join'])('offers no Join Call for the link %j', (meetingUrl) => {
+    expect(labels({ ...call, meetingUrl })).not.toContain('Join Call');
+  });
+
+  it('says when nothing is booked, and says nothing about calls while signed out', () => {
+    expect(labels(null)).toEqual(['No Calls Booked', 'separator', 'Open Prepwon', 'Quit Prepwon']);
+    expect(labels(undefined)).toEqual(['Open Prepwon', 'Quit Prepwon']);
+  });
+
+  it('names the day in the time of this computer', () => {
+    const at = (day: number, hour: number) => when(new Date(2026, 11, day, hour).toISOString(), new Date(2026, 11, 29, 23, 50));
+    expect([at(29, 23), at(30, 0), at(31, 10)]).toEqual(['Today at 11:00 PM', 'Tomorrow at 12:00 AM', 'Thu, Dec 31 at 10:00 AM']);
+  });
+});

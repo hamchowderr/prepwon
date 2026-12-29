@@ -1,6 +1,6 @@
 import type { ControlDb } from "@prepwon/db";
 import { type DealStage, type FormAnswer, type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
-import type { RecordBy, RowBot } from "@/lib/call-name";
+import { callName, personName, type RecordBy, type RowBot } from "@/lib/call-name";
 import { forward } from "./api";
 import type { Viewer } from "./practice";
 
@@ -159,6 +159,27 @@ export async function bookingOwners(db: Client): Promise<Map<string, string[]>> 
   const owners = new Map<string, string[]>();
   for (const r of rows) owners.set(String(r.booking_id), [...(owners.get(String(r.booking_id)) ?? []), String(r.user_id)]);
   return owners;
+}
+
+/** What the desktop app's menu shows of a call. */
+export interface NextCall {
+  bookingId: string;
+  name: string;
+  /** Null when the name is already the person's. */
+  person: string | null;
+  startsAt: string;
+  meetingUrl: string | null;
+}
+
+/** The rep's next call: on their own calendar, or on nobody's. One that began under an hour ago still counts. */
+export async function nextCall(db: Client, userId: string, now: Date = new Date()): Promise<NextCall | null> {
+  const [{ upcoming }, owners] = await Promise.all([allCalls(db, now), bookingOwners(db)]);
+  const c = upcoming.find((u) => owners.get(u.bookingId)?.includes(userId) ?? true);
+  if (!c?.startsAt) return null;
+  const { name: prospectName, email, website } = c.prospect;
+  const name = callName({ company: c.company, prospectName, email, website });
+  const person = personName(prospectName, email);
+  return { bookingId: c.bookingId, name, person: person === name ? null : person, startsAt: c.startsAt, meetingUrl: c.meetingUrl };
 }
 
 /**

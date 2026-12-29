@@ -59,6 +59,20 @@ jobs:
       - run: Add-Content $env:GITHUB_ENV "TEMP=$env:RUNNER_TEMP`nTMP=$env:RUNNER_TEMP"
       - run: npm ci
       - run: npm run check
+  # The Windows app on Windows, against the built web app. It does not hold up a deploy.
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: Add-Content $env:GITHUB_ENV "TEMP=$env:RUNNER_TEMP`nTMP=$env:RUNNER_TEMP"
+      - run: npm ci
+      - run: npx install-electron
+        working-directory: apps/desktop
+      - run: npm run test:e2e -w @prepwon/desktop
   server-image:
     # Builds the image Coolify builds, and waits for the server in it to answer.
     runs-on: ubuntu-latest
@@ -71,7 +85,7 @@ jobs:
           docker run -d --name server -p 4111:4111 -e BETTER_AUTH_SECRET=ci-only-secret-that-signs-nothing -e TOSEND_API_KEY=ci -e MAIL_FROM=ci@example.com prepwon-server
           curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:4111/health || { docker logs server; exit 1; }
   deploy:
-    # Ships main to Coolify once every check but windows passes; a red main deploys nothing.
+    # Ships main to Coolify once every check but windows and desktop passes; a red main deploys nothing.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [check, e2e, server-image]
     runs-on: ubuntu-latest
