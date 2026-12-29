@@ -1,6 +1,7 @@
 import { nobodyElseJoined, noNotesText } from '../aftercall/missed.ts';
 import type { AfterCallEventDeps, RecallArtifactEvent } from '../aftercall/events.ts';
 import { notesLink } from '../aftercall/workflow.ts';
+import { moveRecording, type MoveResult } from './move.ts';
 import { SAME_CALL_MS } from './parts.ts';
 import { type DesktopRecording, desktopRecordings, isGoing } from './recordings.ts';
 import { recordedCall } from './start.ts';
@@ -137,6 +138,8 @@ export function desktopEvents(deps: AfterCallEventDeps) {
       const notes = (await db.execute({ sql: 'SELECT status FROM call_notes WHERE id = ?', args: [await recordedCall(control, orgId, r, now)] })).rows[0]?.status;
       return { state: notes === 'ready' ? 'ready' : notes === 'failed' ? 'no_notes' : 'saved' };
     },
+
+    move: (orgId: string, by: { userId: string; owner: boolean }, from: string, to: string): Promise<MoveResult> => moveRecording({ ...deps, recordings, inTurn }, orgId, by, from, to),
 
     /** True when the event was about a computer recording, whether or not there was anything to do. */
     async handle(ev: RecallArtifactEvent): Promise<boolean> {

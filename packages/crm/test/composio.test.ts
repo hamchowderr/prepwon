@@ -188,6 +188,28 @@ describe('Salesforce through Composio', () => {
   });
 });
 
+describe('taking a note away again', () => {
+  it.each([
+    ['hubspot', '9001', 'HUBSPOT_DELETE_NOTE', { note_id: '9001' }],
+    ['gohighlevel', 'note_1', 'HIGHLEVEL_LOCATION_CONTACTS_DELETE_NOTE', { id: 'note_1', contact_id: 'c1' }],
+    ['salesforce', '00T000000000001AAA', 'SALESFORCE_DELETE_SOBJECT', { id: '00T000000000001AAA', sobject_name: 'Task' }],
+  ] as const)('%s: the id it gave the note is the one it removes', async (provider, id, slug, args) => {
+    const c = fakeComposio();
+    const crm = composioCrm(provider, c.run);
+    expect(crm.name).toBe(provider);
+    expect(await crm.addNote('c1', { title: 'T', html: '<p>x</p>', kind: 'meeting' })).toBe(id);
+    await crm.removeNote('c1', id);
+    expect(c.calls.at(-1)).toMatchObject({ slug, args });
+  });
+
+  it('says so when the CRM does not remove it, or gave the note no id', async () => {
+    const run = composioRunner({ execute: async () => ({ data: {}, error: 'no such tool', successful: false }) }, 'org1:crm', 'ca_1');
+    for (const provider of ['hubspot', 'gohighlevel', 'salesforce'] as const) await expect(composioCrm(provider, run).removeNote('c1', 'n1')).rejects.toThrow('failed');
+    const silent = { execute: async () => ({}) };
+    for (const provider of ['hubspot', 'gohighlevel'] as const) expect(await composioCrm(provider, silent).addNote('c1', { title: 'T', html: '', kind: 'note' })).toBeNull();
+  });
+});
+
 /**
  * Composio's published input schemas for every tool the adapters call (the tool's
  * `input_parameters`, trimmed to types and keys). A renamed tool or argument fails here
@@ -234,7 +256,8 @@ describe("Composio tool calls match Composio's published input schemas", () => {
       const crm = composioCrm(provider, c.run);
       const id = await crm.ensureContact('new@roofing.test', 'Sam Ortiz');
       await crm.writeOwnFields(id, { prepwon_focus: 'Conversion', prepwon_report: 'Ready' });
-      await crm.addNote(id, { title: 'Prepwon Report', html: '<p>Focus</p>', kind: 'note' });
+      const note = await crm.addNote(id, { title: 'Prepwon Report', html: '<p>Focus</p>', kind: 'note' });
+      await crm.removeNote(id, note!);
       expect(c.calls.length).toBeGreaterThan(3);
       const errors = c.calls.flatMap((call) => {
         const schema = inputSchemas[call.slug];

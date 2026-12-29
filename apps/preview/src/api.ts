@@ -88,7 +88,7 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
   const quick = new Set<string>();
 
   const crmFor = async (orgId: string): Promise<Crm | null> =>
-    accounts.has(`${orgId}:crm`) ? { findContact: async () => null, ensureContact: async (email) => email, writeOwnFields: async () => {}, addNote: async () => {} } : null;
+    accounts.has(`${orgId}:crm`) ? { name: 'example', findContact: async () => null, ensureContact: async (email) => email, writeOwnFields: async () => {}, addNote: async () => null, removeNote: async () => {} } : null;
   const booking = (orgId: string, bookingId: string) => runBooking(mastra, db, orgId, bookingId);
   const notify = (control: ControlDb) => appNotifier(control);
   const afterCall = (orgId: string, callId: string) => runAfterCall(mastra, db, notify(db), orgId, callId);

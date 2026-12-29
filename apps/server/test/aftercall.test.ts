@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { LocalFilesystem } from '@mastra/core/workspace';
 import type { Crm } from '@prepwon/crm';
+import { newCall } from '@prepwon/domain';
 import { RecallClient, signRecallWebhook } from '@prepwon/meetings';
 import type { transcribeAudio } from '@prepwon/models';
 import { describe, expect, it, vi } from 'vitest';
@@ -72,6 +73,7 @@ function stubRecall(options: { noTranscripts?: boolean; downloadFails?: boolean;
 function recordingCrm(fail = false) {
   const log: { op: string; args: unknown[] }[] = [];
   const crm: Crm = {
+    name: 'test',
     findContact: async () => null,
     ensureContact: async (...args) => {
       log.push({ op: 'ensureContact', args });
@@ -81,6 +83,10 @@ function recordingCrm(fail = false) {
     addNote: async (...args) => {
       if (fail) throw new Error('CRM down');
       log.push({ op: 'addNote', args });
+      return `note-${log.filter((l) => l.op === 'addNote').length}`;
+    },
+    removeNote: async (...args) => {
+      log.push({ op: 'removeNote', args });
     },
   };
   return { crm, log };
@@ -113,6 +119,7 @@ async function setup(options: { noTranscripts?: boolean; downloadFails?: boolean
         recall,
         usage,
         notify: appNotifier(control),
+        crmFor: async () => (options.noCrm ? null : crm),
         start: (orgId, callId) => {
           const p = runAfterCall(mastra, control, appNotifier(control), orgId, callId).catch((e: unknown) => failures.push(String(e)));
           pending.push(p);
@@ -203,7 +210,7 @@ async function setup(options: { noTranscripts?: boolean; downloadFails?: boolean
     }
     return { status: res.status, message: ((await res.json()) as { message?: string }).message };
   };
-  return { server, org, db, rep, owner, webhook, type, give, addAudio, notesRow, notices, requests, asked, uploads, log, failures, files, usage: () => usage };
+  return { server, org, db, rep, owner, webhook, type, give, addAudio, notesRow, notices, requests, asked, uploads, crm, log, failures, files, usage: () => usage };
 }
 
 describe('notes after the call', () => {
@@ -621,6 +628,27 @@ describe('notes after a call recorded on a computer', () => {
     const res = await t.server.handlers.checkRecording(new Request(`${PUBLIC_URL}/x`, { method: 'POST', headers: { cookie: who.cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) }), t.org.id, `d${n}`);
     return res.ok ? ((await res.json()) as { state: string }).state : res.status;
   };
+  /** The rep says the recording of one call is of another. */
+  const move = async (t: Awaited<ReturnType<typeof recorded>>, to = 'bk2', { from = 'bk1', who = t.rep }: { from?: string; who?: { cookie: string } } = {}) => {
+    const res = await t.server.handlers.moveRecording(new Request(`${PUBLIC_URL}/x`, { method: 'POST', headers: { cookie: who.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ to }) }), t.org.id, from);
+    const body = (await res.json()) as { left?: string[]; message?: string };
+    return { status: res.status, ...body };
+  };
+  /** One recorded call whose notes are written, and a second booking it is really of. */
+  async function wrong(options: Parameters<typeof setup>[0] = {}) {
+    const t = await recorded(options);
+    await t.db.execute({ sql: "INSERT INTO bookings (id, created_at, payload, prospect_email) VALUES ('bk2', ?, ?, 'pat@oak-dental.test')", args: [AT, JSON.stringify({ prospectName: 'Pat Oak' })] });
+    const report = { company: { name: 'Oak Dental' }, industry: 'Dental', problems: [{ lever: 'conv', problem: 'New patients may wait for a call back.', ask: 'Who answers during treatment?' }] };
+    await t.db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r2', 'bk2', 'ready', ?, ?, ?)", args: [JSON.stringify(report), AT, AT] });
+    await t.db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call-2', 'bk2', 'no_bot', ?)", args: [AT] });
+    await t.start(1, '2026-12-17T16:00:00Z');
+    await t.finish(1, '2026-12-17T16:10:00Z');
+    await t.words(1);
+    expect(t.failures).toEqual([]);
+    return t;
+  }
+  const ready = (t: Awaited<ReturnType<typeof recorded>>, id = 'call-2') => vi.waitFor(async () => expect((await t.notesRow(id))?.status).toBe('ready'), { timeout: 10_000 });
+  const rows = async (t: Awaited<ReturnType<typeof recorded>>, sql: string) => (await t.db.execute(sql)).rows;
   const said = (row: Record<string, unknown> | undefined) => row?.transcript;
   const FIRST = 'Sam Rivera: Thanks for your time, Dana.\nDana Owner: Half our calls go to voicemail.';
 
@@ -834,6 +862,158 @@ describe('notes after a call recorded on a computer', () => {
     await t.finish(1, '2026-12-17T16:10:00Z');
     await t.words(1, 'failed');
     expect(await check(t)).toBe('no_notes');
+  });
+
+  it('moves a recording to the right call: the first keeps nothing, the second gets notes for its own prospect', async () => {
+    const t = await wrong();
+    const live = { ...newCall({ prospect: 'Dana Owner', unit: { one: 'job', many: 'jobs', per: 'week' } }), transcript: [{ speaker: 'Dana Owner', text: 'Half our calls go to voicemail.', at: 5, rep: false }], said: { leads: { value: 900, quote: 'an earlier call', at: 0 }, sale: { value: 300, quote: 'about three hundred', at: 9 } } };
+    await t.db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call-1', 'booking', ?, ?, ?)", args: [JSON.stringify(live), AT, AT] });
+    await t.db.execute({ sql: "INSERT INTO later_emails (booking_id, kind, subject, body, created_at) VALUES ('bk1', 'quiet', 'Still there?', 'Half your calls go to voicemail.', '2026-12-20T00:00:00Z')", args: [] });
+    const writer = vi.spyOn(callNotesAgent, 'generate');
+    expect(await move(t)).toEqual({ status: 200, left: [] });
+    await ready(t);
+    expect(t.failures).toEqual([]);
+
+    // The first call: no recording, transcript, notes, draft or email from it.
+    expect(await t.notesRow()).toBeUndefined();
+    for (const table of ['follow_ups', 'later_emails', 'desktop_recordings']) expect(await rows(t, `SELECT 1 FROM ${table} WHERE booking_id = 'bk1'`)).toEqual([]);
+    expect(await rows(t, "SELECT 1 FROM live_calls WHERE id = 'call-1'")).toEqual([]);
+
+    // The second call: all of it, from its own report.
+    expect(await t.notesRow('call-2')).toMatchObject({ booking_id: 'bk2', user_id: t.rep.userId, recording_id: 'rec-1', transcript: FIRST, follow_up: 'drafted', crm: 'written' });
+    const asked = JSON.stringify(writer.mock.calls);
+    expect(asked).toContain('New patients may wait for a call back.');
+    expect(asked).not.toContain('Calls during jobs may go to voicemail.');
+    const moved = JSON.parse(String((await rows(t, "SELECT state FROM live_calls WHERE id = 'call-2'"))[0]!.state));
+    expect(moved).toMatchObject({ prospect: 'Pat Oak', said: { sale: { value: 300 } }, transcript: live.transcript });
+    expect(moved.said.leads).toBeUndefined();
+    expect(moved.unit).not.toEqual(live.unit);
+
+    // The old CRM note is gone and the new one is on the right contact.
+    expect(t.log.map((l) => [l.op, l.args[0]])).toEqual([
+      ['ensureContact', 'dana@ridge-roofing.test'],
+      ['addNote', 'contact-1'],
+      ['removeNote', 'contact-1'],
+      ['ensureContact', 'pat@oak-dental.test'],
+      ['addNote', 'contact-1'],
+    ]);
+    expect(t.log[2]!.args[1]).toBe('note-1');
+    expect((await t.notices(t.rep)).filter((x) => x.kind === 'recording_moved')).toEqual([]);
+    writer.mockRestore();
+  });
+
+  it('tells the rep about a CRM note it could not remove, or was never told the id of', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const still = 'The old note about this call is still on Dana Owner in your CRM. Remove it there.';
+    const spoil = [
+      async (t: Awaited<ReturnType<typeof wrong>>) => void (t.crm.removeNote = async () => Promise.reject(new Error('no such tool'))),
+      async (t: Awaited<ReturnType<typeof wrong>>) => void (await t.db.execute('UPDATE call_notes SET crm_note = NULL')),
+      // Another CRM is connected now, where the id could be another note's.
+      async (t: Awaited<ReturnType<typeof wrong>>) => void (await t.db.execute(`UPDATE call_notes SET crm_note = json_set(crm_note, '$.crm', 'other')`)),
+    ];
+    for (const break_ of spoil) {
+      const t = await wrong();
+      await break_(t);
+      expect(await move(t)).toEqual({ status: 200, left: [still] });
+      await ready(t);
+      expect(t.log.filter((l) => l.op === 'removeNote')).toEqual([]);
+      expect((await t.notices(t.rep)).find((x) => x.kind === 'recording_moved')).toMatchObject({ text: still, link: '/app/report/bk1' });
+    }
+    warn.mockRestore();
+  });
+
+  it('never changes a follow-up the rep shared or edited, and says so', async () => {
+    for (const [sql, text] of [
+      ["UPDATE follow_ups SET status = 'published', published_at = '2026-12-17T17:00:00Z'", 'The follow-up page for Dana Owner was already shared, so it has not changed.'],
+      ["UPDATE follow_ups SET updated_at = '2099-01-01T00:00:00Z'", 'The follow-up page for Dana Owner may use words from this recording. Check it before you share it.'],
+    ] as const) {
+      const t = await wrong();
+      await t.db.execute(sql);
+      const before = await rows(t, "SELECT * FROM follow_ups WHERE booking_id = 'bk1'");
+      const page = await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`);
+      expect(await move(t)).toEqual({ status: 200, left: [text] });
+      await ready(t);
+      expect(await rows(t, "SELECT * FROM follow_ups WHERE booking_id = 'bk1'")).toEqual(before);
+      expect(await t.files.readFile(`follow-ups/${t.org.id}/bk1.json`)).toEqual(page);
+    }
+  });
+
+  it("leaves the meeting bot's recording, and writes its call's notes again without the moved one", async () => {
+    const t = await wrong();
+    await t.db.execute('DELETE FROM call_notes');
+    await t.db.execute("DELETE FROM desktop_recordings");
+    await t.db.execute("DELETE FROM follow_ups");
+    await t.webhook(botInCall, WHSEC, (b) => (b.data.data.updated_at = '2026-12-17T15:31:00Z'));
+    await t.webhook(recordingDone);
+    await t.webhook(transcriptDone);
+    await t.start(2, '2026-12-17T16:12:00Z');
+    await t.finish(2, '2026-12-17T16:20:00Z');
+    await t.words(2);
+    expect(said(await t.notesRow())).toContain('My partner decides.');
+    expect((await move(t)).status).toBe(200);
+    await ready(t);
+    await ready(t, 'call-1');
+    expect(t.failures).toEqual([]);
+    expect(await t.notesRow()).toMatchObject({ recording_id: 'rec-1', transcript: FIRST });
+    expect(said(await t.notesRow('call-2'))).toContain('My partner decides.');
+  });
+
+  it('joins the parts of a call that was recorded under two bookings', async () => {
+    const t = await wrong();
+    await desktopRecordings({ control: t.server.control }).add(t.org.id, { id: 'd2', userId: t.rep.userId, bookingId: 'bk2' });
+    await desktopRecordings({ control: t.server.control }).setUpload(t.org.id, 'd2', 'up-2');
+    await t.event(2, 'recording_started', '2026-12-17T16:12:00Z');
+    // Its own part is still being recorded.
+    expect(await move(t)).toMatchObject({ status: 409 });
+    await t.finish(2, '2026-12-17T16:20:00Z');
+    await t.words(2);
+    expect(said(await t.notesRow('call-2'))).toBe('Dana Owner: My partner decides.');
+    expect(await move(t)).toEqual({ status: 200, left: [] });
+    await ready(t);
+    expect(said(await t.notesRow('call-2'))).toBe(`${FIRST}\nDana Owner: My partner decides.`);
+    // Both old notes went, and one new one holds everything.
+    expect(t.log.filter((l) => l.op === 'removeNote')).toHaveLength(2);
+    expect(t.log.filter((l) => l.op === 'addNote')).toHaveLength(3);
+  });
+
+  it('moves nothing onto a call with other notes, nor notes the rep wrote or whose recording is gone', async () => {
+    const t = await wrong();
+    const before = await rows(t, 'SELECT * FROM call_notes');
+    const refused = async (message: string) => {
+      expect(await move(t)).toMatchObject({ status: 409, message });
+      expect(t.log.some((l) => l.op === 'removeNote')).toBe(false);
+    };
+    await t.db.execute("UPDATE call_notes SET typed = 'my words'");
+    await refused('You wrote these notes yourself, so they stay with this call.');
+    await t.db.execute({ sql: 'UPDATE call_notes SET typed = NULL, recording_deleted_at = ?', args: [AT] });
+    await refused('This recording was deleted, so it can not move.');
+    await t.db.execute("UPDATE call_notes SET recording_deleted_at = NULL, status = 'writing'");
+    await refused('Notes are being written right now. Try again when they are ready.');
+    await t.db.execute("UPDATE call_notes SET status = 'ready'");
+    await t.db.execute("UPDATE desktop_recordings SET status = 'failed'");
+    await refused('This recording has no words, so there is nothing to move.');
+    await t.db.execute("UPDATE desktop_recordings SET status = 'saving'");
+    await refused('This recording is still being saved. Try again when its notes are ready.');
+    await t.db.execute("UPDATE desktop_recordings SET status = 'noted'");
+    expect(await t.type('They want more patients.', 'bk2')).toBe(202);
+    await refused('That call already has its own notes. Pick another call.');
+    expect((await rows(t, "SELECT id, transcript, notes FROM call_notes WHERE id = 'call-1'"))[0]).toEqual({ id: 'call-1', transcript: before[0]!.transcript, notes: before[0]!.notes });
+  });
+
+  it('lets only the rep who recorded it, or an owner, move it', async () => {
+    const t = await wrong();
+    const other = await signIn(t.server, 'lee@acme-automation.test', 'Lee Park');
+    await t.server.control.addMember(t.org.id, other.userId, 'member');
+    expect((await move(t, 'bk2', { who: other })).status).toBe(404);
+    expect((await move(t, 'nobody')).status).toBe(404);
+    expect((await move(t, 'bk1')).status).toBe(404);
+    expect((await move(t, 'bk1', { from: 'bk2' })).status).toBe(404);
+    expect((await move(t, '')).status).toBe(400);
+    expect((await move(t, 'bk2', { who: { cookie: '' } })).status).toBe(401);
+    expect((await move(t, 'bk2', { who: t.owner })).status).toBe(200);
+    await ready(t);
+    // The notes are still the rep's.
+    expect(await t.notesRow('call-2')).toMatchObject({ user_id: t.rep.userId });
   });
 
   it("ignores an upload of an unknown org, and one another company's event names", async () => {

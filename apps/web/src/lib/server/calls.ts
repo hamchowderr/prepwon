@@ -197,6 +197,36 @@ export async function callsBetween(db: Client, userId: string, from: Date, to: D
 }
 
 /**
+ * The calls a computer recording may belong to instead of this one, closest in
+ * time first, as calls its rep may take. Null when nothing here can be moved, or
+ * the viewer neither recorded it nor owns the company.
+ */
+export async function otherCallsFor(db: Client, bookingId: string, viewer: Viewer, now: Date = new Date()): Promise<AppCall[] | null> {
+  const { rows } = await db.execute({
+    sql: `SELECT d.user_id, d.started_at FROM desktop_recordings d
+      JOIN call_notes n ON n.booking_id = d.booking_id AND n.status IN ('ready', 'failed') AND n.typed IS NULL AND n.recording_deleted_at IS NULL
+      WHERE d.booking_id = ? AND d.started_at IS NOT NULL AND d.status IN ('transcribed', 'noted') ORDER BY d.started_at DESC LIMIT 1`,
+    args: [bookingId],
+  });
+  const made = rows[0];
+  if (!made || !(viewer.owner || made.user_id === viewer.userId)) return null;
+  const away = (c: AppCall) => Math.abs(Date.parse(c.startsAt) - Date.parse(String(made.started_at)));
+  return (await repCalls(db, String(made.user_id), now))
+    .filter((c) => c.bookingId !== bookingId)
+    .sort((a, b) => away(a) - away(b))
+    .slice(0, 20)
+    .map(forApp);
+}
+
+/** Asks the API server to move a computer recording to another call. `left` is what could not follow it. */
+export async function moveRecording(orgId: string, from: string, to: string, cookie: string | null, env: Env = process.env, fetcher: typeof fetch = fetch): Promise<{ left: string[] } | { error: string }> {
+  const res = await forward(`/orgs/${orgId}/bookings/${encodeURIComponent(from)}/move-recording`, { method: "POST", cookie, body: JSON.stringify({ to }) }, env, fetcher);
+  const body = (await res.json().catch(() => ({}))) as { left?: string[]; message?: string };
+  if (res.ok) return { left: body.left ?? [] };
+  return { error: res.status === 409 && body.message ? body.message : "The recording could not be moved. Try again in a moment." };
+}
+
+/**
  * How each call booked since a day ended, or null for one with no outcome yet:
  * every listed call that is over, or already has an outcome. An owner gets the
  * company's; anyone else gets the calls on their own calendar, or that they

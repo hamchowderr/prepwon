@@ -71,6 +71,7 @@ import type { createBookingWorkflow } from './report/workflow.ts';
 import { type CallAudioDeps, type CallAudioHandlers, createCallAudioHandlers } from './aftercall/audio.ts';
 import { readGivenCall, saveGivenCall } from './aftercall/given.ts';
 import type { createAfterCallWorkflow } from './aftercall/workflow.ts';
+import { moveRecordingInput } from './desktop/move.ts';
 import { nameRecording, nameRecordingInput } from './desktop/name.ts';
 import { recordingStarter, type StartDeps, startRecordingInput } from './desktop/start.ts';
 import { siteUrl } from './site.ts';
@@ -184,6 +185,8 @@ export interface Handlers extends LiveHandlers, FollowUpHandlers, PracticeHandle
   nameRecording(request: Request, orgId: string, recordingId: string): Promise<Response>;
   /** Tells a rep's app whether a recording that is over is saved, and whether its notes are ready. */
   checkRecording(request: Request, orgId: string, recordingId: string): Promise<Response>;
+  /** Moves what was recorded on a computer from this call to the one it really is, for the rep who recorded it or an owner. */
+  moveRecording(request: Request, orgId: string, bookingId: string): Promise<Response>;
 }
 
 const checkRecordingInput = z.strictObject({ giveUp: z.boolean().default(false) });
@@ -743,6 +746,17 @@ export function createHandlers({
       }
     },
 
+    async moveRecording(request, orgId, bookingId) {
+      const a = await access(request, orgId, { memberWrites: true });
+      if ('error' in a) return a.error;
+      if (a.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+      if (!afterCall) return json({ error: 'unavailable' }, 503);
+      const b = await readBody(request, moveRecordingInput);
+      if ('error' in b) return b.error;
+      const done = await afterCall.moveRecording(orgId, { userId: a.userId, owner: a.role === 'owner' }, bookingId, b.data.to);
+      return done.ok ? json({ left: done.left }) : json({ error: done.error, message: done.message }, done.error === 'refused' ? 409 : 404);
+    },
+
     async removeBookings(request, orgId) {
       const a = await access(request, orgId, { memberWrites: true });
       if ('error' in a) return a.error;
@@ -1008,6 +1022,11 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
       method: 'POST',
       ...open,
       handler: (c) => handlers.recordBy(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
+    }),
+    registerApiRoute('/orgs/:orgId/bookings/:bookingId/move-recording', {
+      method: 'POST',
+      ...open,
+      handler: (c) => handlers.moveRecording(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')),
     }),
     registerApiRoute('/orgs/:orgId/recordings/:recordingId/name', {
       method: 'POST',

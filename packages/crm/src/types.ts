@@ -17,13 +17,18 @@ export interface CrmNote {
 }
 
 export interface Crm {
+  /** Which CRM this is. An id saved from one means nothing in another. */
+  readonly name: string;
   /** The contact with exactly this email, or null. Never creates one. */
   findContact(email: string): Promise<CrmContact | null>;
   /** The contact's id; a missing contact is added with no marketing consent. `company` is used by CRMs that need one. */
   ensureContact(email: string, name?: string, company?: string): Promise<string>;
   /** Set Prepwon's own fields on a contact, where the CRM has them. Any other key is refused. */
   writeOwnFields(contactId: string, values: Record<string, string>): Promise<void>;
-  addNote(contactId: string, note: CrmNote): Promise<void>;
+  /** The new note's id, or null when the CRM gave none. */
+  addNote(contactId: string, note: CrmNote): Promise<string | null>;
+  /** Takes away a note `addNote` made. Throws when the CRM does not. */
+  removeNote(contactId: string, noteId: string): Promise<void>;
 }
 
 export const OWN_FIELD_PREFIX = 'prepwon_';

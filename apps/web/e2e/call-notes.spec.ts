@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { base, finishTypedNotes, seedCallNotes, seedPastCall, seedPlanHeard, seedPracticeCalls, signUp } from "./helpers";
+import { base, finishTypedNotes, seedCallNotes, seedCallsList, seedComputerRecording, seedPastCall, seedPlanHeard, seedPracticeCalls, signUp } from "./helpers";
 import { expectPanelsClosed, recordPanels } from "./panel-record";
 
 test("notes written after a call show on its report, and the notice links there", async ({ page }) => {
@@ -76,6 +76,53 @@ test("notes written after a call show on its report, and the notice links there"
     }
   }
   expect(errors).toEqual([]);
+});
+
+test("a recording saved to the wrong call moves to the right one, and says what stays behind", async ({ page }) => {
+  test.setTimeout(90_000);
+  const company = `Wrong Call Agency ${Date.now()}`;
+  await signUp(page, `wrong-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await seedCallsList(company);
+  await seedCallNotes(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  const notes = page.getByRole("region", { name: "Call Notes" });
+  await expect(notes.getByText("Ready", { exact: true })).toBeVisible();
+  // The bot's own recording was in this call's meeting.
+  await expect(notes.getByRole("button", { name: "Wrong Call?" })).toHaveCount(0);
+
+  await seedComputerRecording(company);
+  await page.reload();
+  const shot = async (name: string) => {
+    if (!process.env.SHOTS_DIR) return;
+    for (const [width, height] of [[360, 780], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `${process.env.SHOTS_DIR}/wrong-call-${name}-${width}.png`, animations: "disabled" });
+    }
+  };
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight <= window.innerHeight, document.documentElement.scrollWidth <= window.innerWidth])).toEqual([true, true]);
+  await shot("card");
+  await notes.getByRole("button", { name: "Wrong Call?" }).click();
+  const list = page.getByRole("dialog", { name: "Which Call Was This?" });
+  const move = list.getByRole("button", { name: "Move Recording" });
+  await expect(list.getByRole("radio")).toHaveCount(3);
+  await expect(move).toBeDisabled();
+  await list.getByRole("radio", { name: /Dana Ortiz/ }).check();
+  await move.click();
+  await expect(list.getByRole("alert")).toHaveText("That call already has its own notes. Pick another call.");
+  await shot("list");
+  await list.getByRole("radio", { name: /Lee Park/ }).check();
+  await move.click();
+
+  // What stays behind is still there to read, until the rep closes it.
+  const moved = page.getByRole("dialog", { name: "Recording Moved" });
+  await expect(moved.getByRole("listitem")).toHaveText("The old note about this call is still on Dana Ortiz in your CRM. Remove it there.");
+  await shot("moved");
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
+  await page.goto(`${base()}/app/report/cl3`);
+  await expect(notes.getByText("Writing", { exact: true })).toBeVisible();
 });
 
 test("a call nobody recorded asks for what was said, then writes the notes and offers the page", async ({ page }) => {

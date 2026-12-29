@@ -1,3 +1,4 @@
+import type { Crm } from '@prepwon/crm';
 import type { ControlDb } from '@prepwon/db';
 import type { RecallClient } from '@prepwon/meetings';
 
@@ -34,6 +35,8 @@ export interface AfterCallEventDeps {
   start: (orgId: string, callId: string) => Promise<unknown>;
   /** Counts each bot's minutes in the call against the company's monthly notetaker minutes. */
   usage?: Pick<UsageMeter, 'add'>;
+  /** The company's CRM, to take a call's note out of when its recording moves to another call. */
+  crmFor?: (orgId: string) => Promise<Crm | null>;
   now?: () => Date;
 }
 
@@ -67,6 +70,8 @@ export function afterCallEvents(deps: AfterCallEventDeps) {
   return {
     /** How a computer recording that is over is doing. */
     checkRecording: desktop.check,
+    /** Moves a call's computer recording to the call it really is. */
+    moveRecording: desktop.move,
 
     async handle(ev: RecallArtifactEvent): Promise<void> {
       const type = ev.event;

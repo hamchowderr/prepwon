@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsBetween, callsToPractice, formAnswers, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords, setRecordBy } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsBetween, callsToPractice, formAnswers, hasBookings, moveRecording, needsWebsite, nextCall, noRecordingComing, otherCallsFor, platformName, removeCalls, rerunReport, rowBot, sendCallWords, setRecordBy } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -117,6 +117,45 @@ describe("booked calls", () => {
     expect(calls.map((c) => c.bookingId)).toEqual(["over", "later"]);
     expect(calls[0]).toEqual({ bookingId: "over", name: "Olive Over", person: "Olive Over", startsAt: "2026-12-17T08:00:00Z", meetingUrl: "https://meet.google.com/abc-defg-hij" });
     expect((await callsBetween(db, "u2", ...day, NOW)).map((c) => c.bookingId)).toEqual(["over", "theirs", "later"]);
+  });
+
+  it("offers the recorder's other calls for a computer recording, closest in time first, to them or an owner", async () => {
+    const { db, book } = await orgDb();
+    await book("here", "2026-12-17T08:00:00Z", "Hana Here");
+    await book("after", "2026-12-17T10:00:00Z", "Ada After");
+    await book("before", "2026-12-17T07:30:00Z", "Bo Before");
+    await book("theirs", "2026-12-17T08:30:00Z", "Theo Theirs");
+    await db.execute("INSERT INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES ('cal', 'u2', 'google_calendar', 'connected', 'x', 'x')");
+    await db.execute("INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('k', 'ev', 'cal', 'scheduled', 'theirs', 'x', 'x')");
+    const asked = async (userId: string, owner = false) => (await otherCallsFor(db, "here", { userId, owner }, NOW))?.map((c) => c.bookingId) ?? null;
+
+    // A bot's own recording belongs to its meeting.
+    await db.execute("INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at) VALUES ('c1', 'booking', 'here', '', 'ready', 'x', 'x')");
+    expect(await asked("u1")).toBeNull();
+    await db.execute("INSERT INTO desktop_recordings (id, booking_id, user_id, status, created_at, started_at) VALUES ('r1', 'here', 'u1', 'noted', 'x', '2026-12-17T08:01:00Z')");
+    expect(await asked("u1")).toEqual(["before", "after"]);
+    expect(await asked("u2")).toBeNull();
+    expect(await asked("u2", true)).toEqual(["before", "after"]);
+
+    for (const change of ["status = 'writing'", "status = 'ready', typed = 'my words'", "typed = NULL, recording_deleted_at = 'x'"]) {
+      await db.execute(`UPDATE call_notes SET ${change}`);
+      expect(await asked("u1"), change).toBeNull();
+    }
+    await db.execute("UPDATE call_notes SET recording_deleted_at = NULL");
+    await db.execute("UPDATE desktop_recordings SET status = 'failed'");
+    expect(await asked("u1")).toBeNull();
+  });
+
+  it("moves a recording through the API server, and passes on what could not follow or why it stayed", async () => {
+    const env = { PREPWON_API_URL: "http://api.example" };
+    const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    const ok = answer(200, { left: ["Check the page."] });
+    expect(await moveRecording("o1", "bk/1", "bk2", "sid=1", env, ok)).toEqual({ left: ["Check the page."] });
+    const [url, init] = vi.mocked(ok).mock.calls[0]!;
+    expect(String(url)).toContain("/orgs/o1/bookings/bk%2F1/move-recording");
+    expect(init).toMatchObject({ method: "POST", body: '{"to":"bk2"}' });
+    expect(await moveRecording("o1", "bk1", "bk2", null, env, answer(409, { message: "That call already has its own notes. Pick another call." }))).toEqual({ error: "That call already has its own notes. Pick another call." });
+    expect(await moveRecording("o1", "bk1", "bk2", null, env, answer(404, { message: "no" }))).toEqual({ error: "The recording could not be moved. Try again in a moment." });
   });
 
   it("lists coming-up calls soonest first and past calls newest first, with their report and bot", async () => {

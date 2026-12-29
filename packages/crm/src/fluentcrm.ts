@@ -46,12 +46,15 @@ function toContact(s: Subscriber): CrmContact {
 }
 
 export class FluentCrm implements Crm {
+  /** Names the site too: its ids are small numbers, which another site has as well. */
+  readonly name: string;
   private readonly baseUrl: string;
   private readonly authHeader: string;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: FluentCrmOptions) {
     this.baseUrl = options.url.replace(/\/$/, '');
+    this.name = `fluentcrm ${this.baseUrl}`;
     this.authHeader = `Basic ${Buffer.from(options.auth).toString('base64')}`;
     this.fetchImpl = options.fetch ?? fetch;
   }
@@ -132,9 +135,14 @@ export class FluentCrm implements Crm {
     await this.call('PUT', `/subscribers/${encodeURIComponent(contactId)}`, { custom_values: values });
   }
 
-  async addNote(contactId: string, note: CrmNote): Promise<void> {
-    await this.call('POST', `/subscribers/${encodeURIComponent(contactId)}/notes`, {
+  async addNote(contactId: string, note: CrmNote): Promise<string | null> {
+    const made = await this.call<{ note?: { id?: number | string } }>('POST', `/subscribers/${encodeURIComponent(contactId)}/notes`, {
       note: { title: note.title, description: note.html, type: note.kind },
     });
+    return made.note?.id ? String(made.note.id) : null;
+  }
+
+  async removeNote(contactId: string, noteId: string): Promise<void> {
+    await this.call('DELETE', `/subscribers/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`);
   }
 }

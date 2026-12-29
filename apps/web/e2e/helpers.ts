@@ -385,6 +385,35 @@ export async function seedCallsList(company: string) {
   }
 }
 
+/** `seedPastCall`'s call as recorded on its owner's computer. */
+export async function seedComputerRecording(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  const raw = createClient({ url: `file:${join(data, "control.db")}`, timeout: 5_000 });
+  try {
+    const org = (await control.listOrgs()).find((o) => o.name === company)!;
+    const owner = String((await raw.execute({ sql: "SELECT user_id FROM org_members WHERE org_id = ?", args: [org.id] })).rows[0]!.user_id);
+    const db = await control.openOrgDb(org.id);
+    await db.execute({ sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, status, created_at, started_at) SELECT 'rec1', id, ?, 'noted', starts_at, starts_at FROM bookings WHERE id = 'bk1'", args: [owner] });
+  } finally {
+    raw.close();
+    control.close();
+  }
+}
+
+/** What the server does when a recording moves: the notes go to the other call and are written again. */
+export async function stubMoveRecording(orgId: string, from: string, to: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb(orgId);
+    await db.execute({ sql: "UPDATE desktop_recordings SET booking_id = ? WHERE booking_id = ?", args: [to, from] });
+    await db.execute({ sql: "UPDATE call_notes SET booking_id = ?, status = 'writing', notes = NULL, review_status = NULL WHERE booking_id = ?", args: [to, from] });
+  } finally {
+    control.close();
+  }
+}
+
 /** `count` more upcoming calls, after `seedCallsList`'s, named Prospect 1, 2 and so on. */
 export async function seedManyCalls(company: string, count: number) {
   const data = process.env.PREPWON_E2E_DATA!;

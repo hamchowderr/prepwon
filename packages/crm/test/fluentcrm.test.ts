@@ -113,8 +113,16 @@ describe('FluentCRM adapter', () => {
 
   it('adds a note of the given kind', async () => {
     const { crm: c, calls } = crm({ 'POST /subscribers/42/notes': { note: { id: 3 } } });
-    await c.addNote('42', { title: 'Call recap', html: '<p>Next step: proposal</p>', kind: 'meeting' });
+    expect(await c.addNote('42', { title: 'Call recap', html: '<p>Next step: proposal</p>', kind: 'meeting' })).toBe('3');
     expect(calls[0]!.body).toEqual({ note: { title: 'Call recap', description: '<p>Next step: proposal</p>', type: 'meeting' } });
+  });
+
+  it('removes a note from its contact, and says so when it cannot', async () => {
+    const { crm: c, calls } = crm({ 'DELETE /subscribers/42/notes/3': { message: 'deleted' } });
+    await c.removeNote('42', '3');
+    expect(calls.map((x) => [x.method, x.path])).toEqual([['DELETE', '/subscribers/42/notes/3']]);
+    await expect(c.removeNote('42', '4')).rejects.toThrow('answered 404');
+    expect(c.name).toMatch(/^fluentcrm https:/);
   });
 
   it('reports a failed call by status only, without the response body', async () => {

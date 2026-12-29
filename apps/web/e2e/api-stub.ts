@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { stubAddBot, stubNameRecording, stubRecordBy, stubRemoveCalls } from "./helpers";
+import { stubAddBot, stubMoveRecording, stubNameRecording, stubRecordBy, stubRemoveCalls } from "./helpers";
 import {
   applyExtraction,
   type AuditEvidence,
@@ -620,6 +620,14 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (recordBy && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(...(await stubRecordBy(recordBy[1]!, recordBy[2]!, (JSON.parse(body) as { by: "bot" | "computer" | "none" }).by)));
+    }
+    const move = url.pathname.match(/^\/orgs\/([^/]+)\/bookings\/([^/]+)\/move-recording$/);
+    if (move && req.method === "POST") {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      const { to } = JSON.parse(body) as { to: string };
+      if (to === "cl1") return send(409, { error: "refused", message: "That call already has its own notes. Pick another call." });
+      await stubMoveRecording(move[1]!, move[2]!, to);
+      return send(200, { left: ["The old note about this call is still on Dana Ortiz in your CRM. Remove it there."] });
     }
     const recordings = url.pathname.match(/^\/orgs\/([^/]+)\/recordings(?:\/([^/]+)\/(name|check))?$/);
     if (recordings && req.method === "POST") {

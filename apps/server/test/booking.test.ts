@@ -113,6 +113,7 @@ async function setup(options: { research?: Research; recall?: RecallClient | nul
 function recordingCrm(fail = false) {
   const log: { op: string; args: unknown[] }[] = [];
   const crm: Crm = {
+    name: 'test',
     findContact: async () => null,
     ensureContact: async (...args) => {
       log.push({ op: 'ensureContact', args });
@@ -124,6 +125,10 @@ function recordingCrm(fail = false) {
     addNote: async (...args) => {
       if (fail) throw new Error('CRM down');
       log.push({ op: 'addNote', args });
+      return `note-${log.filter((l) => l.op === 'addNote').length}`;
+    },
+    removeNote: async (...args) => {
+      log.push({ op: 'removeNote', args });
     },
   };
   return { crm, log };
