@@ -380,7 +380,12 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await call.keyboard.press('Enter');
   await expect(live).toContainText('Gap Found · Conversion');
   await shot(call, 'call-gap');
-  await same((await page.getByTestId('ask-next').locator('p').first().textContent())!);
+  // Either one can hear of the last step first, so read both again until they agree.
+  await expect(async () => {
+    const [label, question] = await Promise.all([page.getByTestId('ask-next').locator('p').first().textContent(), page.getByTestId('ask-next').getByRole('heading').innerText()]);
+    await expect(live).toContainText(label!, { timeout: 500 });
+    await expect(live.locator('.ask blockquote').first()).toHaveText(question, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await button('Shrink').click();
   expect(await started()).toEqual(['m1 token-bk1']);
   await app.evaluate(() => {
