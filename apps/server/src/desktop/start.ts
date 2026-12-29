@@ -20,21 +20,23 @@ export type StartResult =
   /** `callId` opens the call's live view; `uploadToken` is all the app needs to record. */
   { ok: true; id: string; callId: string; uploadToken: string } | { ok: false; error: 'not_found' | 'over' | 'cap' | 'recall'; message?: string };
 
+/** The id a recording's live view and notes go by: its booking's call, so a second recording carries on where the first stopped. */
+export async function recordedCall(control: RecordingDeps['control'], orgId: string, { id, bookingId }: Pick<DesktopRecording, 'id' | 'bookingId'>, now: () => Date): Promise<string> {
+  if (!bookingId) return id;
+  const db = await control.openOrgDb(orgId);
+  await db.execute({
+    sql: `INSERT INTO calls (id, booking_id, status, note, created_at) VALUES (?, ?, 'no_bot', 'Recorded on a computer.', ?) ON CONFLICT (booking_id) DO NOTHING`,
+    args: [randomUUID(), bookingId, now().toISOString()],
+  });
+  return String((await db.execute({ sql: 'SELECT id FROM calls WHERE booking_id = ?', args: [bookingId] })).rows[0]!.id);
+}
+
 /** Lets a rep's app record a call. The Recall key stays here: the app gets a token for this one recording. */
 export function recordingStarter({ control, recall, publicUrl, usage, now = () => new Date() }: StartDeps) {
   const recordings = desktopRecordings({ control, now });
   const starting = new Map<string, Promise<StartResult>>();
 
-  /** The live view's id: the booking's call, so a second recording carries on where the first stopped. */
-  async function callOf(orgId: string, id: string, bookingId: string | null): Promise<string> {
-    if (!bookingId) return id;
-    const db = await control.openOrgDb(orgId);
-    await db.execute({
-      sql: `INSERT INTO calls (id, booking_id, status, note, created_at) VALUES (?, ?, 'no_bot', 'Recorded on a computer.', ?) ON CONFLICT (booking_id) DO NOTHING`,
-      args: [randomUUID(), bookingId, now().toISOString()],
-    });
-    return String((await db.execute({ sql: 'SELECT id FROM calls WHERE booking_id = ?', args: [bookingId] })).rows[0]!.id);
-  }
+  const callOf = (orgId: string, id: string, bookingId: string | null) => recordedCall(control, orgId, { id, bookingId }, now);
 
   async function again(orgId: string, r: DesktopRecording): Promise<StartResult> {
     if (r.status !== 'waiting') return { ok: false, error: 'over', message: 'This recording already started.' };

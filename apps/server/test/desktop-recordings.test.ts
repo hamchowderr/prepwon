@@ -30,7 +30,7 @@ describe('calls recorded on a computer', () => {
     expect(await recordings.ofBooking(org.id, 'b1')).toEqual([]);
     expect(await recordings.setBooking(org.id, id, 'b1')).toBe(true);
     expect(await recordings.ofBooking(org.id, 'b1')).toEqual([
-      { id, bookingId: 'b1', userId: 'rep', uploadId: null, status: 'waiting', startedAt: null, endedAt: null, minutes: null },
+      { id, bookingId: 'b1', userId: 'rep', uploadId: null, status: 'waiting', startedAt: null, endedAt: null, minutes: null, recordingId: null },
     ]);
   });
 

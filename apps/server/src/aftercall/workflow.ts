@@ -4,9 +4,10 @@ import { createStep, createWorkflow } from '@mastra/core/workflows';
 import type { Crm } from '@prepwon/crm';
 import { type ControlDb, endedOpen } from '@prepwon/db';
 import { type Line, markSides, numberQuestions, type Report, reportQuestions } from '@prepwon/domain';
-import { readableTranscript, type RecallClient, spokenLines } from '@prepwon/meetings';
+import { type RecallClient, spokenLines } from '@prepwon/meetings';
 import { z } from 'zod';
 
+import { callParts } from '../desktop/parts.ts';
 import { draftFollowUp } from '../followup/draft.ts';
 import { followUpStore, type PageFiles } from '../followup/store.ts';
 import { type EmailWriterDeps, writeFollowUpEmail } from '../followup/write-email.ts';
@@ -47,6 +48,8 @@ const Done = AfterCallInput.extend({
   crm: z.enum(['written', 'skipped', 'failed']),
 });
 
+type Spoken = ReturnType<typeof spokenLines>[number];
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const parse = <T>(v: unknown): T | null => {
   if (typeof v !== 'string') return null;
@@ -64,7 +67,7 @@ export const NO_NEXT_STEP = ' No next step was agreed. A short email proposing t
 export const notesLink = (bookingId: string | null) => (bookingId ? `/app/report/${bookingId}` : '/app/calls');
 
 /**
- * After the call: read the transcript Recall made from the recording, or what
+ * After the call: read the transcripts Recall made from the call's recordings, or what
  * the rep typed or pasted when there is none, write the rep's notes, draft the follow-up
  * page from them, add the notes to the connected CRM, check a recorded call the
  * way practice is checked and tell the rep. Each step retries alone; a
@@ -82,9 +85,9 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
   };
 
   /** The call's lines, with the company's own people marked as the rep. */
-  const sides = async (orgId: string, bookingId: unknown, parts: Parameters<typeof spokenLines>[0]) => {
+  const sides = async (orgId: string, bookingId: unknown, spoken: Spoken[]) => {
     const { team, prospect } = await callPeople(deps.control, orgId, typeof bookingId === 'string' ? bookingId : null);
-    return markSides(spokenLines(parts), team, prospect);
+    return markSides(spoken, team, prospect);
   };
 
   const load = createStep({
@@ -100,14 +103,17 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
       if (typeof row?.typed === 'string') return { ...who, transcript: row.typed, typed: true };
       let transcript = typeof row?.transcript === 'string' ? row.transcript : '';
       if (!transcript) {
-        if (!row?.transcript_id || !deps.recall) throw new Error(`No transcript for call ${callId}`);
-        const t = await deps.recall.getTranscript(String(row.transcript_id));
-        const url = t.data?.download_url;
-        if (!url) throw new Error('The transcript has no download link yet');
-        const parts = await deps.recall.downloadTranscript(url);
-        transcript = readableTranscript(parts);
-        if (!transcript) throw new Error('The transcript is empty: nobody spoke while the bot recorded.');
-        await set(orgId, callId, { transcript, lines: JSON.stringify(await sides(orgId, row.booking_id, parts)) });
+        const recorded = (await callParts(db, callId)).filter((p) => p.transcriptId);
+        if (!recorded.length || !deps.recall) throw new Error(`No transcript for call ${callId}`);
+        const spoken: Spoken[] = [];
+        for (const { transcriptId, from } of recorded) {
+          const url = (await deps.recall.getTranscript(transcriptId!)).data?.download_url;
+          if (!url) throw new Error('The transcript has no download link yet');
+          spoken.push(...spokenLines(await deps.recall.downloadTranscript(url)).map((l) => ({ ...l, at: l.at + from })));
+        }
+        transcript = spoken.map((l) => `${l.speaker}: ${l.text}`).join('\n');
+        if (!transcript) throw new Error('The transcript is empty: nobody spoke while the call was recorded.');
+        await set(orgId, callId, { transcript, lines: JSON.stringify(await sides(orgId, row?.booking_id, spoken)) });
       }
       return { ...who, transcript, typed: false };
     },
