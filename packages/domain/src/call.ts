@@ -10,6 +10,7 @@ import { closeOfAll, FUNNEL_KEYS, funnelGap, type FunnelKey, funnelToAsk, restat
 import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
+import type { ConfirmedLine } from './confirm-call.ts'
 import { payoff } from './payoff.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
@@ -42,6 +43,8 @@ export type CallState = PriceCheck & {
   transcript: Line[]
   /** What the rep says first, as it stood when the call began. Calls saved before these were kept have none. */
   opening?: OpeningLine[]
+  /** What the rep confirmed by phone before the call, in the rep's words. Calls saved before these were kept have none. */
+  confirmed?: ConfirmedLine[]
   said: Partial<Record<NumberKey, Said>>
   /** Their room for more work, in `unit`. Calls saved before it was heard have neither. */
   capacity?: Partial<Record<CapacityKey, Said>>
@@ -113,12 +116,13 @@ export type Extraction = HeardPriceCheck & {
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null; opening?: OpeningLine[] } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null; opening?: OpeningLine[]; confirmed?: ConfirmedLine[] } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
     transcript: [],
     opening: input.opening ?? [],
+    confirmed: input.confirmed ?? [],
     said: {},
     capacity: {},
     unit: input.unit ?? null,
@@ -318,7 +322,7 @@ export function askNow(s: CallState, left: number | null = null, booked: number 
   if (s.step < CALL_STEPS.indexOf('Pick The Fix') && s.problem && !s.example) return REAL_EXAMPLE
   const check = priceCheck(s)
   if (check) return check
-  const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider')
+  const known = s.decider || s.pushbacks?.some((p) => p.kind === 'decider') || s.confirmed?.some((c) => c.key === 'decider')
   if (s.step >= CALL_STEPS.indexOf('Pick The Fix') && !known) return WHO_ELSE
   // A likely pushback is settled between finding the gap and naming a price: after that, it is answered when it comes.
   return s.gap && !s.moneyQuestion && s.step < CALL_STEPS.indexOf('Next Step') ? settleEarly(s) : null

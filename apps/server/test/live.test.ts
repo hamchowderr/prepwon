@@ -1,7 +1,7 @@
 /** Live calls: a recorded call replayed through the bot's webhook, the rep's view and the prospect's screen. */
 import { createHash } from 'node:crypto';
 
-import type { ControlDb } from '@prepwon/db';
+import { confirmStore, type ControlDb } from '@prepwon/db';
 import { funnel, HALF_TIME, OPENING, PLAN_MISSING, PLAN_SCORE, PUSHBACKS, REAL_EXAMPLE, SET_A_DAY, WHO_ELSE } from '@prepwon/domain';
 import { describe, expect, it } from 'vitest';
 
@@ -230,6 +230,28 @@ describe('live call replay', () => {
     expect(await lines('call1')).toBeNull();
     await t.math(t.rep, true);
     expect(JSON.stringify((await t.screen()).body)).not.toMatch(/pen and paper|opening/);
+  });
+
+  it('starts with what the rep confirmed by phone, asks none of it again, and shows the prospect no note', async () => {
+    const t = await setup();
+    const db = await t.server.control.openOrgDb(t.org.id);
+    await confirmStore(db).save('bk1', { ticked: ['booked', 'enquiries', 'decider'], notes: { booked: 'Two missed leaks', decider: 'Only him' }, enquiries: { count: 40, per: 'week' } }, 'u1');
+    const first = (await t.view(t.rep)).body;
+    expect(first.confirmed.map((c: { answer: string }) => c.answer)).toEqual(['Two missed leaks', 'About 40 a week', 'Only him']);
+    expect(first.opening.map((l: { key: string }) => l.key)).toEqual(['purpose', 'pen']);
+    expect(first.said.leads.value).toBe(2080);
+    // The fix is being picked, and who decides is not asked.
+    await t.post('call1', REP('So fixing the missed calls comes first?', 1));
+    await t.post('call1', PROSPECT('Yes, that one.', 5));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect((await t.view(t.rep)).body).toMatchObject({ askNow: null, decider: null });
+    const prompt = promptFor(await t.live().state(t.org.id, 'call1', await t.ref()), 2);
+    expect(prompt).toContain('"Why They Booked":"Two missed leaks"');
+    expect(prompt).not.toMatch(/Still to ask, in order: enquiries/);
+    await t.math(t.rep, true);
+    const { body } = await t.screen();
+    expect(body.funnel).toEqual([{ key: 'enquiries', value: 40, per: 'week', quote: '' }]);
+    expect(JSON.stringify(body)).not.toMatch(/leaks|Only him|confirmed/);
   });
 
   it.each([

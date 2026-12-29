@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { answerStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, type Offer, openingLines, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE } from '@prepwon/domain';
+import { answerStore, confirmStore, type ControlDb, lastCallFor } from '@prepwon/db';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, confirmedLines, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, NOTHING_CONFIRMED, type Offer, openingLines, type SaidFunnel, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE, yearly } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
 import { openingStore } from '../company/opening.ts';
@@ -119,11 +119,19 @@ export function liveCalls(deps: LiveDeps) {
     }
     // What they said on an earlier call still counts, so the coach does not ask for it again.
     const last = bookingId ? await lastCallFor(await deps.control.openOrgDb(orgId), bookingId) : null;
-    const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
+    const said: CallState['said'] = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
     const told = last?.answered.find((a) => a.question === WHO_ELSE.ask)?.answer;
-    const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
-    const opening = openingLines(await openingStore(await deps.control.openOrgDb(orgId)).get());
-    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
+    const funnel: SaidFunnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
+    const orgDb = await deps.control.openOrgDb(orgId);
+    const before = bookingId ? await confirmStore(orgDb).read(bookingId) : NOTHING_CONFIRMED;
+    // The newest count they gave. It has no quote, because the rep noted it and nothing recorded the words.
+    if (before.enquiries) {
+      const { count, per } = before.enquiries;
+      funnel.enquiries = { value: count, per, quote: '', at: 0 };
+      said.leads = { value: yearly(count, per, funnel), quote: '', at: 0 };
+    }
+    const opening = openingLines(await openingStore(orgDb).get()).filter((l) => l.key !== 'booked' || !before.ticked.includes('booked'));
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening, confirmed: confirmedLines(before) }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {

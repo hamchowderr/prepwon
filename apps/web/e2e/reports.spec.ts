@@ -474,3 +474,44 @@ test("a guest with a personal email gets a report once the rep adds their websit
   await expect(page.getByRole("link", { name: "ridgeroofing.example" }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("the rep notes a confirmation call on the report, and its questions leave the page", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
+  const company = `Confirm Agency ${Date.now()}`;
+  await signUp(page, `confirm-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  const tile = page.getByRole("button", { name: /^Confirmation Call/ });
+  await expect(tile).toContainText("Ten minutes by phone before the meeting");
+  await tile.click();
+  const plan = page.getByRole("dialog", { name: "Confirmation Call" });
+  await expect(plan.getByRole("list", { name: "Confirmation Call" }).getByRole("listitem")).toHaveCount(4);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-plan-1440.png` });
+
+  const count = plan.getByLabel("How Many Enquiries They Get: Count");
+  await count.fill("lots");
+  await plan.getByRole("button", { name: "Save The Answers" }).click();
+  await expect(plan.getByRole("alert")).toHaveText("Give the enquiries as a whole number, like 40.");
+  await count.fill("40");
+  // An answer ticks its own box.
+  await expect(plan.getByRole("checkbox", { name: "How Many Enquiries They Get" })).toBeChecked();
+  await plan.getByLabel("Why They Booked: Answer").fill("Two leaks went unanswered last week");
+  await plan.getByRole("checkbox", { name: "The Invite Arrived" }).check();
+  await plan.getByRole("button", { name: "Save The Answers" }).click();
+  await expect(plan.getByRole("status")).toHaveText("Saved. These show on the live call.");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-saved-1440.png` });
+
+  await page.reload();
+  await expect(tile).toContainText("3 of 4 confirmed");
+  await expect(page.getByRole("list", { name: "Numbers To Confirm" }).getByRole("button", { name: /^(Leads|Enquiries)/ })).toHaveCount(0);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-report-1440.png` });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await tile.click();
+  await expect(plan.getByLabel("Why They Booked: Answer")).toHaveValue("Two leaks went unanswered last week");
+  await expect(plan.getByRole("checkbox", { name: "Who Decides" })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-plan-360.png` });
+  expect(errors).toEqual([]);
+});

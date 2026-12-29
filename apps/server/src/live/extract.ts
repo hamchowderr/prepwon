@@ -128,6 +128,7 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
 - problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
   The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
+- confirmedBefore is what the rep already settled with the prospect by phone before this call. askNext never asks any of it again.
 - fix is the prospect saying yes to a fix or picking one, not the rep offering it. A problem they describe is not a fix.
 - price is the rep naming what the fix costs, once or each month. What a sale is worth or what the problem costs them is not the price.
 - rating is how the plan sounds to them out of 10; how urgent fixing it is, out of 10, stays urgency. missing is their answer to what would make it a 10.
@@ -165,6 +166,7 @@ export function promptFor(s: CallState, to: number): string {
     problem: s.problem?.quote ?? null,
     example: s.example?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
+    confirmedBefore: s.confirmed?.length ? Object.fromEntries(s.confirmed.map((c) => [c.name, c.answer ?? true])) : undefined,
     fix: s.fix?.quote ?? null,
     price: s.price?.quote ?? null,
     rating: s.rating?.score ?? null,

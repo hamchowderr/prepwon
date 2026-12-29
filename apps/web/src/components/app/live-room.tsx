@@ -230,6 +230,20 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </section>
           )}
 
+          {!!v.confirmed?.length && (
+            <section className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="confirmed">
+              <p className={cn(label, "whitespace-normal text-pw-ink2")}>Confirmed Before The Call · Your Notes</p>
+              <dl className="m-0 mt-2 grid gap-x-6 gap-y-2 text-[0.9375rem] sm:grid-cols-2">
+                {v.confirmed.map((c) => (
+                  <div key={c.key} className="min-w-0">
+                    <dt className="text-sm font-bold text-pw-ink">{c.name}</dt>
+                    <dd className="m-0 break-words text-pw-ink2">{c.answer ?? "Confirmed"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
           {toHear.length > 0 && (
             <section>
               <p className={cn(label, "mb-2 text-pw-ink2")}>Still To Hear · {toHear.length} Left</p>

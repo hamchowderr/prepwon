@@ -68,7 +68,7 @@ export function ProspectScreen({ stream, initial }: { stream: string; initial: P
                     <li key={n.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-pw-line px-5 py-3 first:border-t-0">
                       <span className="font-bold text-pw-ink">{n.name}</span>
                       <span className="font-serif text-xl text-pw-ink tabular-nums">{n.value}</span>
-                      <span className="w-full text-sm break-words text-pw-ink2">“{n.quote}”</span>
+                      {n.quote && <span className="w-full text-sm break-words text-pw-ink2">“{n.quote}”</span>}
                     </li>
                   ))}
                 </ul>

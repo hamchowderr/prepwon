@@ -600,4 +600,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
     lines TEXT NOT NULL CHECK (json_valid(lines)),
     updated_at TEXT NOT NULL
   )`,
+  // What a rep confirmed by phone before a booked call, as JSON (Confirmed).
+  `CREATE TABLE confirm_calls (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    confirmed TEXT NOT NULL CHECK (json_valid(confirmed)),
+    saved_by TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
