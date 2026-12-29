@@ -1,4 +1,5 @@
 import type { CallNotes } from "@/lib/server/call-notes";
+import { PlanWords } from "./plan-words";
 import { Chip, Panel, PanelHead, secondaryAction } from "./parts";
 import { ProposeTimes } from "./propose-times";
 import { RealCallPlayer } from "./real-call-sound";
@@ -30,7 +31,7 @@ function List({ title, items }: { title: string; items: string[] }) {
 export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to write to when the call ended with no next step. */ open: { name: string; email: string | null } | null }) {
   const s = STATUS[notes.status];
   const n = notes.notes;
-  const more = !!n && !!(n.goal || n.problems.length || n.example || n.tried || n.agreed.length || n.openQuestions.length);
+  const more = !!n && !!(notes.plan || n.goal || n.problems.length || n.example || n.tried || n.agreed.length || n.openQuestions.length);
   return (
     <Panel aria-labelledby="call-notes-title" className="flex min-w-0 flex-col">
       <PanelHead id="call-notes-title" title="Call Notes" aside={<Chip tone={s.tone}>{s.label}</Chip>} />
@@ -85,6 +86,12 @@ export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to w
                   <div>
                     <h3 className="m-0 mb-1 text-sm font-bold text-pw-ink">What They Tried Before</h3>
                     <p className="m-0 text-sm break-words text-pw-ink2">“{n.tried}”</p>
+                  </div>
+                )}
+                {notes.plan && (
+                  <div>
+                    <h3 className="m-0 mb-1 text-sm font-bold text-pw-ink">How The Plan Sounded</h3>
+                    <PlanWords plan={notes.plan} className="text-sm text-pw-ink2" />
                   </div>
                 )}
                 <List title="Agreed" items={n.agreed} />

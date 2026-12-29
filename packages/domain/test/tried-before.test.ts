@@ -35,9 +35,11 @@ describe('what they tried before', () => {
     }
   })
 
-  it('gives way once it was asked, or the fix is being picked', () => {
+  it('gives way once it was asked, or a fix is picked', () => {
     expect(ask(call({ step: 2, gap, transcript: [...lines, line(true, TRIED_BEFORE.ask, 30)] }))).toBeNull()
     expect(ask(call({ step: 3, gap }))).toEqual(WHO_ELSE)
+    // With a fix picked, how the plan sounds is what is left to ask.
+    expect(ask(call({ step: 2, gap, fix: { quote: 'Start with the calls', at: 40 } }))).not.toEqual(TRIED_BEFORE)
   })
 
   it('opens a call saved before it was heard, and never reaches the prospect', () => {
