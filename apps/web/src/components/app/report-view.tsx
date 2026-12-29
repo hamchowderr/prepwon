@@ -719,7 +719,39 @@ function startReason({ focus, problems }: Report): string {
   return "Usually the weakest part, on published numbers. Ask about theirs first.";
 }
 
-/** The part of the business to look at first, what an enquiry and a customer are usually worth, and the org's services that work on it. */
+/** Columns that keep each number of services in full rows. Four or five stand in one row, so their price goes under the name. */
+const SERVICE_COLUMNS: Record<number, string> = {
+  2: "@lg:grid-cols-2",
+  3: "@lg:grid-cols-2 @3xl:grid-cols-3",
+  4: "@lg:grid-cols-2 @4xl:grid-cols-4",
+  5: "@lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-5",
+  6: "@lg:grid-cols-2 @3xl:grid-cols-3",
+};
+/** The first row: where to look, then what stands beside it. */
+const BAND_COLUMNS = ["", "@2xl:grid-cols-2", "@2xl:grid-cols-[1.3fr_1fr_1fr]", "@2xl:grid-cols-2 @5xl:grid-cols-[1.1fr_1fr_1fr_1fr] @2xl:@max-5xl:*:nth-3:border-l-0 @2xl:@max-5xl:*:nth-3:pl-0"];
+const serviceTile = "flex min-w-0 rounded-pw-10 bg-white/10 px-3.5 py-2 text-left text-sm";
+const bandLabel = "m-0 text-sm font-bold text-[#f2b89a]";
+const bandStat = "min-w-0 @max-2xl:border-t @max-2xl:border-white/20 @max-2xl:pt-3 @2xl:border-l @2xl:border-white/20 @2xl:pl-6";
+const bandValue = "m-0 font-serif text-[1.375rem] leading-tight font-medium break-words tabular-nums";
+
+/** Narrow, a stat is a row with its name on one side and how much on the other. Wide, it is a column. */
+const statRow = "m-0 flex flex-wrap items-baseline justify-between gap-x-4 @2xl:block";
+
+/** One number or service of the band: what it is, how much, and what that rests on. */
+function BandStat({ name, value, note, wide = true }: { name: string; value: string; note?: string; /** The note has a line of its own. */ wide?: boolean }) {
+  return (
+    <>
+      <dt className={bandLabel}>{name}</dt>
+      <dd className={bandValue}>{value}</dd>
+      {note && <dd className={cn("m-0 mt-1 line-clamp-2 text-sm text-[#e9e2f2]", wide && "w-full")}>{note}</dd>}
+    </>
+  );
+}
+
+/**
+ * The part of the business to look at first, what an enquiry and a customer are usually worth, and the org's services that work on it.
+ * One service stands beside the numbers. More go in full rows under them, six at most, with the rest a press away, so no part is taller than the one next to it.
+ */
 function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Report["focus"]> }) {
   const sheet = report.worksheet;
   const worth = sheet
@@ -728,72 +760,107 @@ function WhereToStart({ report, focus }: { report: Report; focus: NonNullable<Re
         { name: sheet.customerValue?.firstYear ? "One Customer, First Year" : "One Customer", of: sheet.customerValue },
       ]
     : [];
+  const { fixes, better } = report;
+  const few = fixes.length < 2;
+  const shown = fixes.length > 6 ? fixes.slice(0, 5) : fixes;
+  const stacked = fixes.length === 4 || fixes.length === 5;
+  const example = better && (
+    <SidePanel
+      title={
+        <IconTitle icon={Sparkles} badge="bg-rose-500/15 text-rose-800 dark:text-rose-300">
+          Example To Show
+        </IconTitle>
+      }
+      trigger={
+        <button type="button" className="inline-flex cursor-pointer items-center gap-1 text-sm font-bold underline underline-offset-4">
+          See The Example To Show
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </button>
+      }
+    >
+      <ExampleToShow better={better} />
+    </SidePanel>
+  );
   return (
-    <section aria-labelledby="focus-title" className={cn("grid grid-cols-1 gap-x-8 gap-y-4 rounded-pw-14 bg-[#3b426d] px-5 py-4 text-[#fbf6ee] md:grid-cols-2", worth.length > 0 && "lg:grid-cols-3")}>
-      <div>
-        <h2 id="focus-title" className="m-0 text-sm font-bold text-[#f2b89a]">
-          Where To Look First
-        </h2>
-        <p className="m-0 flex items-center gap-2 font-serif text-2xl leading-tight font-medium">
-          <span className={cn("size-3 flex-none rounded-full ring-2 ring-white/70", CATEGORY_COLORS[focus.lever].fill)} aria-hidden="true" />
-          {focus.name}
-        </p>
-        <p className="m-0 mt-1 text-sm text-[#e9e2f2]">{startReason(report)}</p>
-      </div>
-      {worth.length > 0 && (
-        <div>
-          <h3 className="m-0 text-sm font-bold text-[#f2b89a]">Usually Worth, To Confirm</h3>
-          <dl className="m-0 mt-1 flex flex-col gap-1">
-            {worth.map((w) => (
-              <div key={w.name}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                  <dt className="font-semibold">{w.name}</dt>
-                  <dd className="m-0 font-bold tabular-nums">{w.of ? worthText(w.of) : "Ask On The Call"}</dd>
-                </div>
-                {w.of && <p className="m-0 text-xs text-[#e9e2f2]">{basisText(w.of)}</p>}
-              </div>
-            ))}
-          </dl>
+    <section aria-labelledby="focus-title" className="@container rounded-pw-14 bg-[#3b426d] px-5 py-4 text-[#fbf6ee]">
+      <div className={cn("grid grid-cols-1 gap-x-6 gap-y-3", BAND_COLUMNS[worth.length + (few ? 1 : 0)])}>
+        <div className={cn("min-w-0", !worth.length && !few && "flex flex-wrap items-end justify-between gap-x-6")}>
+          <div>
+            <h2 id="focus-title" className={bandLabel}>
+              Where To Look First
+            </h2>
+            <p className={cn(bandValue, "flex items-center gap-2")}>
+              <span className={cn("size-3 flex-none rounded-full ring-2 ring-white/70", CATEGORY_COLORS[focus.lever].fill)} aria-hidden="true" />
+              {focus.name}
+            </p>
+          </div>
+          <p className="m-0 mt-1 text-sm text-[#e9e2f2]">{startReason(report)}</p>
         </div>
-      )}
-      <div>
-        <h3 className="m-0 text-sm font-bold text-[#f2b89a]">Your Services That Work On It</h3>
-        {report.fixes.length === 0 ? (
-          <p className="m-0 mt-1 text-sm text-[#e9e2f2]">
-            None yet. Add one in{" "}
-            <Link href="/app/playbooks" className="font-bold underline">
-              Playbooks
-            </Link>
-            .
-          </p>
-        ) : (
-          <ul className="m-0 mt-1 list-none p-0">
-            {report.fixes.map((f) => (
-              <li key={f.id} className="flex items-baseline justify-between gap-3 py-0.5 text-sm">
-                <span className="font-semibold">{f.name}</span>
-                <span className="text-[#e9e2f2] tabular-nums">{amountsText(f, "No Price Set")}</span>
+        {worth.map((w) => (
+          <dl key={w.name} className={cn(statRow, bandStat)}>
+            <BandStat name={w.name} value={w.of ? worthText(w.of) : "Ask On The Call"} note={w.of ? `Usual, to confirm. ${basisText(w.of)}` : "No usual number to go by."} />
+          </dl>
+        ))}
+        {few && (
+          <div className={bandStat}>
+            {fixes[0] ? (
+              <dl className={statRow}>
+                <BandStat name="Your Service For It" value={fixes[0].name} note={amountsText(fixes[0], "No Price Set")} wide={false} />
+              </dl>
+            ) : (
+              <>
+                <h3 className={bandLabel}>Your Service For It</h3>
+                <p className="m-0 mt-1 text-sm text-[#e9e2f2]">
+                  None yet. Add one in{" "}
+                  <Link href="/app/playbooks" className="font-bold underline">
+                    Playbooks
+                  </Link>
+                  .
+                </p>
+              </>
+            )}
+            {example}
+          </div>
+        )}
+      </div>
+      {!few && (
+        <div className="mt-4 border-t border-white/20 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+            <h3 className={bandLabel}>Your Services That Work On It</h3>
+            {example}
+          </div>
+          <ul aria-label="Your Services That Work On It" className={cn("m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0", SERVICE_COLUMNS[Math.min(fixes.length, 6)])}>
+            {shown.map((f) => (
+              <li key={f.id} className={cn(serviceTile, "items-baseline justify-between gap-x-3", stacked && "@3xl:flex-col")}>
+                <span className="min-w-0 font-semibold break-words">{f.name}</span>
+                <span className="flex-none text-[#e9e2f2] tabular-nums">{amountsText(f, "No Price Set")}</span>
               </li>
             ))}
+            {shown.length < fixes.length && (
+              <li className="flex">
+                <SidePanel
+                  title="Your Services That Work On It"
+                  trigger={
+                    <button type="button" className={cn(serviceTile, "grow cursor-pointer items-center justify-between font-bold hover:bg-white/20")}>
+                      All {fixes.length} Services
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </button>
+                  }
+                >
+                  <ul className="m-0 flex list-none flex-col p-0">
+                    {fixes.map((f) => (
+                      <li key={f.id} className="flex items-baseline justify-between gap-3 border-t border-pw-line py-2.5 text-[0.9375rem] first:border-t-0">
+                        <span className="font-semibold text-pw-ink">{f.name}</span>
+                        <span className="flex-none text-pw-ink2 tabular-nums">{amountsText(f, "No Price Set")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </SidePanel>
+              </li>
+            )}
           </ul>
-        )}
-        {report.better && (
-          <SidePanel
-            title={
-              <IconTitle icon={Sparkles} badge="bg-rose-500/15 text-rose-800 dark:text-rose-300">
-                Example To Show
-              </IconTitle>
-            }
-            trigger={
-              <button type="button" className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-sm font-bold underline">
-                See The Example To Show
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </button>
-            }
-          >
-            <ExampleToShow better={report.better} />
-          </SidePanel>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }
