@@ -25,6 +25,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run dist -w @prepwon/desktop -- "-c.extraMetadata.version=$env:VERSION"
+        env:
+          PREPWON_SIGN: 1
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      - name: The installer and every program in it are signed
+        run: |
+          $files = @(Get-Item apps/desktop/dist/Prepwon-Setup.exe) + @(Get-ChildItem apps/desktop/dist/win-unpacked -Recurse -Filter *.exe)
+          $signatures = $files | Get-AuthenticodeSignature
+          $signatures | ForEach-Object { "$($_.Status) $($_.SignerCertificate.Subject) $($_.Path)" }
+          if ($signatures | Where-Object Status -ne 'Valid') { throw "Not everything is signed" }
       - run: gh release create "desktop-v$env:VERSION" apps/desktop/dist/Prepwon-Setup.exe apps/desktop/dist/latest.yml --draft --target $env:GITHUB_SHA --title "Prepwon for Windows $env:VERSION" --notes "Prepwon for Windows."
         env:
           GH_TOKEN: ${{ github.token }}

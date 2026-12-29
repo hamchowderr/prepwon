@@ -3,6 +3,16 @@ import { join } from 'node:path';
 
 const RECALL = 'node_modules/@recallai/desktop-sdk';
 
+/** Only the release is signed. Microsoft's service does it, signed in through the AZURE_ variables. */
+const signed = process.env.PREPWON_SIGN === '1';
+const azureSignOptions = {
+  // The name on the certificate, which Windows shows. Installed apps refuse an update signed by anyone else.
+  publisherName: 'Otaku Financial Management LLC',
+  endpoint: 'https://eus.codesigning.azure.net',
+  codeSigningAccountName: 'otakusigning',
+  certificateProfileName: 'otaku-public-trust',
+};
+
 /** The Windows installer. `npm run dist` makes it; the version comes with the release. */
 export default {
   appId: 'com.prepwon.desktop',
@@ -15,7 +25,8 @@ export default {
   // Windows can't run a program from inside the archive.
   asarUnpack: [`${RECALL}/**`],
   npmRebuild: false,
-  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'assets/icon.png' },
+  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'assets/icon.png', ...(signed && { azureSignOptions }) },
+  forceCodeSigning: signed,
   nsis: { artifactName: 'Prepwon-Setup.${ext}', include: 'build/installer.nsh', deleteAppDataOnUninstall: true, differentialPackage: false },
   // Our own address, so where the files are kept can change without stranding the apps already installed.
   publish: { provider: 'generic', url: 'https://app.prepwon.com/desktop' },
