@@ -1,0 +1,93 @@
+import { randomUUID } from 'node:crypto';
+
+import type { ControlDb } from '@prepwon/db';
+
+import type { UsageMeter } from '../usage/caps.ts';
+
+/** waiting: made, nothing heard yet. saving: ended, still going up to Recall. */
+type RecordingStatus = 'waiting' | 'recording' | 'saving';
+
+export interface DesktopRecording {
+  id: string;
+  /** Null until the rep says which call it is. */
+  bookingId: string | null;
+  userId: string;
+  /** Recall's id for the upload; null until Recall gives one. */
+  uploadId: string | null;
+  status: RecordingStatus;
+  startedAt: string | null;
+  endedAt: string | null;
+  minutes: number | null;
+}
+
+export interface RecordingDeps {
+  control: ControlDb;
+  /** Computer recordings count toward the same monthly minutes as the meeting bot. */
+  usage?: Pick<UsageMeter, 'add'>;
+  now?: () => Date;
+}
+
+const COLUMNS = 'id, booking_id, user_id, upload_id, status, started_at, ended_at, minutes';
+
+/** Calls recorded on reps' own computers, in each company's own database. */
+export function desktopRecordings({ control, usage, now = () => new Date() }: RecordingDeps) {
+  return {
+    async add(orgId: string, by: { userId: string; bookingId?: string }): Promise<string> {
+      const db = await control.openOrgDb(orgId);
+      const id = randomUUID();
+      await db.execute({
+        sql: "INSERT INTO desktop_recordings (id, booking_id, user_id, status, created_at) VALUES (?, ?, ?, 'waiting', ?)",
+        args: [id, by.bookingId ?? null, by.userId, now().toISOString()],
+      });
+      return id;
+    },
+
+    /** Names the call a recording is of. False when it is not this company's recording. */
+    async setBooking(orgId: string, id: string, bookingId: string): Promise<boolean> {
+      const db = await control.openOrgDb(orgId);
+      return (await db.execute({ sql: 'UPDATE desktop_recordings SET booking_id = ? WHERE id = ?', args: [bookingId, id] })).rowsAffected > 0;
+    },
+
+    async setUpload(orgId: string, id: string, uploadId: string): Promise<boolean> {
+      const db = await control.openOrgDb(orgId);
+      return (await db.execute({ sql: 'UPDATE desktop_recordings SET upload_id = ? WHERE id = ? AND upload_id IS NULL', args: [uploadId, id] })).rowsAffected > 0;
+    },
+
+    /**
+     * Recording began or ended at `at`. Recall repeats events and can send them out of
+     * order: the first time of each kind stays, and the minutes count once, when both are known.
+     */
+    async mark(orgId: string, uploadId: string, what: 'started' | 'ended', at: string): Promise<void> {
+      const db = await control.openOrgDb(orgId);
+      await db.execute({
+        sql:
+          what === 'started'
+            ? "UPDATE desktop_recordings SET started_at = ?, status = CASE status WHEN 'waiting' THEN 'recording' ELSE status END WHERE upload_id = ? AND started_at IS NULL"
+            : "UPDATE desktop_recordings SET ended_at = ?, status = 'saving' WHERE upload_id = ? AND ended_at IS NULL",
+        args: [at, uploadId],
+      });
+      const { rows } = await db.execute({
+        sql: `UPDATE desktop_recordings SET minutes = max(0, (julianday(ended_at) - julianday(started_at)) * 1440)
+              WHERE upload_id = ? AND minutes IS NULL AND started_at IS NOT NULL AND ended_at IS NOT NULL RETURNING minutes`,
+        args: [uploadId],
+      });
+      if (rows[0]) await usage?.add(orgId, 'bot_minutes', Number(rows[0].minutes));
+    },
+
+    /** A call's recordings, oldest first. */
+    async ofBooking(orgId: string, bookingId: string): Promise<DesktopRecording[]> {
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({ sql: `SELECT ${COLUMNS} FROM desktop_recordings WHERE booking_id = ? ORDER BY created_at, rowid`, args: [bookingId] });
+      return rows.map((r) => ({
+        id: String(r.id),
+        bookingId: r.booking_id as string | null,
+        userId: String(r.user_id),
+        uploadId: r.upload_id as string | null,
+        status: r.status as RecordingStatus,
+        startedAt: r.started_at as string | null,
+        endedAt: r.ended_at as string | null,
+        minutes: r.minutes === null ? null : Number(r.minutes),
+      }));
+    },
+  };
+}

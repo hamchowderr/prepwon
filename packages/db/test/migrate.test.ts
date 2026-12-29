@@ -201,6 +201,20 @@ describe('migrate', () => {
     for (const id of nulled) expect(ORG_MIGRATIONS.find((m) => m.startsWith('UPDATE playbooks')), id).toContain(`'${id}'`);
   });
 
+  it('leaves bot calls, notes and minutes as they were when computer recordings arrive', async () => {
+    const client = open(tempDir());
+    await migrate(client, ORG_MIGRATIONS.slice(0, ORG_MIGRATIONS.findIndex((m) => m.startsWith('CREATE TABLE desktop_recordings'))));
+    await client.execute("INSERT INTO bookings (id, created_at, payload) VALUES ('b', 'then', '{}')");
+    await client.execute("INSERT INTO calls (id, booking_id, status, bot_id, created_at) VALUES ('c', 'b', 'scheduled', 'bot', 'then')");
+    await client.execute("INSERT INTO call_notes (id, source, booking_id, bot_id, status, created_at, updated_at) VALUES ('c', 'booking', 'b', 'bot', 'ready', 'then', 'then')");
+    await client.execute("INSERT INTO bot_sessions (bot_id, started_at, minutes) VALUES ('bot', 'then', 12.5)");
+    const read = async () => Promise.all(['calls', 'call_notes', 'bot_sessions'].map(async (t) => (await client.execute(`SELECT * FROM ${t}`)).rows.map((r) => ({ ...r }))));
+    const before = await read();
+    await migrate(client, ORG_MIGRATIONS);
+    expect(await read()).toEqual(before);
+    expect((await client.execute('SELECT * FROM desktop_recordings')).rows).toEqual([]);
+  });
+
   it('adds booking_key to an org database that already has bookings, and keeps keys unique', async () => {
     const client = open(tempDir());
     const before = ORG_MIGRATIONS.indexOf('ALTER TABLE bookings ADD COLUMN booking_key TEXT');
