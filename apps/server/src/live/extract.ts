@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { AFTER_YES, CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
+import { AFTER_YES, CALL_STEPS, type CallState, DEFAULT_UNIT, type Extraction, HEARD_KEYS, LEVERS, PLAN_MISSING, PLAN_SCORE, PUSHBACK_KINDS, PUSHBACKS, REAL_EXAMPLE, settledPushbacks, WHO_ELSE, funnelToAsk, SAID_PERIODS, SYSTEM_CHECK_KEYS, SYSTEM_CHECKS } from '@prepwon/domain';
 import { resolveModel } from '@prepwon/models';
 import { z } from 'zod';
 
@@ -40,6 +40,10 @@ export const extractionSchema = z.object({
   pushbacks: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each time the PROSPECT held back from agreeing in the newest lines. Empty if they did not.'),
+  vague: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT wanted to think about it, the REP asked what about, and the answer in the newest lines still does not say what. Null otherwise'),
   settled: z
     .array(z.object({ kind: z.enum(PUSHBACK_KINDS), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") }))
     .describe('Each likely pushback listed as still to settle that the PROSPECT just answered about, without holding back. Empty if none, or if none are listed.'),
@@ -71,6 +75,16 @@ export const extractionSchema = z.object({
     .string()
     .nullable()
     .describe('The exact words, copied from the transcript, short, when both sides just agreed on something definite to do next with a day or a time. Null otherwise'),
+  fix: z
+    .string()
+    .nullable()
+    .describe('The exact words, copied from the transcript, short, when the PROSPECT agrees in the newest lines on what to fix first or on the plan for it. Null otherwise'),
+  price: z.string().nullable().describe('The exact words, copied from the transcript, short, when the REP says what the fix costs in the newest lines. Null otherwise'),
+  rating: z
+    .object({ score: z.number().describe('0 to 10'), quote: z.string().describe("The prospect's exact words, copied from the transcript, short") })
+    .nullable()
+    .describe('Only when the PROSPECT says in the newest lines how the plan sounds out of 10. Null otherwise'),
+  missing: z.string().nullable().describe('The exact words, copied from the transcript, short, when the PROSPECT says what is missing from the plan or what holds it back from a 10. Null otherwise'),
   step: z
     .number()
     .int()
@@ -115,6 +129,8 @@ Rules:
 ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
   Its quote must be the prospect's exact words, copied from the transcript. A plain question, a detail about the business, or asking
   what a fix costs is not a pushback. The rep is shown a fixed question for it, so askNext never answers a pushback: it stays the question for after that.
+- vague is only for the answer after they want to think about it: "I just need some time", "nothing in particular", "it's a big decision".
+  An answer that names the price, the timing, a person or a doubt is not vague: report it as the pushback it is.
 - settled is for the likely pushbacks still to settle: the rep brought the subject up and the prospect answered. Its quote is the prospect's answer, word for word.
 - decider is who else has a say in buying. The rep is shown a fixed question for it ("${WHO_ELSE.ask}"), so askNext never asks who decides.
   Someone who only works with the prospect does not count. A pushback that names a person who must agree is also a decider.
@@ -123,6 +139,10 @@ ${PUSHBACK_KINDS.map((k) => `  ${k}: ${PUSHBACKS[k].means}`).join('\n')}
 - problem is what goes wrong as a habit; example is one time it did, with what happened. A share or a count ("half of them", "ten a day") is not an example.
   The rep is shown a fixed question for a problem with no example ("${REAL_EXAMPLE.ask}"), so askNext never asks for one.
 - nextStep needs both sides: one names a day or a time and the other says yes. "Let's talk soon" or an offer nobody answered is not one.
+- fix is the prospect saying yes to a fix or picking one, not the rep offering it. A problem they describe is not a fix.
+- price is the rep naming what the fix costs, once or each month. What a sale is worth or what the problem costs them is not the price.
+- rating is how the plan sounds to them out of 10; how urgent fixing it is, out of 10, stays urgency. missing is their answer to what would make it a 10.
+  The rep is shown fixed questions for both ("${PLAN_SCORE.ask}" and "${PLAN_MISSING.ask}"), so askNext never asks them.
 - The system check is five things an enquiry may get today: ${SYSTEM_CHECK_KEYS.map((k) => `${k}: ${SYSTEM_CHECKS[k].ask}`).join(' ')}
   Report one only when the prospect's own words answer it yes or no.
 - The next question fills the most important gap for the current step. In Goal, ask for the goal as a number.
@@ -157,6 +177,10 @@ export function promptFor(s: CallState, to: number): string {
     problem: s.problem?.quote ?? null,
     example: s.example?.quote ?? null,
     nextStep: s.nextStep?.quote ?? null,
+    fix: s.fix?.quote ?? null,
+    price: s.price?.quote ?? null,
+    rating: s.rating?.score ?? null,
+    missing: s.missing?.quote ?? null,
   };
   const settled = settledPushbacks(s);
   const toSettle = (s.likely ?? []).filter((p) => !settled.has(p.kind)).map((p) => `${p.kind}: ${PUSHBACKS[p.kind].means}`);

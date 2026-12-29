@@ -245,6 +245,21 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
   }
 }
 
+/** The live call the notes come from, with how the plan sounded before the price. */
+export async function seedPlanHeard(company: string) {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb((await control.listOrgs()).find((o) => o.name === company)!.id);
+    const at = new Date().toISOString();
+    const heard = { rating: { score: 7, quote: "Probably a seven", at: 900 }, missing: { quote: "I want to know the crews will use it", at: 910 } };
+    await db.execute({ sql: "INSERT INTO calls (id, booking_id, status, created_at) VALUES ('call-1', 'bk1', 'scheduled', ?)", args: [at] });
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('call-1', 'booking', ?, ?, ?)", args: [JSON.stringify(heard), at, at] });
+  } finally {
+    control.close();
+  }
+}
+
 /** Four reviewed practice calls by the owner, and two by a teammate added here. */
 export async function seedProgress(company: string, bookingId: string | null = null) {
   const data = process.env.PREPWON_E2E_DATA!;

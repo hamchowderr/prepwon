@@ -28,7 +28,7 @@ describe('the owner of a practice call', () => {
       manner: 'busy',
       problem: { lever: 'conv', text: 'Quotes are never followed up', ask: 'What happens after a quote?' },
       numbers: { leads: 1200, conv: 0.14, tx: 1, sale: 15000, margin: 0.3 },
-      pushback: 'later',
+      pushback: 'trust',
     })
   })
 

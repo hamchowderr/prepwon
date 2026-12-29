@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   adminEmailsFromEnv,
   BETA_QUESTIONS,
-  BetaError,
   type BetaSignup,
   betaStore,
   type ControlDb,
+  isBetaError,
   openControlDb,
   rankWaiting,
   teamStore,
@@ -74,7 +74,7 @@ describe('beta waitlist', () => {
 
   it('refuses something that is not an email', async () => {
     const { beta } = await setup();
-    await expect(beta.join('not-an-email')).rejects.toBeInstanceOf(BetaError);
+    await expect(beta.join('not-an-email')).rejects.toSatisfy(isBetaError);
   });
 
   it('keeps an approval when the person joins again', async () => {
@@ -98,7 +98,7 @@ describe('beta waitlist', () => {
 
   it('refuses to decide on an email that is not on the list', async () => {
     const { beta } = await setup();
-    await expect(beta.approve('ghost@acme.test', 'admin@prepwon.test')).rejects.toBeInstanceOf(BetaError);
+    await expect(beta.approve('ghost@acme.test', 'admin@prepwon.test')).rejects.toSatisfy(isBetaError);
   });
 });
 
