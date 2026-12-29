@@ -1,0 +1,48 @@
+import type { MenuItemConstructorOptions } from 'electron';
+
+/** What the web app's /api/next-call answers with. */
+export interface NextCall {
+  bookingId: string;
+  name: string;
+  person: string | null;
+  startsAt: string;
+  meetingUrl: string | null;
+}
+
+export interface MenuActions {
+  open(path?: string): void;
+  join(meetingUrl: string): void;
+  quit(): void;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** "Today at 5:30 PM", "Tomorrow at 9:00 AM" or "Mon, Jan 4 at 10:00 AM", in the computer's own time. */
+export function when(startsAt: string, now: Date): string {
+  const d = new Date(startsAt);
+  const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((midnight(d) - midnight(now)) / DAY);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return `${day} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+/** Windows reads & in a menu as "underline the next letter", so a name's own is doubled. */
+const plain = (text: string) => text.replaceAll('&', '&&');
+
+const isWeb = (url: string | null): url is string => url !== null && /^https?:\/\//i.test(url);
+
+/** The menu by the clock. `call` is undefined while signed out or offline, and null when nothing is booked. */
+export function trayMenu(call: NextCall | null | undefined, actions: MenuActions, now = new Date()): MenuItemConstructorOptions[] {
+  const next: MenuItemConstructorOptions[] = [];
+  if (call === null) next.push({ label: 'No Calls Booked', enabled: false }, { type: 'separator' });
+  if (call) {
+    const { meetingUrl } = call;
+    next.push(
+      { label: plain(`Next Call: ${call.name}`), enabled: false },
+      { label: plain([call.person, when(call.startsAt, now)].filter(Boolean).join(', ')), enabled: false },
+    );
+    if (isWeb(meetingUrl)) next.push({ label: 'Join Call', click: () => actions.join(meetingUrl) });
+    next.push({ label: 'Read Report', click: () => actions.open(`/app/report/${encodeURIComponent(call.bookingId)}`) }, { type: 'separator' });
+  }
+  return [...next, { label: 'Open Prepwon', click: () => actions.open() }, { label: 'Quit Prepwon', click: actions.quit }];
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Prepwon</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; box-sizing: border-box; background: #14151f; color: #f2eee6; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; text-align: center; }
+      h1 { margin: 0; font-size: 28px; font-weight: 600; }
+      p { margin: 0 0 12px; color: #c3c1d3; }
+      a { padding: 12px 24px; border-radius: 10px; background: #f2b89a; color: #14151f; font-weight: 600; text-decoration: none; }
+      a:focus-visible { outline: 3px solid #f2eee6; outline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <h1>Prepwon Can't Connect</h1>
+    <p>Check your internet, then try again.</p>
+    <a id="again" href="#">Try Again</a>
+    <script>
+      const app = new URLSearchParams(location.search).get("app") + "/app";
+      document.getElementById("again").href = app;
+      addEventListener("online", () => location.assign(app));
+    </script>
+  </body>
+</html>
