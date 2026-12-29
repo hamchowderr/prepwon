@@ -14,7 +14,7 @@ import { clearAnswer, saveAnswer } from "./actions";
 export const metadata: Metadata = { title: "Answers That Worked" };
 export const dynamic = "force-dynamic";
 
-/** Replies shown at a time: as tall as the nine kinds beside them. */
+/** Replies shown at a time: as tall as a list of nine kinds beside them. */
 const REPLIES_A_PAGE = 3;
 
 type Query = { kind?: string; page?: string };

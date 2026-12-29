@@ -16,6 +16,26 @@ export const SET_A_DAY = {
 /** Minutes before the booked end when a missing next step is worth interrupting for. */
 export const NEARLY_OVER_MINUTES = 5
 
+/** What the rep's screen shows when half the booked time went on questions and no fix is picked. */
+export const HALF_TIME = 'Half The Time Is Gone'
+/** Minutes it stays up after half time. It shows once: past them it never comes back. */
+export const HALF_TIME_MINUTES = 5
+
+/**
+ * The one question still worth asking when more than half the booked time has
+ * gone and no fix is picked. `left` and `booked` are minutes; without both
+ * there is nothing to go by. The caller passes `picked` once the call is past
+ * picking the fix or one is agreed.
+ */
+export function halfTime({ gap, picked, left, booked }: { gap: boolean; picked: boolean; left: number | null; booked: number | null }): { name: string; ask: string; why: string } | null {
+  if (picked || left === null || booked === null) return null
+  const past = booked / 2 - left
+  if (past <= 0 || past > HALF_TIME_MINUTES) return null
+  return gap
+    ? { name: HALF_TIME, ask: 'Would fixing that first be the right place to start?', why: 'More than half the booked time has gone and no fix is picked yet. The price still needs time.' }
+    : { name: HALF_TIME, ask: 'Of everything you have told me, what costs you the most when it goes wrong?', why: 'More than half the booked time has gone and no gap is found yet. The price still needs time.' }
+}
+
 /** What was agreed to do next, in the words said on the call. */
 export type NextStep = { quote: string; at: number }
 
@@ -28,6 +48,12 @@ export function heardNextStep(have: NextStep | null, quote: string | null | unde
 export function minutesLeft(endsAt: string | null | undefined, now: Date): number | null {
   const end = Date.parse(endsAt ?? '')
   return Number.isNaN(end) ? null : (end - now.getTime()) / 60_000
+}
+
+/** How long the meeting was booked for, in minutes. Null when either time is not known. */
+export function minutesBooked(startsAt: string | null | undefined, endsAt: string | null | undefined): number | null {
+  const left = minutesLeft(endsAt, new Date(startsAt ?? ''))
+  return left !== null && left > 0 ? left : null
 }
 
 export type CallEnding = {
