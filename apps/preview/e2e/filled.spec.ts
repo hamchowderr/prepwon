@@ -193,3 +193,16 @@ for (const width of [1440, 390, 360])
     await page.getByRole('button', { name: 'Mark As Not Paid' }).click();
     await expect(page.getByText(/^Accepted by .*Not paid yet/)).toBeVisible();
   });
+
+for (const width of [1440, 390, 360])
+  test(`what has to happen after a yes shows with an open deal (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    await open(page);
+    await page.goto('/app/deals');
+    await page.getByRole('region', { name: 'Every Deal' }).getByRole('link', { name: /Northside Plumbing/ }).click();
+    await page.waitForURL(/\/app\/report\//);
+    await expect(page.getByText('Contract review (their lawyer)')).toBeVisible();
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/after-yes-${width}.png`, animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 1440) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+  });

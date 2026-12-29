@@ -1,7 +1,7 @@
 import type { Client } from '@libsql/client';
-import { type Answered, type CallState, type LastCall, NUMBER_KEYS, NUMBER_QUESTIONS, type Report, sameWebsite, settledProblems } from '@prepwon/domain';
+import { type Answered, type CallState, type LastCall, NUMBER_KEYS, NUMBER_QUESTIONS, type Report, sameWebsite, settledProblems, type YesStep } from '@prepwon/domain';
 
-type Notes = { goal?: string | null; agreed?: string[]; nextSteps?: { step: string }[]; openQuestions?: string[]; answered?: Answered[] };
+type Notes = { goal?: string | null; agreed?: string[]; nextSteps?: { step: string }[]; openQuestions?: string[]; answered?: Answered[]; afterYes?: YesStep[] };
 
 function parse<T>(v: unknown): T | null {
   if (typeof v !== 'string') return null;
@@ -77,6 +77,8 @@ export async function lastCallFor(db: Client, bookingId: string): Promise<LastCa
     const have = last;
     have.numbers.push(...numbers.filter((n) => !have.numbers.some((x) => x.key === n.key)));
     if (Object.keys(funnel).length) have.funnel = { ...funnel, ...have.funnel };
+    const afterYes = notes?.afterYes?.length ? notes.afterYes : call?.afterYes;
+    if (afterYes?.length) have.afterYes ??= afterYes;
     const answered = notes?.answered ?? [];
     have.answered.push(...answered.filter((a) => !have.answered.some((x) => x.question === a.question)));
     const report = parse<Report>(saved.rows[0]?.content);

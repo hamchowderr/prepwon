@@ -32,7 +32,7 @@ const toFields = (deal: Deal | null): OutcomeFields => ({
 });
 
 /** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `short` leaves the reason to the panel, for when a new email takes its room. `missed` is a call only the rep's side joined: the card suggests Didn't Show, and the rep confirms it. */
-export function OutcomeForm({ bookingId, deal, results = null, short = false, missed = false }: { bookingId: string; deal: Deal | null; results?: DealResults | null; short?: boolean; missed?: boolean }) {
+export function OutcomeForm({ bookingId, deal, results = null, short = false, missed = false, before = [] }: { bookingId: string; deal: Deal | null; results?: DealResults | null; short?: boolean; missed?: boolean; /** What has to happen on their side before the work can start. */ before?: string[] }) {
   const [open, setOpen] = useState(false);
   // Typed but not saved. Kept here, so closing the panel by mistake loses nothing.
   const [typed, setTyped] = useState<OutcomeFields | null>(null);
@@ -53,7 +53,7 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false, mi
   return (
     <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
       {deal ? (
-        <Summary deal={deal} results={results} short={short} />
+        <Summary deal={deal} results={results} short={short} before={before} />
       ) : (
         <p className="m-0 text-sm text-pw-ink2">
           {missed ? "Only your side joined this call. If they didn't show, save that here." : "Pick how the call went, then add what decided it, the next step and what the deal is worth."}
@@ -94,16 +94,18 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false, mi
   );
 }
 
-function Summary({ deal, results, short }: { deal: Deal; results: DealResults | null; short: boolean }) {
+function Summary({ deal, results, short, before }: { deal: Deal; results: DealResults | null; short: boolean; before: string[] }) {
   const by = deal.nextAt && new Date(`${deal.nextAt}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const rows = [
     [REASON_LABEL[deal.stage], short ? null : deal.reason],
     ["Next Step", deal.nextStep && by ? `${deal.nextStep} (by ${by})` : (deal.nextStep ?? (by && `By ${by}`))],
+    // Once results are in, they have started.
+    ["Before They Can Start", (deal.stage === "won" || deal.stage === "open") && !(results && resultLine(results)) ? before.join(", ") : null],
     ["Deal Value", amountsText({ price: deal.value, monthly: deal.monthly }, "")],
     ["Results", results && resultLine(results)],
   ].filter(([, text]) => text);
   return (
-    <dl className="m-0 flex flex-col gap-3 text-sm">
+    <dl className="m-0 flex flex-col gap-2 text-sm">
       {rows.map(([label, text]) => (
         <div key={label} className={cn(label === "Deal Value" && "flex flex-wrap gap-x-2")}>
           <dt className="font-bold text-pw-ink">{label}</dt>
