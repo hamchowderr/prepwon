@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { STUB_TRIAL } from "./api-stub";
-import { base, seedPastCall, signUp, watch } from "./helpers";
+import { base, cardAction, seedPastCall, signUp, watch } from "./helpers";
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/plan-${name}.png`, fullPage: true });
@@ -14,7 +14,7 @@ async function livePage(page: Page, off: string[] = [], services: string[] = [])
   await seedPastCall(company);
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByLabel("Review Requests").check();
   for (const name of services) await page.getByLabel(name).check();
   await page.getByLabel("Pay Link").fill("https://pay.example.com/acme");
@@ -126,7 +126,7 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await expect(still.getByText("$3,900")).toBeVisible();
   await still.context().close();
 
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await page.getByRole("switch", { name: "Their Room For More Work" }).click();
   await page.getByRole("switch", { name: "What Waiting Costs" }).click();
@@ -186,7 +186,7 @@ test("the prospect tries the texts and the booking as their own customer, and no
   await p.context().close();
 
   // Without a service that has one, the section is gone.
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByLabel("Online Booking").uncheck();
   await page.getByLabel("Missed-Call Text Back").uncheck();
   await page.getByRole("button", { name: "Update The Page" }).click();
@@ -207,13 +207,13 @@ test("the Stripe link charges both prices, and the rep and the prospect see them
   await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await expect(page.getByText("for the one-time and monthly prices")).toBeVisible();
   await page.getByLabel("Review Requests").check();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Approve And Open My Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   const note = page.getByText(/^Stripe pay link for/);
   await expect(note).toContainText("$2,400 once and $197 a month");
   await expect(note).toContainText("The first month is due when they pay.");
@@ -248,7 +248,7 @@ test("with two ways to start, the prospect picks one and pays only for that", as
   await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByRole("button", { name: "Add A Second Way To Start" }).click();
   const second = page.getByRole("region", { name: "Second Way To Start" });
   await second.getByRole("checkbox", { name: "Missed-Call Text Back" }).check();
@@ -325,7 +325,7 @@ test("the agency answers what clients keep once, and the page shows it word for 
   await p.setViewportSize({ width: 360, height: 780 });
   expect(await sideways(p)).toBeLessThanOrEqual(0);
 
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await page.getByRole("switch", { name: "What The Client Keeps" }).click();
   await page.getByRole("button", { name: "Update The Page" }).click();
@@ -359,7 +359,7 @@ test("the published example is on the page only when the rep adds it, and the ag
   await expect(p.getByRole("heading", { name: "What We Will Build" })).toBeVisible();
   await expect(proof).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   const add = page.getByRole("switch", { name: "An Example From Their Industry" });
   await expect(add).not.toBeChecked();
@@ -406,7 +406,7 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await page.getByRole("checkbox", { name: "Voice Agent" }).check();
   await page.getByRole("checkbox", { name: "Missed-Call Text Back" }).uncheck();
   const offer = page.getByRole("switch", { name: "Offer the trial of Voice Agent" });
@@ -427,7 +427,7 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await shot(p, "trial-390");
 
   // Sold in full instead, the page goes back to both prices.
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await offer.click();
   await page.getByRole("button", { name: "Update The Page" }).click();
   // The panel closes once the save is done; the prices beside it change before that.
@@ -437,7 +437,7 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await expect(p.getByText("It works when")).toHaveCount(0);
   await expect(p.getByTestId("plan-total")).toContainText("$3,000Once$600Every month");
 
-  await page.getByRole("button", { name: "Change The Page" }).click();
+  await cardAction(page, "The Follow-Up Page", "Change The Page");
   await offer.click();
   await page.getByRole("button", { name: "Update The Page" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

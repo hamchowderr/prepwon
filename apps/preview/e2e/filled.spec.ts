@@ -77,6 +77,12 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(theirForm).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Fix This First' }).getByText('This audit costs $500.')).toBeVisible();
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-audit-${size}.png`, fullPage: true });
+    // An open deal whose page has two ways to start fits as well.
+    await page.goto('/app/report');
+    await page.getByRole('button', { name: /^Past/ }).click();
+    await page.getByRole('link', { name: /Coastal Shine Cleaning/ }).first().click();
+    await expect(page.getByRole('region', { name: 'Services On The Page' })).toContainText('Full Plan');
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'An open deal scrolls').toBeLessThanOrEqual(viewport.height);
 
     await page.goto('/app/first-clients');
     // Two follow-ups are due and ten messages a day are the most, so eight are left after the two written today.

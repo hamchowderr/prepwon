@@ -62,7 +62,7 @@ export function ResultsPanel({ bookingId, results }: { bookingId: string; result
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <button type="button" className={cn(secondaryAction, "min-h-11")}>
+        <button type="button" className={cn(secondaryAction, "max-sm:px-3")}>
           {results.numbers.some((n) => n.after !== null) ? "Change Results" : "Add Results"}
         </button>
       }

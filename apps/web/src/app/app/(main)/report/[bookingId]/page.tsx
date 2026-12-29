@@ -7,7 +7,6 @@ import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { LaterEmailCard } from "@/components/app/later-email";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { WebsiteForm } from "./website-form";
-import { WrongCall } from "./wrong-call";
 import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
 import { pastPractice } from "@/components/app/practice-review";
 import { RealCallSound } from "@/components/app/real-call-sound";
@@ -114,7 +113,7 @@ export default async function BookingReportPage({
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           )}
           {audit && <AuditPanel bookingId={bookingId} initial={audit} services={orgServices} />}
-          {notes && <CallNotesPanel notes={notes} open={open ? call.prospect : null} wrongCall={others && <WrongCall from={bookingId} calls={others} />} />}
+          {notes && <CallNotesPanel notes={notes} prospect={open ? call.prospect : null} wrong={others && { from: bookingId, calls: others }} />}
           {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>
       </div>

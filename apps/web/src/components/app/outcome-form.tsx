@@ -1,8 +1,11 @@
 "use client";
 
 import { amountsText, type DealResults, type DealStage, type OutcomeFields, STAGE_NAMES } from "@prepwon/domain";
+import { Handshake, UserX } from "lucide-react";
 import { useActionState, useId, useState } from "react";
 import { ResultsPanel, resultLine } from "@/components/app/results-form";
+import { CardIntro } from "@/components/app/card-intro";
+import { FactRows } from "@/components/app/fact-rows";
 import { primaryAction, secondaryAction } from "@/components/app/parts";
 import { SidePanel } from "@/components/app/side-panel";
 import { Input } from "@/components/ui/input";
@@ -17,9 +20,6 @@ const field =
 /** Shown in this order: the decided outcomes first. */
 const CHOICES: DealStage[] = ["won", "lost", "open", "no_show", "not_fit"];
 
-/** A call the other side never joined is most likely a no-show. */
-const MISSED_FIRST: DealStage[] = ["no_show", ...CHOICES.filter((s) => s !== "no_show")];
-
 const REASON_LABEL: Record<DealStage, string> = { won: "What Closed It", lost: "Why They Said No", open: "", no_show: "", not_fit: "Why They Were Not A Fit" };
 
 const toFields = (deal: Deal | null): OutcomeFields => ({
@@ -31,7 +31,7 @@ const toFields = (deal: Deal | null): OutcomeFields => ({
   monthly: deal?.monthly == null ? "" : String(deal.monthly),
 });
 
-/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `short` leaves the reason to the panel, for when a new email takes its room. `missed` is a call only the rep's side joined: the card suggests Didn't Show, and the rep confirms it. */
+/** How the call went, as a short summary. Won, lost or the next step is recorded beside the page, so the card stays as short as the ones next to it. `short` leaves the reason to the panel, for when a new email takes its room. `missed` is a call only the rep's side joined: the card's button starts on Didn't Show, and the rep confirms it. */
 export function OutcomeForm({ bookingId, deal, results = null, short = false, missed = false, before = [] }: { bookingId: string; deal: Deal | null; results?: DealResults | null; short?: boolean; missed?: boolean; /** What has to happen on their side before the work can start. */ before?: string[] }) {
   const [open, setOpen] = useState(false);
   // Typed but not saved. Kept here, so closing the panel by mistake loses nothing.
@@ -51,13 +51,13 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false, mi
   const change = (to: Partial<OutcomeFields>) => setTyped({ ...fields, ...to });
 
   return (
-    <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
+    <div className="flex grow flex-col gap-3 px-4 pb-5 sm:px-5">
       {deal ? (
         <Summary deal={deal} results={results} short={short} before={before} />
       ) : (
-        <p className="m-0 text-sm text-pw-ink2">
-          {missed ? "Only your side joined this call. If they didn't show, save that here." : "Pick how the call went, then add what decided it, the next step and what the deal is worth."}
-        </p>
+        <CardIntro icon={missed ? UserX : Handshake}>
+          {missed ? "Only your side joined this call. If they didn't show, save that here. Anything else can be picked there too." : "Say how the call went, what decided it, the next step and what the deal is worth. It then counts on Home and on the Deals screen."}
+        </CardIntro>
       )}
       {typed && !open && <p className="m-0 text-sm font-semibold text-pw-warn">This outcome is not saved yet.</p>}
       {state.saved && !typed && (
@@ -65,26 +65,18 @@ export function OutcomeForm({ bookingId, deal, results = null, short = false, mi
           Saved. It shows on the Deals screen.
         </p>
       )}
-      <div className="mt-auto flex flex-wrap gap-2">
-        {deal || typed ? (
-          <button type="button" onClick={() => setOpen(true)} className={cn(secondaryAction, "min-h-11")}>
-            {typed ? "Finish The Outcome" : "Change Outcome"}
-          </button>
-        ) : (
-          (missed ? MISSED_FIRST : CHOICES).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                change({ stage: s });
-                setOpen(true);
-              }}
-              className={cn(missed && s === "no_show" ? primaryAction : secondaryAction, "min-h-11")}
-            >
-              {STAGE_NAMES[s]}
-            </button>
-          ))
-        )}
+      <div data-slot="card-actions" className="mt-auto flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            // A call only the rep's side joined starts on what it most likely was.
+            if (missed && !deal && !typed) change({ stage: "no_show" });
+            setOpen(true);
+          }}
+          className={cn(deal ? secondaryAction : cn(primaryAction, "min-h-11"), "max-sm:px-3")}
+        >
+          {typed ? "Finish The Outcome" : deal ? "Change Outcome" : missed ? "They Didn't Show" : "Record The Outcome"}
+        </button>
         {results && <ResultsPanel key={JSON.stringify(results)} bookingId={bookingId} results={results} />}
       </div>
       <SidePanel title="Call Outcome" open={open} onOpenChange={setOpen}>
@@ -103,17 +95,8 @@ function Summary({ deal, results, short, before }: { deal: Deal; results: DealRe
     ["Before They Can Start", (deal.stage === "won" || deal.stage === "open") && !(results && resultLine(results)) ? before.join(", ") : null],
     ["Deal Value", amountsText({ price: deal.value, monthly: deal.monthly }, "")],
     ["Results", results && resultLine(results)],
-  ].filter(([, text]) => text);
-  return (
-    <dl className="m-0 flex flex-col gap-2 text-sm">
-      {rows.map(([label, text]) => (
-        <div key={label} className={cn(label === "Deal Value" && "flex flex-wrap gap-x-2")}>
-          <dt className="font-bold text-pw-ink">{label}</dt>
-          <dd className="m-0 line-clamp-3 break-words text-pw-ink2">{text}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  ];
+  return <FactRows rows={rows.flatMap(([label, text]) => (label && text ? [{ label, text }] : []))} />;
 }
 
 /** The rep records how the call went. A call with no deal in it asks for no amounts. */

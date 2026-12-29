@@ -1,4 +1,5 @@
-import { type PricedService, amountsText, lineText, trialText } from "@prepwon/domain";
+import { type PricedService, amountsText, lineText, monthlyOf, totalOf, trialText } from "@prepwon/domain";
+import { rowList } from "@/components/app/fact-rows";
 import { Switch } from "@/components/ui/switch";
 
 /** The services on a page, or in one of its two ways to start, and which of them are sold as their trial. */
@@ -8,14 +9,37 @@ type Picked = { serviceIds: string[]; trialIds: string[] };
 export const pickedFrom = (services: PricedService[], { serviceIds, trialIds }: Picked) =>
   services.filter((s) => serviceIds.includes(s.id)).map((s) => (trialIds.includes(s.id) ? s : { ...s, trial: null }));
 
-export function PriceList({ services }: { services: PricedService[] }) {
+/** Services with their prices. Past `max` it says how many more there are, so a long list does not make its card taller than the ones beside it. */
+export function PriceList({ services, max = Infinity }: { services: PricedService[]; max?: number }) {
   if (services.length === 0) return <p className="m-0 mt-1 text-sm text-pw-ink2">None chosen.</p>;
+  // One more takes the line that says so.
+  const shown = services.length > max + 1 ? services.slice(0, max) : services;
   return (
-    <ul className="m-0 mt-1 grid w-fit max-w-full list-none grid-cols-[minmax(0,auto)_auto] gap-x-6 gap-y-1 p-0 text-sm">
-      {services.map((s) => (
-        <li key={s.id} className="col-span-2 grid grid-cols-subgrid">
-          <span className="text-pw-ink">{s.name}</span>
-          <span className="text-right text-pw-ink2 tabular-nums">{lineText(s, "No Price Set")}</span>
+    <>
+      <ul className={rowList}>
+        {shown.map((s) => (
+          <li key={s.id} className="flex items-center justify-between gap-6">
+            <span className="min-w-0 text-pw-ink">{s.name}</span>
+            <span className="flex-none text-right text-pw-ink2 tabular-nums">{lineText(s, "No Price Set")}</span>
+          </li>
+        ))}
+      </ul>
+      {shown.length < services.length && <p className="m-0 mt-1 text-sm text-pw-ink2">And {services.length - shown.length} more</p>}
+    </>
+  );
+}
+
+/** A page's two ways to start, a row each: what it adds up to, and what is in it. */
+export function WaysToStart({ ways }: { ways: { name: string; services: PricedService[] }[] }) {
+  return (
+    <ul className={rowList}>
+      {ways.map(({ name, services }, i) => (
+        <li key={i} className="flex flex-col justify-center">
+          <span className="flex justify-between gap-6">
+            <span className="min-w-0 font-semibold text-pw-ink">{name}</span>
+            <span className="flex-none text-pw-ink2 tabular-nums">{amountsText({ price: totalOf(services), monthly: monthlyOf(services) }, "No Price Set")}</span>
+          </span>
+          <span className="line-clamp-2 text-pw-ink2">{services.map((s) => s.name).join(", ") || "None chosen."}</span>
         </li>
       ))}
     </ul>

@@ -1,13 +1,14 @@
 "use client";
 
 import type { Line, PracticeReview } from "@prepwon/domain";
-import { CircleCheck, CircleDashed, MessageCircleQuestionMark, Minus } from "lucide-react";
+import { CircleCheck, CircleDashed, ListChecks, MessageCircleQuestionMark, Minus } from "lucide-react";
 import { useState } from "react";
 import { runCallReviewAgain } from "@/app/app/(main)/report/[bookingId]/actions";
 import { callReviewRows } from "@/lib/call-review";
 import { numbersFound, quotedAt } from "@/lib/practice";
 import type { CallNotes } from "@/lib/server/call-notes";
 import { cn } from "@/lib/utils";
+import { CardIntro } from "./card-intro";
 import { primaryAction, Panel, PanelHead, secondaryAction } from "./parts";
 import { PushbackWords } from "./pushbacks";
 import { PlayMoment, RealCallPlayer } from "./real-call-sound";
@@ -49,8 +50,8 @@ export function CallReviewPanel({
     return (
       <Panel aria-labelledby="call-review-title" className="flex min-w-0 flex-col">
         <PanelHead id="call-review-title" title="Real Call Review" />
-        <div className="flex flex-col items-start gap-3 px-4 pb-5 sm:px-5">
-          <p className="m-0 text-sm text-pw-ink2">{PENDING[status as keyof typeof PENDING]}</p>
+        <div className="flex grow flex-col gap-3 px-4 pb-5 sm:px-5">
+          <CardIntro icon={ListChecks}>{PENDING[status as keyof typeof PENDING]}</CardIntro>
           {status === "writing" && <Refresh seconds={3} />}
           {status === "failed" && (
             <form action={runCallReviewAgain}>
@@ -89,11 +90,11 @@ export function CallReviewPanel({
   return (
     <Panel aria-labelledby="call-review-title" className="flex min-w-0 flex-col">
       <PanelHead id="call-review-title" title="Real Call Review" aside={`${numbersFound(content)} of ${content.numbers.length} numbers · Rep spoke ${content.repPercent}% of the words`} />
-      <div className="flex grow flex-col gap-4 px-4 pb-5 sm:px-5">
+      <div className="flex grow flex-col gap-3 px-4 pb-5 sm:px-5">
         {!reading && player}
         {/* Two even columns where the card has room, so the list is as short as the card beside it. */}
-        <div className="@container">
-          <ul className="m-0 grid list-none gap-x-6 p-0 @md:grid-cols-2">
+        <div className="@container flex grow flex-col">
+          <ul className="m-0 grid grow list-none gap-x-6 p-0 @md:grid-cols-2">
             {rows.map((r) => (
               <li key={`${r.title} ${r.text}`} className="flex items-center gap-2 border-t border-pw-line py-1.5 text-sm text-pw-ink">
                 <Mark found={!!r.found} where="on the real call" />
