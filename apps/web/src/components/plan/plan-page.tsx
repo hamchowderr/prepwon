@@ -1,6 +1,6 @@
 "use client";
 
-import { type Charge, filledMonthly, monthlyOf, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
+import { type Charge, filledMonthly, monthlyOf, type OptionKey, type PageLook, amountsText, type SectionKind, totalOf } from "@prepwon/domain";
 import { UserRound } from "lucide-react";
 import { useState } from "react";
 import { AcceptForm } from "@/components/accept-form";
@@ -8,9 +8,14 @@ import { AgencyBar } from "@/components/plan/agency";
 import { CapacityPicture } from "@/components/plan/capacity";
 import { Choose } from "@/components/plan/choose";
 import { Compare } from "@/components/plan/compare";
+import { Keeps } from "@/components/plan/keeps";
+import { LeftOut } from "@/components/plan/left-out";
 import { Band, H, usd } from "@/components/plan/parts";
 import { People } from "@/components/plan/people";
+import { Proof } from "@/components/plan/proof";
+import { TwoWays } from "@/components/plan/two-ways";
 import { TryIt } from "@/components/plan/try-it";
+import { Waiting } from "@/components/plan/waiting";
 import CountUp from "@/components/react-bits/count-up";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Slider } from "@/components/ui/slider";
@@ -21,29 +26,34 @@ const FIGURES = 48;
 
 /**
  * The page a prospect gets after the call, in the order an owner thinks: what
- * they want, what is in the way, how they compare, what a customer would get, what changes, what was left
- * out, the price, their questions and what happens after yes. A part the call
+ * they want, what is in the way, what that costs, how they compare, what a customer would get, what changes, what was left
+ * out, the price, what they keep, their questions and what happens after yes. A part the call
  * gave nothing for is not there.
  */
 export function PlanPage({ page, look = null, action, acceptedName, payUrl, charge }: { page: ProspectPage; look?: PageLook | null; action: string; acceptedName: string | null; payUrl: string | null; charge?: Charge | null }) {
-  const { goal, capacity = null, leak, example, compare, tryIt, people, leftOut, questions, steps } = page.blocks ?? {};
+  const { goal, capacity = null, leak, example, waiting, compare, tryIt, people, leftOut, proof, keeps, questions, steps } = page.blocks ?? {};
   const words = (kind: SectionKind) => page.sections.find((s) => s.kind === kind)?.body ?? null;
   const [filled, setFilled] = useState(() => (capacity?.empty ? Math.max(1, Math.round(capacity.empty * 0.3)) : 0));
   const [on, setOn] = useState(() => page.lines.map((l) => l.serviceId));
+
+  // With two ways to start they pick one of them whole, instead of parts.
+  const [option, setOption] = useState<OptionKey | null>(null);
 
   const monthly = capacity && capacity.empty > 0 ? filledMonthly(capacity, filled) : null;
   const unit = capacity?.unit;
   // Without their room, the first screen shows the one number they did give.
   const plain = !capacity && leak ? leak : null;
   const people_ = people?.length ? people : null;
-  const chosen = page.lines.filter((l) => on.includes(l.serviceId));
+  const chosen = page.second ? (option === "second" ? page.second.lines : option ? page.lines : []) : page.lines.filter((l) => on.includes(l.serviceId));
+  const pickedName = page.second ? option && page.second.names[option === "second" ? 1 : 0] : page.picked;
   const chosenPrice = amountsText({ price: totalOf(chosen), monthly: monthlyOf(chosen) }, "");
 
+  const gapBand = Boolean(leak || example || words("gap"));
   // Two tinted bands never touch, whichever of them are there.
   const tint = "bg-tint";
   const tryTint = people_ ? "" : tint;
   const compareTint = (tryIt?.length ? tryTint : people_) ? "" : tint;
-  const before = leftOut?.length ? "" : people_ ? tint : tryIt?.length ? tryTint : compare?.length ? compareTint : "";
+  const before = leftOut?.length || proof ? "" : people_ ? tint : tryIt?.length ? tryTint : compare?.length ? compareTint : "";
   const chooseTint = before ? "" : tint;
 
   return (
@@ -100,7 +110,7 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
         </div>
       </header>
 
-      {(leak || example || words("gap")) && (
+      {gapBand && (
         <Band>
           <div className={`grid gap-x-12 gap-y-5 md:items-start ${leak ? "md:grid-cols-2" : ""}`}>
             <H>What Is In The Way</H>
@@ -154,16 +164,22 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
         </Band>
       )}
 
+      {waiting && (
+        <Band className={gapBand ? "pt-0 md:pt-0" : ""}>
+          <Waiting waiting={waiting} />
+        </Band>
+      )}
+
       {compare && compare.length > 0 && (
         // Two white bands in a row read as one: the second adds no space of its own above.
-        <Band className={compareTint || (leak || example || words("gap") ? "pt-0 md:pt-0" : "")}>
+        <Band className={compareTint || (gapBand || waiting ? "pt-0 md:pt-0" : "")}>
           <H>How You Compare</H>
           <Compare rows={compare} />
         </Band>
       )}
 
       {tryIt && tryIt.length > 0 && (
-        <Band className={tryTint || ((compare?.length ? !compareTint : leak || example || words("gap")) ? "pt-0 md:pt-0" : "")}>
+        <Band className={tryTint || ((compare?.length ? !compareTint : gapBand || waiting) ? "pt-0 md:pt-0" : "")}>
           <TryIt demos={tryIt} business={page.to.company} />
         </Band>
       )}
@@ -177,20 +193,22 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
       {leftOut && leftOut.length > 0 && (
         <Band>
           <H>What We Left Out</H>
-          <div className={`mt-6 grid gap-6 md:gap-10 ${["", "max-w-xl", "md:grid-cols-2", "md:grid-cols-3"][leftOut.length]}`}>
-            {leftOut.map((x) => (
-              <div key={x.name}>
-                <h3 className="m-0 text-xl font-bold">{x.name}</h3>
-                <p className="mt-1 mb-0 text-muted-foreground">{x.why}</p>
-              </div>
-            ))}
-          </div>
+          <LeftOut items={leftOut} />
+        </Band>
+      )}
+
+      {proof && (
+        <Band>
+          <H>A Business Like Yours</H>
+          <Proof proof={proof} />
         </Band>
       )}
 
       {(page.lines.length > 0 || words("plan")) && (
         <Band className={chooseTint}>
-          {page.lines.length > 0 ? (
+          {page.second ? (
+            <TwoWays lines={page.lines} second={page.second} intro={words("plan")} picked={option} onPick={setOption} />
+          ) : page.lines.length > 0 ? (
             <Choose lines={page.lines} on={on} setOn={setOn} intro={words("plan")} capacity={capacity} filled={filled} done={acceptedName !== null} />
           ) : (
             <>
@@ -198,6 +216,13 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
               <p className="mt-4 mb-0 max-w-3xl text-lg whitespace-pre-line">{words("plan")}</p>
             </>
           )}
+        </Band>
+      )}
+
+      {keeps && keeps.length > 0 && (
+        <Band className={chooseTint ? "" : tint}>
+          <H>What You Keep</H>
+          <Keeps items={keeps} />
         </Band>
       )}
 
@@ -255,11 +280,12 @@ export function PlanPage({ page, look = null, action, acceptedName, payUrl, char
           <div className="self-start">
             {page.lines.length > 0 && (
               <p className="mt-0 mb-4 text-lg">
+                {pickedName && <span className="block font-semibold">{pickedName}</span>}
                 {chosenPrice && <strong className="block text-3xl font-bold tabular-nums">{chosenPrice}</strong>}
-                {chosen.map((l) => l.name).join(", ") || "Nothing chosen yet"}
+                {chosen.map((l) => l.name).join(", ") || (page.second ? "Pick one of the two ways to start above." : "Nothing chosen yet")}
               </p>
             )}
-            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} charge={charge} serviceIds={page.lines.length ? on : undefined} />
+            <AcceptForm action={action} acceptedName={acceptedName} payUrl={payUrl} charge={charge} serviceIds={page.second ? undefined : page.lines.length ? on : undefined} option={page.second ? option : undefined} />
           </div>
         </div>
       </section>

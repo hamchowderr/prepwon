@@ -49,6 +49,10 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await expect(p.getByText("$5,850")).toBeVisible();
   await expect(p.getByText("week 2", { exact: true })).toBeVisible();
 
+  // Ten calls a day, half lost, one in four buys at $480: the sum is written out.
+  await expect(p.getByText("$13,000", { exact: true })).toBeVisible();
+  await expect(p.getByTestId("waiting-sum")).toHaveText(/10 enquiries a day.*50% never hear back.*25% would buy.*\$480 for each sale.*\$600 a day/);
+
   // What is paid once and what is paid every month are never one number.
   await expect(p.getByText("$2,400").first()).toBeVisible();
   await expect(p.getByText("$197/mo").first()).toBeVisible();
@@ -68,6 +72,12 @@ test("the prospect fills their empty room, picks the parts they want and accepts
   await expect(p.getByRole("tab", { name: "Today" })).toHaveAttribute("data-state", "active");
   await p.getByRole("tab", { name: "With This Plan" }).click();
   await expect(p.getByText("Needs a real call")).toBeVisible();
+
+  // Each thing left out is shown as what it is.
+  const leftOut = p.locator("section").filter({ has: p.getByRole("heading", { name: "What We Left Out" }) });
+  await expect(leftOut.locator('[data-picture="ads"] + div')).toContainText("More Ads");
+  await expect(leftOut.locator('[data-picture="phone"] + div')).toContainText("A New Phone System");
+  if (process.env.SHOTS_DIR) await leftOut.screenshot({ path: `${process.env.SHOTS_DIR}/plan-left-out.png` });
 
   // Nothing says where a part came from.
   expect(await p.content()).not.toMatch(/Call \d\d:\d\d|call notes|puts owners/);
@@ -108,7 +118,7 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await phone.context().close();
 
   const still = await visit(browser, link, 390, true);
-  for (const name of ["What Is In The Way", "How You Compare", "Try It As Your Customer", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
+  for (const name of ["What Is In The Way", "What Waiting Costs", "How You Compare", "Try It As Your Customer", "What Changes For Each Person", "What We Left Out", "Choose Where To Start", "What You May Be Wondering", "When You Say Yes"]) {
     const h = still.getByRole("heading", { name });
     await expect(h).toBeVisible();
     expect(await h.evaluate((e) => { let o = 1; for (let x: Element | null = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; })).toBe(1);
@@ -119,10 +129,12 @@ test("it fits a phone, reads with motion off, and shows one plain number without
   await page.getByRole("button", { name: "Change The Page" }).click();
   await page.getByRole("button", { name: "Change The Words And Parts" }).click();
   await page.getByRole("switch", { name: "Their Room For More Work" }).click();
+  await page.getByRole("switch", { name: "What Waiting Costs" }).click();
   await page.getByRole("button", { name: "Update The Page" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const plain = await visit(browser, link, 1440);
   await expect(plain.getByRole("slider")).toHaveCount(0);
+  await expect(plain.getByRole("heading", { name: "What Waiting Costs" })).toHaveCount(0);
   await expect(plain.getByText("50%").first()).toBeVisible();
   await expect(plain.getByText(/sit empty|a week/)).toHaveCount(0);
   await shot(plain, "plain-1440");
@@ -226,6 +238,164 @@ test("the Stripe link charges both prices, and the rep and the prospect see them
   await p.context().close();
 });
 
+test("with two ways to start, the prospect picks one and pays only for that", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Two Ways Agency ${Date.now()}`;
+  await signUp(page, `two-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.goto(`${base()}/app/connections?open=stripe`);
+  await page.getByRole("button", { name: /Connect Stripe/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Stripe is connected." })).toBeVisible();
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("button", { name: "Add A Second Way To Start" }).click();
+  const second = page.getByRole("region", { name: "Second Way To Start" });
+  await second.getByRole("checkbox", { name: "Missed-Call Text Back" }).check();
+  await second.getByRole("checkbox", { name: "Review Requests" }).check();
+  await second.scrollIntoViewIfNeeded();
+  await shot(page, "two-ways-rep");
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+
+  for (const width of [1280, 360]) {
+    const p = await visit(browser, link, width);
+    const small = p.getByRole("region", { name: "Start Small" });
+    const full = p.getByRole("region", { name: "Full Plan" });
+    await expect(small).toContainText("$1,500Once$197Every month");
+    await expect(full).toContainText("$2,400Once$197Every month");
+    await expect(p.getByText("Pick one of the two ways to start above.")).toBeVisible();
+    await p.getByLabel("Your Name").fill("Dana Ortiz");
+    await expect(p.getByRole("button", { name: "Accept The Plan" })).toBeDisabled();
+    expect(await sideways(p)).toBeLessThanOrEqual(0);
+    await full.scrollIntoViewIfNeeded();
+    await shot(p, `two-ways-${width}`);
+    if (width === 360) {
+      await full.getByRole("link", { name: "Start With This" }).click();
+      await expect(full.getByRole("link", { name: "You Picked This" })).toHaveCount(1);
+      await p.getByRole("button", { name: "Accept The Plan" }).click();
+      await expect(p.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://buy.stripe.example/2400-197");
+      await p.reload();
+      await expect(p.getByRole("region", { name: "Start Small" })).toHaveCount(0);
+      await expect(p.getByText("Full Plan").first()).toBeVisible();
+      await expect(p.getByRole("link", { name: "Pay Now" })).toHaveAttribute("href", "https://buy.stripe.example/2400-197");
+    }
+    await p.context().close();
+  }
+  await page.reload();
+  await expect(page.getByLabel("After The Call").getByText("Full Plan")).toBeVisible();
+});
+
+test("the agency answers what clients keep once, and the page shows it word for word", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Keeps Agency ${Date.now()}`;
+  await signUp(page, `keeps-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/settings?tab=page`);
+  await page.getByRole("button", { name: "What The Client Keeps: 0 Of 4" }).click();
+  await page.getByLabel("Whose Name Are The Accounts In?").fill("Yours, from day one.\nWe are guests in them.");
+  await page.getByLabel("How Do You Cancel?").fill("Write to us. 30 days, no fee.");
+  await page.getByLabel("Who Covers When We Are Away?").fill("Our partner agency answers within the hour.");
+  await shot(page, "keeps-settings");
+  await page.getByRole("button", { name: "Save The Answers" }).click();
+  await expect(page.getByRole("button", { name: "What The Client Keeps: 3 Of 4" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900);
+  await shot(page, "keeps-tab");
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await shot(page, "keeps-tab-360");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+  const p = await visit(browser, link, 1280);
+  await expect(p.getByRole("heading", { name: "What You Keep" })).toBeVisible();
+  // Each answer sits under the picture of its own question.
+  await expect(p.locator('[data-picture="cover"] + div')).toContainText("Our partner agency answers within the hour.");
+  await expect(p.locator('[data-picture="data"]')).toHaveCount(0);
+  await expect(p.locator('[data-picture="accounts"] + div p')).toHaveText("Yours, from day one.\nWe are guests in them.", { useInnerText: true });
+  await expect(p.getByText("How Do You Get Your Data Out?")).toHaveCount(0);
+  await shot(p, "keeps-1280");
+  await p.setViewportSize({ width: 360, height: 780 });
+  expect(await sideways(p)).toBeLessThanOrEqual(0);
+
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
+  await page.getByRole("switch", { name: "What The Client Keeps" }).click();
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("button", { name: "Update The Page" })).toHaveCount(0);
+  await p.reload();
+  await expect(p.getByRole("heading", { name: "What You Keep" })).toHaveCount(0);
+  await p.context().close();
+});
+
+test("the published example is on the page only when the rep adds it, and the agency's own work takes its place", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const company = `Proof Agency ${Date.now()}`;
+  await signUp(page, `proof-${Date.now()}@agency.example`, company);
+  await seedPastCall(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  await page.getByRole("tab", { name: "Report" }).click();
+  await page.getByRole("button", { name: /Proof To Mention/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Published by ServiceTitan. This is someone else’s work");
+  await expect(page.getByRole("link", { name: "Read The Case Study" })).toHaveAttribute("href", /servicetitan\.com/);
+  await shot(page, "proof-report");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("tab", { name: "After The Call" }).click();
+  await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
+  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await expect(page.getByText("Not opened yet.")).toBeVisible();
+  const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
+  const p = await visit(browser, link, 1280);
+  const proof = p.getByRole("figure").filter({ hasText: "Read The Case Study" });
+  await expect(p.getByRole("heading", { name: "What We Will Build" })).toBeVisible();
+  await expect(proof).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Change The Page" }).click();
+  await page.getByRole("button", { name: "Change The Words And Parts" }).click();
+  const add = page.getByRole("switch", { name: "An Example From Their Industry" });
+  await expect(add).not.toBeChecked();
+  await add.click();
+  await add.scrollIntoViewIfNeeded();
+  await shot(page, "proof-rep");
+  await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("button", { name: "Update The Page" })).toHaveCount(0);
+  await p.reload();
+  await expect(proof).toContainText("Summit Roofing");
+  await expect(proof).toContainText("Published by ServiceTitan. This was not our work.");
+  await shot(p, "proof-1280");
+
+  await page.goto(`${base()}/app/settings?tab=page`);
+  await page.getByRole("button", { name: "Past Work: None" }).click();
+  await page.getByRole("combobox", { name: "Industry" }).click();
+  await page.getByRole("option", { name: "Roofing" }).click();
+  await page.getByLabel("Business", { exact: true }).fill("A roofer in Ohio");
+  await page.getByLabel("What You Automated").fill("Missed calls get a text with a booking link.");
+  await page.getByLabel("The Result").fill("12 more jobs in the first month");
+  await page.getByRole("button", { name: "Add This Work" }).click();
+  await expect(page.getByRole("list", { name: "Your Past Work" })).toContainText("12 more jobs in the first month");
+  await shot(page, "proof-settings");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Past Work: 1" })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+
+  await p.setViewportSize({ width: 360, height: 780 });
+  await p.reload();
+  await expect(p.getByRole("figure").filter({ hasText: "Our own work." })).toContainText("12 more jobs in the first month");
+  await expect(p.getByText("Summit Roofing")).toHaveCount(0);
+  expect(await sideways(p)).toBeLessThanOrEqual(0);
+  await p.context().close();
+});
+
 test("a trial shows its length and terms, charges its own price, and can be taken off the page", async ({ page, browser }) => {
   test.setTimeout(90_000);
   const company = `Trial Agency ${Date.now()}`;
@@ -260,6 +430,8 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await page.getByRole("button", { name: "Change The Page" }).click();
   await offer.click();
   await page.getByRole("button", { name: "Update The Page" }).click();
+  // The panel closes once the save is done; the prices beside it change before that.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("After The Call").getByText("$3,000 + $600/mo")).toBeVisible();
   await p.reload();
   await expect(p.getByText("It works when")).toHaveCount(0);
@@ -268,6 +440,7 @@ test("a trial shows its length and terms, charges its own price, and can be take
   await page.getByRole("button", { name: "Change The Page" }).click();
   await offer.click();
   await page.getByRole("button", { name: "Update The Page" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByLabel("After The Call").getByText("$200 For 14 Days")).toBeVisible();
   await p.reload();
   await p.getByLabel("Your Name").fill("Dana Ortiz");

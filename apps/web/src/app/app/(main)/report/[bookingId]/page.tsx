@@ -4,6 +4,7 @@ import { AuditPanel } from "@/components/app/audit-panel";
 import { CallNotesPanel } from "@/components/app/call-notes";
 import { CallReviewPanel } from "@/components/app/call-review";
 import { FollowUpPanel } from "@/components/app/follow-up-panel";
+import { LaterEmailCard } from "@/components/app/later-email";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { WebsiteForm } from "./website-form";
 import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
@@ -14,13 +15,13 @@ import { ReportView } from "@/components/app/report-view";
 import { CallWordsForm } from "@/components/app/call-words-form";
 import { callNotesFor } from "@/lib/server/call-notes";
 import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
-import { dealFor } from "@/lib/server/deals";
+import { dealFor, laterEmailFor } from "@/lib/server/deals";
 import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { endedOpen, lastCallFor, orgLibrary } from "@prepwon/db";
-import { STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
+import { endedOpen, lastCallFor, orgLibrary, pastWorkStore, resultsStore } from "@prepwon/db";
+import { exampleFor, STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
 import { reportVersions } from "@/lib/server/report-versions";
@@ -52,9 +53,11 @@ export default async function BookingReportPage({
   const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
-  const [notes, open] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId)]);
+  const [notes, open, later] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), laterEmailFor(db, bookingId)]);
+  const results = deal?.stage === "won" ? await resultsStore(db).read(bookingId) : null;
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
+  const example = exampleFor(content?.industry ?? null, await pastWorkStore(db).list());
   const orgServices = await orgLibrary(db).services();
   const cookie = (await headers()).get("cookie");
   const [res, auditRes, practice] = await Promise.all([
@@ -70,7 +73,8 @@ export default async function BookingReportPage({
         title="Call Outcome"
         aside={deal && <Chip tone={deal.stage === "won" ? "good" : deal.stage === "lost" ? "warn" : "accent"}>{STAGE_NAMES[deal.stage]}</Chip>}
       />
-      <OutcomeForm bookingId={bookingId} deal={deal} />
+      {later && <LaterEmailCard draft={later} />}
+      <OutcomeForm bookingId={bookingId} deal={deal} results={results} short={Boolean(later)} />
     </Panel>
   );
   // An owner sees the whole company's practice calls, so another person's says whose it is.
@@ -113,7 +117,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} last={last} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} afterCall={afterCall} />
+      <ReportView call={shown} last={last} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} example={example} afterCall={afterCall} />
     </div>
   );
 }

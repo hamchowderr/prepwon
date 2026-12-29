@@ -1,5 +1,6 @@
 import type { Client } from '@libsql/client';
-import { type AuditEvidence, auditEvidence, type AuditFee, type AuditInputs, type AuditPage, type AuditService, type CallState, type Lever, NO_AUDIT_INPUTS, type Report } from '@prepwon/domain';
+import { liveCallOf } from '@prepwon/db';
+import { type AuditEvidence, auditEvidence, type AuditFee, type AuditInputs, type AuditPage, type AuditService, type Lever, NO_AUDIT_INPUTS, type Report } from '@prepwon/domain';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
@@ -53,14 +54,13 @@ export function auditStore(db: Client, now: () => Date = () => new Date()) {
     async make(bookingId: string): Promise<boolean> {
       const b = (
         await db.execute({
-          sql: `SELECT r.content AS report, l.state FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id
-                LEFT JOIN calls c ON c.booking_id = b.id LEFT JOIN live_calls l ON l.id = c.id WHERE b.id = ?`,
+          sql: `SELECT r.content AS report FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?`,
           args: [bookingId],
         })
       ).rows[0];
       if (!b) return false;
       const at = now().toISOString();
-      const evidence = auditEvidence(parse<Report>(b.report), parse<CallState>(b.state));
+      const evidence = auditEvidence(parse<Report>(b.report), await liveCallOf(db, bookingId));
       await db.execute({
         sql: `INSERT INTO audits (booking_id, evidence, inputs, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
               ON CONFLICT (booking_id) DO UPDATE SET evidence = excluded.evidence, updated_at = excluded.updated_at`,

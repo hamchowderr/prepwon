@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     globalSetup: ["../../packages/db/test/global-setup.ts"],
-    // turbo runs every package's tests at once; half the cores each keeps the whole check within memory.
+    // turbo runs every package's tests at once; half the cores each keeps a test within its time limit.
     maxWorkers: "50%",
   },
 });

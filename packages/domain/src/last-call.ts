@@ -18,7 +18,7 @@ export type LastCall = {
   /** What the call left open. */
   open: string[]
   /** The numbers they gave on any earlier call, the newest of each. */
-  numbers: { key: NumberKey; value: number; quote: string }[]
+  numbers: { key: NumberKey; value: number; quote: string; /** When that call was. */ on: string }[]
   /** Their funnel from any earlier call, the newest of each part. Left out when none was said. */
   funnel?: SaidFunnel
   /** The report questions they answered on any earlier call. */

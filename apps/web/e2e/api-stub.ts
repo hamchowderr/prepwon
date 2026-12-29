@@ -21,11 +21,12 @@ import {
   type FollowUpPage,
   forProspect,
   chargeOf,
-  keepLines,
+  agreedPage,
   liftGain,
   newCall,
   NO_AUDIT_INPUTS,
   type Offer,
+  type OptionKey,
   type PageLook,
   parseTranscript,
   priceLines,
@@ -38,6 +39,12 @@ import {
   type SectionKind,
   type Values,
   withDemosOf,
+  type KeepAnswers,
+  servicesOn,
+  withKeeps,
+  withProof,
+  exampleFor,
+  type PastWork,
 } from "@prepwon/domain";
 
 /**
@@ -270,6 +277,7 @@ function draftPage(): FollowUpPage {
       capacity: { room: 20, empty: 6, worth: 450, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 09:48: “six of the twenty sit open”" },
       leak: { quote: "half the people who call get voicemail", share: 0.5, what: "call while the crew is on a roof and never ring back", count: 7, unit: { one: "job", many: "jobs", per: "week" }, source: "Call 11:02: “half the people who call get voicemail”" },
       example: { quote: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else", source: "Call 11:20" },
+      waiting: { stage: "reached", enquiries: 10, per: "day", before: [], lost: 0.5, after: [{ stage: "closed", share: 0.25 }], sale: 480, days: 5, amount: { day: 600, week: 3000, month: 13000 }, source: "Call 11:02: “ten calls a day”" },
       compare: [
         { id: "calls-booked", name: "Calls That Become Jobs", theirs: 0.3, usual: 0.42, top: null, better: "higher", standing: "behind", who: "Trade businesses using one job-management system", year: 2022, source: "Call 12:10" },
         { id: "rebooked", name: "Leave With The Next Visit Booked", theirs: 0.75, usual: 0.76, top: 0.92, better: "higher", standing: "usual", who: "Businesses using one booking system", year: 2026, source: "Call 13:40" },
@@ -284,8 +292,8 @@ function draftPage(): FollowUpPage {
         { role: "crew", scene: "gaps", who: "Both Crews", stops: "Standing by when a job falls through", starts: "Knowing the night before that the day is full", source: "Call 15:20" },
       ],
       leftOut: [
-        { name: "More Ads", why: "More calls do not help until the ones you already get are answered.", source: "What puts owners in this industry off: Paying for leads" },
-        { name: "A New Phone System", why: "Yours works. The gap is what happens after the ring.", source: "Call 18:00" },
+        { name: "More Ads", picture: "ads", why: "More calls do not help until the ones you already get are answered.", source: "What puts owners in this industry off: Paying for leads" },
+        { name: "A New Phone System", picture: "phone", why: "Yours works. The gap is what happens after the ring.", source: "Call 18:00" },
       ],
       questions: [
         { question: "Will it text people twice?", answer: "No. One text for each missed call, and they can stop them with one word.", source: "Call 21:40" },
@@ -334,13 +342,24 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     const { once, monthly } = chargeOf(f.page);
     f.pay = { url: `https://buy.stripe.example/${once}-${monthly}`, source: "stripe", linkId: "plink", amount: once, monthly: monthly || null };
   };
+  /** A page with the agency's answers as they are now, until it is accepted. */
+  const followUpOf = (key: string) => {
+    const f = followUps.get(key);
+    if (f?.page.blocks && !f.acceptedAt) {
+      const org = key.split("/")[0]!;
+      const example = exampleOf(org);
+      f.page = { ...f.page, blocks: withProof(withKeeps(f.page.blocks, keeps.get(org) ?? {}), example?.own || f.page.addExample ? example : null) };
+    }
+    return f;
+  };
   const forRep = (org: string, bookingId: string) => {
-    const f = followUps.get(`${org}/${bookingId}`);
+    const f = followUpOf(`${org}/${bookingId}`);
     return {
       followUp: f ? { bookingId, publishedAt: null, ...f } : null,
       url: f ? `${appUrl}/f/${org}/${bookingId}?token=${FOLLOW_UP_TOKEN}` : null,
       stripe: payments(org) ? "connected" : "not-connected",
-      sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, f.page.lines.map((l) => l.serviceId))) : [],
+      sources: f?.page.blocks ? blockSources(withDemosOf(f.page.blocks, servicesOn(f.page))) : [],
+      example: f?.page.blocks && !f.acceptedAt ? exampleOf(org) : null,
     };
   };
 
@@ -384,6 +403,9 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
 
   const looks = new Map<string, PageLook>();
   const fees = new Map<string, AuditFee | null>();
+  const keeps = new Map<string, KeepAnswers>();
+  const pastWork = new Map<string, PastWork[]>();
+  const exampleOf = (org: string) => exampleFor("Roofing", pastWork.get(org) ?? []);
   const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
   const auditNow = (key: string) => {
     const a = audits.get(key)!;
@@ -785,6 +807,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           sections: { kind: SectionKind; body: string }[];
           serviceIds: string[];
           trialIds?: string[];
+          addExample?: boolean;
+          second?: { names: [string, string]; serviceIds: string[]; trialIds: string[]; payUrl: string } | null;
           payUrl?: string;
           hidden?: BlockKey[];
           email?: { subject: string; body: string };
@@ -800,6 +824,8 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
           monthly: undefined,
           ...priceLines(edit.serviceIds, STUB_SERVICES, { trialIds: edit.trialIds }),
           hidden: edit.hidden,
+          addExample: edit.addExample,
+          second: edit.second ? { names: edit.second.names, ...priceLines(edit.second.serviceIds, STUB_SERVICES, { trialIds: edit.second.trialIds }), ...(edit.second.payUrl && { payUrl: edit.second.payUrl }) } : undefined,
         };
         if (edit.email && f.email) f.email = { ...f.email, ...edit.email };
       }
@@ -811,6 +837,18 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       if (req.method === "PUT") fees.set(fee[1]!, (JSON.parse(body) as { fee: AuditFee | null }).fee);
       return send(200, { fee: fees.get(fee[1]!) ?? null });
+    }
+    const kept = url.pathname.match(/^\/orgs\/([^/]+)\/company\/keeps$/);
+    if (kept) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") keeps.set(kept[1]!, (JSON.parse(body) as { answers: KeepAnswers }).answers);
+      return send(200, { answers: keeps.get(kept[1]!) ?? {} });
+    }
+    const done = url.pathname.match(/^\/orgs\/([^/]+)\/company\/past-work$/);
+    if (done) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") pastWork.set(done[1]!, (JSON.parse(body) as { work: PastWork[] }).work);
+      return send(200, { work: pastWork.get(done[1]!) ?? [] });
     }
     const au = url.pathname.match(/^\/orgs\/([^/]+)\/audits\/([^/]+)(?:\/(make|publish))?$/);
     if (au) {
@@ -837,15 +875,19 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     }
     const pub = url.pathname.match(/^\/follow-up\/([^/]+\/[^/]+)(\/accept)?$/);
     if (pub) {
-      const f = followUps.get(pub[1]!);
+      const f = followUpOf(pub[1]!);
       if (url.searchParams.get("token") !== FOLLOW_UP_TOKEN || !f) return send(404, { error: "not_found" });
       if (f.status !== "published" && (pub[2] || !/better-auth/.test(req.headers.cookie ?? ""))) return send(404, { error: "not_found" });
       if (pub[2]) {
         f.acceptedAt ??= new Date().toISOString();
-        const { name, serviceIds } = JSON.parse(body) as { name: string; serviceIds?: string[] };
-        const kept = serviceIds && keepLines(f.page, serviceIds);
-        if (serviceIds && !kept) return send(400, { error: "invalid", message: "Keep at least one part of the plan to accept it" });
-        if (!f.acceptedName && kept) f.page = kept;
+        const { name, ...choice } = JSON.parse(body) as { name: string; serviceIds?: string[]; option?: OptionKey };
+        const kept = agreedPage(f.page, choice);
+        if (!f.acceptedName && !kept) return send(400, { error: "invalid", message: "Keep at least one part of the plan to accept it" });
+        if (!f.acceptedName && kept) {
+          const own = choice.option === "second" ? f.page.second?.payUrl : undefined;
+          if (choice.option === "second") f.pay = own ? { url: own, source: "rep", linkId: null, amount: null, monthly: null } : null;
+          f.page = kept;
+        }
         f.acceptedName ??= name;
         stripeLink(pub[1]!.split("/")[0]!, f);
       } else if (url.searchParams.get("preview") !== "1" && !/better-auth/.test(req.headers.cookie ?? "")) {
@@ -853,7 +895,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         f.lastOpenedAt = new Date().toISOString();
       }
       const { blocks, hidden, ...rest } = f.page;
-      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: f.page.offered && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
+      return send(200, { look: looks.get(pub[1]!.split("/")[0]!) ?? null, page: { ...rest, ...(blocks && { blocks: forProspect(withDemosOf(blocks, f.page.lines.map((l) => l.serviceId)), hidden) }) }, acceptedAt: f.acceptedAt, acceptedName: f.acceptedName, payUrl: (f.page.offered || f.page.second) && f.pay?.source === "rep" ? null : (f.pay?.url ?? null), charge: f.pay?.source === "stripe" ? chargeOf(f.page) : null });
     }
     const m = url.pathname.match(/^\/orgs\/([^/]+)\/calls\/([^/]+)\/(live|live\/stream|math|better|screen|screen\/stream)$/);
     if (!m) return send(404, { error: "not_found" });

@@ -5,12 +5,15 @@
  * numbers they gave. A part with nothing behind it is left out. Browser-safe.
  */
 import { type CapacitySums, type CapacityUnit, wasSaid } from './capacity.ts'
-import type { Line } from './call.ts'
+import type { Line, Said } from './call.ts'
+import { FUNNEL_KEYS, type SaidFunnel, type WaitingCost, waitingCost } from './call-funnel.ts'
 import { type Comparison, type Standing, standing } from './comparisons.ts'
 import { withoutAmounts } from './followup.ts'
+import { FUNNEL_STAGES } from './funnel.ts'
 import type { DemoKind } from './library.ts'
+import type { Example } from './proof.ts'
 
-export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'compare', 'tryIt', 'people', 'leftOut', 'questions', 'steps'] as const
+export const BLOCK_KEYS = ['goal', 'capacity', 'leak', 'example', 'waiting', 'compare', 'tryIt', 'people', 'leftOut', 'proof', 'keeps', 'questions', 'steps'] as const
 export type BlockKey = (typeof BLOCK_KEYS)[number]
 
 export const BLOCK_NAMES: Record<BlockKey, string> = {
@@ -18,10 +21,13 @@ export const BLOCK_NAMES: Record<BlockKey, string> = {
   capacity: 'Their Room For More Work',
   leak: 'What Is In The Way',
   example: 'A Time It Happened',
+  waiting: 'What Waiting Costs',
   compare: 'How They Compare',
   tryIt: 'Try It As A Customer',
   people: 'What Changes For Each Person',
   leftOut: 'What You Left Out',
+  proof: 'An Example From Their Industry',
+  keeps: 'What The Client Keeps',
   questions: 'What They May Be Wondering',
   steps: 'What Happens After Yes',
 }
@@ -35,6 +41,10 @@ export type PersonRole = (typeof PERSON_ROLES)[number]
 /** The picture that shows a person's day change: a pile of callbacks, empty hours, not knowing a number, or a phone nobody can pick up. */
 export const SCENES = ['pile', 'gaps', 'number', 'phone'] as const
 export type Scene = (typeof SCENES)[number]
+
+/** What a thing left out is drawn as. `other` fits anything. */
+export const LEFT_OUT_PICTURES = ['ads', 'website', 'phone', 'assistant', 'hire', 'software', 'social', 'other'] as const
+export type LeftOutPicture = (typeof LEFT_OUT_PICTURES)[number]
 
 export type Demo = { serviceId: string; service: string } & (
   | {
@@ -59,11 +69,18 @@ export type PageBlocks = {
   leak?: Sourced & { quote: string; share: number; what: string; count: number | null; unit: CapacityUnit | null }
   /** One real time the problem happened, in their words. */
   example?: Sourced & { quote: string }
+  /** What the gap costs while nothing changes, from numbers they said. */
+  waiting?: Sourced & WaitingCost
   compare?: (Sourced & { id: string; name: string; theirs: number; usual: number; top: number | null; better: Comparison['better']; standing: Standing; who: string; year: number })[]
   /** What their customer would get, for a service on the page. Nothing in it sends or books. */
   tryIt?: (Sourced & Demo)[]
   people?: (Sourced & { role: PersonRole; scene: Scene; who: string; stops: string; starts: string })[]
-  leftOut?: (Sourced & { name: string; why: string })[]
+  /** `picture` is missing on pages saved before there were any. */
+  leftOut?: (Sourced & { name: string; why: string; picture?: LeftOutPicture })[]
+  /** One example of such work and who it belongs to (`withProof`). */
+  proof?: Sourced & Example
+  /** The agency's own answers from its settings, word for word (`withKeeps`). */
+  keeps?: (Sourced & { question: string; answer: string })[]
   /** `answer` is null when nobody has one yet. */
   questions?: (Sourced & { question: string; answer: string | null })[]
   steps?: (Sourced & { when: string | null; title: string; detail: string })[]
@@ -76,7 +93,7 @@ export type ProposedBlocks = {
   comparisons: { id: string; share: number; quote: string }[]
   demos: { service: string; kind: DemoKind; words: string; replies: string[] | null; answer: string | null }[]
   people: { role: PersonRole; scene: Scene; who: string; quote: string; stops: string; starts: string }[]
-  leftOut: { name: string; why: string; putsOff: number | null; quote: string | null }[]
+  leftOut: { name: string; why: string; picture: LeftOutPicture; putsOff: number | null; quote: string | null }[]
   questions: { question: string; answer: string | null; quote: string | null; open: number | null }[]
   steps: { next: number; title: string; detail: string }[]
 }
@@ -88,6 +105,8 @@ export type BlockEvidence = {
   capacity: { sums: CapacitySums; worth: number | null; unit: CapacityUnit; quote: string; at: number } | null
   /** The real example the call notes or the live call kept. */
   example?: string | null
+  /** Their enquiries and what a sale brings in, as heard on the call. */
+  waiting: { funnel: SaidFunnel; sale: Said } | null
   /** What this business can be compared on. */
   comparisons: Comparison[]
   /** What puts owners in this industry off. */
@@ -135,7 +154,9 @@ const PARTS: [RegExp, number][] = [
   [/\bhalf\b/, 0.5],
 ]
 
-/** The numbers in a quote, as digits or words up to 99. */
+const THOUSAND = ['thousand', 'grand', 'k']
+
+/** The numbers in a quote, as digits or words. */
 function numbersIn(quote: string): number[] {
   const out: number[] = []
   const tokens = quote.toLowerCase().replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?|[a-z]+/g) ?? []
@@ -149,7 +170,12 @@ function numbersIn(quote: string): number[] {
       out.push(ten * 10 + (joined ? one : 0))
       if (joined) i++
     } else if (WORDS.includes(t)) out.push(WORDS.indexOf(t))
-    else if (t === 'hundred') out.push(out.length && out.at(-1)! < 10 ? out.pop()! * 100 : 100)
+    else if (t === 'hundred') {
+      const n = out.length && out.at(-1)! < 100 ? out.pop()! * 100 : 100
+      // "Four thousand five hundred" is one number.
+      const joined = n < 1000 && out.length > 0 && out.at(-1)! >= 1000 && out.at(-1)! % 1000 === 0
+      out.push(joined ? out.pop()! + n : n)
+    } else if (THOUSAND.includes(t)) out.push(out.length && out.at(-1)! < 1000 ? out.pop()! * 1000 : 1000)
   }
   return out
 }
@@ -166,7 +192,36 @@ export function sharesIn(quote: string): number[] {
 
 const isIn = (share: number, quote: string) => share > 0 && share < 1 && sharesIn(quote).some((s) => Math.abs(s - share) < 0.006)
 
+/** The days a week a quote names without a number. */
+const DAYS_NAMED: [RegExp, number][] = [
+  [/\b(?:every|all) day|seven days|\bmon(?:day)? (?:to|through|till) sun/, 7],
+  [/\bmon(?:day)? (?:to|through|till) sat/, 6],
+  [/\bmon(?:day)? (?:to|through|till) fri|\bweekdays\b/, 5],
+]
+
+const daysIn = (quote: string) => {
+  const q = quote.toLowerCase().replace(/[-–]/g, ' ')
+  return [...numbersIn(q), ...DAYS_NAMED.flatMap(([re, n]) => (re.test(q) ? [n] : []))]
+}
+
 const clock = (at: number) => `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(Math.floor(at % 60)).padStart(2, '0')}`
+
+/** What the gap costs, when every number in the sum is in the owner's own words. One that is not leaves the whole sum out. */
+function waitingFrom({ funnel, sale }: NonNullable<BlockEvidence['waiting']>, said: (quote: string) => string | null): PageBlocks['waiting'] | null {
+  const from = said(sale.quote)
+  if (!from || !numbersIn(sale.quote).includes(sale.value)) return null
+  const { enquiries, workdays } = funnel
+  if (!enquiries || !numbersIn(enquiries.quote).includes(enquiries.value)) return null
+  const inQuote = (n: Said) => (n.value === 1 ? /\b(all|every\w*|always)\b|100/i.test(n.quote) : isIn(n.value, n.quote))
+  if (FUNNEL_STAGES.some((s) => funnel[s] && !inQuote(funnel[s]))) return null
+  const { workdays: _days, ...rest } = funnel
+  const cost = waitingCost(workdays && daysIn(workdays.quote).includes(workdays.value) ? funnel : rest, sale.value)
+  if (!cost) return null
+  // A number carried over from an earlier call has no time in this one.
+  const heard = [enquiries, ...FUNNEL_KEYS.flatMap((k) => (funnel[k] && (k === 'workdays' ? cost.amount.day !== null : FUNNEL_STAGES.some((s) => s === k)) ? [funnel[k]] : []))]
+  const quotes = heard.map((n) => said(n.quote) ?? `${n.at ? `Call ${clock(n.at)}` : 'An earlier call'}: “${n.quote}”`)
+  return { ...cost, source: [...new Set([...quotes, from])].join('. ') }
+}
 
 /** Keeps what the evidence supports, with where it came from. */
 export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
@@ -205,6 +260,8 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
   const example = said(e.example ?? null)
   // Their words already stand on the page when the leak quotes them.
   if (example && !(out.leak && wasSaid(e.example!, [out.leak.quote]))) out.example = { quote: e.example!.trim(), source: example }
+  const waiting = e.waiting && waitingFrom(e.waiting, said)
+  if (waiting) out.waiting = waiting
 
   const seen = new Set<string>()
   const compare = p.comparisons.flatMap((c) => {
@@ -251,7 +308,7 @@ export function checkBlocks(p: ProposedBlocks, e: BlockEvidence): PageBlocks {
     const puts = x.putsOff === null ? undefined : e.putsOff[x.putsOff]
     const from = said(x.quote) ?? (puts ? `What puts owners in this industry off: ${puts}` : null)
     const [name, why] = [text(x.name, 60), text(x.why, 240)]
-    return from && name && why && !onPage.has(name.toLowerCase()) ? [{ name, why, source: from }] : []
+    return from && name && why && !onPage.has(name.toLowerCase()) ? [{ name, why, picture: x.picture, source: from }] : []
   })
   if (leftOut.length) out.leftOut = leftOut.slice(0, 3)
 

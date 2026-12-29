@@ -561,4 +561,37 @@ export const ORG_MIGRATIONS: readonly string[] = [
     saved_by TEXT NOT NULL,
     saved_at TEXT NOT NULL
   )`,
+  // Emails drafted some time after a call, for the rep to send from their own mail. `kind` says why: LaterKind in the server's followup/later.ts.
+  `CREATE TABLE later_emails (
+    booking_id TEXT NOT NULL REFERENCES bookings(id),
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (booking_id, kind)
+  )`,
+  // The service a next offer is for.
+  'ALTER TABLE later_emails ADD COLUMN about TEXT',
+  // What the company tells every client about accounts, data, cancelling and cover, as JSON in its own words.
+  `CREATE TABLE client_keeps (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    answers TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // The company's own finished work, newest first, as JSON: industry, business, what was automated, result, link.
+  `CREATE TABLE past_work (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    work TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  // A won client's numbers before and after the work, as JSON, and the day they agreed to share the result.
+  `CREATE TABLE deal_results (
+    booking_id TEXT PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    numbers TEXT NOT NULL CHECK (json_valid(numbers)),
+    business TEXT NOT NULL,
+    did TEXT NOT NULL,
+    agreed_on TEXT,
+    won_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];

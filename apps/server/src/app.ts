@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { type Auth, signedInUser } from '@prepwon/auth';
-import type { ControlDb } from '@prepwon/db';
+import { type ControlDb, pastWorkInput, pastWorkStore } from '@prepwon/db';
 
 import { Mastra } from '@mastra/core';
 import { type Middleware, registerApiRoute } from '@mastra/core/server';
@@ -44,6 +44,7 @@ import type { PracticeAudio } from './practice/audio.ts';
 import { createPracticeHandlers, type PracticeConfig, type PracticeHandlers } from './practice/handlers.ts';
 import { followUpAgent } from './followup/draft.ts';
 import { followUpEmailAgent } from './followup/email.ts';
+import { laterEmailAgent } from './followup/later.ts';
 import type { PageFiles } from './followup/store.ts';
 import { liveCallAgent } from './live/extract.ts';
 import { type CallRecordingDeps, type CallRecordingHandlers, createCallRecordingHandlers } from './aftercall/recording.ts';
@@ -52,6 +53,7 @@ import { practiceReviewAgent, type PracticeReader } from './practice/review.ts';
 import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { type AuditAction, type AuditHandlers, auditFeeInput, createAuditHandlers } from './audit/handlers.ts';
 import { auditFeeStore } from './audit/store.ts';
+import { keepsInput, keepsStore } from './company/keeps.ts';
 import { lookInput, lookStore, type SiteLook } from './company/look.ts';
 import { readLimit } from './company/read-limit.ts';
 import { companyResearch } from './company/research.ts';
@@ -177,7 +179,7 @@ export const calendarFinishInput = z.strictObject({ state: z.string().min(1).max
 export const noticeFinishInput = z.strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096), addedToServer: z.boolean().optional() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
-export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look' | 'audit-fee';
+export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look' | 'audit-fee' | 'keeps' | 'past-work';
 
 const siteInput = z.string().transform((value, ctx) => siteUrl(value) ?? (ctx.addIssue({ code: 'custom', message: 'Give a website like acme.com' }), z.NEVER));
 
@@ -390,6 +392,18 @@ export function createHandlers({
         const b = await readBody(request, auditFeeInput);
         if ('error' in b) return b.error;
         return json({ fee: await auditFeeStore(db).save(b.data.fee) });
+      }
+      if (action === 'keeps' && a.method === 'GET') return json({ answers: await keepsStore(db).get() });
+      if (action === 'keeps' && a.method === 'PUT') {
+        const b = await readBody(request, keepsInput);
+        if ('error' in b) return b.error;
+        return json({ answers: await keepsStore(db).save(b.data.answers) });
+      }
+      if (action === 'past-work' && a.method === 'GET') return json({ work: await pastWorkStore(db).list() });
+      if (action === 'past-work' && a.method === 'PUT') {
+        const b = await readBody(request, pastWorkInput);
+        if ('error' in b) return b.error;
+        return json({ work: await pastWorkStore(db).save(b.data.work) });
       }
       if (action === 'read-look' && a.method === 'POST') {
         const website = (await store.get())?.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
@@ -878,6 +892,8 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     registerApiRoute('/orgs/:orgId/bookings/remove', { method: 'POST', ...open, handler: (c) => handlers.removeBookings(c.req.raw, c.req.param('orgId')) }),
     ...(['GET', 'POST'] as const).map((method) => registerApiRoute('/company/research', { method, ...open, handler: (c) => handlers.companyResearch(c.req.raw) })),
     registerApiRoute('/orgs/:orgId/company/audit-fee', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'audit-fee') }),
+    registerApiRoute('/orgs/:orgId/company/keeps', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'keeps') }),
+    registerApiRoute('/orgs/:orgId/company/past-work', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'past-work') }),
     registerApiRoute('/orgs/:orgId/audits/:bookingId', { method: 'ALL', ...open, handler: (c) => handlers.audit(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')) }),
     ...(['make', 'publish'] as const).map((action: AuditAction) =>
       registerApiRoute(`/orgs/:orgId/audits/:bookingId/${action}`, { method: 'POST', ...open, handler: (c) => handlers.audit(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), action) }),
@@ -957,7 +973,7 @@ export function createMastra(handlers: Handlers, options: MastraOptions = {}): M
   const routes = apiRoutes(handlers, options.meterFor);
   const mastra = new Mastra({
     storage: options.storage ?? new InMemoryStore(),
-    agents: { reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
+    agents: { reportProblems: problemsAgent, reportChecklist: checklistAgent, companyProfile: companyAgent, liveCall: liveCallAgent, followUpPage: followUpAgent, followUpEmail: followUpEmailAgent, laterEmail: laterEmailAgent, callNotes: callNotesAgent, practiceReview: practiceReviewAgent, callReview: callReviewAgent },
     workflows: {
       reportResearch: options.reportResearchWorkflow ?? createReportResearchWorkflow(),
       ...(options.bookingWorkflow && { booking: options.bookingWorkflow }),

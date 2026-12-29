@@ -80,7 +80,7 @@ export const followUpWriter = writer((prompt): FollowUpAnswer => {
     comparisons: [],
     demos: demo ? [{ service: demo.id, kind: 'text', words: `Hi, this is ${b.company}. Sorry we missed you. Would you like us to set up a time?`, replies: ['Yes, please', 'Not right now'], answer: 'Great, we will text you two times that work.' }] : [],
     people: [{ role: 'owner', scene: 'phone', who: 'You', quote: main!.answer, stops: 'Chasing people by hand', starts: 'Seeing who needs you today' }],
-    leftOut: [{ name: 'A New Website', why: 'Yours brings in enough people. The gap is what happens after they get in touch.', putsOff: null, quote: null }],
+    leftOut: [{ name: 'A New Website', picture: 'website', why: 'Yours brings in enough people. The gap is what happens after they get in touch.', putsOff: null, quote: null }],
     questions: [{ question: 'Who on the team would use this every day?', answer: null, quote: null, open: 0 }],
     steps: [{ next: 0, title: 'We send the plan', detail: 'You get this page with prices.' }, { next: 1, title: 'We walk through it', detail: 'Thirty minutes to agree what goes first.' }],
   };
@@ -89,6 +89,17 @@ export const followUpWriter = writer((prompt): FollowUpAnswer => {
 export const emailWriter = writer((prompt) => {
   const b = about(prompt);
   return { subject: `Your plan for ${b.company}`, body: `Hi ${first(b)},\n\nThanks for talking today. I put what we covered on one page, with a price for each part.\n\n${LINK}\n\nHave a look before Thursday and tell me what you would change.` };
+});
+
+export const laterEmailWriter = writer((prompt) => {
+  const b = about(prompt);
+  const offered = [...(prompt.split('<services>')[1] ?? '').matchAll(/^(\d+) ([^:]+):/gm)].map((m) => ({ service: Number(m[1]), name: m[2]! }));
+  if (offered.length) {
+    const next = offered.find((s) => s.name === 'Speed to Lead') ?? offered[0]!;
+    return { service: next.service, subject: 'The other thing from our first call', body: `Hi ${first(b)},\n\nOn our first call I asked what happens when someone fills in your form. You said: "${b.problems[1]!.answer}" We have not worked on that yet.\n\n${next.name} is what I would use for it. Do you want to look at it together next week?` };
+  }
+  const p = b.problems[1]!;
+  return { subject: `One thing you said, ${first(b)}`, body: `Hi ${first(b)},\n\nI keep coming back to something you said on our call: "${p.answer.replace(/\.$/, '')}." We never settled who takes care of it.\n\nWould you walk me through the last time it happened?` };
 });
 
 /** What the web research would bring back: each field with the page and words it came from. */

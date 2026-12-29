@@ -1,10 +1,11 @@
 import type { Client } from '@libsql/client';
-import { orgLibrary } from '@prepwon/db';
-import { type CallState, demoFor, type FollowUpPage, keepLines, type Report } from '@prepwon/domain';
+import { liveCallOf, orgLibrary, pastWorkStore, resultsStore } from '@prepwon/db';
+import { type CallState, demoFor, type FollowUpPage, agreedPage, type Example, exampleFor, withKeeps, withProof, type OptionKey, type Report } from '@prepwon/domain';
 import { LocalFilesystem } from '@mastra/core/workspace';
 import { S3Filesystem } from '@mastra/s3';
 
 import type { CallNotes } from '../aftercall/notes.ts';
+import { keepsStore } from '../company/keeps.ts';
 import type { FollowUpInput } from './draft.ts';
 
 /** Where page files are kept: the org's workspace (R2 in production, a folder otherwise). */
@@ -90,6 +91,12 @@ export const prospectOf = ({ to: { name, company } }: Pick<FollowUpPage, 'to'>) 
 
 /** One org's follow-up pages: words in the workspace files, state and opens in the org's database. */
 export function followUpStore(db: Client, files: PageFiles, orgId: string, now: () => Date = () => new Date()) {
+  /** The one example this booking's page can show, or null when its industry has none. */
+  async function exampleOf(bookingId: string): Promise<Example | null> {
+    const row = (await db.execute({ sql: "SELECT json_extract(content, '$.industry') AS industry FROM reports WHERE booking_id = ?", args: [bookingId] })).rows[0];
+    return exampleFor(str(row?.industry), await pastWorkStore(db).list());
+  }
+
   async function read(bookingId: string): Promise<FollowUp | null> {
     const row = (await db.execute({ sql: 'SELECT * FROM follow_ups WHERE booking_id = ?', args: [bookingId] })).rows[0];
     if (!row) return null;
@@ -100,6 +107,11 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       page = null;
     }
     if (!page) return null;
+    // The agency's answers and example as they are now, until the prospect accepts: `accept` saves them with the page.
+    if (page.blocks && !row.accepted_at) {
+      const example = await exampleOf(bookingId);
+      page = { ...page, blocks: withProof(withKeeps(page.blocks, await keepsStore(db).get()), example?.own || page.addExample ? example : null) };
+    }
     const opens = (
       await db.execute({ sql: "SELECT COUNT(*) AS n, MAX(at) AS last FROM follow_up_events WHERE booking_id = ? AND kind = 'open'", args: [bookingId] })
     ).rows[0]!;
@@ -129,20 +141,20 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
 
   return {
     read,
+    exampleOf,
 
     /** What the draft is written from, or null when the booking is not in this org. */
     async input(bookingId: string): Promise<FollowUpInput | null> {
       const b = (
         await db.execute({
-          sql: `SELECT b.payload, b.prospect_email, r.content AS report, c.id AS call_id
-                FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id LEFT JOIN calls c ON c.booking_id = b.id WHERE b.id = ?`,
+          sql: `SELECT b.payload, b.prospect_email, r.content AS report
+                FROM bookings b LEFT JOIN reports r ON r.booking_id = b.id WHERE b.id = ?`,
           args: [bookingId],
         })
       ).rows[0];
       if (!b) return null;
       const report = parse<Report>(b.report);
       const payload = parse<{ prospectName?: string }>(b.payload) ?? {};
-      const live = b.call_id ? (await db.execute({ sql: 'SELECT state FROM live_calls WHERE id = ?', args: [String(b.call_id)] })).rows[0] : undefined;
       const profile = (await db.execute('SELECT approved FROM company_profile WHERE id = 1')).rows[0];
       const approved = parse<{ summary?: string }>(profile?.approved);
       const services = (await orgLibrary(db).services()).map((s) => ({ ...s, demo: demoFor(s.templateId) }));
@@ -154,7 +166,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
         company: { name: '', summary: approved?.summary ?? null },
         prospect: { name: prospectName, company: report?.company.name || prospectName },
         report,
-        call: parse<CallState>(live?.state),
+        call: await liveCallOf(db, bookingId),
         services,
         notes: parse<CallNotes>(recorded?.notes),
         transcript: str(recorded?.transcript),
@@ -184,12 +196,9 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
 
     /** The call and the rep's recorded outcome, for the follow-up email. */
     async emailContext(bookingId: string): Promise<{ call: CallState | null; outcome: { stage: string; nextStep: string | null; nextAt: string | null } | null; decider: string | null }> {
-      const call = (
-        await db.execute({ sql: 'SELECT l.state FROM calls c JOIN live_calls l ON l.id = c.id WHERE c.booking_id = ?', args: [bookingId] })
-      ).rows[0];
       const deal = (await db.execute({ sql: 'SELECT stage, next_step, next_at FROM deals WHERE booking_id = ?', args: [bookingId] })).rows[0];
       const noted = (await db.execute({ sql: "SELECT notes FROM call_notes WHERE booking_id = ? ORDER BY updated_at DESC LIMIT 1", args: [bookingId] })).rows[0];
-      const heard = parse<CallState>(call?.state);
+      const heard = await liveCallOf(db, bookingId);
       return {
         call: heard,
         decider: parse<{ decider?: string | null }>(noted?.notes)?.decider ?? heard?.decider?.role ?? null,
@@ -225,20 +234,21 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
     /**
      * The prospect accepts: recorded once, and the deal becomes Won unless the
      * rep already recorded an outcome of Won or Lost. True the first time. With
-     * `serviceIds` the page keeps only those lines, so the deal and the pay link
-     * are for what they chose.
+     * `serviceIds` the page keeps only those lines, and with `option` only that
+     * way to start, so the deal and the pay link are for what they chose.
      */
-    async accept(bookingId: string, name: string, serviceIds?: string[]): Promise<boolean> {
+    async accept(bookingId: string, name: string, choice: { serviceIds?: string[]; option?: OptionKey } = {}): Promise<boolean> {
       const at = now().toISOString();
+      const page = (await read(bookingId))?.page;
       const r = await db.execute({
         sql: 'UPDATE follow_ups SET accepted_at = ?, accepted_name = ?, updated_at = ? WHERE booking_id = ? AND accepted_at IS NULL',
         args: [at, name, at, bookingId],
       });
       if (r.rowsAffected === 0) return false;
       await db.execute({ sql: "INSERT INTO follow_up_events (booking_id, kind, at) VALUES (?, 'accept', ?)", args: [bookingId, at] });
-      const page = (await read(bookingId))?.page;
-      const kept = page && serviceIds ? keepLines(page, serviceIds) : null;
-      if (kept && kept !== page) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
+      // Saved as they saw it, so what they agreed to does not change with the agency's settings.
+      const kept = page && agreedPage(page, choice);
+      if (kept) await files.writeFile(pagePath(orgId, bookingId), JSON.stringify(kept), { recursive: true });
       const report = parse<Report>((await db.execute({ sql: 'SELECT content FROM reports WHERE booking_id = ?', args: [bookingId] })).rows[0]?.content);
       const agreed = kept ?? page;
       for (const { serviceId, name: service, trial } of agreed?.lines ?? [])
@@ -254,8 +264,9 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
                 monthly = COALESCE(deals.monthly, excluded.monthly),
                 updated_by = excluded.updated_by, updated_at = excluded.updated_at
               WHERE deals.stage = 'open'`,
-        args: [bookingId, `Accepted the follow-up page (${name})`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
+        args: [bookingId, `Accepted the follow-up page (${name})${agreed?.picked ? `: ${agreed.picked}` : ''}`, agreed?.total ?? null, agreed?.monthly ?? null, report?.focus?.playbook ?? null, report?.focus?.lever ?? null, at, at],
       });
+      await resultsStore(db, now).keep(bookingId);
       return true;
     },
   };

@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { betaStore, contactStore, orgLibrary } from '@prepwon/db';
-import { type Closeness, type ContactCounts, NO_AUDIT_INPUTS, type PracticeIndustry, practiceReview, type PracticeOwner, industryOwner } from '@prepwon/domain';
+import { betaStore, contactStore, orgLibrary, pastWorkStore, resultsStore } from '@prepwon/db';
+import { type Closeness, type ContactCounts, industryOwner, monthlyOf, NO_AUDIT_INPUTS, type PracticeIndustry, type PracticeOwner, practiceReview, SERVICE_TEMPLATES, totalOf } from '@prepwon/domain';
 import { auditPageNow } from '@prepwon/server/src/audit/handlers.ts';
 import { auditFeeStore, auditStore } from '@prepwon/server/src/audit/store.ts';
 import { companyStore } from '@prepwon/server/src/company/store.ts';
+import { keepsStore } from '@prepwon/server/src/company/keeps.ts';
 import { lookStore } from '@prepwon/server/src/company/look.ts';
 import { followUpStore } from '@prepwon/server/src/followup/store.ts';
+import { nextOffers } from '@prepwon/server/src/notices/next-offer.ts';
+import { quietDeals } from '@prepwon/server/src/notices/quiet.ts';
 import { noticeStore } from '@prepwon/server/src/notices/store.ts';
 import { findInPractice } from '@prepwon/server/src/practice/review.ts';
 
@@ -13,7 +16,7 @@ import { practiceLines, type PreviewApi } from './api.ts';
 import { type Business, BUSINESSES, emailOf, siteOf } from './businesses.ts';
 import type { ExampleAccounts } from './composio.ts';
 import { callScript } from './script.ts';
-import { callReader } from './writers.ts';
+import { callReader, laterEmailWriter } from './writers.ts';
 
 /** What a contact export of this business would count to. */
 const exampleList = (b: Business): ContactCounts => ({
@@ -58,20 +61,26 @@ type Past = {
   deal?: { stage: 'open' | 'won' | 'lost'; reason?: string; next?: [step: string, inDays: number]; value?: number; monthly?: number };
   /** What happened to the page sent after the call. */
   page?: 'published' | 'opened' | 'accepted';
+  /** Its page has a second way to start: the first service on its own, or all of them. */
+  two?: true;
+  /** The one service they accepted on the page, by its template. All of them when left out. */
+  bought?: string;
   notes?: 'none' | 'failed' | 'typed';
+  /** How many times more leads became customers a month after the work, which the owner agreed to share. */
+  after?: number;
 };
 
 const PAST: Past[] = [
   { business: BUSINESSES[7]!, daysAgo: 1 },
-  { business: BUSINESSES[8]!, daysAgo: 2, deal: { stage: 'open', next: ['Walk through the plan', 1], value: 3700, monthly: 450 }, page: 'opened' },
+  { business: BUSINESSES[8]!, daysAgo: 2, deal: { stage: 'open', next: ['Walk through the plan', 1], value: 3700, monthly: 450 }, page: 'opened', two: true },
   { business: BUSINESSES[9]!, daysAgo: 4, deal: { stage: 'open', next: ['Send two dates for the kickoff', 2], value: 6700, monthly: 750 }, page: 'published' },
   { business: BUSINESSES[10]!, daysAgo: 6, page: 'accepted' },
-  { business: BUSINESSES[11]!, daysAgo: 9, deal: { stage: 'open', next: ['Call back after their slow week', -1], value: 1600, monthly: 200 }, notes: 'typed' },
+  { business: BUSINESSES[11]!, daysAgo: 9, deal: { stage: 'open', next: ['Call back after their slow week', -2], value: 1600, monthly: 200 }, notes: 'typed' },
   { business: BUSINESSES[12]!, daysAgo: 13, deal: { stage: 'won', reason: 'Wanted quotes followed up without the owner doing it', value: 5700, monthly: 500 }, page: 'opened' },
   { business: BUSINESSES[13]!, daysAgo: 20, deal: { stage: 'lost', reason: 'Went with a cousin who builds websites' }, notes: 'none' },
   { business: BUSINESSES[14]!, daysAgo: 27, deal: { stage: 'won', reason: 'The usual numbers matched theirs', value: 3400, monthly: 270 } },
   { business: BUSINESSES[15]!, daysAgo: 41, deal: { stage: 'lost', reason: 'No budget until next year' }, notes: 'failed' },
-  { business: BUSINESSES[3]!, daysAgo: 48, deal: { stage: 'won', reason: 'Asked for one more property to be added', value: 4800, monthly: 600 } },
+  { business: BUSINESSES[3]!, daysAgo: 48, page: 'accepted', bought: 'admin-automation', after: 1.4 },
 ];
 
 const PRACTICE: { industry: PracticeIndustry; hoursAgo: number; mate?: boolean; result?: 'failed' | 'short'; leaveOut?: number }[] = [
@@ -145,6 +154,15 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
   await company.approve(me);
   await lookStore(db).save({ logo: null, brand: '#0b5563', hot: '#ffb84d', contactName: EXAMPLE_USER.name, contactEmail: EXAMPLE_USER.email });
   await auditFeeStore(db).save({ amount: 500, days: 30 });
+  await keepsStore(db).save({
+    accounts: 'Yours. The phone number, the software and the domain are bought in your name, and we are added as guests.',
+    data: 'Every contact, message and booking comes out as a spreadsheet. Ask and you have it the same day.',
+    cancel: 'Write to us 30 days ahead. What we built stays switched on until then, and there is no fee.',
+    cover: 'A second builder knows your setup and answers the same number when one of us is away.',
+  });
+  await pastWorkStore(db).save([
+    { playbook: 'cleaning', business: 'A cleaning company in Savannah', did: 'Every new enquiry gets a reply and a time to pick within two minutes.', result: '9 more homes booked in the first month', url: null },
+  ]);
   accounts.add(`${orgId}:crm`, 'ac_hubspot');
   accounts.add(`${orgId}:payments`, 'ac_stripe');
 
@@ -193,10 +211,23 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       const phone = { from: 'log', agreed: false, period: 'week', total: 64, missed: 9, slow: 6 } as const;
       await audits.saveInputs(bookingId, { ...NO_AUDIT_INPUTS, phone, rate: b.said.conv?.value ?? null, sale: b.said.sale?.value ?? null, contacts: exampleList(b) });
       await audits.publish(bookingId, await auditPageNow(control, db, orgId, bookingId, (await audits.read(bookingId))!));
+      if (p.two) {
+        const { page } = (await pages.read(bookingId))!;
+        const { lines, total, monthly } = page;
+        const first = lines.slice(0, 1);
+        await pages.save(bookingId, { ...page, lines: first, total: totalOf(first), monthly: monthlyOf(first) ?? undefined, second: { names: ['Start Small', 'Full Plan'], lines, total, ...(monthly && { monthly }) } });
+      }
       await pages.publish(bookingId);
       await pages.setPay(bookingId, { url: api.connectUrl('Stripe Checkout', '/'), source: 'rep', linkId: null, amount: null, monthly: null });
       if (p.page !== 'published') await pages.opened(bookingId);
-      if (p.page === 'accepted') await pages.accept(bookingId, b.person);
+      if (p.page === 'accepted') {
+        const kept = SERVICE_TEMPLATES.find((t) => t.id === p.bought)?.name;
+        await pages.accept(bookingId, b.person, { serviceIds: kept ? services.filter((s) => s.name === kept).map((s) => s.id) : undefined });
+        // They accepted a few days after the call.
+        const at = new Date(start + 3 * DAY).toISOString();
+        await run('UPDATE follow_ups SET published_at = ?, accepted_at = ? WHERE booking_id = ?', [ended, at, bookingId]);
+        await run('UPDATE deals SET created_at = ?, updated_at = ? WHERE booking_id = ?', [at, at, bookingId]);
+      }
     }
     if (p.deal) {
       const { stage, reason, next, value, monthly } = p.deal;
@@ -208,6 +239,26 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
         [bookingId, stage, reason ?? null, next?.[0] ?? null, nextAt, value ?? null, monthly ?? null, report.focus?.playbook ?? null, report.focus?.lever ?? null, me, ended, ended],
       );
     }
+    const before = b.said.conv?.value;
+    if ((p.deal?.stage === 'won' || p.after) && before !== undefined) {
+      const day = (at: string | number) => new Date(at).toISOString().slice(0, 10);
+      const failed = await resultsStore(db, () => new Date(ended)).save(bookingId, {
+        numbers: [{ key: 'conv', before, beforeAt: day(startsAt), after: p.after ? before * p.after : null, afterAt: p.after ? day(start + 35 * DAY) : null }],
+        business: p.after ? b.company : '',
+        did: p.after ? 'Every enquiry gets a reply and a time to visit within minutes.' : '',
+        agreedOn: p.after ? day(start + 36 * DAY) : null,
+      });
+      if (failed) throw new Error(failed);
+    }
+  }
+
+  // One deal's next step has passed, and one client is ready for more: the daily checks find them, as they do on the live app.
+  const now = new Date();
+  const later = { control, files: api.files, emailAgent: laterEmailWriter, secret: api.authSecret, appUrl: api.publicUrl };
+  const today = new Date(now.getTime() - 8 * 3_600_000).toISOString().slice(0, 10);
+  for (const due of (await Promise.all([quietDeals(later), nextOffers(later)].map((check) => check({ db, orgId, now, today })))).flat()) {
+    await due.prepare?.();
+    await noticeStore(control).add(orgId, due);
   }
 
   for (const c of PRACTICE) {

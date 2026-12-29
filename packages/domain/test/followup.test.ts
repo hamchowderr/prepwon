@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, lineText, runningText, trialText, withoutAmounts } from '../src/index.ts'
+import { agreedPage, chargeOf, chargeText, type FollowUpPage, keepLines, priceLines, amountsText, lineText, runningText, servicesOn, trialText, withoutAmounts } from '../src/index.ts'
 
 const services = [
   { id: 's1', name: 'Missed-Call Text Back', price: 1500 },
@@ -100,6 +100,26 @@ describe('monthly prices', () => {
     expect(keepLines(page, ['a'])).toMatchObject({ total: 1500, monthly: 497 })
     expect(keepLines(page, ['c'])).toMatchObject({ total: 900 })
     expect(keepLines(page, ['c'])).not.toHaveProperty('monthly')
+  })
+
+  it('keeps only the way to start they picked, with its own totals and name', () => {
+    const page = { ...priceLines(['a'], both), second: { names: ['Start Small', 'Full Plan'], ...priceLines(['b', 'c'], both), payUrl: 'https://pay.example/full' } } as FollowUpPage
+    const first = agreedPage(page, { option: 'first' })
+    expect(first).toMatchObject({ total: 1500, monthly: 497, picked: 'Start Small', lines: [{ serviceId: 'a' }] })
+    expect(first).not.toHaveProperty('second')
+    const second = agreedPage(page, { option: 'second' })
+    expect(second).toMatchObject({ ...priceLines(['b', 'c'], both), picked: 'Full Plan' })
+    expect(second!.monthly).toBe(page.second!.monthly)
+    // Parts of a page are not a pick, and nothing is agreed without one.
+    expect(agreedPage(page, { serviceIds: ['a'] })).toBeNull()
+    expect(servicesOn(page)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('leaves a page with one way to start as it was', () => {
+    const page = { ...priceLines(['a', 'c'], both) } as FollowUpPage
+    expect(agreedPage(page, {})).toBe(page)
+    expect(agreedPage(page, { serviceIds: ['c'] })).toEqual(keepLines(page, ['c']))
+    expect(agreedPage(page, { serviceIds: [] })).toBeNull()
   })
 
   it('writes the two amounts side by side', () => {

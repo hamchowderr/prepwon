@@ -1,4 +1,4 @@
-import type { ControlDb } from "@prepwon/db";
+import { type ControlDb, resultsStore } from "@prepwon/db";
 import type { DealStage, Outcome, Report } from "@prepwon/domain";
 
 type Client = Awaited<ReturnType<ControlDb["openOrgDb"]>>;
@@ -68,6 +68,7 @@ export async function saveOutcome(db: Client, bookingId: string, outcome: Outcom
         next_at = excluded.next_at, value = excluded.value, monthly = excluded.monthly, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
     args: [bookingId, outcome.stage, outcome.reason, outcome.nextStep, outcome.nextAt, outcome.value, outcome.monthly, focus?.playbook ?? null, focus?.lever ?? null, userId, at, at],
   });
+  if (outcome.stage === "won") await resultsStore(db, () => now).keep(bookingId);
   return true;
 }
 
@@ -75,6 +76,29 @@ export async function saveOutcome(db: Client, bookingId: string, outcome: Outcom
 export async function dealFor(db: Client, bookingId: string): Promise<Deal | null> {
   const r = (await db.execute({ sql: `${SELECT} WHERE d.booking_id = ?`, args: [bookingId] })).rows[0];
   return r ? toDeal(r as Row) : null;
+}
+
+/** An email drafted some time after a call, for the rep to send. */
+export interface LaterEmail {
+  /** The service a won client is offered next; null when the deal went quiet. */
+  offer: string | null;
+  to: string | null;
+  subject: string;
+  body: string;
+}
+
+/** The email drafted when this open deal went quiet, or some weeks after it was won, until the rep records what happened next. */
+export async function laterEmailFor(db: Client, bookingId: string): Promise<LaterEmail | null> {
+  const r = (
+    await db.execute({
+      sql: `SELECT l.about, l.subject, l.body, b.prospect_email FROM later_emails l JOIN bookings b ON b.id = l.booking_id
+            LEFT JOIN deals d ON d.booking_id = l.booking_id LEFT JOIN follow_ups f ON f.booking_id = l.booking_id
+            WHERE l.booking_id = ? AND CASE l.kind WHEN 'next_offer' THEN d.stage = 'won' ELSE f.accepted_at IS NULL AND COALESCE(d.stage, 'open') = 'open' END
+              AND (d.updated_at IS NULL OR datetime(l.created_at) >= datetime(d.updated_at))`,
+      args: [bookingId],
+    })
+  ).rows[0];
+  return r ? { offer: str(r.about), to: str(r.prospect_email), subject: String(r.subject), body: String(r.body) } : null;
 }
 
 /** Every recorded deal, last changed first. */

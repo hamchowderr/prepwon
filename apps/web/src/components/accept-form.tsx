@@ -1,12 +1,12 @@
 "use client";
 
-import { type Charge, chargeText } from "@prepwon/domain";
+import { type Charge, chargeText, type OptionKey } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { primaryAction } from "@/components/app/parts";
 import { cn } from "@/lib/utils";
 
 /** The prospect types their name to accept the plan, then pays through the agency's own pay link when there is one. */
-export function AcceptForm({ action, acceptedName, payUrl, charge = null, serviceIds, className }: {
+export function AcceptForm({ action, acceptedName, payUrl, charge = null, serviceIds, option, className }: {
   action: string;
   acceptedName: string | null;
   payUrl: string | null;
@@ -14,6 +14,8 @@ export function AcceptForm({ action, acceptedName, payUrl, charge = null, servic
   charge?: Charge | null;
   /** The services they kept; left out, all of them. An empty list cannot be accepted. */
   serviceIds?: string[];
+  /** On a page with two ways to start, the one they picked; null until they do, and then it cannot be accepted. */
+  option?: OptionKey | null;
   className?: string;
 }) {
   const id = useId();
@@ -44,7 +46,7 @@ export function AcceptForm({ action, acceptedName, payUrl, charge = null, servic
     setPending(true);
     setError(null);
     try {
-      const res = await fetch(action, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, serviceIds }) });
+      const res = await fetch(action, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, serviceIds, option: option ?? undefined }) });
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { acceptedName: string | null; payUrl?: string | null; charge?: Charge | null };
       if (data.payUrl !== undefined) setPay({ url: data.payUrl, charge: data.charge ?? null });
@@ -69,7 +71,7 @@ export function AcceptForm({ action, acceptedName, payUrl, charge = null, servic
         className="min-h-11 w-full rounded-[8px] border border-pw-ink3 bg-pw-bg px-3.5 text-base text-pw-ink outline-none focus-visible:border-pw-accent"
       />
       {error && <p className="m-0 text-sm font-semibold text-pw-warn">{error}</p>}
-      <button type="submit" disabled={pending || serviceIds?.length === 0} className={cn(primaryAction, "min-h-11 w-full text-base")}>
+      <button type="submit" disabled={pending || serviceIds?.length === 0 || option === null} className={cn(primaryAction, "min-h-11 w-full text-base")}>
         {pending ? "Sending…" : "Accept The Plan"}
       </button>
     </form>

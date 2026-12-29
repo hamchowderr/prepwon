@@ -9,6 +9,7 @@ import {
   DEMO_KINDS,
   type DemoKind,
   type FollowUpPage,
+  LEFT_OUT_PICTURES,
   ownerTurns,
   ownerTurnsFrom,
   PERSON_ROLES,
@@ -82,6 +83,9 @@ export const followUpSchema = z.object({
       z.object({
         name: z.string().describe('What is left out, a few words'),
         why: z.string().describe('Why it does not help this owner now, one or two sentences'),
+        picture: z
+          .enum(LEFT_OUT_PICTURES)
+          .describe('What it is drawn as. ads: paid adverts. website: a new or rebuilt site. phone: a phone system or line. assistant: an AI that talks or chats. hire: more staff. software: a new program, app or CRM. social: posts and content. other: anything else'),
         putsOff: z.number().int().nullable().describe('Number of the thing below that puts owners off, or null'),
         quote: quote.nullable().describe('Where the owner ruled it out, or null'),
       }),
@@ -155,6 +159,7 @@ export function blockEvidence(input: FollowUpInput, services: BlockEvidence['ser
   return {
     owner: [...ownerTurns(call?.transcript ?? []), ...ownerTurnsFrom(input.transcript ?? '', input.prospect.name)],
     capacity: sums && { sums, worth: room.worth ?? null, unit, quote: call!.capacity!.empty!.quote, at: call!.capacity!.empty!.at },
+    waiting: call?.funnel && call.said.sale ? { funnel: call.funnel, sale: call.said.sale } : null,
     example: notes?.example ?? call?.example?.quote ?? null,
     comparisons: comparisonsFor(input),
     putsOff: input.report?.talk?.putsOff ?? [],

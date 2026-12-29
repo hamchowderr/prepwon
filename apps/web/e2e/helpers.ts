@@ -7,6 +7,15 @@ import type { Trial } from "@prepwon/domain";
 
 export const base = () => process.env.BASE_URL!;
 
+/**
+ * One press outside an open panel. Radix starts listening for one a moment after the panel appears,
+ * so this waits for the panel to finish opening, as a person's hand does.
+ */
+export async function pressOutside(page: Page, x: number, y: number) {
+  await page.getByRole("dialog").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await page.mouse.click(x, y);
+}
+
 /** Keeps every error a page throws and every script or other part its policy refuses. */
 export function watch(page: Page, errors: string[]) {
   page.on("pageerror", (e) => errors.push(e.message));

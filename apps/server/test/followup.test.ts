@@ -6,11 +6,13 @@
 import { join } from 'node:path';
 
 import { LocalFilesystem } from '@mastra/core/workspace';
+import { type CallState, newCall } from '@prepwon/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { followUpToken } from '../src/followup/write-email.ts';
 import { followUpPrompt } from '../src/followup/draft.ts';
 import type { PayLinkMaker, PayLinksFor } from '../src/followup/pay.ts';
+import { dueResults } from '../src/followup/results.ts';
 import { endingTrials } from '../src/followup/trials.ts';
 import { runDailyChecks } from '../src/notices/daily.ts';
 import { appNotifier, noticeStore } from '../src/notices/store.ts';
@@ -44,8 +46,8 @@ async function setup(payLinks?: PayLinksFor) {
   const token = followUpToken(SECRET, org.id, 'bk1');
   const page = (t = token, extra = '', cookie?: string) =>
     server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1?token=${t}${extra}`, { headers: cookie ? { cookie } : {} }), org.id, 'bk1', false);
-  const accept = (name: unknown, t = token, serviceIds?: string[]) =>
-    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name, serviceIds }) }), org.id, 'bk1', true);
+  const accept = (name: unknown, t = token, serviceIds?: string[], option?: string) =>
+    server.handlers.followUpPublic(new Request(`${PUBLIC_URL}/follow-up/${org.id}/bk1/accept?token=${t}`, { method: 'POST', body: JSON.stringify({ name, serviceIds, option }) }), org.id, 'bk1', true);
   const notices = async (who = rep) => (await noticeStore(server.control).list(org.id, who.userId)).map((n) => [n.kind, n.text, n.link, n.userId]);
   return { server, org, db, rep_, rep, page, accept, stranger, token, notices, copies };
 }
@@ -53,7 +55,7 @@ async function setup(payLinks?: PayLinksFor) {
 describe('follow-up pages', () => {
   it('drafts a page with the org prices, publishes it, records opens and turns an accept into a won deal', async () => {
     const { org, db, rep_, page, accept, token } = await setup();
-    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable', sources: [] });
+    expect(await (await rep_('GET')).json()).toEqual({ followUp: null, url: null, stripe: 'unavailable', sources: [], example: null });
 
     const drafted = await rep_('POST', '/draft');
     expect(drafted.status).toBe(201);
@@ -146,6 +148,133 @@ describe('follow-up pages', () => {
     expect(made).toEqual([[1500, 200], [1500, 3000], [1500, 200]]);
   });
 
+  it('offers two ways to start, and the deal, the notice and the pay link are for the one they picked', async () => {
+    const { db, rep_, page, accept, token, notices } = await setup(async () => ({
+      create: async (r) => ({ id: 'p1', url: `https://buy.stripe.test/${r.lines.map((l) => l.serviceId).join('-')}` }),
+      deactivate: async () => undefined,
+    }));
+    await db.execute("UPDATE services SET monthly = 497 WHERE id = 'sv3'");
+    await rep_('POST', '/draft');
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'] };
+    const second = { names: ['Start Small', 'Full Plan'], serviceIds: ['sv1', 'sv3'], trialIds: [], payUrl: '' };
+    expect((await rep_('PUT', '', { ...edit, second: { ...second, names: ['', 'Full Plan'] } })).status).toBe(400);
+    expect((await rep_('PUT', '', { ...edit, second: { ...second, payUrl: 'http://pay.example' } })).status).toBe(400);
+    for (const [change, message] of [
+      [{ second: { ...second, serviceIds: [] } }, /second way/],
+      [{ serviceIds: [], second }, /first way/],
+    ] as const)
+      expect((await (await rep_('PUT', '', { ...edit, ...change })).json()) as any).toMatchObject({ error: 'invalid', message: expect.stringMatching(message) });
+    expect((await rep_('PUT', '', { ...edit, second })).status).toBe(200);
+    // An edit that says nothing about it leaves it there.
+    await rep_('PUT', '', edit);
+    const published = (await (await rep_('POST', '/publish')).json()) as any;
+    expect(published.followUp.page).toMatchObject({ total: 1500, second: { names: ['Start Small', 'Full Plan'], total: 4500, monthly: 497 } });
+    expect(await (await page()).json()).toMatchObject({ payUrl: null, charge: null, page: { total: 1500, second: { total: 4500 } } });
+
+    expect((await accept('Dana Owner')).status).toBe(400);
+    expect((await accept('Dana Owner', token, ['sv1'])).status).toBe(400);
+    expect((await accept('Dana Owner', token, undefined, 'third')).status).toBe(400);
+    const accepted = await accept('Dana Owner', token, undefined, 'second');
+    expect(await accepted.json()).toMatchObject({ acceptedName: 'Dana Owner', payUrl: 'https://buy.stripe.test/sv1-sv3', charge: { once: 4500, monthly: 497 } });
+    const seen = ((await (await page()).json()) as any).page;
+    expect(seen).toMatchObject({ picked: 'Full Plan', total: 4500, monthly: 497 });
+    expect(seen).not.toHaveProperty('second');
+    expect((await db.execute("SELECT reason, value, monthly FROM deals WHERE booking_id = 'bk1'")).rows[0]).toMatchObject({ reason: 'Accepted the follow-up page (Dana Owner): Full Plan', value: 4500, monthly: 497 });
+    expect((await notices()).some(([kind, text]) => kind === 'page_accepted' && String(text).endsWith('accepted your plan: Full Plan.'))).toBe(true);
+
+    // What they agreed to stays: a second way cannot come back.
+    const later = (await (await rep_('PUT', '', { ...edit, second })).json()) as any;
+    expect(later.followUp.page).not.toHaveProperty('second');
+  });
+
+  it("uses the rep's own pay link for the way they picked, and never the other one's", async () => {
+    for (const [option, own, expected] of [
+      ['first', 'https://pay.example/full', 'https://pay.example/small'],
+      ['second', 'https://pay.example/full', 'https://pay.example/full'],
+      ['second', '', null],
+    ] as const) {
+      const { rep_, page, accept, token } = await setup();
+      await rep_('POST', '/draft');
+      await rep_('PUT', '', { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'], payUrl: 'https://pay.example/small', second: { names: ['Small', 'Full'], serviceIds: ['sv3'], trialIds: [], payUrl: own } });
+      await rep_('POST', '/publish');
+      const before = await (await page()).text();
+      expect(before).not.toContain('pay.example');
+      expect(await (await accept('Dana Owner', token, undefined, option)).json()).toMatchObject({ payUrl: expected });
+    }
+  });
+
+  it("shows the agency's own answers on what the client keeps, until the rep takes them off or the prospect accepts", async () => {
+    const { server, org, db, rep_, rep, page, accept } = await setup();
+    const owner = await signIn(server, 'pat@acme-automation.test', 'Pat');
+    await server.control.addMember(org.id, owner.userId, 'owner');
+    const keeps = async (method: string, body?: unknown, who = owner) => {
+      const r = await server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${org.id}/company/keeps`, { method, headers: { cookie: who.cookie }, body: body === undefined ? undefined : JSON.stringify(body) }), org.id, 'keeps');
+      return { status: r.status, body: (await r.json()) as any };
+    };
+    const seen = async () => ((await (await page()).json()) as any).page.blocks.keeps;
+    const all = { accounts: '', data: '', cancel: '', cover: '' };
+    expect((await keeps('GET')).body).toEqual({ answers: {} });
+    expect((await keeps('PUT', { answers: { ...all, data: 'Ask' } }, rep)).status).toBe(403);
+    expect((await keeps('PUT', { answers: { ...all, data: 'x'.repeat(601) } })).status).toBe(400);
+
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect(await seen()).toBeUndefined();
+    expect((await keeps('PUT', { answers: { ...all, cancel: ' Any day.\nYou owe us $0. ' } })).body).toEqual({ answers: { cancel: 'Any day.\nYou owe us $0.' } });
+    expect((await keeps('GET', undefined, rep)).body).toEqual({ answers: { cancel: 'Any day.\nYou owe us $0.' } });
+    expect(await seen()).toEqual([{ question: 'How Do You Cancel?', answer: 'Any day.\nYou owe us $0.' }]);
+    expect(((await (await rep_('GET')).json()) as any).sources.map((s: any) => s.key)).toContain('keeps');
+
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'] };
+    await rep_('PUT', '', { ...edit, hidden: ['keeps'] });
+    expect(await seen()).toBeUndefined();
+    await rep_('PUT', '', { ...edit, hidden: [] });
+    await accept('Dana Owner');
+    await keeps('PUT', { answers: { ...all, cancel: 'A year of notice' } });
+    expect(await seen()).toEqual([{ question: 'How Do You Cancel?', answer: 'Any day.\nYou owe us $0.' }]);
+    expect(await db.execute('SELECT answers FROM client_keeps')).toMatchObject({ rows: [{ answers: '{"cancel":"A year of notice"}' }] });
+  });
+
+  it("shows the published example only once the rep adds it, and the agency's own work in its place", async () => {
+    const { server, org, rep_, rep, page, accept } = await setup();
+    const owner = await signIn(server, 'pat@acme-automation.test', 'Pat');
+    await server.control.addMember(org.id, owner.userId, 'owner');
+    const save = async (work: unknown, who = owner) => {
+      const r = await server.handlers.company(new Request(`${PUBLIC_URL}/orgs/${org.id}/company/past-work`, { method: 'PUT', headers: { cookie: who.cookie }, body: JSON.stringify({ work }) }), org.id, 'past-work');
+      return { status: r.status, body: (await r.json()) as any };
+    };
+    const seen = async () => ((await (await page()).json()) as any).page;
+    const forRep = async () => (await (await rep_('GET')).json()) as any;
+    const edit = { headline: 'Hi', intro: '', sections: [], serviceIds: ['sv1'], hidden: [] };
+    const own = { playbook: 'roofing', business: 'A roofer in Ohio', did: 'Missed calls get a text.', result: '12 more jobs worth $90,000', url: null };
+
+    await rep_('POST', '/draft');
+    await rep_('POST', '/publish');
+    expect((await seen()).blocks.proof).toBeUndefined();
+    expect((await forRep()).example).toMatchObject({ business: 'Summit Roofing', publisher: 'ServiceTitan', own: false });
+    await rep_('PUT', '', { ...edit, addExample: true });
+    expect((await seen()).blocks.proof).toMatchObject({ business: 'Summit Roofing', publisher: 'ServiceTitan', url: expect.stringContaining('https://www.servicetitan.com/') });
+    expect(await seen()).not.toHaveProperty('addExample');
+    await rep_('PUT', '', { ...edit, addExample: false });
+    expect((await seen()).blocks.proof).toBeUndefined();
+
+    expect((await save([own], rep)).status).toBe(403);
+    for (const bad of [{ playbook: 'nope' }, { result: ' ' }, { url: 'http://site.test' }, { url: 'javascript:alert(1)' }]) expect((await save([{ ...own, ...bad }])).status).toBe(400);
+    expect((await save([{ ...own, playbook: 'dental' }])).status).toBe(200);
+    expect((await seen()).blocks.proof).toBeUndefined();
+    expect((await save([own])).body).toEqual({ work: [own] });
+    expect((await seen()).blocks.proof).toEqual({ business: own.business, did: own.did, result: own.result, url: null, publisher: null, own: true });
+    await rep_('PUT', '', { ...edit, hidden: ['proof'] });
+    expect((await seen()).blocks.proof).toBeUndefined();
+
+    // Accepted with it on the page, it stays as it was.
+    await rep_('PUT', '', edit);
+    await accept('Dana Owner');
+    await save([]);
+    expect((await seen()).blocks.proof).toMatchObject({ business: own.business });
+    expect((await forRep()).example).toBeNull();
+  });
+
   it('tells the rep once, three days before an accepted trial ends, and not when the deal was lost', async () => {
     const t = await setup();
     await t.db.execute({ sql: "UPDATE services SET trial = ? WHERE id IN ('sv1', 'sv3')", args: [JSON.stringify(TRIAL)] });
@@ -168,6 +297,37 @@ describe('follow-up pages', () => {
     await t.db.execute('DELETE FROM reminders_sent');
     await t.db.execute("UPDATE deals SET stage = 'lost'");
     expect(await on(15)).toBe(0);
+  });
+
+  it('asks once, 30 days after the yes, for the numbers now, and for one from before when none was said', async () => {
+    const t = await setup();
+    await t.rep_('POST', '/draft');
+    await t.rep_('POST', '/publish');
+    await t.accept('Dana Owner');
+    const start = Date.parse(String((await t.db.execute('SELECT won_at FROM deal_results')).rows[0]!.won_at));
+    const on = (days: number) => runDailyChecks({ control: t.server.control, notify: noticeStore(t.server.control).add, checks: [dueResults], now: () => new Date(start + days * 86_400_000) });
+    const numbers = (list: object[]) => t.db.execute({ sql: 'UPDATE deal_results SET numbers = ?', args: [JSON.stringify(list)] });
+    const again = () => t.db.execute('DELETE FROM reminders_sent');
+    const due = async () => (await t.notices()).filter((n) => n[0] === 'results_due').map((n) => n[1]);
+    const conv = { key: 'conv', before: 0.3, beforeAt: '2026-11-02', after: null, afterAt: null };
+
+    await numbers([]);
+    expect(await on(29.9)).toBe(0);
+    expect(await on(30)).toBe(1);
+    expect(await on(31)).toBe(0);
+    expect(await due()).toEqual([expect.stringMatching(/^Ridge Roofing Co said yes a month ago, and no number was kept/)]);
+
+    await again();
+    await numbers([conv]);
+    expect(await on(31)).toBe(1);
+    expect(await due()).toContain('Ridge Roofing Co said yes a month ago. Ask for their numbers now and add what changed.');
+
+    await again();
+    await numbers([{ ...conv, after: 0.42, afterAt: '2026-12-08' }]);
+    expect(await on(31)).toBe(0);
+    await numbers([conv]);
+    await t.db.execute("UPDATE deals SET stage = 'lost'");
+    expect(await on(31)).toBe(0);
   });
 
   it('tells the team once when the prospect first opens the page and once when they accept', async () => {
@@ -281,6 +441,30 @@ describe('follow-up pages', () => {
     await rep_('PUT', '', { ...edit, serviceIds: ['sv2'] });
     expect(((await (await page()).json()) as any).page.blocks.tryIt).toBeUndefined();
     expect(((await (await rep_('GET')).json()) as any).sources.map((s: any) => s.name)).not.toContain('Try It As A Customer');
+  });
+
+  it('shows what waiting costs from a calendar meeting, until the rep takes it off', async () => {
+    const { db, rep_, page } = await setup();
+    const at = '2026-12-17T11:00:00Z';
+    const text = 'About fifty a month. We get back to half, and one in four of those buys. A roof is twelve grand.';
+    const said = (value: number, quote: string) => ({ value, quote, at: 60 });
+    const funnel = { enquiries: { ...said(50, 'About fifty a month'), per: 'month' as const }, reached: said(0.5, 'We get back to half'), closed: said(0.25, 'one in four of those buys') };
+    const state: CallState = { ...newCall(), transcript: [{ speaker: 'Dana', text, at: 60, rep: false }], said: { sale: said(12000, 'A roof is twelve grand') }, funnel };
+    // A calendar event's bot keeps the call under its own id.
+    await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('cb1', 'e1', 'cal', 'scheduled', 'bk1', ?, ?)", args: [at, at] });
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('cb1', 'calendar', ?, ?, ?)", args: [JSON.stringify(state), at, at] });
+
+    const drafted = (await (await rep_('POST', '/draft')).json()) as any;
+    // 50 × 50% × 25% × $12,000 = $75,000 a month.
+    expect(drafted.followUp.page.blocks.waiting.amount).toEqual({ day: null, week: expect.closeTo(17307.69, 1), month: expect.closeTo(75000) });
+    expect(drafted.sources.find((s: any) => s.name === 'What Waiting Costs').sources[0]).toContain('Call 01:00: “About fifty a month”');
+
+    await rep_('POST', '/publish');
+    const seen = ((await (await page()).json()) as any).page.blocks.waiting;
+    expect(seen).toMatchObject({ stage: 'reached', enquiries: 50, sale: 12000 });
+    expect(seen.source).toBeUndefined();
+    await rep_('PUT', '', { headline: 'Every call answered', intro: '', sections: [], serviceIds: ['sv1'], hidden: ['waiting'] });
+    expect(((await (await page()).json()) as any).page.blocks.waiting).toBeUndefined();
   });
 
   it('shows the model what it may compare with, leave out and answer', async () => {

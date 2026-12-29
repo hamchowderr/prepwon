@@ -24,6 +24,8 @@ test("the rep writes, edits and sends the follow-up page; the prospect opens and
   const box = async (l: Locator) => (await l.boundingBox())!;
   const CARDS = ["What Was Said On The Call", "Call Outcome", "Follow-Up Page", "Lead Leak Audit"];
   const boxes = () => Promise.all(CARDS.map((title) => box(page.locator("section", { has: page.getByRole("heading", { name: title, level: 2 }) }))));
+  // The menu opens again after the phone width, so this waits for the page to settle beside it.
+  await expect.poll(async () => (await boxes())[0]!.width, { timeout: 2000 }).toBeLessThanOrEqual(560);
   const cards = await boxes();
   const buttons = await Promise.all(["Write The Notes And The Page", "Won", "Write The Follow-Up Page", "Make The Audit"].map((name) => box(page.getByRole("button", { name, exact: true }))));
   for (const row of [cards.slice(0, 2), cards.slice(2), buttons.slice(0, 2), buttons.slice(2)]) {
