@@ -37,6 +37,12 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     };
     for (const [path, shows] of PAGES) await check(path, shows);
 
+    // The fullest report: six services, and six parts that open beside it.
+    await page.goto('/app/report');
+    await page.getByRole('link', { name: /Whitlock Family Law/ }).first().click();
+    await expect(page.getByRole('region', { name: 'Where To Look First' }).getByRole('listitem')).toHaveCount(6);
+    if (size === 'desktop') expect(await page.evaluate(() => document.documentElement.scrollHeight), 'The report scrolls').toBeLessThanOrEqual(viewport.height);
+
     await page.goto('/app/report');
     await page.getByRole('button', { name: /^Past/ }).click();
     await expect(page.getByText('Coastal Shine Cleaning').filter({ visible: true }).first()).toBeVisible();
