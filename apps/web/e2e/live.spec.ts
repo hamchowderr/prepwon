@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { CALL_ID, FULL_CALL_ID, SCREEN_TOKEN, SECOND_CALL_ID } from "./api-stub";
+import { CALL_ID, EARLY_CALL_ID, FULL_CALL_ID, SCREEN_TOKEN, SECOND_CALL_ID } from "./api-stub";
 import { base, seedLiveCalls, signUp, watch } from "./helpers";
 
 const step = async () => {
@@ -14,8 +14,18 @@ async function roomFits(page: Page, at: string) {
   await inView("the question", page.getByTestId("ask-next"));
   if (await page.getByTestId("gap").count()) await inView("the gap", page.getByTestId("gap"));
   await inView("the five numbers", page.getByTestId("board"));
-  await inView("the first fix", page.getByTestId("fixes").locator('[role="listitem"], p').first());
+  if (await page.getByTestId("fixes").count()) await inView("the first fix", page.getByTestId("fixes").locator('[role="listitem"], p').first());
   await inView("the buttons", page.getByRole("button", { name: /The Numbers$/ }));
+  // No strip of numbers leaves one alone on a row, and every column reaches the foot of the page.
+  const strips = await page.getByTestId("board").locator("xpath=..").locator("ul:not([data-testid=board]):not([data-testid=checks])").evaluateAll((all) => all.filter((ul) => ul.getClientRects().length).map((ul) => new Set([...ul.children].map((li) => li.getBoundingClientRect().top)).size));
+  for (const rows of strips) expect(rows, `rows in a strip ${at}`).toBe(1);
+  const blank = await page.locator("main > div, main > section").evaluateAll((columns) => {
+    const foot = document.querySelector("footer")!.getBoundingClientRect().top;
+    const low = (e: Element): number => Math.max(0, ...[...e.children].filter((c) => c.getClientRects().length).map((c) => (getComputedStyle(c).borderTopWidth !== "0px" || getComputedStyle(c).backgroundColor !== "rgba(0, 0, 0, 0)" || !c.children.length ? c.getBoundingClientRect().bottom : low(c))));
+    return columns.map((c) => Math.round(foot - low(c)));
+  });
+  expect(blank, `three columns ${at}`).toHaveLength(3);
+  expect(Math.max(...blank), `blank under a column ${at}: ${blank}`).toBeLessThanOrEqual(24);
   // Every part that shows is whole: none is cut by the column it sits in, and no column scrolls.
   const cut = await page.locator("main").evaluate((main) => {
     const foot = document.querySelector("footer")!.getBoundingClientRect().top;
@@ -292,7 +302,7 @@ test("a call with everything on it fits a laptop, and what has no room is one pr
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base()}/app/live/${FULL_CALL_ID}`);
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
-  for (const [width, height] of [[1920, 1080], [1440, 900], [1440, 780], [1366, 768], [1366, 650], [1280, 720], [1280, 600]] as const) {
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1440, 780], [1366, 768], [1360, 765], [1366, 650], [1280, 720], [1280, 600]] as const) {
     await page.setViewportSize({ width, height });
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-${width}x${height}.png` });
     await roomFits(page, `at ${width}x${height}`);
@@ -321,6 +331,19 @@ test("a call with everything on it fits a laptop, and what has no room is one pr
   await expect(page.getByTestId("offers").getByRole("listitem")).toHaveCount(9);
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/full-390.png`, fullPage: true });
   expect(errors).toEqual([]);
+});
+
+test("before any fix can be weighed, no column stands empty", async ({ page }) => {
+  await signUp(page, `early-${Date.now()}@agency.example`, `Early Agency ${Date.now()}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/live/${EARLY_CALL_ID}`);
+  await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  await expect(page.getByTestId("fixes")).toHaveCount(0);
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1360, 765], [1280, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/early-${width}x${height}.png` });
+    await roomFits(page, `early at ${width}x${height}`);
+  }
 });
 
 test("a wrong prospect link or an unknown call is a 404", async ({ page }) => {

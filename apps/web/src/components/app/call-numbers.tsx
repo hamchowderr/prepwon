@@ -12,15 +12,17 @@ import { cn } from "@/lib/utils";
 const label = "m-0 text-xs font-bold tracking-[0.08em] whitespace-nowrap uppercase";
 const card = "overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface";
 
-/** The prospect's numbers as they say them: the five, then the rest the call has brought up. The panel adds the workings. */
+/** The prospect's numbers as they say them: the five, then the rest the call has brought up. The five take the height the rest leaves. The panel adds the workings. */
 export function CallNumbers({ view: v, toHear }: { view: RepView; toHear: number }) {
+  // Early in a call little else is known, so the five are set larger.
+  const large = !v.funnel && !v.work;
   const blocks = (compact: boolean) => [
-    <ul key="board" className={cn(card, "m-0 list-none p-0")} data-testid="board">
+    <ul key="board" className={cn(card, "m-0 flex list-none flex-col p-0 grow")} data-testid="board">
       {v.board.map((b) => (
-        <li key={b.lever} data-lever={b.lever} className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto_3.25rem] items-center gap-2.5 border-t border-pw-line px-3 py-1.5 first:border-t-0", b.weakest && "bg-pw-hl")}>
+        <li key={b.lever} data-lever={b.lever} className={cn("grid grow grid-cols-[auto_minmax(0,1fr)_auto_3.25rem] items-center gap-2.5 border-t border-pw-line px-3 py-1.5 first:border-t-0", b.weakest && "bg-pw-hl")}>
           <NumberIcon of={b.lever} small />
-          <span className="text-sm leading-tight font-bold text-pw-ink">{LEVER_NAMES[b.lever]}</span>
-          <span className="font-serif text-lg leading-tight text-pw-ink tabular-nums" data-testid="board-value">
+          <span className={cn("text-sm leading-tight font-bold text-pw-ink", large && "fit:text-base")}>{LEVER_NAMES[b.lever]}</span>
+          <span className={cn("font-serif text-lg leading-tight text-pw-ink tabular-nums", large && "fit:text-[1.75rem] fit-short:text-lg")} data-testid="board-value">
             {b.value != null ? fmt(b.lever, b.value) : "?"}
           </span>
           <span className="flex justify-end">
@@ -80,7 +82,7 @@ export function CallNumbers({ view: v, toHear }: { view: RepView; toHear: number
       always={!!v.funnel?.gap || !!v.work}
       full={blocks(false)}
       className="min-w-0"
-      listClassName="flex flex-col gap-2.5 *:flex-none"
+      listClassName="flex flex-col gap-2.5 flex-1 *:shrink-0"
     >
       {blocks(true)}
     </FitList>

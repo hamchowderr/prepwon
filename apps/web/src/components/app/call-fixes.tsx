@@ -46,26 +46,22 @@ export function CallFixes({ view: v, tried }: { view: RepView; tried: React.Reac
       </div>
     ));
 
+  if (!v.offers.length && !tried) return null;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2" data-testid="fixes">
       {tried && <div className="flex-none">{tried}</div>}
-      <FitList
+      {v.offers.length > 0 && <FitList
         heading={<h2 className={label}>Fixes To Weigh</h2>}
         title="Fixes To Weigh"
         more={`All ${v.offers.length} Fixes`}
         always={v.offers.some((o) => o.payoff?.lost)}
         full={<div role="list" className="flex flex-col gap-2">{fixes(true)}</div>}
         listClassName="flex flex-col gap-1"
-        {...(v.offers.length > 0 && { role: "list", "data-testid": "offers" })}
+        role="list"
+        data-testid="offers"
       >
-        {v.offers.length ? (
-          fixes(false)
-        ) : (
-          <p className="m-0 rounded-pw-14 border border-pw-line bg-pw-surface p-4 text-sm text-pw-ink2">
-            Fixes show once there are numbers to weigh them on. Add prices to your services to see what each is worth.
-          </p>
-        )}
-      </FitList>
+        {fixes(false)}
+      </FitList>}
       {v.offers.some((o) => o.estimated) && <p className="m-0 flex-none text-xs text-pw-ink2">Figures use industry usual numbers until theirs are said.</p>}
     </div>
   );

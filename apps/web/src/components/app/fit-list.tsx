@@ -45,16 +45,18 @@ export function FitList({
     const el = ref.current!;
     const all = [...el.children] as HTMLElement[];
     const measure = () => {
-      el.style.maxHeight = "";
+      for (const item of all) item.style.display = "";
+      if (newest) el.style.justifyContent = "flex-end";
       const box = el.getBoundingClientRect();
       const cut = all.filter((item, i) => {
         const r = item.getBoundingClientRect();
         // The newest line stays even when it is taller than its room.
         return newest ? i < all.length - 1 && r.top < box.top + 4 : r.bottom > box.bottom + 1;
       });
-      for (const item of all) item.style.visibility = cut.includes(item) ? "hidden" : "";
-      // Room that no whole item could use goes to the rest of the column.
-      if (cut.length && !newest) el.style.maxHeight = `${Math.max(0, ...all.filter((i) => !cut.includes(i)).map((i) => i.getBoundingClientRect().bottom - box.top))}px`;
+      // Taken out of the layout, so the room no whole item could use goes to what is left.
+      for (const item of cut) item.style.display = "none";
+      // With room for every line, they start at the top.
+      if (newest && !cut.length) el.style.justifyContent = "";
       setHidden(cut.length > 0);
     };
     measure();
@@ -73,7 +75,7 @@ export function FitList({
           </SidePanel>
         )}
       </div>
-      <div ref={ref} className={cn("min-h-0 overflow-hidden", newest && "flex flex-col justify-end", listClassName)} {...list}>
+      <div ref={ref} className={cn("min-h-0 overflow-hidden", newest && "flex flex-col", listClassName)} {...list}>
         {items}
       </div>
     </section>

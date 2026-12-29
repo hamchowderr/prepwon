@@ -77,6 +77,8 @@ export const CALL_ID = "call1";
 export const SECOND_CALL_ID = "call2";
 /** A call with everything the rep's screen can hold: the gap found, every number said, nine fixes and a long transcript. */
 export const FULL_CALL_ID = "call3";
+/** A call in an industry with no usual numbers, three of the five said: no fix can be weighed yet. */
+export const EARLY_CALL_ID = "call4";
 
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
 const OFFERS: Offer[] = [
@@ -1020,6 +1022,10 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       const talk = Array.from({ length: 24 }, (_, i) => ({ speaker: i % 2 ? "Dana Ortiz" : "Sam Rivera", rep: i % 2 === 0, text: i % 2 ? `The office closes at five, and the evening calls wait until the morning. That was week ${i}.` : "And what happens to those calls the next day?", at: 300 + i * 5 }));
       full = { ...full, transcript: [...full.transcript, ...talk] };
       view = () => ({ ...repView(full, [...OFFERS, ...MORE_OFFERS], ESTIMATES, 14, 12, {}, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${FULL_CALL_ID}?token=${SCREEN_TOKEN}` });
+    } else if (callId === EARLY_CALL_ID && action.startsWith("live")) {
+      const said = { leads: { value: 600, quote: "about fifty a month", at: 5 }, sale: { value: 9000, quote: "nine thousand", at: 10 }, conv: { value: 0.2, quote: "one in five", at: 15 } };
+      const transcript = ["Thanks for making the time today.", "Of course. We have been busy.", "How many people ask you for a price each month?", "About fifty a month.", "And how many of those say yes?", "One in five or so.", "What does a roof bring in?", "Nine thousand, give or take."].map((text, i) => ({ speaker: i % 2 ? "Dana Ortiz" : "Sam Rivera", rep: i % 2 === 0, text, at: i * 5 }));
+      view = () => ({ ...repView({ ...beforeCall, step: 1, said, transcript, askNext: { question: "How often does the same customer come back in a year?", reason: "Repeat purchases are still an unknown.", alternates: ["Do people who bought a roof from you ever buy again?"] } }, OFFERS, null), source: "booking", screenUrl: `${appUrl}/screen/org/${EARLY_CALL_ID}?token=${SCREEN_TOKEN}` });
     } else if (callId !== CALL_ID) return send(404, { error: "not_found" });
     if (action === "math" || action === "better") {
       state = { ...state, [action === "math" ? "showMath" : "showBetter"]: (JSON.parse(body) as { show: boolean }).show };

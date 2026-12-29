@@ -76,6 +76,8 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
     },
     before.length > 0 && { name: "Before They Can Start", testid: "after-yes", body: before.join(", ") },
   ].filter((n) => !!n);
+  // While there is little beside it, the question has the room to be read from further away.
+  const large = !v.gap && heard.length < 3;
   const notes = [
     // Two to a row; an odd last one takes its whole row.
     ...heard.map((n, i) => <Note key={n.name} {...n} wide={i === heard.length - 1 && i % 2 === 0} />),
@@ -160,14 +162,14 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
       </header>
 
       <main id="main" className="grid flex-1 gap-4 p-4 fit:min-h-0 fit:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.05fr)] fit:grid-rows-[minmax(0,1fr)]">
-        {/* The question and the gap keep their size; what they said and the transcript share the rest. */}
+        {/* The gap keeps its size, what they said takes what it needs, and the question takes the rest. */}
         <div className="scrollbar-hide flex min-h-0 min-w-0 flex-col gap-3 fit:overflow-y-auto">
           {v.error && (
             <p role="status" className="m-0 rounded-pw-10 bg-pw-warn-bg px-4 py-2 text-sm text-pw-warn">
               {v.error}
             </p>
           )}
-          <section className="flex-none rounded-pw-14 bg-[#3b426d] px-5 py-4 text-[#fbf6ee] fit-short:py-3" data-testid="ask-next">
+          <section className="flex flex-none flex-col justify-center rounded-pw-14 bg-[#3b426d] px-5 py-4 text-[#fbf6ee] fit:grow fit-short:py-3" data-testid="ask-next">
             <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{now.label}</p>
             {now.said && (
               <p className="m-0 mt-2 text-[0.9375rem] break-words text-[#e9e2f2]">
@@ -181,7 +183,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               </>
             ) : now.lines[0]!.name === null ? (
               // A team's own answer is what someone said on a call, so it can be long.
-              <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", now.lines[0]!.text.length <= 160 && "sm:text-[2rem]", "fit-short:text-[1.5rem]")}>“{now.lines[0]!.text}”</h1>
+              <h1 className={cn("m-0 mt-2 font-serif text-[1.75rem] leading-tight font-medium break-words", now.lines[0]!.text.length <= 160 && ["sm:text-[2rem]", large && "fit:text-[2.75rem]"], "fit-short:text-[1.5rem]")}>“{now.lines[0]!.text}”</h1>
             ) : (
               <>
                 <h1 className="m-0 mt-2 text-[0.9375rem] font-normal text-[#e9e2f2]">Say these in your own words.</h1>
@@ -189,7 +191,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                   {now.lines.map((l) => (
                     <li key={l.name}>
                       <b className="text-sm text-[#f2b89a]">{l.name}</b>
-                      <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words fit-short:mt-0 fit-short:text-base fit-short:leading-tight">“{l.text}”</p>
+                      <p className={cn("m-0 mt-0.5 font-serif text-xl leading-snug break-words", large && "fit:text-[1.625rem]", "fit-short:mt-0 fit-short:text-base fit-short:leading-tight")}>“{l.text}”</p>
                     </li>
                   ))}
                 </ol>
@@ -233,7 +235,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               {notes}
             </FitList>
           )}
+        </div>
 
+        <CallNumbers view={v} toHear={toHear} />
+        {/* The transcript takes what the fixes leave: the whole column before there are any. */}
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
+          <CallFixes view={v} tried={picking && tried} />
           <FitList
             heading={<h2 className={label}>Transcript</h2>}
             title="Transcript"
@@ -241,15 +248,12 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             newest
             aria-label="Transcript"
             role="region"
-            className="fit:min-h-24 fit:flex-1"
-            listClassName="max-h-56 rounded-pw-10 border border-pw-line bg-pw-surface px-3 py-1.5 fit:max-h-none"
+            className="fit:min-h-32 fit:flex-1"
+            listClassName="max-h-56 rounded-pw-10 border border-pw-line bg-pw-surface px-3 py-1.5 fit:max-h-none fit:flex-1"
           >
             {lines.length ? lines : <p className="m-0 py-0.5 text-sm text-pw-ink2">No one has spoken yet.</p>}
           </FitList>
         </div>
-
-        <CallNumbers view={v} toHear={toHear} />
-        <CallFixes view={v} tried={picking && tried} />
       </main>
 
       <footer className="flex flex-none flex-wrap items-center gap-3 border-t border-pw-line bg-pw-surface px-5 py-2.5 sm:sticky sm:bottom-0">
