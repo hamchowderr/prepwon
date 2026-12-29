@@ -43,6 +43,8 @@ export interface FollowUp {
   publishedAt: string | null;
   acceptedAt: string | null;
   acceptedName: string | null;
+  /** When the pay link was paid, as Stripe or the rep said; null until then. */
+  paidAt: string | null;
   opens: number;
   lastOpenedAt: string | null;
   /** The pay link on the page, if any. */
@@ -122,6 +124,7 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       publishedAt: str(row.published_at),
       acceptedAt: str(row.accepted_at),
       acceptedName: str(row.accepted_name),
+      paidAt: str(row.paid_at),
       opens: Number(opens.n ?? 0),
       lastOpenedAt: str(opens.last),
       pay:
@@ -219,6 +222,14 @@ export function followUpStore(db: Client, files: PageFiles, orgId: string, now: 
       await db.execute({
         sql: 'UPDATE follow_ups SET pay_url = ?, pay_source = ?, pay_link_id = ?, pay_amount = ?, pay_monthly = ?, updated_at = ? WHERE booking_id = ?',
         args: [pay?.url ?? null, pay?.source ?? null, pay?.linkId ?? null, pay?.amount ?? null, pay?.monthly ?? null, now().toISOString(), bookingId],
+      });
+    },
+
+    /** Records that the accepted page was paid, keeping the first time, or takes it back. */
+    async setPaid(bookingId: string, paid: boolean): Promise<void> {
+      await db.execute({
+        sql: 'UPDATE follow_ups SET paid_at = CASE WHEN ? THEN COALESCE(paid_at, ?) END WHERE booking_id = ? AND accepted_at IS NOT NULL',
+        args: [paid ? 1 : 0, now().toISOString(), bookingId],
       });
     },
 

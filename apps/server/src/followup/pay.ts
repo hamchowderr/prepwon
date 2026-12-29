@@ -23,7 +23,11 @@ export interface PayLinkMaker {
   create(request: PayLinkRequest): Promise<{ id: string; url: string }>;
   /** Switches an older link off, so only the current price can be paid. */
   deactivate(id: string): Promise<void>;
+  /** Whether the link was paid. `processing` is a bank payment on its way. Throws when Stripe does not answer. */
+  status(id: string): Promise<PaidStatus>;
 }
+
+export type PaidStatus = 'paid' | 'processing' | 'unpaid';
 
 /** The org's pay-link maker, or null when the org has no connected Stripe. */
 export type PayLinksFor = (orgId: string) => Promise<PayLinkMaker | null>;
@@ -77,6 +81,14 @@ export function stripePayLinks(run: ToolRunner): PayLinkMaker {
     },
     async deactivate(id) {
       await run.execute('STRIPE_UPDATE_PAYMENT_LINK', { payment_link: id, active: false });
+    },
+    async status(id) {
+      const data = await run.execute('STRIPE_LIST_CHECKOUT_SESSIONS', { payment_link: id, status: 'complete', limit: 100 });
+      const sessions = [data, data.data, data.response_data].flatMap((at) => (isObj(at) && Array.isArray(at.data) ? [at.data] : []))[0];
+      // An answer without a list is not a "no": the rep would be told a paid client has not paid.
+      if (!sessions) throw new Error('Stripe did not return the payments');
+      if (!sessions.length) return 'unpaid';
+      return sessions.some((s) => isObj(s) && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required')) ? 'paid' : 'processing';
     },
   };
 }

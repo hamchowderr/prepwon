@@ -10,6 +10,7 @@ import { followUpStore } from '@prepwon/server/src/followup/store.ts';
 import { nextOffers } from '@prepwon/server/src/notices/next-offer.ts';
 import { quietDeals } from '@prepwon/server/src/notices/quiet.ts';
 import { noticeStore } from '@prepwon/server/src/notices/store.ts';
+import { unpaidDeals } from '@prepwon/server/src/notices/unpaid.ts';
 import { findInPractice } from '@prepwon/server/src/practice/review.ts';
 
 import { practiceLines, type PreviewApi } from './api.ts';
@@ -227,10 +228,11 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
       if (p.page === 'accepted') {
         const kept = SERVICE_TEMPLATES.find((t) => t.id === p.bought)?.name;
         await pages.accept(bookingId, b.person, { serviceIds: kept ? services.filter((s) => s.name === kept).map((s) => s.id) : undefined });
-        // They accepted a few days after the call.
-        const at = new Date(start + 3 * DAY).toISOString();
+        // They accepted two days after the call.
+        const at = new Date(start + 2 * DAY).toISOString();
         await run('UPDATE follow_ups SET published_at = ?, accepted_at = ? WHERE booking_id = ?', [ended, at, bookingId]);
         await run('UPDATE deals SET created_at = ?, updated_at = ? WHERE booking_id = ?', [at, at, bookingId]);
+        if (p.after) await run('UPDATE follow_ups SET paid_at = ? WHERE booking_id = ?', [at, bookingId]);
       }
     }
     if (p.deal) {
@@ -256,11 +258,11 @@ export async function fillExample(api: PreviewApi, accounts: ExampleAccounts): P
     }
   }
 
-  // One deal's next step has passed, and one client is ready for more: the daily checks find them, as they do on the live app.
+  // One deal's next step has passed, one client has not paid, and one is ready for more: the daily checks find them, as they do on the live app.
   const now = new Date();
   const later = { control, files: api.files, emailAgent: laterEmailWriter, secret: api.authSecret, appUrl: api.publicUrl };
   const today = new Date(now.getTime() - 8 * 3_600_000).toISOString().slice(0, 10);
-  for (const due of (await Promise.all([quietDeals(later), nextOffers(later)].map((check) => check({ db, orgId, now, today })))).flat()) {
+  for (const due of (await Promise.all([quietDeals(later), unpaidDeals({ files: api.files, payLinks: null }), nextOffers(later)].map((check) => check({ db, orgId, now, today })))).flat()) {
     await due.prepare?.();
     await noticeStore(control).add(orgId, due);
   }

@@ -77,6 +77,7 @@ it('fills the Deals page with calls of every outcome and two still to record', a
 it('has one deal gone quiet, with an email from its call', async () => {
   expect(await rows('SELECT kind, body FROM later_emails WHERE about IS NULL')).toEqual([{ kind: 'quiet', body: expect.stringContaining('We do not have a list to call.') }]);
   expect(await rows("SELECT text FROM notices WHERE kind = 'deal_quiet'")).toHaveLength(1);
+  expect(await rows("SELECT text FROM notices WHERE kind = 'unpaid'")).toEqual([{ text: expect.stringMatching(/has not paid yet\. Call them .* The problem they told you: ./) }]);
 });
 
 it('has one client ready for a service they have not bought', async () => {

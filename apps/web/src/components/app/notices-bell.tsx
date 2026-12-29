@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Bot, CalendarX, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleAlert, Eye, FileText, Gauge, Handshake, Hourglass, type LucideIcon, Sprout } from "lucide-react";
+import { Bell, Bot, CalendarX, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleAlert, Eye, FileText, Gauge, Handshake, Hourglass, type LucideIcon, Phone, Sprout } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -26,6 +26,7 @@ const ICONS: Record<string, LucideIcon> = {
   deal_quiet: Hourglass,
   next_offer: Sprout,
   results_due: ChartNoAxesColumnIncreasing,
+  unpaid: Phone,
 };
 
 const step = "inline-flex size-9 cursor-pointer items-center justify-center rounded-pw-6 border border-pw-line bg-transparent text-pw-ink hover:bg-pw-hl disabled:cursor-default disabled:opacity-40";

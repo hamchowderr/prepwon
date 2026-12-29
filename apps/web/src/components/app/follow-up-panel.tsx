@@ -1,6 +1,6 @@
 "use client";
 
-import { BLOCK_NAMES, type BlockKey, exampleSource, type PriceLine, type PricedService, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
+import { BLOCK_NAMES, type BlockKey, exampleSource, payUrlOn, type PriceLine, type PricedService, chargeText, SECTION_HEADINGS, SECTION_KINDS, type SectionKind } from "@prepwon/domain";
 import { useId, useState } from "react";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
 import { type Email, FollowUpEmail, mailtoHref } from "@/components/app/follow-up-email";
@@ -127,8 +127,9 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
   };
 
   const f = state?.followUp ?? null;
-  const status = !f ? null : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.opens > 0 ? <Chip tone="good">Opened</Chip> : f.status === "published" ? <Chip tone="accent">Link Live</Chip> : <Chip>Draft</Chip>;
+  const status = !f ? null : f.paidAt ? <Chip tone="good">Paid</Chip> : f.acceptedAt ? <Chip tone="good">Accepted</Chip> : f.opens > 0 ? <Chip tone="good">Opened</Chip> : f.status === "published" ? <Chip tone="accent">Link Live</Chip> : <Chip>Draft</Chip>;
   const live = f?.status === "published";
+  const payable = !!f?.acceptedAt && !!payUrlOn(f.pay, f.page);
   const unsaved = !!f && !!draft && JSON.stringify(draft) !== JSON.stringify(toDraft(f));
   const setSecond = (change: Partial<NonNullable<Draft["second"]>>) => setDraft((d) => d && d.second && { ...d, second: { ...d.second, ...change } });
   const problem = error && <p className="m-0 w-full text-sm font-semibold text-pw-warn">{error}</p>;
@@ -167,7 +168,19 @@ export function FollowUpPanel({ bookingId, initial, services, picked }: { bookin
               {f.acceptedAt ? (
                 <>
                   Accepted by {f.acceptedName} on <LocalTime iso={f.acceptedAt} />
-                  {f.page.picked && `: ${f.page.picked}`}.
+                  {f.page.picked && `: ${f.page.picked}`}.{" "}
+                  {f.paidAt ? (
+                    <>
+                      Paid on <LocalTime iso={f.paidAt} />.
+                    </>
+                  ) : (
+                    payable && (f.pay?.source === "stripe" ? "Not paid yet. Prepwon checks Stripe each morning." : "Not paid yet.")
+                  )}{" "}
+                  {payable && (
+                    <button type="button" onClick={() => call("paid", `${base}/${f.paidAt ? "unpaid" : "paid"}`, "POST")} disabled={busy !== null} className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-pw-ink underline underline-offset-4 disabled:cursor-default">
+                      {busy === "paid" ? "Saving…" : f.paidAt ? "Mark As Not Paid" : "Mark As Paid"}
+                    </button>
+                  )}
                 </>
               ) : f.opens > 0 && f.lastOpenedAt ? (
                 <>
