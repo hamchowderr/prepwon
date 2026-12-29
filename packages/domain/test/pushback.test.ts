@@ -33,6 +33,12 @@ describe('a pushback on a live call', () => {
     expect(openPushback([...two], 21, { think: 'About what?' })).toMatchObject({ ask: PUSHBACKS.price.ask, team: false })
   })
 
+  it('keeps a cheaper tool apart from another company, in the words the model reads', () => {
+    expect(PUSHBACKS.cheaper.means).toContain('a cheaper tool')
+    expect(PUSHBACKS.comparing.means).toMatch(/other companies.*cheaper tool.*is cheaper, not this/)
+    expect(PUSHBACKS.crm.means).toMatch(/already pay for.*is cheaper, not this/)
+  })
+
   it('opens a call saved before pushbacks were heard', () => {
     const { pushbacks: _, ...old } = call()
     expect(repView(old, [], null).pushback).toBeNull()
@@ -42,6 +48,36 @@ describe('a pushback on a live call', () => {
   it('never reaches the prospect', () => {
     const seen = JSON.stringify(prospectView(applyExtraction(call(), heard({ kind: 'think', quote: 'let me think about it' }), 4)))
     for (const hidden of ['pushback', 'think', PUSHBACKS.think.ask]) expect(seen).not.toContain(hidden)
+  })
+})
+
+describe('a vague answer to “let me think about it”', () => {
+  const first: Line[] = [line(false, 'Let me think about it.', 10), line(true, 'What do you want to think over?', 15)]
+  const think = { kind: 'think', quote: 'Let me think about it' } as const
+  const open = (lines: Line[], heard: HeardPushback[], vague: string | null, answers = {}) => openPushback(addPushbacks(addPushbacks([], [think], first), heard, lines, vague), lines.at(-1)!.at, answers)
+
+  it('shows the second question, whatever answer the team saved for the first', () => {
+    const lines = [...first, line(false, 'I just need some time.', 20)]
+    expect(open(lines, [], 'I just need some time', { think: 'About what?' })).toEqual({ kind: 'think', quote: 'I just need some time', at: 20, vague: true, name: PUSHBACKS.think.name, ask: PUSHBACKS.think.then, team: false })
+    // Saying it again is as vague, and a later pass over the same lines changes nothing.
+    const again = [...first, line(false, 'I want to think about it, really.', 20)]
+    const once = addPushbacks(addPushbacks([], [think], first), [{ kind: 'think', quote: 'I want to think about it' }], again)
+    expect(once.map((p) => !!p.vague)).toEqual([false, true])
+    expect(addPushbacks(once, [], again)).toEqual(once)
+  })
+
+  it('does not show for a clear answer, before the rep asked, or once the call moved on', () => {
+    const clear = [...first, line(false, 'It is the price.', 20)]
+    expect(open(clear, [{ kind: 'price', quote: 'It is the price' }], 'It is the price')).toMatchObject({ kind: 'price', ask: PUSHBACKS.price.ask })
+    expect(open([...first, line(false, 'It is the price, I have to think about it.', 20)], [{ kind: 'price', quote: 'It is the price' }, think], null)?.ask).not.toBe(PUSHBACKS.think.then)
+    expect(open([first[0]!, line(false, 'I just need some time.', 12)], [], 'I just need some time')).toMatchObject({ at: 10, ask: PUSHBACKS.think.ask })
+    expect(open([...first, line(false, 'I just need some time.', 11 + PUSHBACK_SECONDS)], [], 'I just need some time')).toBeNull()
+  })
+
+  it('needs the owner to have said it, and a pushback with a second question before it', () => {
+    expect(open([...first, line(true, 'I just need some time.', 20)], [], 'I just need some time')?.ask).toBe(PUSHBACKS.think.ask)
+    const price = addPushbacks([], [{ kind: 'price', quote: 'Too much' }], [line(false, 'Too much.', 10)])
+    expect(addPushbacks(price, [], [line(false, 'Too much.', 10), line(true, 'What would it need to bring in?', 15), line(false, 'Hard to say.', 20)], 'Hard to say')).toEqual(price)
   })
 })
 

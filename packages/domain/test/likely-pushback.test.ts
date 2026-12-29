@@ -17,7 +17,7 @@ describe('the pushback a report expects', () => {
     const facts = [fact('company_description', 'A family-owned roofing company'), fact('tools_used', ['Jobber', 'Mailchimp', 'Wix']), fact('hiring', ['Roofer'])]
     expect(likelyPushbacks(facts, INDUSTRY_TALK.hvac!.putsOff)).toEqual([
       { kind: 'decider', why: 'The research found “family-owned”, so more than one person may have a say.' },
-      { kind: 'cheaper', why: 'They already use Jobber and Mailchimp, and may expect a tool they have to do it.' },
+      { kind: 'crm', why: 'They already use Jobber and Mailchimp, and may say a tool they have does it.' },
       { kind: 'price', why: 'What puts owners in this industry off: Reports that look good while the phone stays quiet.' },
     ])
     expect(likelyPushbacks([fact('hiring', ['None found'])]).map((p) => p.kind)).toEqual(['think', 'price', 'decider'])
