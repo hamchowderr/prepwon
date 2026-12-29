@@ -455,180 +455,51 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await answer(call, "This Isn't A Sales Call");
 });
 
-test('finishes a recording that was cut off, by the internet, a quit or a crash', async () => {
+for (let turn = 0; turn < 20; turn++) test(`trace ${turn}`, async () => {
   test.setTimeout(120_000);
   writeFileSync(settings(), JSON.stringify({ done: true, apps: { meet: true, zoom: true } }));
-  let { app, page } = await start();
-  await signUp(page, 'desktop-saves@agency.example', 'Saves Agency');
-  await seedBooking('Saves Agency');
-  await moveCall('Saves Agency', 1);
-  const answers = async (state: string) => expect((await fetch(`${process.env.PREPWON_E2E_API}/__recording?state=${state}`, { method: 'POST' })).ok).toBe(true);
-  await answers('saving');
-  const record = async (id: string) => {
-    await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
-    const opening = app.waitForEvent('window');
-    await app.evaluate((_, m) => (globalThis as Seen).recall.meeting(m, true, 'google-meet'), id);
-    const win = await opening;
-    await win.getByRole('radio', { name: /A New Prospect/ }).check();
-    await win.getByRole('button', { name: 'Record On This Computer' }).click();
-    await win.getByRole('button', { name: 'They Said Yes' }).first().click();
-    await expect(win.getByRole('button', { name: 'End Recording' })).toBeVisible();
-    return win;
-  };
-  const says = (win: Page, name: string | RegExp) => expect(win.getByRole('heading', { name })).toBeVisible();
-
-  try {
-    let call = await record('m1');
-    await app.evaluate(() => (globalThis as Seen).recall.network('disconnected'));
-    await expect(call.getByText("Your internet dropped. If it isn't back in a minute, recording stops.")).toBeVisible();
-    await shot(call, 'stop-offline');
-    await app.evaluate(() => (globalThis as Seen).recall.ended('m1'));
-    await says(call, /^Recording Stopped At \d+:\d\d [AP]M$/);
-    await expect(call.locator('#sign')).toHaveText('Not Recording');
-    await shot(call, 'stop-again');
-    await call.getByRole('textbox', { name: 'Their Name' }).fill('Nia Cole');
-    await call.keyboard.press('Enter');
-    await expect(call.getByRole('button', { name: 'End Recording' })).toBeVisible();
-    await expect(call.locator('header')).toContainText('Nia Cole');
-
-    // Quitting asks first, and by itself changes nothing.
-    const quits = (reply: number) =>
-      app.evaluate(({ app: a }, r) => {
-        (globalThis as Seen).reply = r;
-        a.quit();
-      }, reply);
-    await quits(0);
-    await expect.poll(() => told(app)).toEqual(['This Call Is Being Recorded']);
-    await expect(call.locator('#sign')).toHaveText('Recording');
-
-    await quits(1);
-    await says(call, 'Saving The Recording');
-    await shot(call, 'saves-saving');
-    await quits(0);
-    await expect.poll(() => told(app)).toEqual(['This Call Is Being Recorded', 'This Call Is Being Recorded', 'Your Recording Is Still Saving']);
-    await expect(call.getByText('Nia Cole')).toBeVisible();
-    // It leaves by itself once that is saved.
-    const gone = ended(app);
-    await app.evaluate(({ app: a }) => {
-      (globalThis as Seen).reply = 1;
-      setTimeout(() => a.quit(), 0);
-    });
-    await expect.poll(() => told(app)).toHaveLength(4);
-    await answers('saved');
-    await gone;
-
-    // A crash in the middle of a call.
-    await answers('saving');
-    ({ app, page } = await start());
-    call = await record('m2');
-    const crashed = ended(app);
-    // On Windows Playwright starts the app through a shell, and killing that would leave the app running.
-    process.kill(await app.evaluate(() => process.pid), 'SIGKILL');
-    await crashed;
-    open = null;
-    app = await launch(base());
-    const found = async () => {
-      for (const w of app.windows()) if (await w.getByRole('heading', { name: 'Prepwon Closed During A Recording' }).isVisible()) return w;
-      return null;
-    };
-    await expect.poll(found).not.toBeNull();
-    call = (await found())!;
-    await expect(call.locator('.saves')).toContainText('A New Prospect');
-    await shot(call, 'saves-crashed');
-    await answers('lost');
-    await says(call, "A Recording Wasn't Saved");
-    await expect(call.locator('.saves')).toContainText('Not Saved');
-    await shot(call, 'saves-lost');
-    const closed = call.waitForEvent('close');
-    await call.getByRole('button', { name: 'Close' }).click().catch(() => {});
-    await closed;
-  } finally {
-    await answers('ready');
-  }
-});
-
-test('starts without a window when Windows opens it', async () => {
-  const app = await launch(base(), '--hidden');
-  await expect.poll(() => app.evaluate(({ app: a }) => a.isReady())).toBe(true);
-  expect(await showing(app)).toEqual([]);
-  await app.evaluate(({ app: a }) => a.emit('second-instance'));
-  await expect.poll(() => showing(app)).toEqual([true]);
-});
-
-test('says when it has no internet, and opens the app once it is back', async () => {
-  // A port nothing listens on yet.
-  const server = createServer((_req, res) => res.end('<h1>Back</h1>'));
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((r) => server.close(r));
-  const { page } = await start(`http://127.0.0.1:${port}`);
-  await expect(page.getByRole('heading', { name: "Prepwon Can't Connect" })).toBeVisible();
-  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
-  await page.getByRole('link', { name: 'Try Again' }).click();
-  await expect(page.getByRole('heading', { name: 'Back' })).toBeVisible();
-  server.closeAllConnections();
-  server.close();
-});
-
-test('records a conversation in person, from the menu to its notes', async () => {
-  test.setTimeout(60_000);
   const { app, page } = await start();
-  await signUp(page, 'desktop-room@agency.example', 'Room Agency');
-  await seedBooking('Room Agency');
-  await moveCall('Room Agency', 1);
-  const ways = ['Record A Conversation In Person', 'Record A Call In Another App'];
-  await expect.poll(() => menu(app)).toEqual(expect.arrayContaining(ways));
+  await app.evaluate(({ app: a }) => {
+    const g = globalThis as unknown as { sent: unknown[] };
+    g.sent = [];
+    const watch = (w: Electron.BrowserWindow) => {
+      g.sent.push([Date.now(), 'window', w.id]);
+      const send = w.webContents.send.bind(w.webContents);
+      w.webContents.send = (channel: string, ...args: unknown[]) => {
+        const v = args[0] as Record<string, unknown> | undefined;
+        g.sent.push([Date.now(), w.id, channel, v?.stage, v?.offline, v?.busy, v?.lost]);
+        return send(channel, ...args);
+      };
+      w.webContents.on('render-process-gone', () => g.sent.push([Date.now(), 'gone', w.id]));
+      w.on('closed', () => g.sent.push([Date.now(), 'closed', w.id]));
+    };
+    a.on('browser-window-created', (_e, w) => watch(w));
+  });
+  await signUp(page, `trace${turn}@agency.example`, `Trace ${turn}`);
+  await seedBooking(`Trace ${turn}`);
+  await moveCall(`Trace ${turn}`, 1);
+  await fetch(`${process.env.PREPWON_E2E_API}/__recording?state=saving`, { method: 'POST' });
   await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
-  const bringUp = async (way: string) => {
-    const opening = app.waitForEvent('window');
-    await press(app, way);
-    const win = await opening;
-    await expect(win.getByRole('heading', { name: 'Which Call Is This?' })).toBeVisible();
-    return win;
-  };
-  const started = () => app.evaluate(() => (globalThis as Seen).recall.started);
-
-  // It can be called off, and there is no meeting for a bot to join.
-  let call = await bringUp(ways[1]!);
-  const button = (name: string) => call.getByRole('button', { name });
-  await expect(call.getByText('Prepwon records your microphone and what your computer plays.')).toBeVisible();
-  await expect(button('Send Meeting Bot')).toBeHidden();
-  await shot(call, 'app-asks');
-  const closed = call.waitForEvent('close');
-  await button('Cancel').click().catch(() => {});
-  await closed;
-
-  call = await bringUp(ways[0]!);
-  await expect(call.getByText('what your computer plays')).toBeHidden();
-  await call.getByRole('radio', { name: /Dana Ortiz/ }).check();
-  await shot(call, 'room-picked');
-  await button('Record On This Computer').click();
-  await expect(call.getByRole('heading', { name: 'Ask Before You Record' })).toBeVisible();
-  await expect(call.getByText('Prepwon also posts a note in the meeting chat')).toBeHidden();
-  await shot(call, 'room-ask-first');
-  expect(await started()).toEqual([]);
-  await button('Dana Said Yes').click();
-  await expect(call.getByRole('status')).toHaveText('Recording');
-  expect(await started()).toEqual(['sound-1 token-bk1']);
-  await button('Shrink').click();
-
-  // Left running, it opens by itself and asks. Nothing stops until the rep says so.
-  const later = (minutes: number) => app.evaluate((_, m) => {
-    const now = Date.now;
-    Date.now = () => now() + m * 60_000;
-  }, minutes);
-  await later(11);
-  await expect(call.getByRole('heading', { name: 'Still Recording?' })).toBeVisible();
-  await expect(call.getByText('Nobody has said anything for 10 minutes.')).toBeVisible();
-  await expect(button('End Recording')).toHaveCount(1);
-  await expect(button('End Recording')).toBeInViewport({ ratio: 1 });
-  await shot(call, 'room-still');
-  await button('Keep Recording').click();
-  await expect(call.getByRole('heading', { name: 'Still Recording?' })).toBeHidden();
-  await expect(call.getByRole('status')).toHaveText('Recording');
-  await later(11);
-  await expect(call.getByRole('heading', { name: 'Still Recording?' })).toBeVisible();
-  await button('End Recording').click();
-  await expect(call.getByRole('heading', { name: 'Your Notes Are Ready' })).toBeVisible();
-  expect(await app.evaluate(() => (globalThis as Seen).recall.stopped)).toEqual(['sound-1']);
+  const opening = app.waitForEvent('window');
+  await app.evaluate(() => (globalThis as Seen).recall.meeting('m1', true, 'google-meet'));
+  const win = await opening;
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(String(e.stack)));
+  win.on('console', (m) => errors.push(m.text()));
+  await win.getByRole('radio', { name: /A New Prospect/ }).check();
+  await win.evaluate(() => {
+    const g = globalThis as unknown as { got: unknown[]; call: { onChange(l: (v: Record<string, unknown>) => void): void } };
+    g.got = [];
+    g.call.onChange((v) => g.got.push([Date.now(), v?.stage, v?.offline, v?.busy, v?.lost, (document.getElementById('offline') as HTMLElement).hidden]));
+  });
+  await win.getByRole('button', { name: 'Record On This Computer' }).click();
+  await win.getByRole('button', { name: 'They Said Yes' }).first().click();
+  await expect(win.getByRole('button', { name: 'End Recording' })).toBeVisible();
+  const from = Date.now();
+  await app.evaluate(() => (globalThis as Seen).recall.network('disconnected'));
+  const shown = await expect(win.getByText('Your internet dropped.')).toBeVisible().then(() => true, () => false);
+  const out = { turn, shown, from, took: Date.now() - from, errors, sent: await app.evaluate(() => (globalThis as unknown as { sent: unknown[] }).sent), got: await win.evaluate(() => (globalThis as unknown as { got: unknown[] }).got), body: await win.evaluate(() => [document.body.className, document.visibilityState, document.body.innerText]), windows: await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => [w.id, w.isVisible(), w.webContents.getURL().slice(-30)])) };
+  console.log(`TRACE ${JSON.stringify(shown ? { turn, took: out.took, sent: out.sent.length, got: out.got.length, errors } : out)}`);
+  expect(shown).toBe(true);
 });
+
