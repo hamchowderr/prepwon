@@ -257,11 +257,12 @@ export class RecallClient {
     return this.call('DELETE', `/recording/${encodeURIComponent(recordingId)}/`)
   }
 
-  /** Post-meeting transcript of a finished recording, by Recall.ai Transcription. */
-  createTranscript(recordingId: string): Promise<RecallTranscript> {
+  /** Post-meeting transcript of a finished recording, by Recall.ai Transcription. `metadata` comes back on its events. */
+  createTranscript(recordingId: string, metadata?: Record<string, string>): Promise<RecallTranscript> {
     return this.call('POST', `/recording/${encodeURIComponent(recordingId)}/create_transcript/`, {
       provider: { recallai_async: { language_code: 'auto' } },
       diarization: { use_separate_streams_when_available: true },
+      ...(metadata && { metadata }),
     })
   }
 

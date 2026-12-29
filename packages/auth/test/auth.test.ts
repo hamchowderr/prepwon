@@ -57,15 +57,24 @@ describe('email code sign-in', () => {
       return new Headers({ cookie: res.headers.get('set-cookie')!.split(';')[0]! });
     };
     const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36';
+    const has = async (headers: Headers) => hasDesktopApp(auth, (await signedInUser(auth, headers))!.id);
     const browser = await signIn('rep@example.com', chrome);
-    expect(await hasDesktopApp(auth, browser)).toBe(false);
+    expect(await has(browser)).toBe(false);
     const app = await signIn('rep@example.com', chrome.replace('Safari', 'Electron/45.8.2 Safari'));
-    expect(await hasDesktopApp(auth, app)).toBe(true);
-    expect(await hasDesktopApp(auth, browser)).toBe(true);
-    expect(await hasDesktopApp(auth, await signIn('other@example.com', chrome))).toBe(false);
+    expect(await has(app)).toBe(true);
+    expect(await has(browser)).toBe(true);
+    expect(await has(await signIn('other@example.com', chrome))).toBe(false);
+    // Weeks later the sign-ins still hold, and so does the answer.
+    vi.useFakeTimers({ now: Date.now() + 14 * 24 * 60 * 60 * 1000, toFake: ['Date'] });
+    try {
+      expect(await signedInUser(auth, browser)).not.toBeNull();
+      expect(await has(browser)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
     // Signed out of the app, it no longer counts.
     await auth.api.signOut({ headers: app });
-    expect(await hasDesktopApp(auth, browser)).toBe(false);
+    expect(await has(browser)).toBe(false);
   });
 
   it('refuses a wrong code', async () => {

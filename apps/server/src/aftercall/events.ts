@@ -1,14 +1,15 @@
 import type { ControlDb } from '@prepwon/db';
 import type { RecallClient } from '@prepwon/meetings';
 
+import { DESKTOP_EVENTS, desktopEvents } from '../desktop/events.ts';
 import type { Notify } from '../notices/store.ts';
 import type { UsageMeter } from '../usage/caps.ts';
 import { nobodyElseJoined, noNotesText } from './missed.ts';
 import { notesLink } from './workflow.ts';
 
-/** The Recall events the call path reads: the bot getting in, then the recording and its transcript. */
+/** The Recall events the call path reads: the bot getting in, a computer recording going up, then the recording and its transcript. */
 export const BOT_JOIN_EVENTS = ['bot.in_waiting_room', 'bot.in_call_recording'] as const;
-export const AFTER_CALL_EVENTS = [...BOT_JOIN_EVENTS, 'recording.done', 'transcript.done', 'transcript.failed'] as const;
+export const AFTER_CALL_EVENTS = [...BOT_JOIN_EVENTS, 'recording.done', 'transcript.done', 'transcript.failed', ...DESKTOP_EVENTS] as const;
 export type AfterCallEvent = (typeof AFTER_CALL_EVENTS)[number];
 
 /** A Recall recording or transcript webhook body (artifact status change). */
@@ -17,8 +18,9 @@ export interface RecallArtifactEvent {
   data?: {
     data?: { code?: string; sub_code?: string | null; updated_at?: string };
     bot?: { id?: string; metadata?: Record<string, string> | null };
+    sdk_upload?: { id?: string; metadata?: Record<string, string> | null };
     recording?: { id?: string };
-    transcript?: { id?: string };
+    transcript?: { id?: string; metadata?: Record<string, string> | null };
   };
 }
 
@@ -56,13 +58,16 @@ async function callOf(control: ControlDb, orgId: string, botId: string) {
  * transcript of the recording; that transcript's transcript.done starts the
  * after-call workflow once; transcript.failed marks the call and tells the rep.
  * The live transcript's own transcript.done is ignored once a full one is asked for.
+ * Calls recorded on a rep's computer go to `desktopEvents`, and end in the same workflow.
  */
 export function afterCallEvents(deps: AfterCallEventDeps) {
   const now = deps.now ?? (() => new Date());
+  const desktop = desktopEvents(deps);
 
   return {
     async handle(ev: RecallArtifactEvent): Promise<void> {
       const type = ev.event;
+      if (await desktop.handle(ev)) return;
       const botId = ev.data?.bot?.id;
       const orgId = ev.data?.bot?.metadata?.org;
       if (!isAfterCallEvent(type) || !botId || !orgId || !(await deps.control.getOrg(orgId))) return;
