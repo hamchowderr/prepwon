@@ -299,7 +299,8 @@ test("two calls live at once both show, and each opens its own room", async ({ p
   }
 
   // Cards as big as what is in them, side by side and level, never one row across the page.
-  const [first, second] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!];
+  // Measured in one go: the menu comes back a moment after the page widens, and moves both down 8px.
+  const [first, second] = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
   expect(first.width).toBeLessThan(480);
   expect([second.y, second.height]).toEqual([first.y, first.height]);
 
