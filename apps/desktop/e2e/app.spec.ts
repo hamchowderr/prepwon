@@ -255,9 +255,13 @@ test('asks about each call that opens, and records only what the rep picks', asy
   const started = () => app.evaluate(() => (globalThis as Seen).recall.started);
   /** Shown over the meeting, and as tall as what it says. */
   const shot = async (win: Page, name: string) => {
+    // On a small screen it is as tall as fits, and scrolls.
     const spare = async () => {
-      const height = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isAlwaysOnTop() && w.isVisible())?.getContentBounds().height);
-      return height === undefined ? null : height - (await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height)));
+      const window = await app.evaluate(({ BrowserWindow, screen }) => {
+        const w = BrowserWindow.getAllWindows().find((x) => x.isAlwaysOnTop() && x.isVisible());
+        return w && { height: w.getContentBounds().height, most: screen.getDisplayMatching(w.getBounds()).workArea.height - 48 };
+      });
+      return window ? window.height - Math.min(window.most, await win.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height))) : null;
     };
     await expect.poll(spare).toBe(0);
     if (process.env.SHOTS_DIR) await win.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
@@ -362,7 +366,7 @@ test('asks about each call that opens, and records only what the rep picks', asy
   await expect(call.getByRole('heading', { name: 'Lee Park Just Joined' })).toBeVisible();
   await expect(call.getByText("The note didn't post in the meeting chat.")).toBeVisible();
   // It opened by itself, because someone has to be asked.
-  await expect(button('End Recording')).toBeVisible();
+  await expect(button('End Recording')).toBeInViewport({ ratio: 1 });
   await shot(call, 'call-late');
   await button('They Said Yes').click();
   await expect(call.getByRole('heading', { name: 'Lee Park Just Joined' })).toBeHidden();
