@@ -18,6 +18,8 @@ export interface MenuActions {
   watch(on: boolean): void;
   /** Starts what Recall can't notice: a talk in person, or a call in another app. */
   record(source: SoundSource): void;
+  /** Set once a new version is here. */
+  update?: () => void;
   quit(): void;
 }
 
@@ -68,5 +70,5 @@ export function trayMenu(call: NextCall | null | undefined, watching: boolean | 
       { type: 'separator' },
       { label: watching ? 'Stop Watching For Calls Today' : 'Watch For Calls Again', click: () => actions.watch(!watching) },
     );
-  return [...next, { label: 'Open Prepwon', click: () => actions.open() }, ...settings, { label: 'Quit Prepwon', click: actions.quit }];
+  return [...next, { label: 'Open Prepwon', click: () => actions.open() }, ...settings, ...(actions.update ? [{ label: 'Restart To Update', click: actions.update }] : []), { label: 'Quit Prepwon', click: actions.quit }];
 }

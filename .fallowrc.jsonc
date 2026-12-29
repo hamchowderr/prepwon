@@ -10,6 +10,8 @@
     // Read by their runners: vitest and the LiveKit worker.
     { "file": "{apps,packages}/*/test/global-setup.ts", "exports": ["default"] },
     { "file": "apps/voice/src/worker.ts", "exports": ["default"] },
+    // Read by electron-builder, named in the dist script.
+    { "file": "apps/desktop/electron-builder.config.mjs", "exports": ["default"] },
     // Loaded by the desktop app itself, from an address its tests give it.
     { "file": "apps/desktop/e2e/stand-in-recall.ts", "exports": ["default"] },
     // Copied from component registries: kept whole, spare parts included, so they can be copied again.

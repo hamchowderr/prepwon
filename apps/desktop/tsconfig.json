@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "lib": ["ES2022", "DOM"] }, "include": ["src", "test", "e2e", "playwright.config.ts"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "lib": ["ES2022", "DOM"] }, "include": ["src", "test", "e2e", "installer", "playwright.config.ts", "playwright.installer.config.ts"] }

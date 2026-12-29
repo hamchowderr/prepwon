@@ -51,6 +51,15 @@ describe('the menu by the clock', () => {
     expect(a.record.mock.calls).toEqual([['room'], ['app']]);
   });
 
+  it('offers a restart only once a new version is here', () => {
+    expect(labels(null)).not.toContain('Restart To Update');
+    const a = { ...actions(), update: vi.fn() };
+    const menu = trayMenu(undefined, undefined, a, NOW);
+    expect(menu.map((i) => i.label)).toEqual(['Open Prepwon', 'Restart To Update', 'Quit Prepwon']);
+    press(menu, 'Restart To Update');
+    expect(a.update).toHaveBeenCalledOnce();
+  });
+
   it.each([null, 'file:///C:/bad.exe', 'zoommtg://zoom.us/join'])('offers no Join Call for the link %j', (meetingUrl) => {
     expect(labels({ ...call, meetingUrl })).not.toContain('Join Call');
   });

@@ -341,3 +341,11 @@ test("old website addresses forward to the website, query included", async ({ re
     expect(res.headers().location, from).toBe(SITE + to);
   }
 });
+
+test("the Windows app and its updates come from the newest release", async ({ request }) => {
+  for (const file of ["Prepwon-Setup.exe", "latest.yml"]) {
+    const res = await request.get(`${base()}/desktop/${file}`, { maxRedirects: 0 });
+    expect(res.status(), file).toBe(307);
+    expect(res.headers().location, file).toBe(`https://github.com/hamchowderr/prepwon/releases/latest/download/${file}`);
+  }
+});

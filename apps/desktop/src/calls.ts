@@ -352,6 +352,9 @@ export function createCalls(deps: CallDeps) {
       deps.changed();
     },
 
+    /** No meeting is open here, and nothing waits for the rep. */
+    quiet: (): boolean => !current && open.size === 0,
+
     /** Something was said in the call being recorded. */
     heard(): void {
       if (!current) return;

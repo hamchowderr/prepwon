@@ -715,3 +715,19 @@ describe('recording the rep starts themselves', () => {
     expect(calls.view()).toMatchObject({ stage: 'recording', still: null });
   });
 });
+
+describe('quiet', () => {
+  it('is only while no call is open and nothing waits for the rep', async () => {
+    const calls = make();
+    expect(calls.quiet()).toBe(true);
+    // Also one in an app the rep did not allow.
+    calls.opened({ id: 'm1', app: 'teams' });
+    expect(calls.quiet()).toBe(false);
+    calls.closed('m1');
+    expect(calls.quiet()).toBe(true);
+    await calls.startMyself('room');
+    expect(calls.quiet()).toBe(false);
+    calls.notSales();
+    expect(calls.quiet()).toBe(true);
+  });
+});
