@@ -208,6 +208,35 @@ describe('live call replay', () => {
     expect(JSON.stringify(body)).not.toMatch(/push|think about/i);
   });
 
+  it.each([
+    ['comparing', 'Shall we get the first one going?', 'We are talking to two other companies.'],
+    ['crm', 'Would you start with the text back?', 'Our CRM already does that.'],
+    ['breakdown', 'All of it is 3,000 dollars.', 'Can you break that down for me?'],
+    // A cheaper tool is not another company.
+    ['cheaper', 'So we would set it up for you?', 'There is a cheaper tool that does this.'],
+  ] as const)('answers a %s pushback with its own question', async (kind, rep, owner) => {
+    const t = await setup();
+    await t.post('call1', REP(rep, 1));
+    await t.post('call1', PROSPECT(owner, 6));
+    await t.live().flush(t.org.id, 'call1', await t.ref());
+    expect((await t.view(t.rep)).body.pushback).toMatchObject({ kind, name: PUSHBACKS[kind].name, ask: PUSHBACKS[kind].ask });
+  });
+
+  it('asks a second question when the answer to “let me think about it” is vague, and only then', async () => {
+    const after = async (rep: string, owner: string) => {
+      const t = await setup();
+      const part = async (...lines: ReturnType<typeof said>[]) => {
+        for (const l of lines) await t.post('call1', l);
+        await t.live().flush(t.org.id, 'call1', await t.ref());
+        return (await t.view(t.rep)).body.pushback;
+      };
+      expect((await part(REP('Setting that up is 3,000 dollars. Shall we start?', 1), PROSPECT('Sounds good, but let me think about it.', 6))).ask).toBe(PUSHBACKS.think.ask);
+      return part(REP(rep, 12), PROSPECT(owner, 18));
+    };
+    expect(await after('Of course. What do you want to think over?', 'I just need some time with it.')).toMatchObject({ kind: 'think', quote: 'I just need some time with it', ask: PUSHBACKS.think.then });
+    expect(await after('Fair. What do you want to think over?', 'It is the price.')).toMatchObject({ kind: 'price', ask: PUSHBACKS.price.ask });
+  });
+
   it('suggests asking who else decides, keeps the answer, and never suggests it again', async () => {
     const t = await setup();
     const part = async (...lines: ReturnType<typeof said>[]) => {

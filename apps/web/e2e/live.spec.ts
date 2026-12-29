@@ -44,8 +44,8 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // The gap is found and no price is named yet: a pushback the report expects is settled first.
   await step();
   await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
-  await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Before They Say It: Has A Cheaper Way");
-  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“What have you already tried for this, and who set it up?”");
+  await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Before They Say It: Says Their CRM Does It");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“Which software do you use for enquiries today, and what does it do on its own?”");
   await expect(page.getByTestId("ask-next")).toContainText("They already use Jobber");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/likely-live.png` });
 
@@ -121,8 +121,17 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await answer("What part is still open for you?");
   await expect(ask.getByRole("heading")).toHaveText("“What part is still open for you?”");
   await expect(ask).toContainText("Your team's answer");
-  await answer(null);
+  // The answer says nothing about what holds them back, so the second question shows, whoever's answer came first.
+  await step();
+  await expect(ask).toContainText("They Pushed Back · Wants To Think About It");
+  await expect(ask).toContainText("Dana said: “I just need some time with it”");
+  await expect(ask.getByRole("heading")).toHaveText("“If you had to say right now, are you leaning toward yes or no, and what is behind that?”");
   await expect(ask).not.toContainText("Your team's answer");
+  await answer(null);
+  if (process.env.SHOTS_DIR) {
+    await ask.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS_DIR}/think-second.png` });
+  }
 
   // Sharing the numbers shows the prospect their own words, and nothing of the rep's.
   await page.getByRole("button", { name: "Show Them The Numbers" }).click();
@@ -134,7 +143,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "booked time", "out of 10", "seven", "crews will use it"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
