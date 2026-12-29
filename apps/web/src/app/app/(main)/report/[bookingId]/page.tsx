@@ -13,7 +13,7 @@ import { RealCallSound } from "@/components/app/real-call-sound";
 import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
 import { CallWordsForm } from "@/components/app/call-words-form";
-import { callNotesFor } from "@/lib/server/call-notes";
+import { callNotesFor, stepsAfterYes } from "@/lib/server/call-notes";
 import { bookedCall, needsWebsite, noRecordingComing } from "@/lib/server/calls";
 import { dealFor, laterEmailFor } from "@/lib/server/deals";
 import type { RepAudit } from "@/lib/audit";
@@ -56,6 +56,7 @@ export default async function BookingReportPage({
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
   const [notes, open, later] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), laterEmailFor(db, bookingId)]);
+  const before = await stepsAfterYes(db, bookingId, notes);
   const results = deal?.stage === "won" ? await resultsStore(db).read(bookingId) : null;
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const missed = missesLeft(await missedInPractice(db, { bookingId, industry: call.report?.content?.industry ?? null, userId: user.id }), last);
@@ -76,7 +77,7 @@ export default async function BookingReportPage({
         aside={deal && <Chip tone={STAGE_TONES[deal.stage]}>{STAGE_NAMES[deal.stage]}</Chip>}
       />
       {later && <LaterEmailCard draft={later} />}
-      <OutcomeForm bookingId={bookingId} deal={deal} results={results} short={Boolean(later)} missed={notes?.missed} />
+      <OutcomeForm bookingId={bookingId} deal={deal} results={results} short={Boolean(later)} missed={notes?.missed} before={before} />
     </Panel>
   );
   // An owner sees the whole company's practice calls, so another person's says whose it is.

@@ -1,5 +1,5 @@
 import { type ControlDb, liveCallOf } from "@prepwon/db";
-import type { CallReview, Line, PriceCheck } from "@prepwon/domain";
+import { type CallReview, type Line, type PriceCheck, stepLines, type YesStep } from "@prepwon/domain";
 import { forward } from "./api";
 import { STUCK_MS } from "./practice";
 
@@ -25,6 +25,8 @@ export interface CallNotes {
     nextSteps: { step: string; owner: "rep" | "prospect"; when: string | null }[];
     openQuestions: string[];
     decider?: string | null;
+    /** What has to happen on their side between a yes and starting. */
+    afterYes?: YesStep[];
     /** One real time a problem happened, in the owner's words. */
     example?: string | null;
     tried?: string | null;
@@ -80,6 +82,12 @@ export async function callNotesFor(db: Client, bookingId: string, now = Date.now
     lines: parse<Line[]>(r.lines) ?? [],
     review: reviewOf(r, now),
   };
+}
+
+/** The steps between a yes and starting, from the notes, or from the live call while the notes have none. */
+export async function stepsAfterYes(db: Client, bookingId: string, notes: CallNotes | null): Promise<string[]> {
+  const noted = stepLines(notes?.notes?.afterYes);
+  return noted.length ? noted : stepLines((await liveCallOf(db, bookingId))?.afterYes);
 }
 
 /** Asks the API server to write a real call's failed review again. */

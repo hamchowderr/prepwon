@@ -17,7 +17,8 @@ describe('who else decides on a live call', () => {
     let s = applyExtraction(call(), heard(brother), 2)
     expect(s.decider).toEqual({ ...brother, at: 14 })
     s = applyExtraction(s, heard(null, 4), 4)
-    expect(repView(s, [], null)).toMatchObject({ askNow: null, decider: { role: 'brother' } })
+    expect(repView(s, [], null).decider).toMatchObject({ role: 'brother' })
+    expect(repView(s, [], null).askNow).not.toEqual(WHO_ELSE)
   })
 
   it('counts as answered when nobody else does, or when a pushback names someone', () => {

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { callNotesFor, rerunCallReview } from "@/lib/server/call-notes";
+import { callNotesFor, rerunCallReview, stepsAfterYes } from "@/lib/server/call-notes";
 import { tempDir } from "./helpers";
 
 const opened: ControlDb[] = [];
@@ -28,6 +28,18 @@ const NOTES = {
 };
 
 describe("call notes", () => {
+  it("gives the steps after the yes from the notes, or from the live call until the notes have some", async () => {
+    const db = await orgDb();
+    expect(await stepsAfterYes(db, "bk1", null)).toEqual([]);
+    await db.execute("INSERT INTO bookings (id, created_at, payload) VALUES ('bk1', 'x', '{}')");
+    await db.execute("INSERT INTO calls (id, booking_id, status, created_at) VALUES ('c1', 'bk1', 'scheduled', 'x')");
+    const live = { afterYes: [{ step: "contract review", who: "their lawyer", quote: "our lawyer reads it" }] };
+    await db.execute({ sql: "INSERT INTO live_calls (id, source, state, created_at, updated_at) VALUES ('c1', 'booking', ?, 'x', 'x')", args: [JSON.stringify(live)] });
+    expect(await stepsAfterYes(db, "bk1", null)).toEqual(["Contract review (their lawyer)"]);
+    const notes = { notes: { ...NOTES, afterYes: [{ step: "purchase order", who: null, quote: "a purchase order" }] } };
+    expect(await stepsAfterYes(db, "bk1", notes as never)).toEqual(["Purchase order"]);
+  });
+
   it("has none before the recording is done, then reads what the server wrote", async () => {
     const db = await orgDb();
     expect(await callNotesFor(db, "bk1")).toBeNull();

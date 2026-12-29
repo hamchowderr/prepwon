@@ -207,6 +207,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       nextSteps: [{ step: "Send the follow-up page with prices", owner: "rep", when: "today" }],
       openQuestions: ["How many calls a week come in after hours?"],
       decider: "business partner",
+      afterYes: [{ step: "contract review", who: "their lawyer", quote: "our lawyer reads the contract first" }],
       example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.",
       tried: "We paid an answering service, and they got the addresses wrong.",
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyExtraction, type CallState, type Extraction, INDUSTRY_TALK, LIKELY_COUNT, likelyIn, likelyPushbacks, type Line, newCall, prospectView, PUSHBACK_KINDS, PUSHBACKS, PUTS_OFF_KINDS, type ReportFact, repView, settledPushbacks, WHO_ELSE } from '../src/index.ts'
+import { applyExtraction, type CallState, type Extraction, INDUSTRY_TALK, LIKELY_COUNT, likelyIn, likelyPushbacks, type Line, newCall, prospectView, PUSHBACK_KINDS, PUSHBACKS, PUTS_OFF_KINDS, type ReportFact, repView, settledPushbacks, AFTER_YES, WHO_ELSE } from '../src/index.ts'
 
 const fact = (field: string, value: ReportFact['value']): ReportFact => ({ field, label: field, value, source: null, quote: null })
 
@@ -66,7 +66,7 @@ describe('settling one early on a live call', () => {
     const decided = { decider: { role: null, quote: 'just me', at: 0 } }
     expect(ask(call({ step: 3, gap }))).toEqual(WHO_ELSE)
     expect(ask(call({ step: 3, gap, ...decided }))?.ask).toBe(PUSHBACKS.cheaper.early)
-    expect(ask(call({ step: 4, gap, ...decided }))).toBeNull()
+    expect(ask(call({ step: 4, gap, ...decided }))).toEqual(AFTER_YES)
   })
 
   it('opens a call saved before it was kept, and never reaches the prospect', () => {

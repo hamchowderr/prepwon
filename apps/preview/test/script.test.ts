@@ -28,7 +28,7 @@ it('reads a live call as it is said: the step moves on and the next question is 
   expect(early.numbers).toEqual([{ lever: 'leads', value: 960, quote: b.said.leads!.quote }]);
   expect(early.askNext!.question).toBe(NUMBER_QUESTIONS.conv);
   const all = readLines(b, lines, half, lines.length);
-  expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me'), pushbacks: [{ kind: 'think' }], decider: { role: 'business partner' }, example: LAST_TIME, tried: TRIED });
+  expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me'), pushbacks: [{ kind: 'think' }], decider: { role: 'business partner' }, afterYes: [{ step: 'contract review', who: 'their lawyer' }], example: LAST_TIME, tried: TRIED });
 });
 
 it('puts calls on working days', () => {

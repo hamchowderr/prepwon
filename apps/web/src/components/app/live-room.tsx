@@ -1,6 +1,6 @@
 "use client";
 
-import { CALL_STEPS, fmt, money, amountsText, payoffText } from "@prepwon/domain";
+import { CALL_STEPS, fmt, money, amountsText, payoffText, stepLines } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -47,6 +47,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
     </div>
   );
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
+  const before = stepLines(v.afterYes);
   const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
 
   async function show(what: "math" | "better", next: boolean) {
@@ -197,10 +198,10 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
           {v.checks.length > 0 && <SystemChecks checks={v.checks} />}
 
-          {(v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing) && (
-            <section className="grid gap-3 sm:grid-cols-2">
+          {(v.goal || v.moneyQuestion || v.example || (tried && !picking) || v.decider || v.rating || v.missing || before.length > 0) && (
+            <section className="grid gap-3 sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
               {v.goal && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4">
                   <p className={cn(label, "text-pw-ink2")}>Their Goal</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">
                     {v.goal.amount ? <b>{money(v.goal.amount)} </b> : null}
@@ -210,30 +211,36 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                 </div>
               )}
               {v.moneyQuestion && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4">
                   <p className={cn(label, "text-pw-ink2")}>They Asked What It&apos;s Worth</p>
                   <p className="m-0 mt-1 text-[0.9375rem] text-pw-ink">“{v.moneyQuestion.text}”</p>
                 </div>
               )}
               {v.example && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="example">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="example">
                   <p className={cn(label, "text-pw-ink2")}>A Time It Happened</p>
                   <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">“{v.example.quote}”</p>
                 </div>
               )}
               {!picking && tried}
               {(v.rating || v.missing) && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="plan-sounds">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="plan-sounds">
                   <p className={cn(label, "text-pw-ink2")}>How The Plan Sounds</p>
                   <PlanWords plan={v} className="mt-1 text-[0.9375rem] text-pw-ink" />
                 </div>
               )}
               {v.decider && (
-                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4 sm:only:col-span-2" data-testid="decider">
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="decider">
                   <p className={cn(label, "text-pw-ink2")}>Who Else Decides</p>
                   <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">
                     {v.decider.role && <><b className="inline-block first-letter:uppercase">{v.decider.role}</b> </>}“{v.decider.quote}”
                   </p>
+                </div>
+              )}
+              {before.length > 0 && (
+                <div className="rounded-pw-14 border border-pw-line bg-pw-surface p-4" data-testid="after-yes">
+                  <p className={cn(label, "text-pw-ink2")}>Before They Can Start</p>
+                  <p className="m-0 mt-1 text-[0.9375rem] break-words text-pw-ink">{before.join(", ")}</p>
                 </div>
               )}
             </section>
