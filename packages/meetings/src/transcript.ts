@@ -67,12 +67,6 @@ export function spokenLines(parts: TranscriptPart[]): Pick<Utterance, 'speaker' 
   })
 }
 
-/** "Name: words" lines from a downloaded transcript. */
-export const readableTranscript = (parts: TranscriptPart[]): string =>
-  spokenLines(parts)
-    .map((l) => `${l.speaker}: ${l.text}`)
-    .join('\n')
-
 /** A participant starting or stopping speaking, from `participant_events.speech_on` / `speech_off`. */
 export type SpeechEvent = { participantId: number; name: string; on: boolean; at: number }
 
