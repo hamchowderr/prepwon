@@ -457,6 +457,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     const a = audits.get(key)!;
     return auditPage(a.evidence, a.inputs, { from: "Deals Agency", to: { name: "Dana Ortiz", company: "Ridge Roofing Co" }, services: AUDIT_SERVICES, fee: fees.get(key.split("/")[0]!) ?? null });
   };
+  const given = new Map<string, unknown>();
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://stub");
     const send = (status: number, body: unknown) => {
@@ -944,6 +945,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
         url: `${appUrl}/a/${key}?token=${AUDIT_TOKEN}`,
       });
     }
+    // An owner's page handed over whole by a test, served in place of a made one.
+    if (url.pathname === "/__owner-page") {
+      given.set(url.searchParams.get("path")!, JSON.parse(body));
+      return send(200, {});
+    }
+    if (given.has(url.pathname)) return send(200, given.get(url.pathname));
     const audited = url.pathname.match(/^\/audit\/([^/]+\/[^/]+)$/);
     if (audited) {
       const a = audits.get(audited[1]!);

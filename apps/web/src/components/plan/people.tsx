@@ -5,6 +5,7 @@ import { Check, MessageSquareText, Phone, PhoneMissed } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { H } from "@/components/plan/parts";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { besidePicture, COLUMNS, columnsFor } from "@/lib/plan-layout";
 
 type Person = NonNullable<ProspectBlocks["people"]>[number];
 type Capacity = NonNullable<ProspectBlocks["capacity"]>;
@@ -153,6 +154,9 @@ export function People({ people, capacity, filled }: { people: Person[]; capacit
       clearTimeout(timer);
     };
   }, []);
+  // One person, or ones with very different amounts to say, sit beside their picture and fill the row.
+  const columns = columnsFor(people.map((p) => p.stops + p.starts));
+  const beside = columns === 1;
   const tab = "text-base data-[state=active]:bg-brand data-[state=active]:text-primary-foreground";
   return (
     <>
@@ -168,9 +172,9 @@ export function People({ people, capacity, filled }: { people: Person[]; capacit
             touched.current = true;
           }}
           onValueChange={(v) => setPlan(v === "plan")}
-          className="w-full md:w-auto"
+          className="w-full lg:w-auto"
         >
-          <TabsList aria-label="Show" className="w-full bg-white group-data-[orientation=horizontal]/tabs:h-12 md:w-80">
+          <TabsList aria-label="Show" className="w-full bg-white group-data-[orientation=horizontal]/tabs:h-12 lg:w-72">
             <TabsTrigger value="today" className={tab}>
               Today
             </TabsTrigger>
@@ -180,23 +184,25 @@ export function People({ people, capacity, filled }: { people: Person[]; capacit
           </TabsList>
         </Tabs>
       </div>
-      <div ref={box} className={`mt-7 grid gap-8 md:gap-6 ${["", "max-w-sm", "md:grid-cols-2", "md:grid-cols-3"][people.length]}`}>
+      <div ref={box} className={`mt-7 grid gap-8 md:gap-6 ${COLUMNS[columns]}`}>
         {people.map((p) => {
           const Draw = SCENE[p.scene];
           return (
-            <div key={p.role}>
+            <div key={p.role} className={beside ? besidePicture : ""}>
               <div aria-hidden="true" className="h-60 rounded-2xl bg-white p-5">
                 <Draw plan={plan} capacity={capacity} filled={filled} />
               </div>
-              <h3 className="mt-4 mb-0 text-xl font-bold">{p.who}</h3>
-              <p className={`mt-1 mb-0 transition-colors duration-500 ${plan ? "text-muted-foreground" : "font-medium"}`}>
-                <span className="font-bold">Stops: </span>
-                {p.stops}
-              </p>
-              <p className={`mt-1 mb-0 transition-colors duration-500 ${plan ? "font-medium" : "text-muted-foreground"}`}>
-                <span className="font-bold text-brand-text">Starts: </span>
-                {p.starts}
-              </p>
+              <div className={`min-w-0 ${beside ? "md:text-xl" : ""}`}>
+                <h3 className={`mb-0 text-xl font-bold break-words ${beside ? "mt-0 md:text-3xl" : "mt-4"}`}>{p.who}</h3>
+                <p className={`mt-1 mb-0 break-words transition-colors duration-500 ${plan ? "text-muted-foreground" : "font-medium"}`}>
+                  <span className="font-bold">Stops: </span>
+                  {p.stops}
+                </p>
+                <p className={`mt-1 mb-0 break-words transition-colors duration-500 ${plan ? "font-medium" : "text-muted-foreground"}`}>
+                  <span className="font-bold text-brand-text">Starts: </span>
+                  {p.starts}
+                </p>
+              </div>
             </div>
           );
         })}

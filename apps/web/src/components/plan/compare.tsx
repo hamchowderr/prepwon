@@ -84,7 +84,13 @@ export function Compare({ rows }: { rows: Row[] }) {
   return <Scales rows={rows.map(fromRow)} />;
 }
 
-/** `wide` lets a single scale use the whole width. */
-export function Scales({ rows, wide = false }: { rows: Drawn[]; wide?: boolean }) {
-  return <div className={`mt-7 grid gap-9 md:gap-12 ${rows.length > 1 ? "md:grid-cols-2" : wide ? "" : "max-w-xl"} ${rows.length === 3 ? "lg:grid-cols-3" : ""}`}>{rows.map((r) => <Scale key={r.id} row={r} />)}</div>;
+/** Two to a row, with the last of an odd number across the whole of its own. */
+export function Scales({ rows }: { rows: Drawn[] }) {
+  return (
+    <div className={`mt-7 grid gap-9 md:gap-12 ${rows.length > 1 ? "md:grid-cols-2 md:[&>*:last-child:nth-child(odd)]:col-span-2" : ""} ${rows.length === 3 ? "lg:grid-cols-3 lg:[&>*:last-child:nth-child(odd)]:col-span-1" : ""}`}>
+      {rows.map((r) => (
+        <Scale key={r.id} row={r} />
+      ))}
+    </div>
+  );
 }

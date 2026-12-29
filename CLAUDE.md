@@ -21,6 +21,7 @@ Tests never call a real model: `USE_AIMOCK=true` routes every model role in `pac
 - Commit subjects and PR titles: `type(scope): summary (prepwon-<id>)`, Conventional Commits, imperative, about 50 characters. The PR standards check fails a PR without them.
 - One story per PR, one beads issue per PR. Work that holds several stories becomes child issues of the epic, one branch and PR each, stacked when one needs another.
 - Every new or changed function ships with tests in the same PR.
+- Pages an owner gets (follow-up, audit): every section fills its row at every amount of content, from one short item to the most the server allows. Pick columns with `columnsFor` and the helpers in `apps/web/src/lib/plan-layout.ts`; never put a heading or a short text beside an empty column, and never ask the model for filler. A new section goes into `apps/web/e2e/owner-pages.ts`, so `owner-page-space.spec.ts` measures its blank areas.
 - The repo is public. Organisation data (services, prices, playbooks, prospects) lives in each organisation's database, never in code, issues, commits or PRs.
 
 ## Beads remote
