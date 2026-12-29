@@ -5,7 +5,7 @@ import type { ReportResearch } from '@prepwon/server/src/report/checklist.ts';
 import { REAL_EXAMPLE, SERVICE_TEMPLATES } from '@prepwon/domain';
 
 import { type Business, BUSINESSES, businessIn, siteOf } from './businesses.ts';
-import { findExchanges, LAST_TIME } from './script.ts';
+import { findExchanges, LAST_TIME, TRIED } from './script.ts';
 
 /**
  * Stand-ins for the models. Each gets the real prompt and answers in the real
@@ -53,6 +53,7 @@ export const notesWriter = writer((prompt) => {
     decider: 'business partner',
     afterYes: [{ step: 'contract review', who: 'their lawyer', quote: 'Our lawyer reads every contract' }],
     example: LAST_TIME,
+    tried: TRIED,
     answered: [...prompt.matchAll(/^(\d+)[.:)]? (.+)$/gm)].flatMap((m) => {
       const p = b.problems.find((x) => m[2]!.includes(x.ask));
       return p ? [{ question: Number(m[1]), answer: p.answer }] : [];

@@ -1,10 +1,10 @@
-import { LEVERS, NUMBER_QUESTIONS, REAL_EXAMPLE } from '@prepwon/domain';
+import { LEVERS, NUMBER_QUESTIONS, REAL_EXAMPLE, TRIED_BEFORE } from '@prepwon/domain';
 import { numberedLines } from '@prepwon/server/src/practice/review.ts';
 import { expect, it } from 'vitest';
 
 import { BUSINESSES } from '../src/businesses.ts';
 import { workday } from '../src/calendar.ts';
-import { callScript, findExchanges, LAST_TIME, readLines } from '../src/script.ts';
+import { callScript, findExchanges, LAST_TIME, readLines, TRIED } from '../src/script.ts';
 
 it.each(BUSINESSES.map((b) => [b.company, b] as const))('finds every question again in the call with %s', (_, b) => {
   const lines = callScript(b, 'Alex Morgan');
@@ -14,6 +14,7 @@ it.each(BUSINESSES.map((b) => [b.company, b] as const))('finds every question ag
   for (const p of b.problems) expect(lines[found.ask(p.ask)!.owner]!.text).toBe(p.answer);
   expect(lines[found.problem!.owner]!.text).toBe(b.problems.at(-1)!.answer);
   expect(lines[found.ask(REAL_EXAMPLE.ask)!.owner]!.text).toBe(LAST_TIME);
+  expect(lines[found.ask(TRIED_BEFORE.ask)!.owner]!.text).toBe(TRIED);
   expect(found.nextStep).not.toBeNull();
   expect(found.pushbacks).toEqual([{ kind: 'think', owner: expect.any(Number), rep: expect.any(Number) }]);
 });
@@ -27,7 +28,7 @@ it('reads a live call as it is said: the step moves on and the next question is 
   expect(early.numbers).toEqual([{ lever: 'leads', value: 960, quote: b.said.leads!.quote }]);
   expect(early.askNext!.question).toBe(NUMBER_QUESTIONS.conv);
   const all = readLines(b, lines, half, lines.length);
-  expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me'), pushbacks: [{ kind: 'think' }], decider: { role: 'business partner' }, afterYes: [{ step: 'contract review', who: 'their lawyer' }], example: LAST_TIME });
+  expect(all).toMatchObject({ step: 4, gap: { lever: 'conv' }, moneyQuestion: expect.stringContaining('worth to me'), pushbacks: [{ kind: 'think' }], decider: { role: 'business partner' }, afterYes: [{ step: 'contract review', who: 'their lawyer' }], example: LAST_TIME, tried: TRIED });
 });
 
 it('puts calls on working days', () => {

@@ -29,6 +29,7 @@ export interface CallNotes {
     afterYes?: YesStep[];
     /** One real time a problem happened, in the owner's words. */
     example?: string | null;
+    tried?: string | null;
   } | null;
   /** How the plan sounded before the price, as the live call heard it. Null when it was not asked. */
   plan: Pick<PriceCheck, "rating" | "missing"> | null;

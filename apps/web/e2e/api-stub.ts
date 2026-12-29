@@ -24,6 +24,9 @@ import {
   agreedPage,
   liftGain,
   newCall,
+  confirmedLines,
+  heardLast, openingLines, recapLines,
+  type OwnOpening,
   NO_AUDIT_INPUTS,
   type Offer,
   type OptionKey,
@@ -66,6 +69,8 @@ export const BETTER = betterVersion({
   services: [{ id: "sv1", name: "Missed-Call Text Back", lever: "conv", price: 1500, templateId: "missed-call-text", does: "Texts anyone whose call was missed." }],
 });
 export const CALL_ID = "call1";
+/** A second call with the same prospect, before anyone speaks. */
+export const SECOND_CALL_ID = "call2";
 
 const ESTIMATES: Values = { leads: 600, conv: 0.2, tx: 1.2, sale: 9000, margin: 0.3 };
 const OFFERS: Offer[] = [
@@ -134,6 +139,20 @@ const REPLAY: Step[] = [
       moneyQuestion: null,
       pushbacks: [],
       example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else",
+      step: 2,
+      askNext: { question: "How many of those calls go to voicemail?", reason: "Put a number on the gap.", alternates: [] },
+    },
+  },
+  {
+    lines: [{ speaker: "Dana Ortiz", text: "We paid an answering service last year, and they got the addresses wrong.", rep: false }],
+    extraction: {
+      numbers: [],
+      checks: [],
+      goal: null,
+      gap: null,
+      moneyQuestion: null,
+      pushbacks: [],
+      tried: "We paid an answering service last year, and they got the addresses wrong",
       step: 2,
       askNext: { question: "How many of those calls go to voicemail?", reason: "Put a number on the gap.", alternates: [] },
     },
@@ -333,10 +352,10 @@ const SUB_ACCOUNTS = [
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let answers: TeamAnswers = {};
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER, opening: openingLines().filter((l) => l.key !== "booked"), confirmed: confirmedLines({ ticked: ["booked", "invite"], notes: { booked: "Two leaks went unanswered last week" }, enquiries: null }) });
   let step = 0;
   const listeners = new Set<ServerResponse>();
-  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 4 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
+  const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 5 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
   const views = new Map<ServerResponse, () => unknown>();
   const push = () => {
     for (const res of listeners) res.write(`data: ${JSON.stringify(views.get(res)!())}\n\n`);
@@ -422,6 +441,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const looks = new Map<string, PageLook>();
   const fees = new Map<string, AuditFee | null>();
   const keeps = new Map<string, KeepAnswers>();
+  const openings = new Map<string, OwnOpening>();
   const pastWork = new Map<string, PastWork[]>();
   const exampleOf = (org: string) => exampleFor("Roofing", pastWork.get(org) ?? []);
   const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
@@ -863,6 +883,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (req.method === "PUT") keeps.set(kept[1]!, (JSON.parse(body) as { answers: KeepAnswers }).answers);
       return send(200, { answers: keeps.get(kept[1]!) ?? {} });
     }
+    const opened = url.pathname.match(/^\/orgs\/([^/]+)\/company\/opening$/);
+    if (opened) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") openings.set(opened[1]!, (JSON.parse(body) as { lines: OwnOpening }).lines);
+      return send(200, { lines: openings.get(opened[1]!) ?? {} });
+    }
     const done = url.pathname.match(/^\/orgs\/([^/]+)\/company\/past-work$/);
     if (done) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
@@ -924,13 +950,17 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
     if (rep) {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
     } else if (url.searchParams.get("token") !== SCREEN_TOKEN) return send(401, { error: "unauthorized" });
-    if (callId !== CALL_ID) return send(404, { error: "not_found" });
+    let view = rep ? repJson : () => prospectView(state);
+    if (callId === SECOND_CALL_ID && action.startsWith("live")) {
+      const last = { problem: { quote: "We miss a lot of calls", at: 30 }, said: { leads: { value: 600, quote: "fifty a month", at: 40 }, sale: { value: 12000, quote: "about twelve grand", at: 50 } }, funnel: { enquiries: { value: 50, per: "month" as const, quote: "fifty a month", at: 40 } } };
+      const second = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", opening: openingLines(), recap: recapLines(heardLast(last, null, ["Sam sends a plan with prices", "Dana talks it over with her brother"])) });
+      view = () => ({ ...repView({ ...second, said: { leads: { ...last.said.leads, at: 0 }, sale: { ...last.said.sale, at: 0 } } }, OFFERS, ESTIMATES), source: "booking", screenUrl: `${appUrl}/screen/org/${SECOND_CALL_ID}?token=${SCREEN_TOKEN}` });
+    } else if (callId !== CALL_ID) return send(404, { error: "not_found" });
     if (action === "math" || action === "better") {
       state = { ...state, [action === "math" ? "showMath" : "showBetter"]: (JSON.parse(body) as { show: boolean }).show };
       push();
       return send(200, prospectView(state));
     }
-    const view = rep ? repJson : () => prospectView(state);
     if (!action.endsWith("stream")) return send(200, view());
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     views.set(res, view);

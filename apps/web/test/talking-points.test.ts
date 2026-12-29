@@ -34,6 +34,13 @@ describe("talkingPoints", () => {
     expect(talkingPoints({ whoElse: null, problems: [] })).toEqual([]);
   });
 
+  it("puts what they tried before fifth, after who else decides", () => {
+    const [whoElse, tried] = [{ ask: "Who else has a say?", why: "" }, { ask: "What have you tried?", why: "" }];
+    const from = (n: number) => talkingPoints({ whoElse, tried, problems: Array.from({ length: n }, (_, i) => problem(`${i}?`)) }).map((t) => t.from).slice(0, 5);
+    expect(from(6)).toEqual(["business", "business", "business", "decider", "tried"]);
+    expect(from(0)).toEqual(["decider", "tried"]);
+  });
+
   it("opens an older report with the mix question, then its problems", () => {
     expect(talkingPoints({ askFirst: "Which work is most?", problems: [problem("A?")] }).map((t) => t.ask)).toEqual(["Which work is most?", "A?"]);
     expect(talkingPoints({ askFirst: null, problems: [] })).toEqual([]);

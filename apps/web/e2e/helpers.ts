@@ -209,6 +209,7 @@ export async function seedCallNotes(company: string, reviewStatus: "ready" | "fa
       decider: "business partner",
       afterYes: [{ step: "contract review", who: "their lawyer", quote: "our lawyer reads the contract first" }],
       example: "Last Tuesday a lady rang about a leak, and when we called at six she had booked someone else.",
+      tried: "We paid an answering service, and they got the addresses wrong.",
     };
     const ask = (lever: string, question: string, rep?: string, owner?: string) => ({ lever, question, found: rep ? { rep, owner } : null });
     const review = {

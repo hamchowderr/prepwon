@@ -61,6 +61,7 @@ describe('lastCallFor', () => {
       numbers: [{ key: 'leads', value: 720, quote: '60 a month', on: '2026-12-10T15:00:00Z' }],
       answered: [{ question: 'Who answers?', answer: 'Nobody' }],
       settled: ['missed-calls'],
+      heard: { problem: null, numbers: [{ key: 'leads', value: 720, per: null }], agreed: ['We send a plan'] },
       page: { opens: 2, lastOpenedAt: '2026-12-12', acceptedBy: null },
     });
   });
@@ -76,6 +77,8 @@ describe('lastCallFor', () => {
     const last = await lastCallFor(t.db, 'b3');
     expect(last).toMatchObject({ bookingId: 'b2', page: null });
     expect(last!.numbers.map((n) => [n.key, n.value])).toEqual([['leads', 720], ['sale', 6000]]);
+    // The recap keeps to the last call itself.
+    expect(last!.heard).toEqual({ problem: null, numbers: [{ key: 'leads', value: 720, per: null }], agreed: [] });
   });
 
   it('matches a colleague by website, and leaves out cancelled, empty and other calls', async () => {

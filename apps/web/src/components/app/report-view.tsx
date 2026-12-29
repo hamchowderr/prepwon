@@ -1,8 +1,9 @@
-import { amountsText, basisText, type Estimate, type Example, fmt, type LastCall, type Lever, likelyIn, rangeText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow, worthText } from "@prepwon/domain";
-import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Search, Sparkles, Star, Trophy, Wrench } from "lucide-react";
+import { amountsText, basisText, CONFIRM_KEYS, type Confirmed, type Estimate, type Example, fmt, type LastCall, type Lever, likelyIn, rangeText, type Report, usualText, WORKSHEET_NAMES, type WorksheetRow, worthText } from "@prepwon/domain";
+import { Building2, ChevronRight, CircleHelp, ExternalLink, Hash, History, type LucideIcon, MessageCircle, MessageCircleQuestionMark, Mic, MousePointerClick, Phone, Search, Sparkles, Star, Trophy, Wrench } from "lucide-react";
 import Link from "next/link";
 import { BetterVersion } from "@/components/better-version";
 import { CategoryTag } from "@/components/app/category-tag";
+import { ConfirmPlan } from "@/components/app/confirm-plan";
 import { IconTitle } from "@/components/app/icon-title";
 import { LastCallDetails } from "@/components/app/last-call";
 import { Chip, Panel, PanelHead, primaryAction, secondaryAction } from "@/components/app/parts";
@@ -78,6 +79,7 @@ const POINT_CHIPS: Record<TalkingPoint["from"], { label: string; tone?: "accent"
   mix: { label: "Ask First" },
   limit: { label: "Staff Or Capacity" },
   decider: { label: "Who Decides" },
+  tried: { label: "Once They Name A Problem" },
   business: { label: "From The Research", tone: "accent" },
   industry: { label: "Usual In Their Industry" },
 };
@@ -125,7 +127,7 @@ function PartTile({ icon, badge, title, line, children }: { icon: LucideIcon; ba
 }
 
 /** Tiles in one even row, or in even rows on a narrower screen. */
-const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5", "sm:grid-cols-2 lg:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4"];
+const TILE_COLUMNS = ["max-w-[28rem]", "sm:grid-cols-2", "lg:grid-cols-3", "sm:grid-cols-2 xl:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5", "sm:grid-cols-2 lg:grid-cols-3", "sm:grid-cols-2 lg:grid-cols-4", "sm:grid-cols-2 lg:grid-cols-4"];
 
 const tabTrigger =
   "rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-pw-ink2 data-[state=active]:bg-pw-hl data-[state=active]:text-pw-ink data-[state=active]:shadow-none";
@@ -144,6 +146,7 @@ export function ReportView({
   afterCall,
   example = null,
   last,
+  confirmed,
 }: {
   call: BookedCall;
   practice?: boolean;
@@ -155,6 +158,8 @@ export function ReportView({
   afterCall?: React.ReactNode;
   /** What the last call with this prospect settled. */
   last?: LastCall | null;
+  /** What the rep confirmed by phone before the call. Left out: no plan for that call shows. */
+  confirmed?: Confirmed;
   /** One finished job in their industry to mention, with whose work it was. */
   example?: Example | null;
 }) {
@@ -164,7 +169,18 @@ export function ReportView({
   const title = report?.company.name || call.prospect.name;
   const joinable = !!call.meetingUrl && !call.over && !call.cancelledAt;
   const ahead = call.cancelledAt || call.over ? null : missed;
-  const body = report ? <ReportBody report={report} missed={ahead} last={last ?? null} example={example} /> : <NoReport call={call} />;
+  // The phone call comes before the meeting. After it, only what was saved is worth opening.
+  const confirm = confirmed && !call.cancelledAt && (!call.over || confirmed.ticked.length > 0) && (
+    <PartTile key="confirm" icon={Phone} badge="bg-teal-500/15 text-teal-800 dark:text-teal-300" title="Confirmation Call" line={confirmed.ticked.length ? `${confirmed.ticked.length} of ${CONFIRM_KEYS.length} confirmed` : "Ten minutes by phone before the meeting"}>
+      <ConfirmPlan bookingId={call.bookingId} confirmed={confirmed} />
+    </PartTile>
+  );
+  const body = report ? <ReportBody report={report} confirm={confirm} missed={ahead} last={last ?? null} example={example} /> : (
+    <>
+      <NoReport call={call} />
+      {confirm && <div className={cn("grid", TILE_COLUMNS[0])}>{confirm}</div>}
+    </>
+  );
 
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +276,7 @@ export function ReportView({
  * What a rep needs on the call fits one screen: where to start, what to ask, which numbers to get. Why to ask something and
  * where it was read open on a tap; who they are, how they talk and what came before open beside the page.
  */
-function ReportBody({ report, missed, last, example }: { report: Report; missed: PracticeMisses | null; last: LastCall | null; example: Example | null }) {
+function ReportBody({ report, confirm, missed, last, example }: { report: Report; confirm: React.ReactNode; missed: PracticeMisses | null; last: LastCall | null; example: Example | null }) {
   const points = talkingPoints(report);
   const missedPoint = (t: TalkingPoint) => t.ask === missed?.problem;
   // Who buys is asked stage by stage, so a missed conversion is the last of them.
@@ -270,6 +286,7 @@ function ReportBody({ report, missed, last, example }: { report: Report; missed:
   const likely = likelyIn(report);
   const toGet = missed ? missedRows(missed) : [];
   const tiles = [
+    confirm,
     last && (
       <PartTile key="last" icon={History} badge="bg-amber-500/15 text-amber-800 dark:text-amber-300" title="Last Call" line={last.goal ?? last.agreed[0] ?? "What was settled"}>
         <LastCallDetails last={last} />

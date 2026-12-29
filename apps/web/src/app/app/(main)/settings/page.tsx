@@ -8,6 +8,7 @@ import { requireOrg } from "@/lib/server/session";
 import { teamView } from "@/lib/server/team";
 import { loadAuditFee } from "@/lib/server/audit-fee";
 import { loadKeeps } from "@/lib/server/keeps";
+import { loadOpening } from "@/lib/server/opening";
 import { loadPastWork } from "@/lib/server/past-work";
 import { loadLook } from "@/lib/server/look";
 import { pageOf } from "@/lib/paging";
@@ -30,7 +31,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const asked = (name: string) => (typeof query[name] === "string" ? query[name] : undefined);
   const { control } = await services();
   const cookie = (await headers()).get("cookie");
-  const [{ members, invites }, usage, look, fee, keeps, work] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie), loadAuditFee(org.id, cookie), loadKeeps(org.id, cookie), loadPastWork(org.id, cookie)]);
+  const [{ members, invites }, usage, look, fee, keeps, work, opening] = await Promise.all([teamView(control, org.id), loadUsage(org.id, cookie), loadLook(org.id, cookie), loadAuditFee(org.id, cookie), loadKeeps(org.id, cookie), loadPastWork(org.id, cookie), loadOpening(org.id, cookie)]);
   const rows = [
     { label: "Email", value: user.email },
     { label: "Company", value: org.name },
@@ -62,6 +63,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <TeamPanel
       me={user.id}
       owner={org.role === "owner"}
+      opening={opening}
       members={pageOf(members.map((m) => ({ userId: m.userId, email: m.email, name: m.name, role: m.role })), asked("members"))}
       invites={pageOf(invites.map((i) => ({ id: i.id, email: i.email, role: i.role })), asked("invites"))}
     />

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CALL_ID, SCREEN_TOKEN } from "./api-stub";
+import { CALL_ID, SCREEN_TOKEN, SECOND_CALL_ID } from "./api-stub";
 import { base, seedLiveCalls, signUp, watch } from "./helpers";
 
 const step = async () => {
@@ -16,7 +16,12 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await signUp(page, `live-${Date.now()}@agency.example`, `Live Agency ${Date.now()}`);
 
   await page.goto(`${base()}/app/live/${CALL_ID}`);
-  await expect(page.getByRole("heading", { name: "Waiting For The Call" })).toBeVisible();
+  // Before the first step: the lines to open with, and room for the next question. Why they booked was settled by phone.
+  await expect(page.getByTestId("ask-next")).toContainText("Open The Call");
+  await expect(page.getByTestId("ask-next").getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByTestId("ask-next").getByRole("listitem").last()).toContainText("Have A Pen Ready");
+  await expect(page.getByTestId("confirmed")).toHaveText("Confirmed Before The Call · Your NotesWhy They BookedTwo leaks went unanswered last weekThe Invite ArrivedConfirmed");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/opening-1440.png` });
   await expect(page.getByTestId("stream-status")).toHaveText("Live");
   await expect(page.locator('[data-lever="leads"]').getByText("Est")).toBeVisible();
   await expect(page.locator('[data-lever="margin"]')).toContainText("Kept From Each Sale Before Overhead");
@@ -28,12 +33,14 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   watch(prospect, errors);
   await prospect.goto(screenUrl!);
   await expect(prospect.getByTestId("waiting")).toBeVisible();
+  await expect(prospect.locator("body")).not.toContainText("leaks went unanswered");
 
   // Step one: the leads number arrives without a reload.
   await step();
   await expect(page.getByTestId("ask-next")).toContainText("what happens to that call?");
   // "We miss a lot of calls" is a habit, so the last time it happened is asked for first.
   await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Ask For A Real Example");
+  await expect(page.getByTestId("ask-next")).not.toContainText("Open The Call");
   await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“When was the last time that happened? Walk me through it, step by step.”");
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/example-ask.png` });
   await expect(page.locator('[data-lever="leads"]').getByText("Said")).toBeVisible();
@@ -44,6 +51,10 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   // The gap is found and no price is named yet: a pushback the report expects is settled first.
   await step();
   await expect(page.getByTestId("example")).toContainText("Last Tuesday a lady rang about a leak");
+  await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“What have you tried for this, what worked and what didn’t?”");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/tried-ask.png` });
+  await step();
+  await expect(page.getByTestId("tried")).toHaveText("What They Tried Before“We paid an answering service last year, and they got the addresses wrong”");
   await expect(page.getByTestId("ask-next")).toContainText("Ask Next · Before They Say It: Says Their CRM Does It");
   await expect(page.getByTestId("ask-next").getByRole("heading")).toHaveText("“Which software do you use for enquiries today, and what does it do on its own?”");
   await expect(page.getByTestId("ask-next")).toContainText("They already use Jobber");
@@ -55,6 +66,9 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(page.locator('[data-lever="conv"] [data-testid="board-value"]')).toHaveText("15%");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Missed-Call Text Back");
   await expect(page.getByTestId("offers").locator("li").first()).toContainText("Fits The Gap");
+  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "Fixes To Weigh" }) }).getByTestId("tried")).toContainText("We paid an answering service");
+  await expect(page.getByTestId("tried")).toHaveCount(1);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/tried-fixes.png`, fullPage: true });
   await expect(page.getByText("What would fixing that be worth?")).toBeVisible();
   await expect(page.getByTestId("ask-next")).not.toContainText("Before They Say It");
   await expect(prospect.getByTestId("waiting")).toBeVisible();
@@ -159,7 +173,7 @@ test("a recorded call replays through the rep's screen and the prospect sees onl
   await expect(prospect.getByTestId("work-total")).toHaveText("The work done by hand comes to $600 a week, or $31,200 a year.");
   await expect(prospect.getByTestId("gap")).toContainText("Calls during jobs go to voicemail");
   const seen = await prospect.locator("body").innerText();
-  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "lawyer", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "first year", "would have bought", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it"]) expect(seen).not.toContain(hidden);
+  for (const hidden of ["Missed-Call Text Back", "/yr", "Est", "Ask Next", "$1,500", "Fixes", "Room For More Work", "Past Customers", "Pushed Back", "think", "Leads", "Worst", "realistic", "7,500", "Urgency", "Show Up", "CRM", "3,120", "Admin Automation", "brother", "Decides", "lawyer", "leak", "Real Example", "Jobber", "Before They Say It", "No Next Step", "Half The Time", "first year", "would have bought", "leaning", "need some time", "booked time", "out of 10", "seven", "crews will use it", "answering service", "Tried Before"]) expect(seen).not.toContain(hidden);
 
   for (const width of [360, 390, 768, 1440]) {
     for (const p of [page, prospect]) {
@@ -223,6 +237,29 @@ test("a wrong prospect link or an unknown call is a 404", async ({ page }) => {
   const api = await page.request.get(`${base()}/api/live/${CALL_ID}/view`);
   expect(api.status()).toBe(200);
   expect((await page.request.post(`${base()}/api/live/${CALL_ID}/view`)).status()).toBe(405);
+});
+
+test("a second call opens with what the last one heard", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
+  await signUp(page, `second-${Date.now()}@agency.example`, `Second Agency ${Date.now()}`);
+  await page.goto(`${base()}/app/live/${SECOND_CALL_ID}`);
+  await expect(page.getByTestId("stream-status")).toHaveText("Live");
+  const ask = page.getByTestId("ask-next");
+  await expect(ask).toContainText("Go Over The Last Call");
+  await expect(ask.getByRole("listitem")).toHaveText([
+    "The Problem In Their Words“Last time I heard this: ‘We miss a lot of calls.’”",
+    "The Numbers They Gave“These are the numbers I wrote down: 50 enquiries a month, an average sale of $12,000.”",
+    "What Was Agreed“And this is what we agreed: Sam sends a plan with prices; Dana talks it over with her brother.”",
+    "Ask What Changed“Is that still right, or has anything changed since then?”",
+  ]);
+  await expect(ask).not.toContainText("Have A Pen Ready");
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(noSideScroll), `second call at ${width}px`).toBe(true);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/recap-${width}.png` });
+  }
+  expect(errors).toEqual([]);
 });
 
 test("two calls live at once both show, and each opens its own room", async ({ page }) => {
