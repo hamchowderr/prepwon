@@ -36,11 +36,13 @@ async function launch(url: string, ...args: string[]): Promise<ElectronApplicati
     env: { ...(process.env as Record<string, string>), PREPWON_APP_URL: url, PREPWON_RECALL_SDK: pathToFileURL(join(import.meta.dirname, 'stand-in-recall.ts')).href },
   });
   open = app;
-  await app.evaluate(({ app: a, shell, dialog, Tray }) => {
+  await app.evaluate(({ app: a, shell, dialog, systemPreferences, Tray }) => {
     const seen = globalThis as Seen;
     seen.opened = [];
     seen.told = [];
     seen.login = [];
+    // The computer running the tests may block its own.
+    systemPreferences.getMediaAccessStatus = () => 'granted';
     a.setLoginItemSettings = (login) => void seen.login.push(login);
     shell.openExternal = async (to) => void seen.opened.push(to);
     dialog.showMessageBox = (async (_win: unknown, box: Electron.MessageBoxOptions) => {
@@ -216,7 +218,7 @@ test('sets recording up once, after the first sign-in, and changes it later from
 test('names a blocked microphone, and opens the Windows setting for it', async () => {
   rmSync(settings());
   const { app, page } = await start();
-  // The test's own sound card says nothing about the rep's, so Windows' answer is given here.
+  // Only Windows and Mac answer this; elsewhere the app does not ask.
   await app.evaluate(({ systemPreferences }) => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     systemPreferences.getMediaAccessStatus = () => 'denied';
