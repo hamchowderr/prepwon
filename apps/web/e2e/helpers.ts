@@ -530,6 +530,20 @@ export async function stubAddBot(orgId: string, bookingId: string): Promise<[num
   }
 }
 
+/** Sets how a call is recorded in the org's database, as the API server does. */
+export async function stubRecordBy(orgId: string, bookingId: string, by: "bot" | "computer" | "none"): Promise<[number, object]> {
+  const data = process.env.PREPWON_E2E_DATA!;
+  const control = openControlDb({ url: `file:${join(data, "control.db")}`, dataDir: join(data, "orgs") });
+  try {
+    const db = await control.openOrgDb(orgId);
+    await db.execute({ sql: "UPDATE bookings SET record_by = ? WHERE id = ?", args: [by === "bot" ? null : by, bookingId] });
+    if (by !== "bot") await db.execute({ sql: "UPDATE calls SET status = 'no_bot', join_at = NULL WHERE booking_id = ?", args: [bookingId] });
+  } finally {
+    control.close();
+  }
+  return by === "bot" ? stubAddBot(orgId, bookingId) : [200, { status: "no_bot", note: null }];
+}
+
 /** Hides or shows calls in the org's database, as the API server does. */
 export async function stubRemoveCalls(orgId: string, { ids, notSales, undo }: { ids: string[]; notSales?: boolean; undo?: boolean }) {
   const data = process.env.PREPWON_E2E_DATA!;

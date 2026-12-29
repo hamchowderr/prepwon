@@ -11,6 +11,7 @@ import { createAfterCallWorkflow, runAfterCall } from '@prepwon/server/src/after
 import { apiRoutes } from '@prepwon/server/src/app.ts';
 import { bookingBot } from '@prepwon/server/src/bookings/bot.ts';
 import { bookingChanges } from '@prepwon/server/src/bookings/changes.ts';
+import { bookingRecordBy } from '@prepwon/server/src/bookings/record-by.ts';
 import { CALENDAR_CALLBACK_PATH, CALENDAR_FINISH_PATH } from '@prepwon/server/src/calendar/oauth.ts';
 import { type CalendarService, calendarService } from '@prepwon/server/src/calendar/service.ts';
 import type { CompanyDraft } from '@prepwon/server/src/company/profile.ts';
@@ -120,6 +121,7 @@ export async function openApi(config: PreviewConfig, accounts: ExampleAccounts) 
         })),
       onBooking: booking,
       addBot: (orgId, id) => bookingBot({ control: db, recall, publicUrl }).retry(orgId, id),
+      recordBy: (orgId, id, by, cals) => bookingRecordBy({ control: db, recall, publicUrl, calendars: cals })(orgId, id, by),
       draftCompany: async (website) => {
         await new Promise((r) => setTimeout(r, config.researchMs ?? 0));
         return exampleCompany(website);

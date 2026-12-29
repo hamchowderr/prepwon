@@ -1,4 +1,6 @@
+import { hasDesktopApp } from "@prepwon/auth";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { BotChip, ReportChip } from "@/components/app/report-view";
 import { NO_FACTS } from "@/lib/call-card";
 import { type CallGroup, callName, personName } from "@/lib/call-name";
@@ -17,13 +19,14 @@ export const dynamic = "force-dynamic";
 /** The org's booked calls, coming up and past, each opening its report; the sample until the org has a booking. */
 export default async function CallsPage() {
   const { org, user } = await requireOrg();
-  const { control } = await services();
+  const { auth, control } = await services();
   const db = await control.openOrgDb(org.id);
-  const [{ upcoming, past }, owners, { members }, facts] = await Promise.all([
+  const [{ upcoming, past }, owners, { members }, facts, desktop] = await Promise.all([
     allCalls(db),
     bookingOwners(db),
     teamView(control, org.id),
     callFacts(db, { userId: user.id, owner: org.role === "owner" }),
+    hasDesktopApp(auth, await headers()),
   ]);
   if (upcoming.length === 0 && past.length === 0 && !(await hasBookings(db))) return <CallsView />;
   // Alone, every call is yours, so no row needs to say whose it is.
@@ -48,5 +51,5 @@ export default async function CallsPage() {
       chips: c.cancelledAt ? <BotChip call={c} /> : <ReportChip call={c} />,
     };
   };
-  return <CallList rows={[...upcoming.map((c) => row(c, "upcoming")), ...past.map((c) => row(c, c.cancelledAt ? "cancelled" : "past"))]} />;
+  return <CallList desktop={desktop} rows={[...upcoming.map((c) => row(c, "upcoming")), ...past.map((c) => row(c, c.cancelledAt ? "cancelled" : "past"))]} />;
 }

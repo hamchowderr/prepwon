@@ -3,8 +3,10 @@ import type { ControlDb } from '@prepwon/db';
 import { type RecallCalendar, type RecallCalendarEvent, signRecallWebhook } from '@prepwon/meetings';
 import { describe, expect, it } from 'vitest';
 
-import { insertBooking } from '../src/bookings/insert.ts';
+import { bookingBot } from '../src/bookings/bot.ts';
 import { bookingChanges } from '../src/bookings/changes.ts';
+import { insertBooking } from '../src/bookings/insert.ts';
+import { bookingRecordBy, type RecordBy } from '../src/bookings/record-by.ts';
 import { bookingRemoval } from '../src/bookings/remove.ts';
 import { calendarAuth, GOOGLE_SCOPES } from '../src/calendar/oauth.ts';
 import { type CalendarRecall, calendarService } from '../src/calendar/service.ts';
@@ -803,5 +805,87 @@ describe('bookings from the calendar alone', () => {
     const calendars = { get: t.svc.get, markSales: () => Promise.reject(new Error('Recall is down')) };
     await expect(bookingRemoval({ db: t.db, orgId: t.org.id, calendars, now: () => NOW }).remove([id], 'removed')).rejects.toThrow('Recall is down');
     expect((await t.db.execute('SELECT hidden, cancelled_at FROM bookings')).rows).toEqual([expect.objectContaining({ hidden: null, cancelled_at: null })]);
+  });
+
+  describe('recorded another way', () => {
+    const DANA = 'dana@roofing.test';
+    /** Reads the calendar with one booked call, its bot shared with its call row, and a way to set how it is recorded. */
+    async function booked1() {
+      const t = await calendarOnly();
+      await t.sync(booked({}, DANA));
+      const id = (await t.bookings())[0]!.id;
+      const own: string[] = [];
+      const recall = { createBot: async () => (own.push('create'), { id: 'own' }) as never, deleteBot: async (bot: string) => void own.push(`delete ${bot}`) };
+      const deps = { control: t.server.control, recall, publicUrl: PUBLIC_URL, now: () => NOW };
+      await bookingBot(deps).first(t.org.id, id);
+      const recordBy = bookingRecordBy({ ...deps, calendars: t.svc });
+      return {
+        ...t,
+        id,
+        own,
+        deps,
+        set: (by: RecordBy) => recordBy(t.org.id, id, by),
+        call: async () => (await t.db.execute('SELECT status, bot_id, note FROM calls')).rows[0],
+        log: () => t.fake.log.filter((l) => /^(un)?bot /.test(l)).map((l) => l.split(' ')[0]),
+      };
+    }
+
+    it.each(['computer', 'none'] as const)('takes the bot off (%s) but keeps the call, and the bot again brings back one', async (by) => {
+      const t = await booked1();
+      expect(await t.call()).toMatchObject({ status: 'scheduled', bot_id: 'bot-ev1' });
+      expect(await t.set(by)).toMatchObject({ status: 'no_bot' });
+      expect(t.log()).toEqual(['bot', 'unbot']);
+      expect((await t.bots())[0]).toMatchObject({ status: 'removed' });
+      expect(await t.call()).toMatchObject({ status: 'no_bot', bot_id: null });
+      expect(await t.bookings()).toMatchObject([{ id: t.id, on: true }]);
+      const [ev] = await t.svc.upcoming(t.org.id, (await t.svc.list(t.org.id, null))[0]!);
+      expect(ev).toMatchObject({ decision: { record: false, reason: by === 'computer' ? 'on_computer' : 'not_recorded' }, salesCall: true });
+
+      expect(await t.set('bot')).toMatchObject({ status: 'scheduled' });
+      await t.set('bot');
+      await t.sync(booked({}, DANA));
+      expect(t.log()).toEqual(['bot', 'unbot', 'bot']);
+      expect(await t.call()).toMatchObject({ status: 'scheduled', bot_id: 'bot-ev1' });
+      expect(t.own).toEqual([]);
+    });
+
+    it('keeps the choice when the meeting moves, gets a new link, or is called off and on again', async () => {
+      const t = await booked1();
+      await t.set('computer');
+      const later = { start_time: '2026-12-18T17:00:00Z', end_time: '2026-12-18T17:30:00Z' };
+      await t.sync(booked(later, DANA));
+      expect((await t.bookings())[0]).toMatchObject({ id: t.id, at: '2026-12-18T17:00:00.000Z', on: true });
+      await t.sync(booked({ ...later, meeting_url: 'https://meet.google.com/new-link-abc' }, DANA));
+      expect((await t.bookings())[0]).toMatchObject({ link: 'https://meet.google.com/new-link-abc' });
+      await t.sync(booked({ ...later, ...PHONE }, DANA));
+      await t.sync(booked({ ...later, is_deleted: true }, DANA));
+      expect((await t.bookings())[0]).toMatchObject({ on: false });
+      await t.sync(booked(later, DANA));
+      expect((await t.bookings())[0]).toMatchObject({ on: true });
+      expect(t.log()).toEqual(['bot', 'unbot']);
+      expect(await t.call()).toMatchObject({ status: 'no_bot', bot_id: null });
+      // The bot again goes to the meeting's new time.
+      await t.set('bot');
+      expect((await t.bots())[0]).toMatchObject({ status: 'scheduled', starts_at: later.start_time });
+      expect(t.own).toEqual([]);
+    });
+
+    it("holds on a teammate's calendar that shows the meeting later", async () => {
+      const t = await booked1();
+      await t.set('none');
+      await t.sync(booked({}, DANA), booked({ id: 'ev2' }, DANA));
+      expect(t.log()).toEqual(['bot', 'unbot']);
+      expect((await t.bookings())).toHaveLength(1);
+      expect((await t.db.execute({ sql: 'SELECT status FROM calendar_bots WHERE booking_id = ?', args: [t.id] })).rows).toMatchObject([{ status: 'removed' }, { status: 'removed' }]);
+    });
+
+    it('leaves the call as it was when the bot could not be taken off', async () => {
+      const t = await booked1();
+      t.fake.recall.deleteCalendarEventBot = () => Promise.reject(new Error('Recall is down'));
+      await expect(t.set('none')).rejects.toThrow('Recall is down');
+      expect((await t.db.execute('SELECT record_by FROM bookings')).rows[0]!.record_by).toBeNull();
+      expect(await t.call()).toMatchObject({ status: 'scheduled', bot_id: 'bot-ev1' });
+      expect((await t.bots())[0]).toMatchObject({ status: 'scheduled' });
+    });
   });
 });

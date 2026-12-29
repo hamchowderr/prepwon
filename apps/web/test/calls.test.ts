@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, formAnswers, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, formAnswers, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords, setRecordBy } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -293,6 +293,26 @@ describe("adding a bot", () => {
     );
     expect(await removeCalls("o", ["a"], {}, null, env, answer({ error: "calendar_failed" }, 502))).toEqual({ error: "This could not be removed. Try again in a moment." });
     expect(await removeCalls("o", ["a"], { undo: true }, null, env, answer({}, 502))).toEqual({ error: "This could not be undone. Try again in a moment." });
+  });
+
+  it("sets how a call is recorded, and says when it could not", async () => {
+    const off = answer({ status: "no_bot", note: "x" });
+    expect(await setRecordBy("org_1", "bk 1", "off", "c=1", env, off)).toEqual({ ok: true });
+    expect(off).toHaveBeenCalledWith("https://api.example/orgs/org_1/bookings/bk%201/record-by", expect.objectContaining({ method: "POST", body: '{"by":"none"}' }));
+    expect(await setRecordBy("o", "b", "computer", null, env, answer({ error: "bot_failed" }, 502))).toEqual({ error: "The bot could not be taken off this call, so nothing changed. Try again in a moment." });
+    expect(await setRecordBy("o", "b", "off", null, env, answer({ error: "over", message: "This meeting is over." }, 409))).toEqual({ error: "This meeting is over." });
+    // The bot again can still end without one.
+    expect(await setRecordBy("o", "b", "bot", null, env, answer({ status: "no_bot", note: "Minutes used up." }))).toEqual({ error: "Minutes used up." });
+  });
+
+  it("reads the rep's choice over the bot's state", async () => {
+    const { db, book } = await orgDb();
+    for (const [id, by] of [["pc", "computer"], ["off", "none"], ["bot", null]] as const) {
+      await book(id, "2026-12-19T15:00:00Z", id);
+      await db.execute({ sql: "UPDATE bookings SET record_by = ? WHERE id = ?", args: [by, id] });
+    }
+    const states = Object.fromEntries((await allCalls(db, NOW)).upcoming.map((c) => [c.bookingId, rowBot(c).state]));
+    expect(states).toEqual({ pc: "computer", off: "off", bot: "none" });
   });
 
   it("draws each bot state", () => {

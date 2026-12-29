@@ -50,7 +50,7 @@ describe('removing calls', () => {
     await t.send({ ids: [t.ids.next] });
     expect((await t.hidden()).next).toBe('not_sales');
     // A report still being researched ends without a bot.
-    const bot = bookingBot({ control: t.server.control, recall: { createBot: () => Promise.reject(new Error('no bot expected')) }, publicUrl: PUBLIC_URL });
+    const bot = bookingBot({ control: t.server.control, recall: { createBot: () => Promise.reject(new Error('no bot expected')), deleteBot: async () => undefined }, publicUrl: PUBLIC_URL });
     expect(await bot.first(t.org.id, t.ids.next)).toMatchObject({ status: 'no_bot', note: 'The call was removed.' });
     await t.send({ ids: [t.ids.next], undo: true });
     expect(t.changes).toEqual([[t.ids.next, 'cancelled'], [t.ids.next, 'moved']]);
