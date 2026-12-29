@@ -18,5 +18,8 @@
   "SALESFORCE_RUN_SOQL_QUERY_LEAD": { "successful": true, "error": null, "data": { "totalSize": 1, "done": true, "records": [ { "attributes": { "type": "Lead", "url": "/services/data/v67.0/sobjects/Lead/00Q000000000001AAA" }, "Id": "00Q000000000001AAA", "Email": "dana@roofing.test", "FirstName": "Dana", "LastName": "Reyes" } ] } },
   "SALESFORCE_RUN_SOQL_QUERY_EMPTY": { "successful": true, "error": null, "data": { "totalSize": 0, "done": true, "records": [] } },
   "SALESFORCE_CREATE_LEAD": { "successful": true, "error": null, "data": { "id": "00Q000000000077AAA", "success": true, "errors": [] } },
-  "SALESFORCE_CREATE_TASK": { "successful": true, "error": null, "data": { "id": "00T000000000001AAA", "success": true, "errors": [] } }
+  "SALESFORCE_CREATE_TASK": { "successful": true, "error": null, "data": { "id": "00T000000000001AAA", "success": true, "errors": [] } },
+  "HUBSPOT_DELETE_NOTE": { "successful": true, "error": null, "data": {} },
+  "HIGHLEVEL_LOCATION_CONTACTS_DELETE_NOTE": { "successful": true, "error": null, "data": {} },
+  "SALESFORCE_DELETE_SOBJECT": { "successful": true, "error": null, "data": {} }
 }

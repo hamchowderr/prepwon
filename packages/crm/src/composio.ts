@@ -9,7 +9,8 @@
  * `COMPOSIO_TOOLKIT_VERSION_SALESFORCE`): the SDK refuses to run a tool on "latest".
  *
  * Prepwon writes only its own fields (`prepwon_*`), creating them the first
- * time (Salesforce gets the note only), and adds notes. It never changes a
+ * time (Salesforce gets the note only), and adds notes, which it can take away
+ * again. It never changes a
  * contact's other fields.
  */
 import { assertOwnFields, type Crm, type CrmContact, type CrmNote, OWN_FIELD_PREFIX } from './types.ts';
@@ -72,6 +73,7 @@ const plainText = (html: string) =>
 
 /** HubSpot through Composio's HubSpot toolkit. Own fields are contact properties of the same name. */
 export class HubSpotCrm implements Crm {
+  readonly name = 'hubspot';
   private own: Promise<Set<string>> | null = null;
 
   constructor(
@@ -135,8 +137,8 @@ export class HubSpotCrm implements Crm {
     await this.run.execute('HUBSPOT_UPDATE_CONTACT', { contactId, custom_properties: values });
   }
 
-  async addNote(contactId: string, note: CrmNote): Promise<void> {
-    await this.run.execute('HUBSPOT_CREATE_CRM_OBJECT_WITH_PROPERTIES', {
+  async addNote(contactId: string, note: CrmNote): Promise<string | null> {
+    const data = await this.run.execute('HUBSPOT_CREATE_CRM_OBJECT_WITH_PROPERTIES', {
       objectType: 'notes',
       properties: {
         hs_timestamp: this.now().toISOString(),
@@ -145,11 +147,17 @@ export class HubSpotCrm implements Crm {
       // 202: HubSpot's own note-to-contact association.
       associations: [{ to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }],
     });
+    return str(pick(data, 'id')) || null;
+  }
+
+  async removeNote(_contactId: string, noteId: string): Promise<void> {
+    await this.run.execute('HUBSPOT_DELETE_NOTE', { note_id: noteId });
   }
 }
 
 /** HighLevel (one location) through Composio's HighLevel Location toolkit. Own fields are contact custom fields. */
 export class HighLevelCrm implements Crm {
+  readonly name = 'gohighlevel';
   private fields: Promise<Map<string, string>> | null = null;
 
   constructor(private readonly run: ToolRunner) {}
@@ -218,8 +226,14 @@ export class HighLevelCrm implements Crm {
     });
   }
 
-  async addNote(contactId: string, note: CrmNote): Promise<void> {
-    await this.run.execute('HIGHLEVEL_LOCATION_CONTACTS_CREATE_NOTE', { contact_id: contactId, body: `${note.title}\n\n${plainText(note.html)}` });
+  async addNote(contactId: string, note: CrmNote): Promise<string | null> {
+    const data = await this.run.execute('HIGHLEVEL_LOCATION_CONTACTS_CREATE_NOTE', { contact_id: contactId, body: `${note.title}\n\n${plainText(note.html)}` });
+    const made = pick(data, 'note');
+    return isObj(made) ? str(made.id) || null : null;
+  }
+
+  async removeNote(contactId: string, noteId: string): Promise<void> {
+    await this.run.execute('HIGHLEVEL_LOCATION_CONTACTS_DELETE_NOTE', { id: noteId, contact_id: contactId });
   }
 }
 
@@ -234,6 +248,7 @@ const TASK_TEXT_MAX = 32_000;
  * Notes are completed tasks, which show on the activity timeline of both.
  */
 export class SalesforceCrm implements Crm {
+  readonly name = 'salesforce';
   constructor(
     private readonly run: ToolRunner,
     private readonly now: () => Date = () => new Date(),
@@ -279,7 +294,7 @@ export class SalesforceCrm implements Crm {
     assertOwnFields(values);
   }
 
-  async addNote(contactId: string, note: CrmNote): Promise<void> {
+  async addNote(contactId: string, note: CrmNote): Promise<string> {
     const data = await this.run.execute('SALESFORCE_CREATE_TASK', {
       who_id: contactId,
       subject: note.title,
@@ -287,7 +302,13 @@ export class SalesforceCrm implements Crm {
       status: 'Completed',
       activity_date: this.now().toISOString().slice(0, 10),
     });
-    if (!str(pick(data, 'id'))) throw new Error('Salesforce returned no task id');
+    const id = str(pick(data, 'id'));
+    if (!id) throw new Error('Salesforce returned no task id');
+    return id;
+  }
+
+  async removeNote(_contactId: string, noteId: string): Promise<void> {
+    await this.run.execute('SALESFORCE_DELETE_SOBJECT', { id: noteId, sobject_name: 'Task' });
   }
 }
 
