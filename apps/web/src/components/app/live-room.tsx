@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { CallFunnel, SystemChecks } from "@/components/app/call-funnel";
 import { ManualWork } from "@/components/app/manual-work";
+import { NumberIcon } from "@/components/app/number-icon";
 import { PlanWords } from "@/components/app/plan-words";
 import { Chip, primaryAction, secondaryAction } from "@/components/app/parts";
 import { useLiveStream } from "@/hooks/use-live-stream";
@@ -293,15 +294,16 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                   key={b.lever}
                   data-lever={b.lever}
                   className={cn(
-                    "grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0",
+                    "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0",
                     b.weakest && "bg-pw-hl",
                   )}
                 >
+                  <NumberIcon of={b.lever} />
                   <span className="font-bold text-pw-ink">{LEVER_NAMES[b.lever]}</span>
                   <span className="font-serif text-xl text-pw-ink tabular-nums" data-testid="board-value">
                     {b.value != null ? fmt(b.lever, b.value) : "?"}
                   </span>
-                  <span className="flex min-w-[5.5rem] items-center justify-end gap-2">
+                  <span className="flex min-w-12 sm:min-w-[5.5rem] items-center justify-end gap-2">
                     <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
                   </span>
                 </li>
@@ -314,26 +316,28 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <h2 className={cn(label, "mb-2 text-pw-ink2")}>Customers They Already Have</h2>
               <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="base">
                 {v.base.map((b) => (
-                  <li key={b.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                  <li key={b.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                    <NumberIcon of={b.key} />
                     <span className="font-bold text-pw-ink">{NUMBER_NAMES[b.key]}</span>
                     <span className="font-serif text-xl text-pw-ink tabular-nums">{b.value != null ? fmt(b.key, b.value) : "?"}</span>
-                    <span className="flex min-w-[5.5rem] items-center justify-end">
+                    <span className="flex min-w-12 sm:min-w-[5.5rem] items-center justify-end">
                       <Chip tone={b.said ? "accent" : "plain"}>{b.said ? "Said" : b.value != null ? "Est" : "Ask"}</Chip>
                     </span>
                   </li>
                 ))}
                 {v.pastCustomers && (
-                  <li className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
-                    <span className="min-w-0">
-                      <span className="block font-bold text-pw-ink">Past Customers</span>
-                      <span className="block text-sm text-pw-ink2">
-                        {v.pastCustomers.years} {v.pastCustomers.years === 1 ? "year" : "years"} in business × {v.pastCustomers.said ? "the customers a year they said" : "the usual customers a year"}
-                      </span>
+                  <li className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                    <span className="row-span-2 row-start-1 flex">
+                      <NumberIcon of="past" />
                     </span>
-                    <span className="font-serif text-xl text-pw-ink tabular-nums">
+                    <span className="col-start-2 row-start-1 font-bold text-pw-ink">Past Customers</span>
+                    <span className="col-span-3 col-start-2 row-start-2 text-sm text-pw-ink2">
+                      {v.pastCustomers.years} {v.pastCustomers.years === 1 ? "year" : "years"} in business × {v.pastCustomers.said ? "the customers a year they said" : "the usual customers a year"}
+                    </span>
+                    <span className="row-start-1 font-serif text-xl text-pw-ink tabular-nums">
                       {v.pastCustomers.low.toLocaleString("en-US")} to {v.pastCustomers.high.toLocaleString("en-US")}
                     </span>
-                    <span className="flex min-w-[5.5rem] items-center justify-end">
+                    <span className="row-start-1 flex min-w-12 sm:min-w-[5.5rem] items-center justify-end">
                       <Chip>Est</Chip>
                     </span>
                   </li>
@@ -347,10 +351,11 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
               <h2 className={cn(label, "mb-2 text-pw-ink2")}>Room For More Work</h2>
               <ul className="m-0 list-none overflow-hidden rounded-pw-14 border border-pw-line bg-pw-surface p-0" data-testid="capacity">
                 {v.capacity.rows.map((r) => (
-                  <li key={r.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                  <li key={r.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 border-t border-pw-line px-4 py-3 first:border-t-0">
+                    <NumberIcon of={r.key} />
                     <span className="font-bold text-pw-ink">{capacityName(r.key, v.capacity!.unit)}</span>
                     <span className="font-serif text-xl text-pw-ink tabular-nums">{r.value === null ? "?" : r.key === "worth" ? money(r.value) : r.value.toLocaleString("en-US")}</span>
-                    <span className="flex min-w-[5.5rem] items-center justify-end">
+                    <span className="flex min-w-12 sm:min-w-[5.5rem] items-center justify-end">
                       <Chip tone={r.value === null ? "plain" : "accent"}>{r.value === null ? "Ask" : "Said"}</Chip>
                     </span>
                   </li>
