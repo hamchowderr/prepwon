@@ -60,6 +60,7 @@ import { transcribeAudio, withModelMeter } from '@prepwon/models';
  * - POST /practice/voice/begin, /practice/voice/finish   the voice worker (apps/voice) asks who to play, and sends the finished call for its review
  * - GET  /orgs/:orgId/usage        this month's use of the platform's keys against the company's caps
  * - POST /orgs/:orgId/recordings   lets a rep's desktop app record a call: a token for that one recording
+ * - POST /orgs/:orgId/recordings/:id/name   says who a recording with no booking was with
  * - POST /orgs/:orgId/calls/:callId/transcript   a bot's or computer recording's realtime webhook (per-call secret in the URL)
  * - GET  /orgs/:orgId/calls/:callId/live[/stream], POST .../math   the rep's live view and the screen switch
  * - GET  /orgs/:orgId/calls/:callId/screen[/stream]   the prospect's screen (signed link)

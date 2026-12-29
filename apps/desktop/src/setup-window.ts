@@ -2,9 +2,9 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
 
-import { type Sdk, startRecall } from './recall.ts';
-import { MEETING_APPS, readSettings, saveSettings, SWITCHES } from './settings.ts';
+import { MEETING_APPS, readSettings, saveSettings, type Settings, SWITCHES } from './settings.ts';
 import { createSetup } from './setup.ts';
+import { sharedRecall } from './shared-recall.ts';
 
 const ASSETS = join(import.meta.dirname, '../assets');
 const MICROPHONE_SETTINGS = 'ms-settings:privacy-microphone';
@@ -13,7 +13,8 @@ const MICROPHONE_SETTINGS = 'ms-settings:privacy-microphone';
 export const HIDDEN = '--hidden';
 
 const file = () => join(app.getPath('userData'), 'settings.json');
-export const setupDone = () => readSettings(file()).done;
+export const settings = () => readSettings(file());
+export const save = (to: Settings) => saveSettings(file(), to);
 
 const oneOf = <T extends string>(all: readonly T[], value: unknown): value is T => all.includes(value as T);
 
@@ -24,23 +25,11 @@ const send = () => {
   if (setup) win?.webContents.send('setup-changed', setup.view());
 };
 
-async function recall() {
-  try {
-    // Only a copy run from source can use a stand-in.
-    const from = (!app.isPackaged && process.env.PREPWON_RECALL_SDK) || '@recallai/desktop-sdk';
-    const { default: sdk } = (await import(from)) as { default: Sdk };
-    return await startRecall(sdk, send);
-  } catch (error) {
-    console.error('Recall could not start', error);
-    return null;
-  }
-}
-
 function start(finished: () => void) {
   const made = createSetup({
-    recall: recall(),
-    settings: () => readSettings(file()),
-    save: (settings) => saveSettings(file(), settings),
+    recall: sharedRecall({ changed: send }),
+    settings,
+    save,
     microphoneBlocked: () => process.platform !== 'linux' && ['denied', 'restricted'].includes(systemPreferences.getMediaAccessStatus('microphone')),
     confirm: async (ask) => {
       if (!win) return false;

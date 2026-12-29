@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { readSettings, saveSettings } from '../src/settings.ts';
+import { isWatching, readSettings, saveSettings, watch } from '../src/settings.ts';
 
 let folder: string;
 beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), 'prepwon-settings-'))));
@@ -29,4 +29,14 @@ it.each(['', '{"done":tr', 'null', '[]', '{"done":"yes","apps":{"meet":1},"switc
   const file = join(folder, 'settings.json');
   writeFileSync(file, text);
   expect(readSettings(file)).toEqual(NEW);
+});
+
+it('stops watching for calls until the day ends, also after a restart', () => {
+  const file = join(folder, 'settings.json');
+  const [morning, night, tomorrow] = [new Date(2026, 11, 29, 9), new Date(2026, 11, 29, 23, 59), new Date(2026, 11, 30)];
+  expect(isWatching(NEW, morning)).toBe(true);
+  saveSettings(file, watch(NEW, false, morning));
+  const quiet = readSettings(file);
+  expect([morning, night, tomorrow].map((at) => isWatching(quiet, at))).toEqual([false, false, true]);
+  expect(watch(quiet, true)).toEqual(NEW);
 });

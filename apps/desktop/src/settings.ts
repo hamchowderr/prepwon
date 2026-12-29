@@ -14,6 +14,8 @@ export interface Settings {
   /** The meeting apps Prepwon may listen in. */
   apps: Record<MeetingApp, boolean>;
   switches: Record<Switch, boolean>;
+  /** The day the rep told Prepwon to stop watching for calls. */
+  quietOn?: string;
 }
 
 /** The value saved under each key, or `otherwise` where there is none that can be used. */
@@ -28,8 +30,17 @@ export function readSettings(file: string): Settings {
   try {
     saved = JSON.parse(readFileSync(file, 'utf8'));
   } catch {}
-  return { done: saved?.done === true, apps: flags(MEETING_APPS, saved?.apps, false), switches: flags(SWITCHES, saved?.switches, true) };
+  return {
+    done: saved?.done === true,
+    apps: flags(MEETING_APPS, saved?.apps, false),
+    switches: flags(SWITCHES, saved?.switches, true),
+    ...(typeof saved?.quietOn === 'string' && { quietOn: saved.quietOn }),
+  };
 }
+
+/** Whether Prepwon speaks up when a call opens. Stopping lasts until the end of that day. */
+export const isWatching = (settings: Settings, now = new Date()): boolean => settings.quietOn !== now.toDateString();
+export const watch = ({ quietOn: _, ...settings }: Settings, on: boolean, now = new Date()): Settings => (on ? settings : { ...settings, quietOn: now.toDateString() });
 
 /** Written beside the old file, then put in its place, so losing power half way keeps the old one. */
 export function saveSettings(file: string, settings: Settings): void {

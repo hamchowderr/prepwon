@@ -161,8 +161,8 @@ export async function bookingOwners(db: Client): Promise<Map<string, string[]>> 
   return owners;
 }
 
-/** What the desktop app's menu shows of a call. */
-export interface NextCall {
+/** What the desktop app shows of a call. */
+export interface AppCall {
   bookingId: string;
   name: string;
   /** Null when the name is already the person's. */
@@ -171,15 +171,30 @@ export interface NextCall {
   meetingUrl: string | null;
 }
 
-/** The rep's next call: on their own calendar, or on nobody's. One that began under an hour ago still counts. */
-export async function nextCall(db: Client, userId: string, now: Date = new Date()): Promise<NextCall | null> {
-  const [{ upcoming }, owners] = await Promise.all([allCalls(db, now), bookingOwners(db)]);
-  const c = upcoming.find((u) => owners.get(u.bookingId)?.includes(userId) ?? true);
-  if (!c?.startsAt) return null;
-  const { name: prospectName, email, website } = c.prospect;
-  const name = callName({ company: c.company, prospectName, email, website });
-  const person = personName(prospectName, email);
-  return { bookingId: c.bookingId, name, person: person === name ? null : person, startsAt: c.startsAt, meetingUrl: c.meetingUrl };
+/** Calls the rep may take, soonest first: on their own calendar, or on nobody's. */
+async function repCalls(db: Client, userId: string, now: Date): Promise<(AppCall & { over: boolean })[]> {
+  const [{ upcoming, past }, owners] = await Promise.all([allCalls(db, now), bookingOwners(db)]);
+  return [...past.reverse(), ...upcoming].flatMap((c) => {
+    if (!c.startsAt || c.cancelledAt || !(owners.get(c.bookingId)?.includes(userId) ?? true)) return [];
+    const { name: prospectName, email, website } = c.prospect;
+    const name = callName({ company: c.company, prospectName, email, website });
+    const person = personName(prospectName, email);
+    return [{ bookingId: c.bookingId, name, person: person === name ? null : person, startsAt: c.startsAt, meetingUrl: c.meetingUrl, over: c.over }];
+  });
+}
+
+const forApp = ({ over: _, ...call }: AppCall & { over: boolean }): AppCall => call;
+
+/** The rep's next call. One that began under an hour ago still counts. */
+export async function nextCall(db: Client, userId: string, now: Date = new Date()): Promise<AppCall | null> {
+  const next = (await repCalls(db, userId, now)).find((c) => !c.over);
+  return next ? forApp(next) : null;
+}
+
+/** The rep's calls of one day, which starts and ends where the rep is. Ones already over are in it: a call can drop and be joined again. */
+export async function callsBetween(db: Client, userId: string, from: Date, to: Date, now: Date = new Date()): Promise<AppCall[]> {
+  const inside = (c: AppCall) => Date.parse(c.startsAt) >= from.getTime() && Date.parse(c.startsAt) < to.getTime();
+  return (await repCalls(db, userId, now)).filter(inside).map(forApp);
 }
 
 /**

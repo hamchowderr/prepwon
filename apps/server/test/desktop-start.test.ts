@@ -5,6 +5,7 @@ import type { ControlDb } from '@prepwon/db';
 import type { CreateSdkUploadInput } from '@prepwon/meetings';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { ServerDeps } from '../src/app.ts';
 import { desktopRecordings } from '../src/desktop/recordings.ts';
 import { type LiveCalls, liveCalls } from '../src/live/service.ts';
 import { usageMeter } from '../src/usage/caps.ts';
@@ -14,7 +15,7 @@ afterEach(() => void vi.restoreAllMocks());
 
 const LIMITS = { bot_minutes: 60, research_runs: null, model_tokens: null, practice_minutes: null };
 
-async function setup(recall = true) {
+async function setup(recall = true, recordBy?: ServerDeps['recordBy']) {
   const made: CreateSdkUploadInput[] = [];
   const uploads = {
     createSdkUpload: vi.fn(async (input: CreateSdkUploadInput) => {
@@ -27,6 +28,7 @@ async function setup(recall = true) {
   let live!: LiveCalls;
   const server = await testServer({
     desktop: recall ? uploads : null,
+    recordBy,
     usage: (control) => usageMeter({ control, defaults: LIMITS }),
     live: (control: ControlDb) => (live = liveCalls({ control, extract: async () => ({}) as never, debounceMs: 60_000 })),
   });
@@ -47,6 +49,14 @@ async function setup(recall = true) {
     );
     return { status: res.status, body: (await res.json()) as Record<string, string> };
   };
+  const name = async (who: { cookie: string }, id: string, body: unknown) => {
+    const res = await server.handlers.nameRecording(
+      new Request(`${PUBLIC_URL}/x`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: who.cookie }, body: JSON.stringify(body) }),
+      org.id,
+      id,
+    );
+    return { status: res.status, body: (await res.json()) as Record<string, string> };
+  };
   /** Sends one line to the address given to Recall for the nth upload. */
   const say = (n: number, text: string, token?: string) => {
     const url = new URL(made[n]!.transcriptWebhookUrl);
@@ -58,7 +68,7 @@ async function setup(recall = true) {
   const heard = async (callId: string) => (await live.state(org.id, callId, (await live.find(org.id, callId))!)).transcript.map((u) => u.text);
   const view = async (who: { cookie: string }, callId: string) =>
     (await server.handlers.call(new Request(`${PUBLIC_URL}/orgs/${org.id}/calls/${callId}/live`, { headers: { cookie: who.cookie } }), org.id, callId, 'view')).status;
-  return { server, org, other, db, rep, mate, stranger, made, uploads, record, say, heard, view };
+  return { server, org, other, db, rep, mate, stranger, made, uploads, record, name, say, heard, view };
 }
 
 describe("recording a call on a rep's computer", () => {
@@ -146,5 +156,64 @@ describe("recording a call on a rep's computer", () => {
   it('answers 503 on a server with no Recall key', async () => {
     const { rep, record } = await setup(false);
     expect((await record(rep, { id: randomUUID() })).status).toBe(503);
+  });
+
+  it("takes the call's bot away first, and leaves the recording to a bot that can't be", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const recordBy = vi.fn(async () => ({ callId: '', status: 'no_bot' as const, note: '' }));
+    const { rep, org, made, record } = await setup(true, recordBy);
+    expect((await record(rep, { id: randomUUID(), bookingId: 'bk1' })).status).toBe(201);
+    expect(recordBy.mock.calls).toEqual([[org.id, 'bk1', 'computer', undefined]]);
+    recordBy.mockRejectedValueOnce(new Error('It already joined'));
+    expect(await record(rep, { id: randomUUID(), bookingId: 'bk1' })).toMatchObject({ status: 409, body: { error: 'bot', message: 'The meeting bot is still on this call, so it does the recording.' } });
+    expect(made).toHaveLength(1);
+    // A call with no booking has no bot.
+    expect((await record(rep, { id: randomUUID() })).status).toBe(201);
+    expect(recordBy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('naming a call recorded with no booking', () => {
+  it('makes it a call at the time it was recorded, with its words and notes', async () => {
+    const { rep, db, org, server, record, name, say, heard } = await setup();
+    const id = randomUUID();
+    await record(rep, { id });
+    await say(0, 'Hello');
+    await desktopRecordings({ control: server.control }).mark(org.id, 'up-1', 'started', '2026-12-29T17:00:00Z');
+    await db.execute({ sql: "INSERT INTO call_notes (id, source, user_id, bot_id, status, created_at, updated_at) VALUES (?, 'calendar', ?, '', 'transcribing', 'x', 'x')", args: [id, rep.userId] });
+    const named = await name(rep, id, { name: ' Nia Newcomer ', email: 'Nia@Roofing.test' });
+    expect(named).toEqual({ status: 200, body: { bookingId: expect.any(String) } });
+    const { bookingId } = named.body;
+    const booking = (await db.execute({ sql: "SELECT prospect_email, starts_at, record_by, payload ->> '$.prospectName' AS name FROM bookings WHERE id = ?", args: [bookingId!] })).rows[0]!;
+    expect({ ...booking }).toMatchObject({ prospect_email: 'nia@roofing.test', starts_at: '2026-12-29T17:00:00.000Z', record_by: 'computer', name: 'Nia Newcomer' });
+    expect({ ...(await db.execute('SELECT id, source, booking_id FROM call_notes')).rows[0] }).toMatchObject({ id, source: 'booking', booking_id: bookingId });
+    expect((await desktopRecordings({ control: server.control }).ofBooking(org.id, bookingId!)).map((r) => r.id)).toEqual([id]);
+    await say(0, 'Still here');
+    expect(await heard(id)).toEqual(['Hello', 'Still here']);
+    // A second recording of the call carries on in the same place.
+    expect((await record(rep, { id: randomUUID(), bookingId })).body.callId).toBe(id);
+    // Sent twice, it is still one call.
+    expect(await name(rep, id, { name: 'Someone Else' })).toEqual(named);
+    expect((await db.execute('SELECT count(*) AS n FROM bookings')).rows[0]!.n).toBe(2);
+  });
+
+  it('needs a name, takes no email, and is only for the rep who recorded it', async () => {
+    const { rep, mate, stranger, db, record, name } = await setup();
+    const id = randomUUID();
+    await record(rep, { id });
+    expect((await name(rep, id, { name: ' ' })).status).toBe(400);
+    expect((await name(rep, id, { name: 'Nia', email: 'nope' })).status).toBe(400);
+    expect((await name(mate, id, { name: 'Nia' })).status).toBe(404);
+    expect((await name(stranger, id, { name: 'Nia' })).status).toBe(404);
+    expect((await name(rep, randomUUID(), { name: 'Nia' })).status).toBe(404);
+    const { body } = await name(rep, id, { name: 'Nia' });
+    expect((await db.execute({ sql: 'SELECT prospect_email FROM bookings WHERE id = ?', args: [body.bookingId!] })).rows[0]!.prospect_email).toBeNull();
+  });
+
+  it('leaves a recording already on a booking where it is', async () => {
+    const { rep, record, name } = await setup();
+    const id = randomUUID();
+    await record(rep, { id, bookingId: 'bk1' });
+    expect((await name(rep, id, { name: 'Nia' })).body.bookingId).toBe('bk1');
   });
 });

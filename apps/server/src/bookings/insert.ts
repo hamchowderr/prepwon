@@ -2,6 +2,7 @@ import type { Client } from '@libsql/client';
 
 /** A booked call, as the rep's calendar gives it. */
 export interface NewBooking {
+  /** Empty when the rep only gave a name. */
   prospectEmail: string;
   prospectName: string;
   /** Empty for a guest with a personal email whose invite names no website. */
@@ -24,7 +25,7 @@ export async function insertBooking(db: Client, booking: NewBooking, key: string
       crypto.randomUUID(),
       now().toISOString(),
       JSON.stringify(booking),
-      booking.prospectEmail.toLowerCase(),
+      booking.prospectEmail.toLowerCase() || null,
       booking.website || null,
       booking.meetingUrl,
       new Date(booking.startAt).toISOString(),

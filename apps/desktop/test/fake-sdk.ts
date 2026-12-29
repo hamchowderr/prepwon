@@ -10,7 +10,13 @@ export function fakeSdk() {
     for (const listener of listeners.get(type) ?? []) listener(event);
   };
   const status = (permission: string, value: string) => emit('permission-status', { permission, status: value, granted: value === 'granted' });
+  const ended = (id: string) => emit('recording-ended', { window: { id } });
   const answers: Record<string, string> = {};
+  /** Meetings asked to be recorded, with their token, and ones asked to stop. */
+  const started: string[] = [];
+  const stopped: string[] = [];
+  /** What happens to a recording asked for: it begins, never answers, or is refused. */
+  const recording = { answer: 'begins' as 'begins' | 'silent' | 'throws' };
   const sdk = {
     init: async () => null,
     addEventListener: (type: string, listener: Listener) => void listeners.set(type, [...(listeners.get(type) ?? []), listener]),
@@ -22,13 +28,29 @@ export function fakeSdk() {
       if (answer !== 'silent') setTimeout(() => status(permission, answer), 5);
       return null;
     },
+    startRecording: async ({ windowId, uploadToken }: { windowId: string; uploadToken: string }) => {
+      started.push(`${windowId} ${uploadToken}`);
+      if (recording.answer === 'throws') throw new Error('No such meeting');
+      if (recording.answer === 'begins') setTimeout(() => emit('recording-started', { window: { id: windowId }, rawMedia: true }), 5);
+      return null;
+    },
+    stopRecording: async ({ windowId }: { windowId: string }) => {
+      stopped.push(windowId);
+      setTimeout(() => ended(windowId), 5);
+      return null;
+    },
   } as unknown as Sdk;
   return {
     sdk,
     requests,
     answers,
     status,
-    meeting: (id: string, open: boolean) => emit(open ? 'meeting-detected' : 'meeting-closed', { window: { id } }),
+    started,
+    stopped,
+    recording,
+    ended,
+    meeting: (id: string, open: boolean, platform?: string) => emit(open ? 'meeting-detected' : 'meeting-closed', { window: { id, platform } }),
+    updated: (id: string, platform: string) => emit('meeting-updated', { window: { id, platform } }),
     exit: () => emit('shutdown', { code: 1, signal: '' }),
   };
 }

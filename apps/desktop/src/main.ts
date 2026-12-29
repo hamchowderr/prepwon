@@ -2,9 +2,11 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, dialog, Menu, nativeImage, net, session, shell, Tray } from 'electron';
 
+import { callsWatching, watchCalls } from './call-window.ts';
 import { type Going, isAppPage, leaving, newWindow } from './links.ts';
-import { type NextCall, trayMenu } from './menu.ts';
-import { HIDDEN, openSetup, setupDone } from './setup-window.ts';
+import { type MenuActions, type NextCall, trayMenu } from './menu.ts';
+import { isWatching, watch } from './settings.ts';
+import { HIDDEN, openSetup, save, settings } from './setup-window.ts';
 
 /** The web app this window shows. Only a copy run from source can be pointed elsewhere. */
 const APP = (!app.isPackaged && process.env.PREPWON_APP_URL) || 'https://app.prepwon.com';
@@ -16,7 +18,12 @@ let tray: Tray | null = null;
 let quitting = false;
 let offered = false;
 
-const showSetup = () => openSetup(() => openWindow());
+const showSetup = () =>
+  openSetup(() => {
+    watchCalls(APP);
+    openWindow();
+    void refresh();
+  });
 
 function go(going: Going) {
   if (going.to === 'setup') showSetup();
@@ -98,9 +105,21 @@ async function nextCall(): Promise<NextCall | null | undefined> {
 
 async function refresh() {
   const call = await nextCall();
-  tray?.setContextMenu(Menu.buildFromTemplate(trayMenu(call, { open: openWindow, join: (url) => void shell.openExternal(url), setup: showSetup, quit: () => app.quit() })));
+  const { done } = settings();
+  const actions: MenuActions = {
+    open: openWindow,
+    join: (url) => void shell.openExternal(url),
+    setup: showSetup,
+    watch: (on) => {
+      save(watch(settings(), on));
+      callsWatching();
+      void refresh();
+    },
+    quit: () => app.quit(),
+  };
+  tray?.setContextMenu(Menu.buildFromTemplate(trayMenu(call, done ? isWatching(settings()) : undefined, actions)));
   // Signed in with a company: the first time on this computer, setup opens by itself.
-  if (call === undefined || offered || !win?.isVisible() || setupDone()) return;
+  if (call === undefined || offered || !win?.isVisible() || done) return;
   offered = true;
   showSetup();
 }
@@ -146,6 +165,7 @@ else {
     tray.on('click', () => tray?.popUpContextMenu());
     if (process.argv.includes(HIDDEN)) void refresh();
     else openWindow();
+    if (settings().done) watchCalls(APP);
     setInterval(() => void refresh(), NEXT_CALL_EVERY_MS);
   });
 }

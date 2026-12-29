@@ -13,6 +13,7 @@ export interface MenuActions {
   open(path?: string): void;
   join(meetingUrl: string): void;
   setup(): void;
+  watch(on: boolean): void;
   quit(): void;
 }
 
@@ -32,8 +33,11 @@ const plain = (text: string) => text.replaceAll('&', '&&');
 
 const isWeb = (url: string | null): url is string => url !== null && /^https?:\/\//i.test(url);
 
-/** The menu by the clock. `call` is undefined while signed out or offline, and null when nothing is booked. */
-export function trayMenu(call: NextCall | null | undefined, actions: MenuActions, now = new Date()): MenuItemConstructorOptions[] {
+/**
+ * The menu by the clock. `call` is undefined while signed out or offline, and null when nothing is booked.
+ * `watching` is undefined until recording is set up.
+ */
+export function trayMenu(call: NextCall | null | undefined, watching: boolean | undefined, actions: MenuActions, now = new Date()): MenuItemConstructorOptions[] {
   const next: MenuItemConstructorOptions[] = [];
   if (call === null) next.push({ label: 'No Calls Booked', enabled: false }, { type: 'separator' });
   if (call) {
@@ -46,5 +50,7 @@ export function trayMenu(call: NextCall | null | undefined, actions: MenuActions
     next.push({ label: 'Read Report', click: () => actions.open(`/app/report/${encodeURIComponent(call.bookingId)}`) }, { type: 'separator' });
   }
   const settings: MenuItemConstructorOptions[] = call === undefined ? [] : [{ label: 'Recording Settings', click: actions.setup }];
+  if (call !== undefined && watching !== undefined)
+    settings.unshift({ label: watching ? 'Stop Watching For Calls Today' : 'Watch For Calls Again', click: () => actions.watch(!watching) });
   return [...next, { label: 'Open Prepwon', click: () => actions.open() }, ...settings, { label: 'Quit Prepwon', click: actions.quit }];
 }

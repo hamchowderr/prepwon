@@ -10,8 +10,8 @@ const call: NextCall = {
   startsAt: new Date(2026, 11, 29, 17, 30).toISOString(),
   meetingUrl: 'https://meet.google.com/abc-defg-hij',
 };
-const actions = () => ({ open: vi.fn(), join: vi.fn(), setup: vi.fn(), quit: vi.fn() });
-const labels = (c: NextCall | null | undefined) => trayMenu(c, actions(), NOW).map((i) => i.label ?? i.type);
+const actions = () => ({ open: vi.fn(), join: vi.fn(), setup: vi.fn(), watch: vi.fn(), quit: vi.fn() });
+const labels = (c: NextCall | null | undefined, watching?: boolean) => trayMenu(c, watching, actions(), NOW).map((i) => i.label ?? i.type);
 const press = (menu: ReturnType<typeof trayMenu>, label: string) => (menu.find((i) => i.label === label)!.click as () => void)();
 
 describe('the menu by the clock', () => {
@@ -21,12 +21,23 @@ describe('the menu by the clock', () => {
 
   it('joins, opens the report, opens the app and quits', () => {
     const a = actions();
-    const menu = trayMenu(call, a, NOW);
+    const menu = trayMenu(call, true, a, NOW);
     for (const label of ['Join Call', 'Read Report', 'Open Prepwon', 'Recording Settings', 'Quit Prepwon']) press(menu, label);
     expect(a.join).toHaveBeenCalledExactlyOnceWith('https://meet.google.com/abc-defg-hij');
     expect(a.open.mock.calls).toEqual([['/app/report/b%201'], []]);
     expect(a.setup).toHaveBeenCalledOnce();
     expect(a.quit).toHaveBeenCalledOnce();
+  });
+
+  it('stops watching for calls and starts again, once recording is set up', () => {
+    const [stop, again] = ['Stop Watching For Calls Today', 'Watch For Calls Again'];
+    expect(labels(null, true)).toContain(stop);
+    expect(labels(null, false)).toContain(again);
+    for (const l of [labels(null), labels(undefined, true)]) expect(l).not.toEqual(expect.arrayContaining([expect.stringMatching(/Watch/)]));
+    const a = actions();
+    press(trayMenu(null, true, a, NOW), stop);
+    press(trayMenu(null, false, a, NOW), again);
+    expect(a.watch.mock.calls).toEqual([[false], [true]]);
   });
 
   it.each([null, 'file:///C:/bad.exe', 'zoommtg://zoom.us/join'])('offers no Join Call for the link %j', (meetingUrl) => {

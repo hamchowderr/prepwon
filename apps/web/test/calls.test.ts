@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, formAnswers, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords, setRecordBy } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsBetween, callsToPractice, formAnswers, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords, setRecordBy } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -99,6 +99,24 @@ describe("booked calls", () => {
     expect((await nextCall(db, "u1", NOW))?.bookingId).toBe("nobodys");
     await db.execute("UPDATE bookings SET cancelled_at = 'x' WHERE id = 'nobodys'");
     expect(await nextCall(db, "u1", NOW)).toBeNull();
+  });
+
+  it("lists the rep's calls of one day for the desktop app, over ones included", async () => {
+    const { db, book } = await orgDb();
+    await book("yesterday", "2026-12-17T07:59:59Z", "Yan Yesterday");
+    await book("over", "2026-12-17T08:00:00Z", "Olive Over");
+    await book("cancelled", "2026-12-17T11:00:00Z", "Cass Cancelled");
+    await book("theirs", "2026-12-17T13:00:00Z", "Tess Teammate");
+    await book("later", "2026-12-17T20:00:00Z", "Lee Later");
+    await book("tomorrow", "2026-12-18T08:00:00Z", "Tom Tomorrow");
+    await db.execute("UPDATE bookings SET cancelled_at = 'x' WHERE id = 'cancelled'");
+    await db.execute("INSERT INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES ('cal', 'u2', 'google_calendar', 'connected', 'x', 'x')");
+    await db.execute("INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES ('k', 'ev', 'cal', 'scheduled', 'theirs', 'x', 'x')");
+    const day = [new Date("2026-12-17T00:00:00-08:00"), new Date("2026-12-18T00:00:00-08:00")] as const;
+    const calls = await callsBetween(db, "u1", ...day, NOW);
+    expect(calls.map((c) => c.bookingId)).toEqual(["over", "later"]);
+    expect(calls[0]).toEqual({ bookingId: "over", name: "Olive Over", person: null, startsAt: "2026-12-17T08:00:00Z", meetingUrl: "https://meet.google.com/abc-defg-hij" });
+    expect((await callsBetween(db, "u2", ...day, NOW)).map((c) => c.bookingId)).toEqual(["over", "theirs", "later"]);
   });
 
   it("lists coming-up calls soonest first and past calls newest first, with their report and bot", async () => {
