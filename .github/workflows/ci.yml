@@ -78,6 +78,13 @@ jobs:
       - run: npx install-electron
         working-directory: apps/desktop
       - run: npm run test:e2e -w @prepwon/desktop
+        env:
+          SHOTS_DIR: ${{ runner.temp }}/shots
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shots-${{ matrix.os }}
+          path: ${{ runner.temp }}/shots
   # Installs the Windows app, updates it and removes it, the way a rep's computer would.
   installer:
     runs-on: windows-latest
