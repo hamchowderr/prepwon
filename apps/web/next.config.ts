@@ -44,6 +44,12 @@ const config: NextConfig = {
         permanent: true,
       })),
       { source: "/pricing", destination: `${SITE_URL}/start`, permanent: false },
+      // The Windows app: its installer, and where installed copies look for a new version.
+      ...["Prepwon-Setup.exe", "latest.yml"].map((file) => ({
+        source: `/desktop/${file}`,
+        destination: `https://github.com/hamchowderr/prepwon/releases/latest/download/${file}`,
+        permanent: false,
+      })),
       // The pre-call report was called the brief.
       { source: "/app/brief", destination: "/app/report", permanent: true },
     ];

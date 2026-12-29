@@ -22,6 +22,7 @@
     "kysely-libsql": { "@libsql/client": "^0.18.0" },
     "readdir-glob": { "minimatch": "^11.0.8" },
     "onnxruntime-node": { "adm-zip": "^0.6.1" },
-    "@livekit/throws-transformer": { "glob": "^14.0.9" }
+    "@livekit/throws-transformer": { "glob": "^14.0.9" },
+    "tar": "^8.2.3"
   }
 }

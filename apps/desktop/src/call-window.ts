@@ -207,6 +207,9 @@ export function watchCalls(site: string, open: (path: string) => void): void {
   });
 }
 
+/** No call is open, being recorded, saving or shown. */
+export const nothingGoing = () => !calls || (calls.quiet() && !shown() && !saves?.unfinished());
+
 /** The rep pressed Stop Watching, or Watch Again. */
 export const callsWatching = () => calls?.watchingChanged();
 
