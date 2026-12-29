@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, formAnswers, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, formAnswers, hasBookings, needsWebsite, nextCall, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -75,6 +75,30 @@ describe("booked calls", () => {
     for (const [id, cal, booking] of [["k1", "cal-a", "b1"], ["k2", "cal-b", "b2"], ["k3", "cal-a", null], ["k4", "cal-b", "b1"]] as const)
       await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES (?, ?, ?, 'scheduled', ?, 'x', 'x')", args: [id, `ev-${id}`, cal, booking] });
     expect(Object.fromEntries(await bookingOwners(db))).toEqual({ b1: ["u1", "u2"], b2: ["u2"] });
+  });
+
+  it("finds the rep's next call for the desktop app: theirs or nobody's, never a teammate's", async () => {
+    const { db, book } = await orgDb();
+    expect(await nextCall(db, "u1", NOW)).toBeNull();
+    await book("gone", "2026-12-17T10:00:00Z", "Olive Old");
+    await book("theirs", "2026-12-17T13:00:00Z", "Tess Teammate");
+    await book("mine", "2026-12-17T14:00:00Z", "Dana Ortiz");
+    await book("nobodys", "2026-12-17T15:00:00Z", "Nia Nobody");
+    for (const [cal, user, id] of [["cal-a", "u1", "mine"], ["cal-b", "u2", "theirs"]] as const) {
+      await db.execute({ sql: "INSERT INTO calendars (id, user_id, platform, status, created_at, updated_at) VALUES (?, ?, 'google_calendar', 'connected', 'x', 'x')", args: [cal, user] });
+      await db.execute({ sql: "INSERT INTO calendar_bots (id, event_id, calendar_id, status, booking_id, created_at, updated_at) VALUES (?, ?, ?, 'scheduled', ?, 'x', 'x')", args: [`k-${id}`, `ev-${id}`, cal, id] });
+    }
+    const link = "https://meet.google.com/abc-defg-hij";
+    expect(await nextCall(db, "u1", NOW)).toEqual({ bookingId: "mine", name: "Dana Ortiz", person: null, startsAt: "2026-12-17T14:00:00Z", meetingUrl: link });
+    // Once a report names the company, the person is told apart from it.
+    await db.execute({ sql: "INSERT INTO reports (id, booking_id, status, content, created_at, updated_at) VALUES ('r', 'mine', 'ready', ?, 'x', 'x')", args: [JSON.stringify({ company: { name: "Ridge Roofing" } })] });
+    expect(await nextCall(db, "u1", NOW)).toMatchObject({ name: "Ridge Roofing", person: "Dana Ortiz" });
+    expect((await nextCall(db, "u2", NOW))?.bookingId).toBe("theirs");
+    // A removed or cancelled call is passed over.
+    await db.execute("UPDATE bookings SET hidden = 'removed' WHERE id = 'mine'");
+    expect((await nextCall(db, "u1", NOW))?.bookingId).toBe("nobodys");
+    await db.execute("UPDATE bookings SET cancelled_at = 'x' WHERE id = 'nobodys'");
+    expect(await nextCall(db, "u1", NOW)).toBeNull();
   });
 
   it("lists coming-up calls soonest first and past calls newest first, with their report and bot", async () => {
