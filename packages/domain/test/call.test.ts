@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fixGain, applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, markSides, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values } from '../src/index.ts'
+import { fixGain, applyExtraction, applySpeech, CALL_STEPS, type CallState, type Extraction, isRep, markSides, newCall, prospectView, repView, talkShare, type Offer, liftGain, type Values, whoSpoke } from '../src/index.ts'
 
 const ask = { question: 'Next?', reason: 'Why', alternates: [] }
 const x = (over: Partial<Extraction> = {}): Extraction => ({ numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], step: 0, askNext: ask, ...over })
@@ -136,5 +136,23 @@ describe('views', () => {
     const on = prospectView({ ...s, showMath: true })
     expect(on.said).toEqual(s.said)
     expect(Object.keys(on).sort()).toEqual(['better', 'funnel', 'gap', 'goal', 'prospect', 'said', 'showMath', 'work'])
+  })
+})
+
+describe('whoSpoke', () => {
+  const mic = { speaker: 'Host', isHost: true, text: 'Hello', at: 1 }
+  const computer = { speaker: 'Guest', isHost: false, text: 'Hi', at: 2 }
+
+  it('takes the microphone for the rep and the rest for the prospect in an app Recall cannot notice', () => {
+    expect([mic, computer].map((l) => whoSpoke(l, 'app', 'Sam Rivera', 'Dana Owner'))).toEqual([
+      { ...mic, speaker: 'Sam Rivera' },
+      { ...computer, speaker: 'Dana Owner' },
+    ])
+    expect(whoSpoke({ ...mic, isHost: false }, 'app', null, null)).toEqual({ ...mic, speaker: 'Rep' })
+    expect(whoSpoke(computer, 'app', null, null).speaker).toBe('Prospect')
+  })
+
+  it('gives nobody the words of a room', () => {
+    for (const line of [mic, computer]) expect(whoSpoke(line, 'room', 'Sam Rivera', 'Dana Owner')).toEqual({ ...line, speaker: 'In The Room', isHost: false })
   })
 })

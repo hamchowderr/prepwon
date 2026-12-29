@@ -30,8 +30,14 @@ describe('calls recorded on a computer', () => {
     expect(await recordings.ofBooking(org.id, 'b1')).toEqual([]);
     expect(await recordings.setBooking(org.id, id, 'b1')).toBe(true);
     expect(await recordings.ofBooking(org.id, 'b1')).toEqual([
-      { id, bookingId: 'b1', userId: 'rep', uploadId: null, status: 'waiting', startedAt: null, endedAt: null, minutes: null, recordingId: null },
+      { id, bookingId: 'b1', userId: 'rep', uploadId: null, status: 'waiting', startedAt: null, endedAt: null, minutes: null, recordingId: null, source: null },
     ]);
+  });
+
+  it('remembers what the rep recorded without a meeting', async () => {
+    const { org, recordings } = await setup();
+    for (const source of ['room', 'app'] as const) await recordings.add(org.id, { userId: 'rep', bookingId: 'b1', source });
+    expect((await recordings.ofBooking(org.id, 'b1')).map((r) => r.source).sort()).toEqual(['app', 'room']);
   });
 
   it('refuses a booking the company does not have', async () => {

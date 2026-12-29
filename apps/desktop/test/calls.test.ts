@@ -9,7 +9,7 @@ const TODAY = [booked('b1', 'Ridge Roofing', 'Dana Ortiz'), booked('b2', 'Priya 
 let watching: boolean;
 let choices: ReturnType<CallDeps['choices']>;
 let clock: number;
-const recall = { record: vi.fn(async (_id: string, _token: string) => {}), stop: vi.fn(async (_id: string) => {}) };
+const recall = { prepare: vi.fn<() => Promise<string>>(), record: vi.fn(async (_id: string, _token: string) => {}), stop: vi.fn(async (_id: string) => {}) };
 const today = vi.fn<CallDeps['today']>();
 const token = vi.fn<CallDeps['token']>();
 const recordBy = vi.fn<CallDeps['recordBy']>();
@@ -48,6 +48,8 @@ beforeEach(() => {
   today.mockResolvedValue(TODAY);
   token.mockResolvedValue({ callId: 'live1', uploadToken: 'tok' });
   recordBy.mockResolvedValue(null);
+  let sounds = 0;
+  recall.prepare.mockImplementation(async () => `sound-${++sounds}`);
   name.mockResolvedValue({ bookingId: 'named' });
 });
 
@@ -57,6 +59,7 @@ describe('when a call opens', () => {
     expect(calls.view()).toEqual({
       key: 'm1',
       stage: 'choosing',
+      source: null,
       calls: [{ id: 'b1', name: 'Ridge Roofing', detail: 'Dana Ortiz, Today at 5:30 PM' }, { id: 'b2', name: 'Priya Raman', detail: 'Today at 5:30 PM' }],
       pick: null,
       title: 'A New Prospect',
@@ -65,6 +68,7 @@ describe('when a call opens', () => {
       noteFailed: false,
       late: null,
       offline: false,
+      still: null,
       stopped: null,
       needsName: false,
       canAskAgain: true,
@@ -130,7 +134,7 @@ describe('when a call opens', () => {
 describe('recording on this computer', () => {
   it('goes to the picked call, and ends with it', async () => {
     const calls = await recording('b1');
-    expect(token).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'b1', true);
+    expect(token).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^[0-9a-f-]{36}$/), 'b1', { chatNote: true, source: undefined });
     expect(recall.record).toHaveBeenCalledExactlyOnceWith('m1', 'tok');
     expect(calls.view()!.title).toBe('Ridge Roofing');
     watching = false;
@@ -449,7 +453,7 @@ describe('asking first', () => {
   it('asks nobody when the rep turned the reminder off, and leaves the note out when that is off', async () => {
     choices = { remindToAsk: false, chatNote: false };
     const calls = await recording('b1');
-    expect(token).toHaveBeenCalledWith(expect.any(String), 'b1', false);
+    expect(token).toHaveBeenCalledWith(expect.any(String), 'b1', { chatNote: false, source: undefined });
     clock = 60_000;
     calls.joined('m1', { id: 3, name: 'Lee Park' });
     expect(calls.view()!.late).toBeNull();
@@ -536,5 +540,178 @@ describe('when recording stops by itself', () => {
     expect(calls.view()!.stage).toBe('recording');
     calls.ended('m1');
     expect(calls.view()!.stage).toBe('stopped');
+  });
+});
+
+describe('recording the rep starts themselves', () => {
+  const MINUTE = 60_000;
+
+  /** Up to the yes. */
+  async function talking(pick = 'b1', source: 'room' | 'app' = 'room', instead: Partial<CallDeps> = {}) {
+    const calls = make(instead);
+    await calls.startMyself(source);
+    calls.pick(pick);
+    await calls.record();
+    expect(calls.view()).toMatchObject({ stage: 'asking', source });
+    expect(recall.record).not.toHaveBeenCalled();
+    await calls.answer(true);
+    expect(calls.view()).toMatchObject({ stage: 'recording', busy: false, problem: null });
+    return calls;
+  }
+  /** Lets the check for a recording left on run. */
+  const checked = () => new Promise((r) => setTimeout(r, 12));
+
+  it.each(['room', 'app'] as const)('picks its call, always asks first, and goes on until the rep ends it (%s)', async (source) => {
+    // The reminder to ask is off, and still it asks.
+    const calls = await talking('b1', source);
+    expect(token).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'b1', { chatNote: false, source });
+    expect(recall.record).toHaveBeenCalledExactlyOnceWith('sound-1', 'tok');
+    expect(began).toHaveBeenCalledExactlyOnceWith({ id: token.mock.calls[0]![0], name: 'Ridge Roofing', bookingId: 'b1' });
+    await calls.stop();
+    expect(recall.stop).toHaveBeenCalledExactlyOnceWith('sound-1');
+    calls.ended('sound-1');
+    expect(calls.view()).toBeNull();
+    expect(over).toHaveBeenCalledOnce();
+  });
+
+  it('records nothing after a no, and can ask again', async () => {
+    const calls = make();
+    await calls.startMyself('room');
+    calls.pick('b1');
+    await calls.record();
+    await calls.answer(false);
+    expect(calls.view()).toMatchObject({ stage: 'declined', live: 'live1' });
+    expect(recall.record).not.toHaveBeenCalled();
+    calls.askAgain();
+    await calls.answer(true);
+    expect(recall.record).toHaveBeenCalledOnce();
+  });
+
+  it('names a new prospect after the talk', async () => {
+    const calls = await talking(NEW_PROSPECT);
+    await calls.stop();
+    calls.ended('sound-1');
+    expect(calls.view()!.stage).toBe('naming');
+    await calls.name({ name: 'Nia Cole', email: '' });
+    expect(name).toHaveBeenCalledExactlyOnceWith(token.mock.calls[0]![0], { name: 'Nia Cole', email: '' });
+    expect(calls.view()).toBeNull();
+  });
+
+  it('goes on in new sound after it stopped by itself, under the same key', async () => {
+    const calls = await talking();
+    const { key } = calls.view()!;
+    calls.ended('sound-1', 'internet');
+    expect(calls.view()).toMatchObject({ stage: 'stopped', key });
+    await calls.startAgain();
+    expect(calls.view()).toMatchObject({ stage: 'recording', key });
+    expect(recall.record.mock.calls.map(([id]) => id)).toEqual(['sound-1', 'sound-2']);
+    // Late news of the first recording does not touch the second.
+    calls.ended('sound-1');
+    expect(calls.view()!.stage).toBe('recording');
+  });
+
+  it('says so when it cannot start, and tries again', async () => {
+    const calls = make();
+    await calls.startMyself('room');
+    calls.pick('b1');
+    await calls.record();
+    recall.prepare.mockRejectedValueOnce(new Error('no sound'));
+    await calls.answer(true);
+    expect(calls.view()).toMatchObject({ stage: 'asking', problem: 'The recording could not start. Try again.' });
+    await calls.answer(true);
+    expect(calls.view()!.stage).toBe('recording');
+    expect(token.mock.calls[1]![0]).toBe(token.mock.calls[0]![0]);
+  });
+
+  it("offers a new prospect when today's calls don't load", async () => {
+    today.mockRejectedValue(new Error('offline'));
+    const calls = make();
+    await calls.startMyself('room');
+    expect(calls.view()).toMatchObject({ stage: 'choosing', calls: [], problem: "Today's calls didn't load. Check your internet." });
+    calls.pick(NEW_PROSPECT);
+    expect(calls.view()).toMatchObject({ pick: NEW_PROSPECT, problem: null });
+  });
+
+  it('leaves a call that is already up, and is not dropped when the rep stops watching', async () => {
+    let calls = await opened();
+    await calls.startMyself('room');
+    expect(calls.view()).toMatchObject({ key: 'm1', source: null });
+    calls = make();
+    watching = false;
+    await calls.startMyself('room');
+    calls.watchingChanged();
+    expect(calls.view()).toMatchObject({ stage: 'choosing', source: 'room' });
+    calls.notSales();
+    expect(calls.view()).toBeNull();
+  });
+
+  it('asks about a call that opened meanwhile once it is over', async () => {
+    const calls = await talking();
+    calls.opened({ id: 'm1', app: 'meet' });
+    await checked();
+    expect(calls.view()).toMatchObject({ stage: 'recording', source: 'room' });
+    await calls.stop();
+    calls.ended('sound-1');
+    await asked(calls);
+    expect(calls.view()).toMatchObject({ key: 'm1', source: null });
+  });
+
+  it('asks if it was left on after ten minutes with no words, until someone speaks or the rep keeps it', async () => {
+    const calls = await talking('b1', 'room', { checkMs: 1 });
+    clock = 9 * MINUTE;
+    calls.heard();
+    clock = 18 * MINUTE;
+    await checked();
+    expect(calls.view()!.still).toBeNull();
+    clock = 19 * MINUTE;
+    await checked();
+    expect(calls.view()).toMatchObject({ stage: 'recording', still: 'quiet' });
+    calls.heard();
+    expect(calls.view()!.still).toBeNull();
+    clock = 29 * MINUTE;
+    await checked();
+    expect(calls.view()!.still).toBe('quiet');
+    calls.keep();
+    await checked();
+    expect(calls.view()!.still).toBeNull();
+    clock = 39 * MINUTE;
+    await checked();
+    expect(calls.view()!.still).toBe('quiet');
+    // It never stops by itself.
+    expect(recall.stop).not.toHaveBeenCalled();
+  });
+
+  it('asks every hour while people talk, and hearing them is no answer', async () => {
+    const calls = await talking('b1', 'app', { checkMs: 1 });
+    const talkUntil = async (minute: number) => {
+      clock = minute * MINUTE;
+      calls.heard();
+      await checked();
+    };
+    await talkUntil(59);
+    expect(calls.view()!.still).toBeNull();
+    await talkUntil(60);
+    expect(calls.view()!.still).toBe('long');
+    await talkUntil(61);
+    expect(calls.view()!.still).toBe('long');
+    calls.keep();
+    await talkUntil(120);
+    expect(calls.view()!.still).toBeNull();
+    await talkUntil(121);
+    expect(calls.view()!.still).toBe('long');
+    await calls.stop();
+    calls.ended('sound-1');
+    expect(calls.view()).toBeNull();
+  });
+
+  it('never asks that about a call in a meeting app, which ends by itself', async () => {
+    const calls = make({ checkMs: 1 });
+    calls.opened({ id: 'm1', app: 'meet' });
+    await asked(calls);
+    calls.pick('b1');
+    await calls.record();
+    clock = 200 * MINUTE;
+    await checked();
+    expect(calls.view()).toMatchObject({ stage: 'recording', still: null });
   });
 });

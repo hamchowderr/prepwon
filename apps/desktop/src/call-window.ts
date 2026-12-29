@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import type { BesideView } from '@prepwon/domain';
+import type { BesideView, SoundSource } from '@prepwon/domain';
 import { app, BrowserWindow, ipcMain, net, screen } from 'electron';
 
 import { type CallView, createCalls } from './calls.ts';
@@ -40,8 +40,10 @@ function follow(callId: string | null, site: string) {
   if (!callId) return;
   const made = { callId, beside: null as BesideView | null, lost: false, stop: () => {} };
   following = made;
+  /** It hears when something new was said. While it can't, a silence proves nothing. */
   const hear = (news: Partial<typeof made>) => {
     if (following !== made) return;
+    calls?.heard();
     Object.assign(made, news);
     draw(site);
   };
@@ -125,6 +127,8 @@ export function watchCalls(site: string, open: (path: string) => void): void {
     return 'problem' in done ? done.problem : null;
   };
 
+  // Tests don't wait.
+  const everyMs = app.isPackaged ? undefined : Number(process.env.PREPWON_CHECK_MS) || undefined;
   const kept = createSaves({
     file: join(app.getPath('userData'), 'recordings.json'),
     async check(id, giveUp) {
@@ -137,11 +141,12 @@ export function watchCalls(site: string, open: (path: string) => void): void {
       draw(site);
       quitWhenSaved();
     },
-    everyMs: app.isPackaged ? undefined : Number(process.env.PREPWON_CHECK_MS) || undefined,
+    everyMs,
   });
   saves = kept;
 
   const made = createCalls({
+    checkMs: everyMs,
     recall: sharedRecall({ opened: (m) => made.opened(m), closed: (id) => made.closed(id), ended: (id, why) => made.ended(id, why), online: (is) => made.online(is), joined: (id, who) => made.joined(id, who), noteFailed: (id) => made.noteFailed(id) }),
     async today() {
       const now = new Date();
@@ -149,8 +154,8 @@ export function watchCalls(site: string, open: (path: string) => void): void {
       const res = await net.fetch(new URL(`/api/calls-today?from=${day(0)}&to=${day(1)}`, site).href, { credentials: 'include' });
       return res.ok ? ((await res.json()) as { calls: NextCall[] }).calls : null;
     },
-    async token(id, bookingId, chatNote) {
-      const done = await ask('/api/recordings', { id, bookingId, chatNote }, 'The recording could not start. Try again.');
+    async token(id, bookingId, { chatNote, source }) {
+      const done = await ask('/api/recordings', { id, bookingId, chatNote, source }, 'The recording could not start. Try again.');
       return 'problem' in done ? done : { callId: String(done.answer.callId), uploadToken: String(done.answer.uploadToken) };
     },
     recordBy: (bookingId, by) => problem(`/api/calls/${encodeURIComponent(bookingId)}/record-by`, { by }, "That didn't work. Try again."),
@@ -182,6 +187,7 @@ export function watchCalls(site: string, open: (path: string) => void): void {
     if (what === 'bot' || what === 'off') return made.leave(what);
     if (what === 'yes' || what === 'no') return made.answer(what === 'yes');
     if (what === 'late-yes' || what === 'late-no') return made.lateAnswer(what === 'late-yes');
+    if (what === 'keep') return made.keep();
     if (what === 'again') return made.askAgain();
     if (what === 'start-again') return made.startAgain(typeof which === 'string' ? which : undefined);
     if (what === 'done') return made.done();
@@ -203,3 +209,6 @@ export function watchCalls(site: string, open: (path: string) => void): void {
 
 /** The rep pressed Stop Watching, or Watch Again. */
 export const callsWatching = () => calls?.watchingChanged();
+
+/** The rep starts one Recall can't notice, from the menu by the clock. */
+export const recordMyself = (source: SoundSource) => void calls?.startMyself(source);

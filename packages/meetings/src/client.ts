@@ -35,6 +35,8 @@ export type CreateSdkUploadInput = {
   metadata?: Record<string, string>
   /** Posted in the meeting's chat, in the name of the person recording, once recording starts. */
   chatMessage?: string
+  /** The computer's own sound, with no meeting to film or to tell who joins. */
+  soundOnly?: boolean
 }
 
 /** One recording made on a computer. The desktop app records with `upload_token`, which works for this recording only. */
@@ -228,8 +230,10 @@ export class RecallClient {
     const config = recordingConfig(input.transcriptWebhookUrl)
     return this.call('POST', '/sdk_upload/', {
       metadata: input.metadata ?? {},
-      // The app itself hears who joins, so the rep can ask them too.
-      recording_config: { ...config, realtime_endpoints: [...config.realtime_endpoints, { type: 'desktop_sdk_callback', events: ['participant_events.join'] }] },
+      recording_config: input.soundOnly
+        ? { ...config, audio_mixed_mp3: {}, video_mixed_mp4: null }
+        : // The app itself hears who joins, so the rep can ask them too.
+          { ...config, realtime_endpoints: [...config.realtime_endpoints, { type: 'desktop_sdk_callback', events: ['participant_events.join'] }] },
       // https://docs.recall.ai/docs/desktop-sdk#send-a-compliance-message-in-meeting-chat
       ...(input.chatMessage && { _chat_compliance_message: input.chatMessage }),
     })

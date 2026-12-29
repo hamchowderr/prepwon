@@ -1,3 +1,4 @@
+import type { SoundSource } from '@prepwon/domain';
 import type { MenuItemConstructorOptions } from 'electron';
 
 /** What the web app's /api/next-call answers with. */
@@ -15,6 +16,8 @@ export interface MenuActions {
   join(meetingUrl: string): void;
   setup(): void;
   watch(on: boolean): void;
+  /** Starts what Recall can't notice: a talk in person, or a call in another app. */
+  record(source: SoundSource): void;
   quit(): void;
 }
 
@@ -58,6 +61,12 @@ export function trayMenu(call: NextCall | null | undefined, watching: boolean | 
   }
   const settings: MenuItemConstructorOptions[] = call === undefined ? [] : [{ label: 'Recording Settings', click: actions.setup }];
   if (call !== undefined && watching !== undefined)
-    settings.unshift({ label: watching ? 'Stop Watching For Calls Today' : 'Watch For Calls Again', click: () => actions.watch(!watching) });
+    settings.unshift(
+      { type: 'separator' },
+      { label: 'Record A Conversation In Person', click: () => actions.record('room') },
+      { label: 'Record A Call In Another App', click: () => actions.record('app') },
+      { type: 'separator' },
+      { label: watching ? 'Stop Watching For Calls Today' : 'Watch For Calls Again', click: () => actions.watch(!watching) },
+    );
   return [...next, { label: 'Open Prepwon', click: () => actions.open() }, ...settings, { label: 'Quit Prepwon', click: actions.quit }];
 }

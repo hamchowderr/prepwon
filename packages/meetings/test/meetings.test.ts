@@ -63,6 +63,14 @@ describe('recordings made on a computer', () => {
     const config = { ...bot.recording_config, realtime_endpoints: [...bot.recording_config.realtime_endpoints, { type: 'desktop_sdk_callback', events: ['participant_events.join'] }] }
     expect(JSON.parse(String(seen[0]!.init.body))).toEqual({ metadata: { org: 'o1' }, recording_config: config })
   })
+
+  it("records only sound, and tells of nobody joining, for the computer's own sound", async () => {
+    const { fn, seen } = fakeFetch([json({ id: 'up-1', upload_token: 't', recording_id: null })])
+    const hook = 'https://x.test/hook'
+    await new RecallClient({ apiKey: 'k', fetch: fn }).createSdkUpload({ transcriptWebhookUrl: hook, soundOnly: true })
+    const bot = createBotBody({ meetingUrl: 'https://meet.google.com/abc-defg-hij', botName: 'N', joinAt: new Date(), transcriptWebhookUrl: hook })
+    expect(JSON.parse(String(seen[0]!.init.body)).recording_config).toEqual({ ...bot.recording_config, audio_mixed_mp3: {}, video_mixed_mp4: null })
+  })
 })
 
 describe('who joined', () => {

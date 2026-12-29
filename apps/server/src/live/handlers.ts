@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import { besideView, type CallState, prospectView, questionsByHand, repView } from '@prepwon/domain';
+import { besideView, type CallState, prospectView, questionsByHand, repView, SOUND_SOURCES } from '@prepwon/domain';
 import { speechFrom, utteranceFrom } from '@prepwon/meetings';
 import { z } from 'zod';
 
@@ -95,7 +95,8 @@ export function createLiveHandlers({ live, access, screenSecret, appUrl }: LiveH
     async transcript(request, orgId, callId) {
       if (!live) return unavailable();
       const ref = await live.find(orgId, callId).catch(() => null);
-      const token = new URL(request.url).searchParams.get('token') ?? '';
+      const { searchParams } = new URL(request.url);
+      const [token, source] = [searchParams.get('token') ?? '', searchParams.get('source')];
       // Same answer for a missing call and a wrong token, so neither can be probed.
       if (!ref || !live.checkHook(ref, token)) return json({ error: 'unauthorized' }, 401);
       const text = await request.text();
@@ -107,7 +108,7 @@ export function createLiveHandlers({ live, access, screenSecret, appUrl }: LiveH
         return json({ error: 'invalid' }, 400);
       }
       const line = utteranceFrom(body);
-      if (line) await live.line(orgId, callId, ref, line.utterance);
+      if (line) await live.line(orgId, callId, ref, line.utterance, SOUND_SOURCES.find((s) => s === source));
       const speech = speechFrom(body);
       if (speech) await live.speech(orgId, callId, ref, speech);
       return json({ ok: true });

@@ -10,7 +10,7 @@ const call: NextCall = {
   startsAt: new Date(2026, 11, 29, 17, 30).toISOString(),
   meetingUrl: 'https://meet.google.com/abc-defg-hij',
 };
-const actions = () => ({ open: vi.fn(), join: vi.fn(), setup: vi.fn(), watch: vi.fn(), quit: vi.fn() });
+const actions = () => ({ open: vi.fn(), join: vi.fn(), setup: vi.fn(), watch: vi.fn(), record: vi.fn(), quit: vi.fn() });
 const labels = (c: NextCall | null | undefined, watching?: boolean) => trayMenu(c, watching, actions(), NOW).map((i) => i.label ?? i.type);
 const press = (menu: ReturnType<typeof trayMenu>, label: string) => (menu.find((i) => i.label === label)!.click as () => void)();
 
@@ -38,6 +38,17 @@ describe('the menu by the clock', () => {
     press(trayMenu(null, true, a, NOW), stop);
     press(trayMenu(null, false, a, NOW), again);
     expect(a.watch.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it('starts a recording of what Prepwon cannot notice, once recording is set up', () => {
+    const own = ['Record A Conversation In Person', 'Record A Call In Another App'];
+    expect(labels(null, true)).toEqual(['No Calls Booked', 'separator', 'Open Prepwon', 'separator', ...own, 'separator', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
+    // Also while not watching for calls.
+    expect(labels(null, false)).toEqual(expect.arrayContaining(own));
+    for (const l of [labels(null), labels(undefined, true)]) expect(l).not.toEqual(expect.arrayContaining([expect.stringMatching(/^Record A/)]));
+    const a = actions();
+    for (const label of own) press(trayMenu(call, true, a, NOW), label);
+    expect(a.record.mock.calls).toEqual([['room'], ['app']]);
   });
 
   it.each([null, 'file:///C:/bad.exe', 'zoommtg://zoom.us/join'])('offers no Join Call for the link %j', (meetingUrl) => {

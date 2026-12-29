@@ -17,6 +17,7 @@ export function fakeSdk() {
   const stopped: string[] = [];
   /** What happens to a recording asked for: it begins, never answers, or is refused. */
   const recording = { answer: 'begins' as 'begins' | 'silent' | 'throws' };
+  let prepared = 0;
   const sdk = {
     init: async () => null,
     addEventListener: (type: string, listener: Listener) => void listeners.set(type, [...(listeners.get(type) ?? []), listener]),
@@ -28,6 +29,7 @@ export function fakeSdk() {
       if (answer !== 'silent') setTimeout(() => status(permission, answer), 5);
       return null;
     },
+    prepareDesktopAudioRecording: async () => `sound-${++prepared}`,
     startRecording: async ({ windowId, uploadToken }: { windowId: string; uploadToken: string }) => {
       started.push(`${windowId} ${uploadToken}`);
       if (recording.answer === 'throws') throw new Error('No such meeting');

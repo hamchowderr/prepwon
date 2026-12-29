@@ -187,6 +187,28 @@ export function isRep(speaker: { name: string; isHost: boolean }, repName: strin
 export type SpokenLine = { speaker: string; isHost: boolean; text: string; at: number }
 
 /**
+ * A recording the rep started by themselves, of the computer's own sound: a talk
+ * in one room, or a call in an app Recall can't notice.
+ */
+export const SOUND_SOURCES = ['room', 'app'] as const
+export type SoundSource = (typeof SOUND_SOURCES)[number]
+
+/** Everyone in a room shares one microphone, so nobody can say who said what. */
+export const IN_THE_ROOM = 'In The Room'
+
+/**
+ * Names who spoke in the computer's own sound, where Recall knows only the
+ * microphone (its "Host") and what the computer plays (its "Guest").
+ * In an app the microphone is the rep and the rest is the other side.
+ * https://docs.recall.ai/docs/in-person-recording-transcription
+ */
+export function whoSpoke<T extends { speaker: string; isHost: boolean }>(line: T, source: SoundSource, rep: string | null, prospect: string | null): T {
+  if (source === 'room') return { ...line, speaker: IN_THE_ROOM, isHost: false }
+  const isHost = line.isHost || line.speaker === 'Host'
+  return { ...line, isHost, speaker: isHost ? rep || 'Rep' : prospect || 'Prospect' }
+}
+
+/**
  * Marks which lines are the rep's. A speaker named like the prospect is the
  * owner's side and one named like a teammate is the rep's, by full name before
  * first name. The meeting's host counts as the rep only when nobody is named like a teammate.

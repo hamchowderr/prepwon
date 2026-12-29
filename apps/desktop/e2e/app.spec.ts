@@ -91,7 +91,7 @@ test('signs in with an emailed code, opens every page, and is still signed in th
   await expect(page).toHaveURL(/\/sign-in/);
   await expect.poll(() => menu(app)).toEqual(['Open Prepwon', 'Quit Prepwon']);
   await signUp(page, 'desktop@agency.example', 'Desktop Agency');
-  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
+  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Record A Conversation In Person', 'Record A Call In Another App', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
 
   const links = await page.getByLabel('App', { exact: true }).getByRole('link').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')!))]);
   expect(links.length).toBeGreaterThan(5);
@@ -113,7 +113,7 @@ test('the menu shows the next call, and closing the window keeps it there', asyn
   await signUp(page, 'desktop-menu@agency.example', 'Menu Agency');
   await seedCallsList('Menu Agency');
   await page.reload();
-  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
+  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Record A Conversation In Person', 'Record A Call In Another App', 'Stop Watching For Calls Today', 'Recording Settings', 'Quit Prepwon']);
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
   expect(await showing(app)).toEqual([false]);
@@ -544,4 +544,67 @@ test('says when it has no internet, and opens the app once it is back', async ()
   await expect(page.getByRole('heading', { name: 'Back' })).toBeVisible();
   server.closeAllConnections();
   server.close();
+});
+
+test('records a conversation in person, from the menu to its notes', async () => {
+  test.setTimeout(60_000);
+  const { app, page } = await start();
+  await signUp(page, 'desktop-room@agency.example', 'Room Agency');
+  await seedBooking('Room Agency');
+  await moveCall('Room Agency', 1);
+  const ways = ['Record A Conversation In Person', 'Record A Call In Another App'];
+  await expect.poll(() => menu(app)).toEqual(expect.arrayContaining(ways));
+  await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
+  const bringUp = async (way: string) => {
+    const opening = app.waitForEvent('window');
+    await press(app, way);
+    const win = await opening;
+    await expect(win.getByRole('heading', { name: 'Which Call Is This?' })).toBeVisible();
+    return win;
+  };
+  const started = () => app.evaluate(() => (globalThis as Seen).recall.started);
+
+  // It can be called off, and there is no meeting for a bot to join.
+  let call = await bringUp(ways[1]!);
+  const button = (name: string) => call.getByRole('button', { name });
+  await expect(call.getByText('Prepwon records your microphone and what your computer plays.')).toBeVisible();
+  await expect(button('Send Meeting Bot')).toBeHidden();
+  await shot(call, 'app-asks');
+  const closed = call.waitForEvent('close');
+  await button('Cancel').click().catch(() => {});
+  await closed;
+
+  call = await bringUp(ways[0]!);
+  await expect(call.getByText('what your computer plays')).toBeHidden();
+  await call.getByRole('radio', { name: /Dana Ortiz/ }).check();
+  await shot(call, 'room-picked');
+  await button('Record On This Computer').click();
+  await expect(call.getByRole('heading', { name: 'Ask Before You Record' })).toBeVisible();
+  await expect(call.getByText('Prepwon also posts a note in the meeting chat')).toBeHidden();
+  await shot(call, 'room-ask-first');
+  expect(await started()).toEqual([]);
+  await button('Dana Said Yes').click();
+  await expect(call.getByRole('status')).toHaveText('Recording');
+  expect(await started()).toEqual(['sound-1 token-bk1']);
+  await button('Shrink').click();
+
+  // Left running, it opens by itself and asks. Nothing stops until the rep says so.
+  const later = (minutes: number) => app.evaluate((_, m) => {
+    const now = Date.now;
+    Date.now = () => now() + m * 60_000;
+  }, minutes);
+  await later(11);
+  await expect(call.getByRole('heading', { name: 'Still Recording?' })).toBeVisible();
+  await expect(call.getByText('Nobody has said anything for 10 minutes.')).toBeVisible();
+  await expect(button('End Recording')).toHaveCount(1);
+  await expect(button('End Recording')).toBeInViewport({ ratio: 1 });
+  await shot(call, 'room-still');
+  await button('Keep Recording').click();
+  await expect(call.getByRole('heading', { name: 'Still Recording?' })).toBeHidden();
+  await expect(call.getByRole('status')).toHaveText('Recording');
+  await later(11);
+  await expect(call.getByRole('heading', { name: 'Still Recording?' })).toBeVisible();
+  await button('End Recording').click();
+  await expect(call.getByRole('heading', { name: 'Your Notes Are Ready' })).toBeVisible();
+  expect(await app.evaluate(() => (globalThis as Seen).recall.stopped)).toEqual(['sound-1']);
 });
