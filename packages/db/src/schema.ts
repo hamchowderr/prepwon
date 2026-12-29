@@ -594,4 +594,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
     won_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // The company's own first lines for a live call, as JSON by OpeningKey. No row, or a key left out: the standard line.
+  `CREATE TABLE call_opening (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    lines TEXT NOT NULL CHECK (json_valid(lines)),
+    updated_at TEXT NOT NULL
+  )`,
 ];

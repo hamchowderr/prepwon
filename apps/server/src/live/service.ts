@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { answerStore, type ControlDb, lastCallFor } from '@prepwon/db';
-import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, type Offer, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE } from '@prepwon/domain';
+import { applyExtraction, applySpeech, type CallState, type CapacityUnit, fixGain, funnelNumbersFor, isRep, matchIndustry, minutesBooked, minutesLeft, newCall, type Offer, openingLines, type SpeechEvent, type TeamAnswers, unitOf, type UsualValues, type Values, WHO_ELSE } from '@prepwon/domain';
 import type { Utterance } from '@prepwon/meetings';
 
+import { openingStore } from '../company/opening.ts';
 import type { FindPlaybook, Report } from '../report/build.ts';
 import type { Extractor } from './extract.ts';
 
@@ -121,7 +122,8 @@ export function liveCalls(deps: LiveDeps) {
     const said = Object.fromEntries((last?.numbers ?? []).map((n) => [n.key, { value: n.value, quote: n.quote, at: 0 }]));
     const told = last?.answered.find((a) => a.question === WHO_ELSE.ask)?.answer;
     const funnel = Object.fromEntries(Object.entries(last?.funnel ?? {}).map(([k, v]) => [k, { ...v, at: 0 }]));
-    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
+    const opening = openingLines(await openingStore(await deps.control.openOrgDb(orgId)).get());
+    return { ...newCall({ repName, prospect, unit, likely: report?.pushbacks, better: report?.better, opening }), said, funnel, decider: told ? { role: null, quote: told, at: 0 } : null };
   }
 
   async function read(orgId: string, callId: string): Promise<CallState | null> {

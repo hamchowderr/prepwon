@@ -14,6 +14,7 @@ import { payoff } from './payoff.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { halfTime, heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
+import { type OpeningLine, openingNow } from './opening.ts'
 import { heardPriceCheck, type HeardPriceCheck, type PriceCheck, priceCheck } from './price-check.ts'
 import type { TeamAnswers } from './answers.ts'
 import { addPushbacks, type HeardPushback, openPushback, type Pushback, type PushbackKind } from './pushback.ts'
@@ -39,6 +40,8 @@ export type CallState = PriceCheck & {
   repName: string | null
   prospect: string | null
   transcript: Line[]
+  /** What the rep says first, as it stood when the call began. Calls saved before these were kept have none. */
+  opening?: OpeningLine[]
   said: Partial<Record<NumberKey, Said>>
   /** Their room for more work, in `unit`. Calls saved before it was heard have neither. */
   capacity?: Partial<Record<CapacityKey, Said>>
@@ -110,11 +113,12 @@ export type Extraction = HeardPriceCheck & {
   askNext: { question: string; reason: string; alternates: string[] }
 }
 
-export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null } = {}): CallState {
+export function newCall(input: { repName?: string | null; prospect?: string | null; unit?: CapacityUnit | null; likely?: LikelyPushback[]; better?: Better | null; opening?: OpeningLine[] } = {}): CallState {
   return {
     repName: input.repName?.trim() || null,
     prospect: input.prospect?.trim() || null,
     transcript: [],
+    opening: input.opening ?? [],
     said: {},
     capacity: {},
     unit: input.unit ?? null,
@@ -373,6 +377,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     /** What they just pushed back with, and what to say back: the org's own answer, or the fixed question. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0, answers),
     askNow: askNow(s, left, booked),
+    /** What to say first, until the call moves on. */
+    opening: openingNow(s),
     /** Each fix with what it is worth and, once they said enough, the customers that cover its price beside the enquiries they lose. */
     offers: ranked.map(({ offer, ...r }) => ({ ...r, payoff: r.fromWork ? null : payoff(offer, said, s.funnel ?? {}), offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),

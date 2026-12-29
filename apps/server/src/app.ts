@@ -54,6 +54,7 @@ import { companyAgent, type CompanyDraft } from './company/profile.ts';
 import { type AuditAction, type AuditHandlers, auditFeeInput, createAuditHandlers } from './audit/handlers.ts';
 import { auditFeeStore } from './audit/store.ts';
 import { keepsInput, keepsStore } from './company/keeps.ts';
+import { openingInput, openingStore } from './company/opening.ts';
 import { lookInput, lookStore, type SiteLook } from './company/look.ts';
 import { readLimit } from './company/read-limit.ts';
 import { companyResearch } from './company/research.ts';
@@ -179,7 +180,7 @@ export const calendarFinishInput = z.strictObject({ state: z.string().min(1).max
 export const noticeFinishInput = z.strictObject({ state: z.string().min(1).max(512), code: z.string().min(1).max(4096), addedToServer: z.boolean().optional() });
 export const calendarConnectInput = z.strictObject({ platform: z.enum(['google_calendar', 'microsoft_outlook']) });
 
-export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look' | 'audit-fee' | 'keeps' | 'past-work';
+export type CompanyAction = 'draft' | 'approve' | 'look' | 'read-look' | 'audit-fee' | 'keeps' | 'past-work' | 'opening';
 
 const siteInput = z.string().transform((value, ctx) => siteUrl(value) ?? (ctx.addIssue({ code: 'custom', message: 'Give a website like acme.com' }), z.NEVER));
 
@@ -404,6 +405,12 @@ export function createHandlers({
         const b = await readBody(request, pastWorkInput);
         if ('error' in b) return b.error;
         return json({ work: await pastWorkStore(db).save(b.data.work) });
+      }
+      if (action === 'opening' && a.method === 'GET') return json({ lines: await openingStore(db).get() });
+      if (action === 'opening' && a.method === 'PUT') {
+        const b = await readBody(request, openingInput);
+        if ('error' in b) return b.error;
+        return json({ lines: await openingStore(db).save(b.data.lines) });
       }
       if (action === 'read-look' && a.method === 'POST') {
         const website = (await store.get())?.website ?? siteUrl((await control.getOrg(orgId))?.website ?? '');
@@ -894,6 +901,7 @@ export function apiRoutes(handlers: Handlers, meterFor?: (orgId: string) => Mode
     registerApiRoute('/orgs/:orgId/company/audit-fee', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'audit-fee') }),
     registerApiRoute('/orgs/:orgId/company/keeps', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'keeps') }),
     registerApiRoute('/orgs/:orgId/company/past-work', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'past-work') }),
+    registerApiRoute('/orgs/:orgId/company/opening', { method: 'ALL', ...open, handler: (c) => handlers.company(c.req.raw, c.req.param('orgId'), 'opening') }),
     registerApiRoute('/orgs/:orgId/audits/:bookingId', { method: 'ALL', ...open, handler: (c) => handlers.audit(c.req.raw, c.req.param('orgId'), c.req.param('bookingId')) }),
     ...(['make', 'publish'] as const).map((action: AuditAction) =>
       registerApiRoute(`/orgs/:orgId/audits/:bookingId/${action}`, { method: 'POST', ...open, handler: (c) => handlers.audit(c.req.raw, c.req.param('orgId'), c.req.param('bookingId'), action) }),

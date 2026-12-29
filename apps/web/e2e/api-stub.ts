@@ -24,6 +24,8 @@ import {
   agreedPage,
   liftGain,
   newCall,
+  openingLines,
+  type OwnOpening,
   NO_AUDIT_INPUTS,
   type Offer,
   type OptionKey,
@@ -331,7 +333,7 @@ const SUB_ACCOUNTS = [
 
 export function startApiStub(appUrl: string): Promise<{ url: string; close: () => Promise<void> }> {
   let answers: TeamAnswers = {};
-  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER });
+  let state: CallState = newCall({ repName: "Sam Rivera", prospect: "Dana Ortiz", unit: { one: "roof", many: "roofs", per: "week" }, likely: [{ kind: "crm", why: "They already use Jobber, and may say a tool they have does it." }], better: BETTER, opening: openingLines() });
   let step = 0;
   const listeners = new Set<ServerResponse>();
   const repJson = () => ({ ...repView(state, OFFERS, ESTIMATES, 14, step === REPLAY.length ? 5 : step === 4 ? 14 : 20, answers, 30), source: "booking", screenUrl: `${appUrl}/screen/org/${CALL_ID}?token=${SCREEN_TOKEN}` });
@@ -420,6 +422,7 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
   const looks = new Map<string, PageLook>();
   const fees = new Map<string, AuditFee | null>();
   const keeps = new Map<string, KeepAnswers>();
+  const openings = new Map<string, OwnOpening>();
   const pastWork = new Map<string, PastWork[]>();
   const exampleOf = (org: string) => exampleFor("Roofing", pastWork.get(org) ?? []);
   const audits = new Map<string, { evidence: AuditEvidence; inputs: AuditInputs; live: AuditPage | null; publishedAt: string | null }>();
@@ -859,6 +862,12 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       if (req.method === "PUT") keeps.set(kept[1]!, (JSON.parse(body) as { answers: KeepAnswers }).answers);
       return send(200, { answers: keeps.get(kept[1]!) ?? {} });
+    }
+    const opened = url.pathname.match(/^\/orgs\/([^/]+)\/company\/opening$/);
+    if (opened) {
+      if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
+      if (req.method === "PUT") openings.set(opened[1]!, (JSON.parse(body) as { lines: OwnOpening }).lines);
+      return send(200, { lines: openings.get(opened[1]!) ?? {} });
     }
     const done = url.pathname.match(/^\/orgs\/([^/]+)\/company\/past-work$/);
     if (done) {

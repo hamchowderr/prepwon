@@ -35,6 +35,8 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
   const shown = showing.math ?? v.showMath;
   const betterShown = !!v.better && (showing.better ?? v.showBetter ?? false);
   const sees = [betterShown && "The example", shown && (betterShown ? "the numbers they said" : "The numbers they said")].filter(Boolean).join(" and ");
+  // Something the owner just said, or time running out, comes before the opening.
+  const opening = v.pushback || v.askNow ? null : v.opening;
   const prospectFirst = v.prospect?.split(/\s+/)[0] ?? "The prospect";
   const gapRow = v.gap ? v.board.find((b) => b.lever === v.gap!.lever) : null;
   const toHear = [...v.board.map((b) => ({ key: b.lever, value: b.value, said: b.said })), ...v.base].filter((n) => !n.said);
@@ -102,7 +104,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
             </p>
           )}
           <section className="rounded-pw-14 bg-[#3b426d] p-6 text-[#fbf6ee]" data-testid="ask-next">
-            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : "Ask Next"}</p>
+            <p className={cn(label, "whitespace-normal text-[#fdcc5c]")}>{v.pushback ? `They Pushed Back · ${v.pushback.name}` : v.askNow ? `Ask Next · ${v.askNow.name}` : opening ? "Open The Call" : "Ask Next"}</p>
             {v.pushback || v.askNow ? (
               <>
                 {v.pushback && (
@@ -119,6 +121,27 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                     <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
                   </p>
                 )}
+              </>
+            ) : opening ? (
+              <>
+                <h1 className="m-0 mt-2 text-[0.9375rem] font-normal text-[#e9e2f2]">Say these in your own words.</h1>
+                <ol className="m-0 mt-3 flex list-none flex-col gap-4 p-0">
+                  {opening.map((l) => (
+                    <li key={l.key}>
+                      <b className="text-sm text-[#f2b89a]">{l.name}</b>
+                      <p className="m-0 mt-0.5 font-serif text-xl leading-snug break-words">“{l.line}”</p>
+                    </li>
+                  ))}
+                </ol>
+                <p className="m-0 mt-4 border-t border-white/20 pt-3 text-sm break-words text-[#e9e2f2]">
+                  {v.askNext ? (
+                    <>
+                      <b className="text-[#f2b89a]">After that</b> “{v.askNext.question}”
+                    </>
+                  ) : (
+                    "The next question shows here once the meeting bot hears the conversation."
+                  )}
+                </p>
               </>
             ) : v.askNext ? (
               <>
