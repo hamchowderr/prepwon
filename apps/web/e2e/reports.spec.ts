@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { openControlDb } from "@prepwon/db";
-import { LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, WHO_ELSE, worksheet } from "@prepwon/domain";
+import { LEVER_INFO, likelyPushbacks, matchIndustry, NUMBER_QUESTIONS, pickQuestions, STAGE_INFO, TRIED_BEFORE, WHO_ELSE, worksheet } from "@prepwon/domain";
 import { expect, test } from "@playwright/test";
 import { BETTER } from "./api-stub";
 import { base, seedBooking, seedCallsList, seedProspects, signUp, watch } from "./helpers";
@@ -324,6 +324,7 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
     problems,
     questions: pickQuestions(roofing, problems as Parameters<typeof pickQuestions>[1]),
     whoElse: WHO_ELSE,
+    tried: TRIED_BEFORE,
     better: BETTER,
     pushbacks: likelyPushbacks([{ field: "tools_used", label: "Tools", value: ["Jobber", "Mailchimp"], source: null, quote: null }], roofing.talk.putsOff),
     talk: { words: roofing.talk.words, putsOff: roofing.talk.putsOff },
@@ -357,9 +358,10 @@ test("a report asks for the mix first, and marks the numbers nobody publishes", 
   await expect(questions.nth(3)).toContainText(WHO_ELSE.ask);
   await expect(questions.nth(3)).toContainText("Who Decides");
   await questions.nth(3).getByRole("button").click();
+  await expect(questions.nth(4)).toContainText(TRIED_BEFORE.ask);
   const last = page.getByText("When enquiry number 8 comes in", { exact: false });
   await expect(last).toHaveCount(0);
-  await page.getByRole("button", { name: "6 More Questions" }).click();
+  await page.getByRole("button", { name: "7 More Questions" }).click();
   await expect(last).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(last).toHaveCount(0);
@@ -472,5 +474,46 @@ test("a guest with a personal email gets a report once the rep adds their websit
   await expect(page.getByText("Researching", { exact: true })).toBeVisible();
   await expect(field).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ridgeroofing.example" }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the rep notes a confirmation call on the report, and its questions leave the page", async ({ page }) => {
+  const errors: string[] = [];
+  watch(page, errors);
+  const company = `Confirm Agency ${Date.now()}`;
+  await signUp(page, `confirm-${Date.now()}@agency.example`, company);
+  await seedBooking(company);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/report/bk1`);
+  const tile = page.getByRole("button", { name: /^Confirmation Call/ });
+  await expect(tile).toContainText("Ten minutes by phone before the meeting");
+  await tile.click();
+  const plan = page.getByRole("dialog", { name: "Confirmation Call" });
+  await expect(plan.getByRole("list", { name: "Confirmation Call" }).getByRole("listitem")).toHaveCount(4);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-plan-1440.png` });
+
+  const count = plan.getByLabel("How Many Enquiries They Get: Count");
+  await count.fill("lots");
+  await plan.getByRole("button", { name: "Save The Answers" }).click();
+  await expect(plan.getByRole("alert")).toHaveText("Give the enquiries as a whole number, like 40.");
+  await count.fill("40");
+  // An answer ticks its own box.
+  await expect(plan.getByRole("checkbox", { name: "How Many Enquiries They Get" })).toBeChecked();
+  await plan.getByLabel("Why They Booked: Answer").fill("Two leaks went unanswered last week");
+  await plan.getByRole("checkbox", { name: "The Invite Arrived" }).check();
+  await plan.getByRole("button", { name: "Save The Answers" }).click();
+  await expect(plan.getByRole("status")).toHaveText("Saved. These show on the live call.");
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-saved-1440.png` });
+
+  await page.reload();
+  await expect(tile).toContainText("3 of 4 confirmed");
+  await expect(page.getByRole("list", { name: "Numbers To Confirm" }).getByRole("button", { name: /^(Leads|Enquiries)/ })).toHaveCount(0);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-report-1440.png` });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await tile.click();
+  await expect(plan.getByLabel("Why They Booked: Answer")).toHaveValue("Two leaks went unanswered last week");
+  await expect(plan.getByRole("checkbox", { name: "Who Decides" })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/confirm-plan-360.png` });
   expect(errors).toEqual([]);
 });

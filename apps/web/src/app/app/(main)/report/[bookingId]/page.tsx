@@ -20,8 +20,8 @@ import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
 import { forward } from "@/lib/server/api";
 import { headers } from "next/headers";
-import { endedOpen, lastCallFor, orgLibrary, pastWorkStore, resultsStore } from "@prepwon/db";
-import { exampleFor, STAGE_NAMES, withoutAnswered } from "@prepwon/domain";
+import { confirmStore, endedOpen, lastCallFor, orgLibrary, pastWorkStore, resultsStore } from "@prepwon/db";
+import { exampleFor, STAGE_NAMES, withoutAnswered, withoutConfirmed } from "@prepwon/domain";
 import { missesLeft } from "@/lib/practice";
 import { missedInPractice, practiceCalls, practiceState } from "@/lib/server/practice";
 import { reportVersions } from "@/lib/server/report-versions";
@@ -51,7 +51,8 @@ export default async function BookingReportPage({
   if (!call) notFound();
   const last = await lastCallFor(db, bookingId);
   const content = call.report?.content;
-  const shown = last && call.report && content ? { ...call, report: { ...call.report, content: withoutAnswered(content, last) } } : call;
+  const confirmed = await confirmStore(db).read(bookingId);
+  const shown = call.report && content ? { ...call, report: { ...call.report, content: withoutConfirmed(last ? withoutAnswered(content, last) : content, confirmed) } } : call;
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
   const [notes, open, later] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), laterEmailFor(db, bookingId)]);
@@ -118,7 +119,7 @@ export default async function BookingReportPage({
   );
   return (
     <div className={pageFrame}>
-      <ReportView call={shown} last={last} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} example={example} afterCall={afterCall} />
+      <ReportView call={shown} last={last} confirmed={confirmed} practice={practice.state === "ready"} actions={actions} website={needsWebsite(call) ? <WebsiteForm bookingId={bookingId} website={call.prospect.website} /> : null} missed={missed} example={example} afterCall={afterCall} />
     </div>
   );
 }

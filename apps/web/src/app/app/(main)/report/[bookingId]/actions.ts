@@ -1,7 +1,7 @@
 "use server";
 
-import { type OutcomeErrors, type OutcomeFields, parseOutcome, parseResults, type ResultFields } from "@prepwon/domain";
-import { resultsStore } from "@prepwon/db";
+import { type ConfirmFields, type OutcomeErrors, type OutcomeFields, parseConfirmed, parseOutcome, parseResults, type ResultFields } from "@prepwon/domain";
+import { confirmStore, resultsStore } from "@prepwon/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -47,6 +47,17 @@ export async function saveResults(bookingId: string, fields: ResultFields, today
   const error = await store.save(String(bookingId), parsed.results);
   if (!error) revalidatePath(`/app/report/${bookingId}`);
   return error;
+}
+
+/** Saves what the rep confirmed by phone before the call. Returns why not, or null. */
+export async function saveConfirmed(bookingId: string, fields: ConfirmFields): Promise<string | null> {
+  const { user, org } = await requireOrg();
+  const parsed = parseConfirmed(fields);
+  if (!parsed.ok) return parsed.error;
+  const { control } = await services();
+  if (!(await confirmStore(await control.openOrgDb(org.id)).save(String(bookingId), parsed.confirmed, user.id))) return "This call is no longer here.";
+  revalidatePath(`/app/report/${bookingId}`);
+  return null;
 }
 
 /** Writes the call's notes and its page from what the rep typed. */

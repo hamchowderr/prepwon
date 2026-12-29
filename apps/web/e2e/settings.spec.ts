@@ -129,3 +129,22 @@ test("the tabs and options fit a small phone in every font", async ({ page }) =>
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `runs past the side in ${name}`).toBeLessThanOrEqual(0);
   }
 });
+
+test("an owner words how the team opens a call, and an empty line goes back to the standard one", async ({ page }) => {
+  const stamp = Date.now();
+  await signUp(page, `opening-${stamp}@agency.example`, `Opening Agency ${stamp}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base()}/app/settings`);
+  const open = page.getByRole("button", { name: "Opening Lines" });
+  await open.click();
+  await expect(page.getByLabel("What Made Them Book")).toHaveValue("Before we start, what made you book this call?");
+  await page.getByLabel("What Made Them Book").fill("What was going on when you booked?");
+  await page.getByLabel("Have A Pen Ready").fill("");
+  await shot(page, "opening-lines");
+  await page.getByRole("button", { name: "Save The Lines" }).click();
+  await expect(page.getByRole("button", { name: "Save The Lines" })).toHaveCount(0);
+  await page.reload();
+  await open.click();
+  await expect(page.getByLabel("What Made Them Book")).toHaveValue("What was going on when you booked?");
+  await expect(page.getByLabel("Have A Pen Ready")).toHaveValue(/pen and paper/);
+});
