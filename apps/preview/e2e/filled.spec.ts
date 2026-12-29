@@ -69,8 +69,12 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     const prospectPage = await page.locator('a[href*="/f/"]').first().getAttribute('href');
     const audit = await page.locator('a[href*="/a/"]').first().getAttribute('href');
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-after-call-${size}.png`, fullPage: true });
+    // What they wrote on the booking form is for the rep alone.
+    const theirForm = page.getByText('How do customers reach you today?');
     await check(prospectPage!, 'A Plan For Gloss Garage Detailing');
+    await expect(theirForm).toHaveCount(0);
     await check(audit!, 'Where Gloss Garage Detailing Can Lose Enquiries');
+    await expect(theirForm).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Fix This First' }).getByText('This audit costs $500.')).toBeVisible();
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/filled-audit-${size}.png`, fullPage: true });
 
@@ -86,6 +90,18 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
     await expect(page.getByText('I want my paralegal doing paralegal work').filter({ visible: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+test("what a prospect wrote on the booking form opens from the report", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await page.goto('/app/report');
+  await page.getByRole('link', { name: /Whitlock Family Law/ }).first().click();
+  await page.waitForURL(/\/app\/report\/./);
+  await page.getByRole('button', { name: /^What They Wrote/ }).click();
+  const wrote = page.getByRole('dialog', { name: 'What They Wrote' });
+  await expect(wrote.getByRole('term')).toHaveText(['What would you like help with?', 'How do customers reach you today?']);
+  await expect(wrote.getByRole('definition').first()).toContainText('paralegal');
+});
 
 test('the Calls page fits the window at any text size', async ({ page }) => {
   test.slow();

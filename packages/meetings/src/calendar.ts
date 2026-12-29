@@ -32,6 +32,8 @@ export type EventFacts = {
   seriesId: string | null
   /** What the invite says: its description, then its place. Booking tools put the form's answers here. */
   details: string
+  /** The description alone, as the provider sends it. */
+  description: string
   /** A date with no time, such as a holiday or a trip. */
   allDay: boolean
 }
@@ -76,6 +78,7 @@ export function eventFacts(event: Pick<RecallCalendarEvent, 'raw'>, ownerEmail: 
         .filter((g) => g.email && g.email !== owner),
       seriesId: raw.seriesMasterId ?? null,
       details: joined(raw.body?.content ?? raw.bodyPreview, raw.location?.displayName),
+      description: raw.body?.content ?? raw.bodyPreview ?? '',
       allDay: !!raw.isAllDay,
     }
   }
@@ -91,6 +94,7 @@ export function eventFacts(event: Pick<RecallCalendarEvent, 'raw'>, ownerEmail: 
       .map((a) => ({ email: a.email!.toLowerCase(), name: a.displayName?.trim() || null, ...(a.responseStatus === 'declined' && { declined: true as const }) })),
     seriesId: raw.recurringEventId ?? null,
     details: joined(raw.description, raw.location),
+    description: raw.description ?? '',
     allDay: !!raw.start?.date,
   }
 }

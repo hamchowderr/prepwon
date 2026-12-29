@@ -57,10 +57,10 @@ describe('the calendar opt-in rule', () => {
   })
   it('reads the invite text and all-day events from Google and Outlook', () => {
     const google = eventFacts({ raw: { summary: 'Call', description: 'Website: acme.example', location: '+1 555 0100' } }, OWNER)
-    expect(google).toMatchObject({ details: 'Website: acme.example\n+1 555 0100', allDay: false })
+    expect(google).toMatchObject({ details: 'Website: acme.example\n+1 555 0100', description: 'Website: acme.example', allDay: false })
     expect(eventFacts({ raw: { summary: 'Trip', start: { date: '2026-12-20' } } }, OWNER).allDay).toBe(true)
     const outlook = eventFacts({ raw: { subject: 'Call', body: { content: '<p>Website: acme.example</p>' }, bodyPreview: 'x', location: { displayName: 'Office' }, isAllDay: false, attendees: [{ emailAddress: { address: 'a@b.example' }, status: { response: 'declined' } }] } }, OWNER)
-    expect(outlook).toMatchObject({ details: '<p>Website: acme.example</p>\nOffice', guests: [{ email: 'a@b.example', declined: true }] })
+    expect(outlook).toMatchObject({ details: '<p>Website: acme.example</p>\nOffice', description: '<p>Website: acme.example</p>', guests: [{ email: 'a@b.example', declined: true }] })
     expect(looksLikeSalesCall({ seriesId: null, allDay: true }, [{ email: 'a@b.example', name: null }])).toBe(false)
   })
   it('follows the tagged and off rules', () => {
@@ -74,7 +74,7 @@ describe('the calendar opt-in rule', () => {
       meeting_url: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=x',
       raw: { subject: 'Discovery', isCancelled: false, responseStatus: { response: 'organizer' }, attendees: [{ emailAddress: { address: 'Ana@Client.example', name: 'Ana Ruiz' }, type: 'required' }, { emailAddress: { address: 'room@agency.example' }, type: 'resource' }] },
     })
-    expect(eventFacts(outlook, OWNER)).toEqual({ title: 'Discovery', cancelled: false, ownerResponse: 'organizer', guests: [{ email: 'ana@client.example', name: 'Ana Ruiz' }], seriesId: null, details: '', allDay: false })
+    expect(eventFacts(outlook, OWNER)).toEqual({ title: 'Discovery', cancelled: false, ownerResponse: 'organizer', guests: [{ email: 'ana@client.example', name: 'Ana Ruiz' }], seriesId: null, details: '', description: '', allDay: false })
     expect(decide(outlook, OWNER, RULE)).toEqual({ record: true })
   })
   it('reads the recurring series of Google and Outlook events', () => {

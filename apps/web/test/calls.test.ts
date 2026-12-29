@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type ControlDb, openControlDb } from "@prepwon/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
+import { addBot, allCalls, bookedCall, bookedCalls, bookingOwners, callsToPractice, formAnswers, hasBookings, needsWebsite, noRecordingComing, platformName, removeCalls, rerunReport, rowBot, sendCallWords } from "@/lib/server/calls";
 import { pageOf } from "@/lib/paging";
 import { tempDir } from "./helpers";
 
@@ -34,6 +34,16 @@ async function orgDb() {
 }
 
 describe("booked calls", () => {
+  it("reads what the prospect wrote on the form, and none when they wrote nothing", async () => {
+    const { db, book } = await orgDb();
+    await book("b1", "2026-12-18T12:00:00Z", "Dana");
+    expect(await formAnswers(db, "b1")).toEqual([]);
+    const answers = [{ question: "Your role", answer: "Owner\nand estimator" }];
+    await db.execute({ sql: "UPDATE bookings SET form_answers = ? WHERE id = 'b1'", args: [JSON.stringify(answers)] });
+    expect(await formAnswers(db, "b1")).toEqual(answers);
+    expect(await formAnswers(db, "gone")).toEqual([]);
+  });
+
   it("has nothing for a new org, so the screens show the sample", async () => {
     const { db } = await orgDb();
     expect(await bookedCalls(db, NOW)).toEqual({ upcoming: [], past: [] });

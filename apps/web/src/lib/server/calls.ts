@@ -1,5 +1,5 @@
 import type { ControlDb } from "@prepwon/db";
-import { type DealStage, type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
+import { type DealStage, type FormAnswer, type Report, type ReportChanges, type ReportStep, RUN_STALLED_MS } from "@prepwon/domain";
 import type { RowBot } from "@/lib/call-name";
 import { forward } from "./api";
 import type { Viewer } from "./practice";
@@ -110,6 +110,12 @@ const SELECT = select("r.content AS report_content");
 /** With no recording to say it ended, a call counts as coming up until an hour after it starts. */
 const UPCOMING_GRACE_MS = 60 * 60 * 1000;
 const upcomingCutoff = (now: Date) => new Date(now.getTime() - UPCOMING_GRACE_MS).toISOString();
+
+/** What the prospect wrote on the booking form, word for word. Only the rep's report shows it. */
+export async function formAnswers(db: Client, bookingId: string): Promise<FormAnswer[]> {
+  const { rows } = await db.execute({ sql: "SELECT form_answers FROM bookings WHERE id = ?", args: [bookingId] });
+  return parse<FormAnswer[]>(rows[0]?.form_answers) ?? [];
+}
 
 /** Coming-up calls soonest first, then past and cancelled calls newest first. */
 export async function bookedCalls(db: Client, now: Date = new Date(), limit = 100): Promise<{ upcoming: BookedCall[]; past: BookedCall[] }> {

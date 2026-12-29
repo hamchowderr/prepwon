@@ -3,7 +3,7 @@ import type { RecallCalendar, RecallCalendarEvent } from '@prepwon/meetings';
 import type { CalendarAuth } from '@prepwon/server/src/calendar/oauth.ts';
 import type { CalendarRecall } from '@prepwon/server/src/calendar/service.ts';
 
-import { type Business, BUSINESSES, emailOf } from './businesses.ts';
+import { type Business, BUSINESSES, emailOf, formOf } from './businesses.ts';
 
 const HOUR = 3_600_000;
 
@@ -19,15 +19,19 @@ export function workday(now: Date, days: number, hour: number): Date {
 }
 
 type Guest = { name: string; email: string };
-type Plan = { title: string; at: Date; minutes: number; guests: Guest[]; link?: boolean; series?: string };
+type Plan = { /** What the invite says. */ text?: string; title: string; at: Date; minutes: number; guests: Guest[]; link?: boolean; series?: string };
 
 const guestOf = (b: Business): Guest => ({ name: b.person, email: emailOf(b) });
+
+/** The invite a booking tool sends, with what the owner wrote on the form. */
+const inviteOf = (b: Business, owner: string) =>
+  `What:\nIntro Call\n\nWho:\n${owner}\n\n${b.person}\n${emailOf(b)}\n\n${formOf(b).map((a) => `${a.question}:\n${a.answer}`).join('\n\n')}`;
 
 /** The sales calls coming up, by business, then the meetings that are not sales calls. */
 function plans(now: Date, owner: string): Plan[] {
   const own = owner.split('@')[1]!;
   const soon = new Date(Math.ceil((now.getTime() + 2 * HOUR) / (HOUR / 2)) * (HOUR / 2));
-  const call = (i: number, at: Date, link = true): Plan => ({ title: `${BUSINESSES[i]!.company} and You: Intro Call`, at, minutes: 45, guests: [guestOf(BUSINESSES[i]!)], link });
+  const call = (i: number, at: Date, link = true): Plan => ({ title: `${BUSINESSES[i]!.company} and You: Intro Call`, at, minutes: 45, guests: [guestOf(BUSINESSES[i]!)], link, text: inviteOf(BUSINESSES[i]!, owner) });
   const team = [{ name: 'Sam Rivera', email: `sam@${own}` }];
   return [
     call(0, soon),
@@ -56,6 +60,7 @@ function toEvent(calendarId: string, owner: string, p: Plan, n: number): RecallC
     is_deleted: false,
     raw: {
       summary: p.title,
+      ...(p.text && { description: p.text }),
       ...(p.series && { recurringEventId: p.series }),
       attendees: [{ email: owner, self: true, responseStatus: 'accepted' }, ...p.guests.map((g) => ({ email: g.email, displayName: g.name, responseStatus: 'accepted' }))],
     },

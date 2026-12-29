@@ -1,4 +1,4 @@
-import type { Lever, WorkStage } from '@prepwon/domain';
+import type { FormAnswer, Lever, WorkStage } from '@prepwon/domain';
 
 /**
  * The made-up owners the preview's calls are with. Every business, person and
@@ -251,3 +251,9 @@ export const emailOf = (b: Business) => `${b.person.split(' ')[0]!.toLowerCase()
 export const businessByEmail = (email: string) => BUSINESSES.find((b) => emailOf(b) === email.toLowerCase());
 /** The business a prompt is about, by its name in the text. */
 export const businessIn = (text: string) => BUSINESSES.find((b) => text.includes(b.company)) ?? BUSINESSES.find((b) => b.problems.some((p) => text.includes(p.problem)));
+
+/** What they wrote on the booking form. */
+export const formOf = (b: Business): FormAnswer[] => [
+  { question: 'What would you like help with?', answer: b.goal },
+  { question: 'How do customers reach you today?', answer: b.buying },
+];

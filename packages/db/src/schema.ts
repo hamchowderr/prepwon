@@ -637,4 +637,6 @@ export const ORG_MIGRATIONS: readonly string[] = [
     updated_by TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  // What the prospect wrote on the booking form, as JSON (FormAnswer[]). NULL: the invite has none.
+  'ALTER TABLE bookings ADD COLUMN form_answers TEXT CHECK (form_answers IS NULL OR json_valid(form_answers))',
 ];

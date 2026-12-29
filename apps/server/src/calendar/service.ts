@@ -18,7 +18,7 @@ import {
   sameMeeting,
 } from '@prepwon/meetings';
 
-import { isPersonalEmail, readInvite } from '@prepwon/domain';
+import { isPersonalEmail, readFormAnswers, readInvite } from '@prepwon/domain';
 import { siteHost } from '../site.ts';
 
 import { insertBooking } from '../bookings/insert.ts';
@@ -273,6 +273,25 @@ export function calendarService(deps: CalendarDeps) {
     return { id, created: true };
   }
 
+  /**
+   * Keeps what the prospect wrote on the booking form with the booking. The event a
+   * booking was made from also changes or clears it; another event only fills it in.
+   */
+  async function saveFormAnswers(db: Client, calendarId: string, events: RecallCalendarEvent[]) {
+    const { rows } = await db.execute({ sql: 'SELECT event_id, booking_id FROM calendar_bots WHERE calendar_id = ? AND booking_id IS NOT NULL', args: [calendarId] });
+    const booked = new Map(rows.map((r) => [String(r.event_id), String(r.booking_id)]));
+    for (const ev of events) {
+      const bookingId = booked.get(ev.id);
+      if (!bookingId || ev.is_deleted) continue;
+      const answers = readFormAnswers(eventFacts(ev, null).description);
+      const json = answers.length ? JSON.stringify(answers) : null;
+      await db.execute({
+        sql: 'UPDATE bookings SET form_answers = ? WHERE id = ? AND form_answers IS NOT ? AND (booking_key = ? OR form_answers IS NULL)',
+        args: [json, bookingId, json, `calendar:${ev.id}`],
+      });
+    }
+  }
+
   /** The skip key of an upcoming event on this calendar, or null when there is no such event or series. */
   async function skipKey(calendar: Calendar, eventId: string, scope: SkipScope): Promise<string | null> {
     const events = await deps.recall.listCalendarEvents(calendar.id, { startsAfter: now().toISOString() });
@@ -416,6 +435,7 @@ export function calendarService(deps: CalendarDeps) {
         if (booking?.created) result.created++;
       }
     }
+    await saveFormAnswers(db, calendarId, events);
     return result;
   }
 
