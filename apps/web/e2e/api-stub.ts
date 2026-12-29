@@ -60,6 +60,8 @@ import {
  * are kept in memory; the real server's writing and pricing are tested there.
  */
 const SITE_LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><circle cx="40" cy="40" r="28" fill="#fff"/><rect x="84" y="26" width="200" height="28" rx="6" fill="#fff"/></svg>').toString("base64")}`;
+/** How every computer recording is doing (POST /__recording?state=). */
+let recordingState = "ready";
 export const FOLLOW_UP_TOKEN = "follow-up-token-for-tests";
 export const SCREEN_TOKEN = "screen-token-for-tests";
 
@@ -477,6 +479,10 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       push();
       return send(200, answers);
     }
+    if (url.pathname === "/__recording") {
+      recordingState = url.searchParams.get("state")!;
+      return send(200, {});
+    }
     if (url.pathname === "/__step") {
       const s = REPLAY[step++];
       if (!s) return send(409, { error: "done" });
@@ -615,10 +621,11 @@ export function startApiStub(appUrl: string): Promise<{ url: string; close: () =
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       return send(...(await stubRecordBy(recordBy[1]!, recordBy[2]!, (JSON.parse(body) as { by: "bot" | "computer" | "none" }).by)));
     }
-    const recordings = url.pathname.match(/^\/orgs\/([^/]+)\/recordings(?:\/([^/]+)\/name)?$/);
+    const recordings = url.pathname.match(/^\/orgs\/([^/]+)\/recordings(?:\/([^/]+)\/(name|check))?$/);
     if (recordings && req.method === "POST") {
       if (!/better-auth/.test(req.headers.cookie ?? "")) return send(401, { error: "unauthorized" });
       const asked = JSON.parse(body) as { bookingId?: string; name?: string };
+      if (recordings[3] === "check") return send(200, { state: recordingState });
       if (recordings[2]) return send(200, { bookingId: await stubNameRecording(recordings[1]!, asked.name!) });
       if (asked.bookingId) await stubRecordBy(recordings[1]!, asked.bookingId, "computer");
       return send(200, { callId: CALL_ID, uploadToken: `token-${asked.bookingId ?? "new"}` });

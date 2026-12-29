@@ -14,7 +14,8 @@ async function setup() {
     {
       opened: ({ id, app }) => heard.push(`opened ${id} ${app}`),
       closed: (id) => heard.push(`closed ${id}`),
-      ended: (id) => heard.push(`ended ${id}`),
+      ended: (id, why) => heard.push(`ended ${id}${why ? ` ${why}` : ''}`),
+      online: (is) => heard.push(is ? 'online' : 'offline'),
       joined: (id, who) => heard.push(`joined ${id} ${who.id} ${who.name}`),
       noteFailed: (id) => heard.push(`no note ${id}`),
     },
@@ -89,7 +90,18 @@ describe('recording a meeting', () => {
     fake.recording.answer = 'begins';
     await record('b');
     fake.exit();
-    expect(heard).toEqual(['ended b']);
+    expect(heard).toEqual(['ended b program']);
+  });
+
+  it('says when no internet ended it', async () => {
+    const { fake, heard, record } = await setup();
+    await record('a');
+    fake.network('disconnected');
+    fake.ended('a');
+    fake.network('reconnected');
+    await record('b');
+    fake.ended('b');
+    expect(heard).toEqual(['offline', 'ended a internet', 'online', 'ended b']);
   });
 
   it('hears who joins, and when the chat note was not posted', async () => {

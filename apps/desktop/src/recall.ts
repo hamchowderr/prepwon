@@ -15,6 +15,9 @@ export interface Meeting {
   app: MeetingApp | null;
 }
 
+/** What stopped a recording: no internet, or Recall's own program. Null when nothing went wrong that is known. */
+export type Why = 'internet' | 'program' | null;
+
 export interface Hears {
   /** Anything about permissions or open meetings. */
   changed?(): void;
@@ -22,7 +25,9 @@ export interface Hears {
   opened?(meeting: Meeting): void;
   closed?(id: string): void;
   /** A recording stopped, whoever stopped it. */
-  ended?(id: string): void;
+  ended?(id: string, why: Why): void;
+  /** The internet went, or came back. After a minute without it, Recall stops recording. */
+  online?(is: boolean): void;
   /** Someone is in a recorded meeting: there when it began, or joining later. Null when the app gives no name. */
   joined?(id: string, who: { id: number; name: string | null }): void;
   /** The note about recording did not get into the meeting's chat. */
@@ -76,9 +81,10 @@ export async function startRecall(sdk: Sdk, hears: Hears, waitMs = 90_000, found
     hears.closed?.(id);
     hears.changed?.();
   };
-  const end = (id: string) => {
+  let offline = false;
+  const end = (id: string, why: Why = offline ? 'internet' : null) => {
     starting.get(id)?.failed(new Error('The recording ended before it began'));
-    if (recording.delete(id)) hears.ended?.(id);
+    if (recording.delete(id)) hears.ended?.(id, why);
   };
   sdk.addEventListener('meeting-detected', open);
   sdk.addEventListener('meeting-updated', (event) => {
@@ -99,9 +105,13 @@ export async function startRecall(sdk: Sdk, hears: Hears, waitMs = 90_000, found
   sdk.addEventListener('compliance-message-status', ({ window, status }) => {
     if (status === 'timeout') hears.noteFailed?.(window.id);
   });
+  sdk.addEventListener('network-status', ({ status }) => {
+    offline = status === 'disconnected';
+    hears.online?.(!offline);
+  });
   // It starts again by itself and reports the meetings still open. A recording it was making is over.
   sdk.addEventListener('shutdown', () => {
-    for (const id of new Set([...starting.keys(), ...recording])) end(id);
+    for (const id of new Set([...starting.keys(), ...recording])) end(id, 'program');
     for (const id of meetings) unsure.add(id);
     setTimeout(() => [...unsure].forEach(close), foundAgainMs).unref();
   });

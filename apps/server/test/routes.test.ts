@@ -86,6 +86,10 @@ describe('apiRoutes', () => {
         seen.push(`start recording ${orgId}`);
         return new Response(null, { status: 201 });
       },
+      checkRecording: async (_req, orgId, recordingId) => {
+        seen.push(`check recording ${orgId} ${recordingId}`);
+        return new Response(null, { status: 200 });
+      },
       nameRecording: async (_req, orgId, recordingId) => {
         seen.push(`name recording ${orgId} ${recordingId}`);
         return new Response(null, { status: 200 });
@@ -234,6 +238,7 @@ describe('apiRoutes', () => {
       ['POST', '/orgs/:orgId/recordings', false],
       ['POST', '/orgs/:orgId/bookings/:bookingId/record-by', false],
       ['POST', '/orgs/:orgId/recordings/:recordingId/name', false],
+      ['POST', '/orgs/:orgId/recordings/:recordingId/check', false],
     ]);
 
     const raw = new Request('http://localhost/api/auth/get-session');

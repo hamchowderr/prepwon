@@ -14,7 +14,8 @@ async function start(): Promise<Recall | null> {
       changed: () => listeners.forEach((l) => l.changed?.()),
       opened: (meeting) => listeners.forEach((l) => l.opened?.(meeting)),
       closed: (id) => listeners.forEach((l) => l.closed?.(id)),
-      ended: (id) => listeners.forEach((l) => l.ended?.(id)),
+      ended: (id, why) => listeners.forEach((l) => l.ended?.(id, why)),
+      online: (is) => listeners.forEach((l) => l.online?.(is)),
       joined: (id, who) => listeners.forEach((l) => l.joined?.(id, who)),
       noteFailed: (id) => listeners.forEach((l) => l.noteFailed?.(id)),
     });

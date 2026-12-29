@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, Menu, nativeImage, net, session, shell, Tra
 import { callsWatching, watchCalls } from './call-window.ts';
 import { type Going, isAppPage, leaving, newWindow } from './links.ts';
 import { type MenuActions, type NextCall, trayMenu } from './menu.ts';
+import { isQuitting } from './quit.ts';
 import { isWatching, watch } from './settings.ts';
 import { HIDDEN, openSetup, save, settings } from './setup-window.ts';
 
@@ -15,12 +16,11 @@ const NEXT_CALL_EVERY_MS = 5 * 60 * 1000;
 
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
-let quitting = false;
 let offered = false;
 
 const showSetup = () =>
   openSetup(() => {
-    watchCalls(APP);
+    watchCalls(APP, openWindow);
     openWindow();
     void refresh();
   });
@@ -77,7 +77,7 @@ function openWindow(path?: string) {
     });
     page.on('did-navigate', () => void refresh());
     win.on('close', (event) => {
-      if (quitting) return;
+      if (isQuitting()) return;
       event.preventDefault();
       win?.hide();
     });
@@ -154,7 +154,6 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.setAppUserModelId('com.prepwon.desktop');
   app.on('second-instance', () => openWindow());
-  app.on('before-quit', () => (quitting = true));
   // Closing the window leaves the menu by the clock.
   app.on('window-all-closed', () => {});
   void app.whenReady().then(() => {
@@ -165,7 +164,7 @@ else {
     tray.on('click', () => tray?.popUpContextMenu());
     if (process.argv.includes(HIDDEN)) void refresh();
     else openWindow();
-    if (settings().done) watchCalls(APP);
+    if (settings().done) watchCalls(APP, openWindow);
     setInterval(() => void refresh(), NEXT_CALL_EVERY_MS);
   });
 }

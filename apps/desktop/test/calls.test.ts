@@ -14,9 +14,11 @@ const today = vi.fn<CallDeps['today']>();
 const token = vi.fn<CallDeps['token']>();
 const recordBy = vi.fn<CallDeps['recordBy']>();
 const name = vi.fn<CallDeps['name']>();
+const began = vi.fn<CallDeps['began']>();
+const over = vi.fn<CallDeps['over']>();
 
-const make = (over: Partial<CallDeps> = {}) =>
-  createCalls({ recall: Promise.resolve(recall), today, token, recordBy, name, choices: () => choices, now: () => clock, allowed: (app) => app !== 'teams', watching: () => watching, changed: () => {}, againMs: 5, ...over });
+const make = (instead: Partial<CallDeps> = {}) =>
+  createCalls({ recall: Promise.resolve(recall), today, token, recordBy, name, began, over, choices: () => choices, now: () => clock, allowed: (app) => app !== 'teams', watching: () => watching, changed: () => {}, againMs: 5, ...instead });
 type Calls = ReturnType<typeof make>;
 
 const asked = (calls: Calls) => vi.waitFor(() => expect(calls.view()?.stage).toBe('choosing'));
@@ -46,7 +48,7 @@ beforeEach(() => {
   today.mockResolvedValue(TODAY);
   token.mockResolvedValue({ callId: 'live1', uploadToken: 'tok' });
   recordBy.mockResolvedValue(null);
-  name.mockResolvedValue(null);
+  name.mockResolvedValue({ bookingId: 'named' });
 });
 
 describe('when a call opens', () => {
@@ -62,6 +64,9 @@ describe('when a call opens', () => {
       chatNote: false,
       noteFailed: false,
       late: null,
+      offline: false,
+      stopped: null,
+      needsName: false,
       canAskAgain: true,
       live: null,
       busy: false,
@@ -221,7 +226,7 @@ describe('a new prospect', () => {
     calls.closed('m1');
     calls.ended('m1');
     expect(calls.view()!.stage).toBe('naming');
-    name.mockResolvedValueOnce('Check the email.');
+    name.mockResolvedValueOnce({ problem: 'Check the email.' });
     await calls.name({ name: 'Nia', email: 'x' });
     expect(calls.view()).toMatchObject({ stage: 'naming', problem: 'Check the email.' });
     await calls.name({ name: 'Nia', email: '' });
@@ -231,6 +236,7 @@ describe('a new prospect', () => {
 
   it('can be left without a name', async () => {
     const calls = await recording(NEW_PROSPECT);
+    await calls.stop();
     calls.ended('m1');
     // The call itself goes on, unrecorded.
     calls.opened({ id: 'm1', app: 'meet' });
@@ -350,6 +356,7 @@ describe('asking first', () => {
     calls.askAgain();
     await calls.answer(true);
     expect(calls.view()).toMatchObject({ stage: 'recording', live: 'live1' });
+    await calls.stop();
     calls.ended('m1');
     expect(calls.view()).toBeNull();
   });
@@ -446,5 +453,88 @@ describe('asking first', () => {
     clock = 60_000;
     calls.joined('m1', { id: 3, name: 'Lee Park' });
     expect(calls.view()!.late).toBeNull();
+  });
+});
+
+describe('when recording stops by itself', () => {
+  const at = new Date(2026, 11, 29, 17, 42).getTime();
+
+  it('says when and why, and goes on in a second recording of the same call', async () => {
+    const calls = await recording('b1');
+    expect(began).toHaveBeenLastCalledWith({ id: token.mock.calls[0]![0], name: 'Ridge Roofing', bookingId: 'b1' });
+    calls.online(false);
+    expect(calls.view()).toMatchObject({ stage: 'recording', offline: true });
+    clock = at;
+    calls.ended('m1', 'internet');
+    expect(calls.view()).toMatchObject({ stage: 'stopped', stopped: { at: '5:42 PM', why: 'internet' }, offline: false, needsName: false, live: 'live1' });
+    expect(over).toHaveBeenCalledExactlyOnceWith(token.mock.calls[0]![0]);
+
+    // Still no internet.
+    token.mockResolvedValueOnce({ problem: "Prepwon can't connect." });
+    await calls.startAgain();
+    expect(calls.view()).toMatchObject({ stage: 'stopped', problem: "Prepwon can't connect." });
+    calls.online(true);
+    await calls.startAgain();
+    expect(calls.view()).toMatchObject({ stage: 'recording', stopped: null, problem: null });
+    const [first, second] = [token.mock.calls[0]!, token.mock.calls.at(-1)!];
+    expect(second[1]).toBe('b1');
+    expect(second[0]).not.toBe(first[0]);
+    expect(began).toHaveBeenCalledTimes(2);
+  });
+
+  it('is over with the call, or when the rep leaves the rest unrecorded', async () => {
+    let calls = await recording('b1');
+    calls.ended('m1');
+    expect(calls.view()!.stage).toBe('stopped');
+    calls.closed('m1');
+    expect(calls.view()).toBeNull();
+
+    calls = await recording('b1');
+    calls.ended('m1');
+    calls.done();
+    calls.opened({ id: 'm1', app: 'meet' });
+    await quiet(calls);
+  });
+
+  it('needs the name of a new prospect to go on, and does not ask for it again', async () => {
+    const calls = await recording(NEW_PROSPECT);
+    calls.ended('m1');
+    expect(calls.view()).toMatchObject({ stage: 'stopped', needsName: true });
+    await calls.startAgain(' ');
+    expect(calls.view()).toMatchObject({ stage: 'stopped', problem: 'Add their name first.' });
+    name.mockResolvedValueOnce({ problem: 'Try again.' });
+    await calls.startAgain('Nia Cole');
+    expect(calls.view()).toMatchObject({ stage: 'stopped', needsName: true, problem: 'Try again.' });
+    await calls.startAgain(' Nia Cole ');
+    expect(calls.view()).toMatchObject({ stage: 'recording', title: 'Nia Cole' });
+    expect(token.mock.calls.at(-1)![1]).toBe('named');
+    expect(began).toHaveBeenLastCalledWith({ id: token.mock.calls.at(-1)![0], name: 'Nia Cole', bookingId: 'named' });
+    calls.closed('m1');
+    calls.ended('m1');
+    expect(calls.view()).toBeNull();
+  });
+
+  it("goes on with the call Recall's program finds again under another id", async () => {
+    const calls = await recording('b1');
+    calls.ended('m1', 'program');
+    calls.opened({ id: 'm9', app: 'meet' });
+    calls.closed('m1');
+    expect(calls.view()!.stage).toBe('stopped');
+    await calls.startAgain();
+    expect(recall.record).toHaveBeenLastCalledWith('m9', 'tok');
+    // Any other new call is not this one.
+    calls.ended('m9', 'internet');
+    calls.opened({ id: 'm10', app: 'meet' });
+    calls.closed('m9');
+    await asked(calls);
+  });
+
+  it('keeps an end the rep pressed that failed from hiding a later one', async () => {
+    const calls = await recording('b1');
+    recall.stop.mockRejectedValueOnce(new Error('no'));
+    await calls.stop();
+    expect(calls.view()!.stage).toBe('recording');
+    calls.ended('m1');
+    expect(calls.view()!.stage).toBe('stopped');
   });
 });

@@ -29,8 +29,11 @@ export function when(startsAt: string, now: Date): string {
   const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((midnight(d) - midnight(now)) / DAY);
   const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  return `${day} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${day} at ${time(d)}`;
 }
+
+/** "5:30 PM". */
+export const time = (at: Date): string => at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 /** Windows reads & in a menu as "underline the next letter", so a name's own is doubled. */
 const plain = (text: string) => text.replaceAll('&', '&&');

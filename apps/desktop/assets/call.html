@@ -29,6 +29,12 @@
       .calls div { min-width: 0; }
       .calls b, .calls span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .calls span { font-size: 14px; color: #c3c1d3; }
+      .saves { display: grid; gap: 8px; }
+      .saves > div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; padding: 12px 14px; border-radius: 12px; background: #171828; }
+      .saves b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .saves span { font-size: 14px; color: #c3c1d3; }
+      .saves em { font-style: normal; font-weight: 600; font-size: 14px; }
+      .saves button { grid-column: 1 / -1; margin-top: 8px; }
       .field { display: grid; gap: 6px; font-weight: 600; }
       .field input { min-height: 46px; padding: 0 14px; border: 1px solid #6a6888; border-radius: 12px; background: #171828; color: inherit; font: inherit; font-weight: 400; }
       button { min-height: 46px; padding: 0 12px; border: 1px solid #45466a; border-radius: 12px; background: #1c1d30; color: #f2eee6; font: 700 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
@@ -101,10 +107,16 @@
         <button type="button" data-press="no"><span data-who></span> Said No</button>
       </div>
     </form>
-    <form data-stage="declined" hidden>
-      <h1>Nothing Is Being Recorded</h1>
+    <form data-stage="declined stopped" hidden>
+      <h1 id="not-recorded" aria-live="assertive"></h1>
+      <p id="why" hidden></p>
       <p id="stay" hidden>Your questions stay here for the call.</p>
       <p class="problem" role="alert"></p>
+      <label class="field" id="add-name" hidden>Their Name<input name="again-name" maxlength="120" autocomplete="off" /></label>
+      <div class="buttons" id="after-stop" hidden>
+        <button type="submit" class="main" data-press="start-again">Start Recording Again</button>
+        <button type="button" class="quiet" data-press="done">Don't Record The Rest</button>
+      </div>
       <div class="questions" id="by-hand" hidden>
         <div class="ask" aria-live="polite"></div>
         <div class="two">
@@ -112,10 +124,16 @@
           <button type="button" id="hand-next">Next Question</button>
         </div>
       </div>
-      <div class="two">
+      <div class="two" id="after-no">
         <button type="button" data-press="again">Ask Again</button>
         <button type="button" data-press="done">Close</button>
       </div>
+    </form>
+    <form data-stage="saves" hidden>
+      <h1 aria-live="polite"></h1>
+      <p></p>
+      <div class="saves"></div>
+      <button type="button" data-press="close-saves"></button>
     </form>
     <form data-stage="recording" hidden>
       <div class="late" role="alert" hidden>
@@ -126,6 +144,7 @@
           <button type="button" data-press="late-no">They Said No</button>
         </div>
       </div>
+      <p id="offline" role="alert" hidden>Your internet dropped. If it isn't back in a minute, recording stops.</p>
       <p id="no-note" role="alert" hidden>The note didn't post in the meeting chat. Tell everyone you're recording.</p>
       <p class="problem" role="alert"></p>
       <p id="lost" aria-live="polite" hidden></p>
@@ -218,14 +237,14 @@
       /** The questions, in the window or in the bar. */
       function showQuestions(view) {
         const live = view.stage === "recording" && view.beside;
-        const byHand = view.stage === "declined" && view.beside?.byHand.length;
+        const byHand = (view.stage === "declined" || view.stage === "stopped") && view.beside?.byHand.length;
         const question = live ? showLive(view.beside) : byHand ? showByHand(view.beside.byHand) : null;
         at("live").hidden = !live;
         at("by-hand").hidden = at("stay").hidden = !byHand;
         at("lost").hidden = !view.live || (Boolean(view.beside) && !view.lost);
         at("lost").textContent = view.lost ? "Your questions stopped updating. Trying again." : "Getting your questions.";
         // Anything the rep has to answer opens the window again.
-        const needs = view.late || view.problem || view.noteFailed ? JSON.stringify([view.key, view.late, view.problem, view.noteFailed]) : "";
+        const needs = view.late || view.problem || view.noteFailed || view.offline || view.stopped ? JSON.stringify([view.key, view.late, view.problem, view.noteFailed, view.offline, view.stopped]) : "";
         const was = bar;
         if (!question || (needs && needs !== noticed)) bar = false;
         noticed = needs;
@@ -248,8 +267,43 @@
         return label;
       }
 
+      /** How the recordings that are over are doing. */
+      function showSaves({ heading, text, rows, going }) {
+        for (const form of all("form")) form.hidden = form.dataset.stage !== "saves";
+        const form = document.querySelector("[data-stage=saves]");
+        const h1 = form.querySelector("h1");
+        if (h1.textContent !== heading) h1.textContent = heading;
+        form.querySelector("p").textContent = text;
+        form.querySelector("[data-press]").textContent = going ? "Hide" : "Close";
+        form.querySelector("[data-press]").disabled = false;
+        const list = form.querySelector(".saves");
+        if (list.dataset.rows !== JSON.stringify(rows)) {
+          list.dataset.rows = JSON.stringify(rows);
+          list.replaceChildren(
+            ...rows.map((r) => {
+              const row = el("div", "", el("b", "", r.name), el("em", "", r.state), el("span", "", r.detail));
+              if (r.bookingId) {
+                const read = Object.assign(el("button", "main", "Read Notes"), { type: "button" });
+                read.addEventListener("click", () => call.press("read", r.bookingId));
+                row.append(read);
+              }
+              return row;
+            }),
+          );
+        }
+        latest = null;
+        key = "";
+        const was = bar;
+        bar = false;
+        document.body.className = "";
+        for (const id of ["sign", "shrink", "bar-next"]) at(id).hidden = true;
+        at("title").textContent = "prepwon";
+        if (was) fit();
+      }
+
       function show(view) {
         if (!view) return;
+        if (view.stage === "saves") return showSaves(view);
         latest = view;
         if (key !== view.key) hand = 0;
         const rows = [...view.calls, { id: "new", name: "A New Prospect", detail: "Add their name after the call" }];
@@ -260,8 +314,9 @@
         }
         for (const form of all("form")) {
           if (key !== view.key) form.reset();
-          form.hidden = form.dataset.stage !== view.stage;
-          form.querySelector(".problem").textContent = view.problem ?? "";
+          form.hidden = !form.dataset.stage.split(" ").includes(view.stage);
+          const problem = form.querySelector(".problem");
+          if (problem) problem.textContent = view.problem ?? "";
         }
         key = view.key;
         for (const input of list.querySelectorAll("input")) {
@@ -273,13 +328,21 @@
           button.disabled = view.busy || (needs && !view.pick) || (needs === "booking" && view.pick === "new");
         }
         const recording = view.stage === "recording";
-        const unrecorded = view.stage === "asking" || view.stage === "declined";
+        const unrecorded = ["asking", "declined", "stopped"].includes(view.stage);
         at("sign").hidden = !recording && !unrecorded;
         at("sign").className = recording ? "" : "off";
         at("sign").textContent = recording ? "Recording" : "Not Recording";
         at("title").textContent = recording || unrecorded ? view.title : "prepwon";
         at("will-post").hidden = !view.chatNote;
         at("no-note").hidden = !view.noteFailed;
+        at("offline").hidden = !view.offline;
+        const { stopped } = view;
+        at("not-recorded").textContent = stopped ? `Recording Stopped At ${stopped.at.replace(" ", "\u00a0")}` : "Nothing Is Being Recorded";
+        at("why").hidden = !stopped;
+        at("why").textContent = (stopped?.why === "internet" ? "Your internet dropped. " : "") + "Nothing after that is recorded." + (view.needsName ? " Add their name to go on, so both parts stay together." : "");
+        at("add-name").hidden = !view.needsName;
+        at("after-stop").hidden = !stopped;
+        at("after-no").hidden = Boolean(stopped);
         for (const who of all("[data-who]")) who.textContent = view.who ?? "They";
         document.querySelector(".late").hidden = !view.late;
         if (view.late) at("joined").textContent = view.late.name ?? "Someone";
@@ -292,7 +355,7 @@
           event.preventDefault();
           const { press } = form.querySelector("[type=submit]")?.dataset ?? {};
           if (!press) return;
-          call.press(press, press === "name" ? Object.fromEntries(new FormData(form)) : undefined);
+          call.press(press, press === "name" ? Object.fromEntries(new FormData(form)) : press === "start-again" ? form.elements["again-name"].value : undefined);
         });
       for (const button of all("[data-press][type=button]")) button.addEventListener("click", () => call.press(button.dataset.press));
       at("shrink").addEventListener("click", () => {
