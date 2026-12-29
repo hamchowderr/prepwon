@@ -1,6 +1,6 @@
 "use client";
 
-import { CALL_STEPS, fmt, money, amountsText } from "@prepwon/domain";
+import { CALL_STEPS, fmt, money, amountsText, payoffText } from "@prepwon/domain";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -330,6 +330,11 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
                         {o.paybackDays != null ? ` · Pays back in ${o.paybackDays} days` : ""}
                       </span>
                       {o.fromWork && <span className="block text-sm text-pw-ink2">What the work by hand costs them today</span>}
+                      {o.payoff && (
+                        <span className="mt-1 block text-sm text-pw-ink2" data-testid="payoff">
+                          <b className="text-pw-ink">{payoffText(o.payoff).needed}</b> {payoffText(o.payoff).lost}
+                        </span>
+                      )}
                       {o.ask && <span className="block text-sm text-pw-ink2">Ask: {o.ask}</span>}
                     </span>
                     <span className="flex flex-col items-end gap-1">

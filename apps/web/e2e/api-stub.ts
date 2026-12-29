@@ -188,8 +188,8 @@ const REPLAY: Step[] = [
     },
   },
   {
-    lines: [{ speaker: "Dana Ortiz", text: "Yes, start with the missed calls.", rep: false }],
-    extraction: { numbers: [], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], fix: "Yes, start with the missed calls", step: 3, askNext: { question: "When could we start?", reason: "The fix is agreed.", alternates: [] } },
+    lines: [{ speaker: "Dana Ortiz", text: "Yes, start with the missed calls. After crew and materials we keep thirty cents on the dollar.", rep: false }],
+    extraction: { numbers: [{ lever: "margin", value: 0.3, quote: "we keep thirty cents on the dollar" }], checks: [], goal: null, gap: null, moneyQuestion: null, pushbacks: [], fix: "Yes, start with the missed calls", step: 3, askNext: { question: "When could we start?", reason: "The fix is agreed.", alternates: [] } },
   },
   {
     lines: [{ speaker: "Dana Ortiz", text: "Probably a seven. I want to know the crews will use it.", rep: false }],

@@ -10,6 +10,7 @@ import { closeOfAll, FUNNEL_KEYS, funnelGap, type FunnelKey, funnelToAsk, restat
 import { FUNNEL_STAGES, pastCustomers } from './funnel.ts'
 import { BASE_INPUTS, LEVERS, type Lever, NUMBER_KEYS, type NumberKey, hasFive, publishedValues, stayFromMonthlyLoss, type UsualValues, type Values } from './levers.ts'
 import { leverBoard, numbersSaid, type Offer, rankOffers } from './offers.ts'
+import { payoff } from './payoff.ts'
 import { heardWords, type OwnerWords, REAL_EXAMPLE } from './example.ts'
 import { type LikelyPushback, settleEarly } from './likely-pushback.ts'
 import { halfTime, heardNextStep, NEARLY_OVER_MINUTES, type NextStep, SET_A_DAY } from './next-step.ts'
@@ -372,7 +373,8 @@ export function repView(s: CallState, offers: Offer[], estimates: UsualValues | 
     /** What they just pushed back with, and what to say back: the org's own answer, or the fixed question. */
     pushback: openPushback(pushbacks ?? [], s.transcript.at(-1)?.at ?? 0, answers),
     askNow: askNow(s, left, booked),
-    offers: ranked.map(({ offer, ...r }) => ({ ...r, offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
+    /** Each fix with what it is worth and, once they said enough, the customers that cover its price beside the enquiries they lose. */
+    offers: ranked.map(({ offer, ...r }) => ({ ...r, payoff: r.fromWork ? null : payoff(offer, said, s.funnel ?? {}), offer: { id: offer.id, name: offer.name, lever: offer.lever, price: offer.price, monthly: offer.monthly ?? null } })),
     board: input ? leverBoard(input) : LEVERS.map((lever) => ({ lever, value: used[lever] ?? null, said: said[lever] !== undefined, weakest: s.gap?.lever === lever, gain: null })),
     /** Their existing customers: shown once one is said, or when the industry has a usual stay rate. */
     base: BASE_INPUTS.some((k) => used[k] !== undefined) ? BASE_INPUTS.map((key) => ({ key, value: used[key] ?? null, said: said[key] !== undefined })) : [],
