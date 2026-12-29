@@ -5,8 +5,15 @@ import type { ControlDb } from '@prepwon/db';
 
 import type { UsageMeter } from '../usage/caps.ts';
 
-/** waiting: made, nothing heard yet. saving: ended, still going up to Recall. */
-type RecordingStatus = 'waiting' | 'recording' | 'saving';
+/**
+ * waiting: made, nothing heard yet. saving: ended, still going up to Recall. transcribing: uploaded.
+ * transcribed: its words are ready, and wait for the call's other recordings. noted: in the call's notes.
+ */
+type RecordingStatus = 'waiting' | 'recording' | 'saving' | 'transcribing' | 'transcribed' | 'noted' | 'failed';
+
+/** Still going, so the call's notes wait for it. */
+const GOING: readonly RecordingStatus[] = ['recording', 'saving', 'transcribing'];
+export const isGoing = (r: DesktopRecording) => GOING.includes(r.status);
 
 export interface DesktopRecording {
   id: string;
@@ -19,6 +26,8 @@ export interface DesktopRecording {
   startedAt: string | null;
   endedAt: string | null;
   minutes: number | null;
+  /** Recall's id for the finished recording. */
+  recordingId: string | null;
 }
 
 export interface RecordingDeps {
@@ -28,7 +37,7 @@ export interface RecordingDeps {
   now?: () => Date;
 }
 
-const COLUMNS = 'id, booking_id, user_id, upload_id, status, started_at, ended_at, minutes';
+const COLUMNS = 'id, booking_id, user_id, upload_id, status, started_at, ended_at, minutes, recording_id';
 
 const toRecording = (r: Row): DesktopRecording => ({
   id: String(r.id),
@@ -39,6 +48,7 @@ const toRecording = (r: Row): DesktopRecording => ({
   startedAt: r.started_at as string | null,
   endedAt: r.ended_at as string | null,
   minutes: r.minutes === null ? null : Number(r.minutes),
+  recordingId: r.recording_id as string | null,
 });
 
 /** Calls recorded on reps' own computers, in each company's own database. */
@@ -75,7 +85,7 @@ export function desktopRecordings({ control, usage, now = () => new Date() }: Re
         sql:
           what === 'started'
             ? "UPDATE desktop_recordings SET started_at = ?, status = CASE status WHEN 'waiting' THEN 'recording' ELSE status END WHERE upload_id = ? AND started_at IS NULL"
-            : "UPDATE desktop_recordings SET ended_at = ?, status = 'saving' WHERE upload_id = ? AND ended_at IS NULL",
+            : "UPDATE desktop_recordings SET ended_at = ?, status = CASE WHEN status IN ('waiting', 'recording') THEN 'saving' ELSE status END WHERE upload_id = ? AND ended_at IS NULL",
         args: [at, uploadId],
       });
       const { rows } = await db.execute({
@@ -90,6 +100,42 @@ export function desktopRecordings({ control, usage, now = () => new Date() }: Re
       const db = await control.openOrgDb(orgId);
       const r = (await db.execute({ sql: `SELECT ${COLUMNS} FROM desktop_recordings WHERE id = ?`, args: [id] })).rows[0];
       return r ? toRecording(r) : null;
+    },
+
+    /** The upload is whole at Recall. Null when that is already known, so a repeated event does nothing. */
+    async uploaded(orgId: string, uploadId: string, recordingId: string): Promise<DesktopRecording | null> {
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({
+        sql: `UPDATE desktop_recordings SET recording_id = ?, status = 'transcribing' WHERE upload_id = ? AND recording_id IS NULL RETURNING ${COLUMNS}`,
+        args: [recordingId, uploadId],
+      });
+      return rows[0] ? toRecording(rows[0]) : null;
+    },
+
+    /** Its transcript is ready. Null when that is already known. */
+    async transcribed(orgId: string, id: string, transcriptId: string): Promise<DesktopRecording | null> {
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({
+        sql: `UPDATE desktop_recordings SET transcript_id = ?, status = 'transcribed' WHERE id = ? AND status = 'transcribing' RETURNING ${COLUMNS}`,
+        args: [transcriptId, id],
+      });
+      return rows[0] ? toRecording(rows[0]) : null;
+    },
+
+    /** It gives no words. Null when it already failed, already gave them, or never started. */
+    async failed(orgId: string, by: { id: string } | { uploadId: string }): Promise<DesktopRecording | null> {
+      const db = await control.openOrgDb(orgId);
+      const { rows } = await db.execute({
+        sql: `UPDATE desktop_recordings SET status = 'failed' WHERE ${'id' in by ? 'id' : 'upload_id'} = ? AND status IN ('recording', 'saving', 'transcribing') RETURNING ${COLUMNS}`,
+        args: ['id' in by ? by.id : by.uploadId],
+      });
+      return rows[0] ? toRecording(rows[0]) : null;
+    },
+
+    /** Puts these in the call's notes. True when one of them was not in yet. */
+    async note(orgId: string, ids: string[]): Promise<boolean> {
+      const db = await control.openOrgDb(orgId);
+      return (await db.execute({ sql: "UPDATE desktop_recordings SET status = 'noted' WHERE status = 'transcribed' AND id IN (SELECT value FROM json_each(?))", args: [JSON.stringify(ids)] })).rowsAffected > 0;
     },
 
     /** Forgets a recording Recall never made an upload for. */

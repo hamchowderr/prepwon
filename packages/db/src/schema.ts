@@ -658,4 +658,7 @@ export const ORG_MIGRATIONS: readonly string[] = [
   'ALTER TABLE desktop_recordings ADD COLUMN hook_secret TEXT',
   // How a rep chose to record a call: on their computer, or not at all. NULL: the meeting bot.
   "ALTER TABLE bookings ADD COLUMN record_by TEXT CHECK (record_by IN ('computer', 'none'))",
+  // Recall's ids for a computer recording once it is uploaded, and for the transcript made from it.
+  'ALTER TABLE desktop_recordings ADD COLUMN recording_id TEXT',
+  'ALTER TABLE desktop_recordings ADD COLUMN transcript_id TEXT',
 ];
