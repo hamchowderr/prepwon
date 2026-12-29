@@ -661,4 +661,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
   // Recall's ids for a computer recording once it is uploaded, and for the transcript made from it.
   'ALTER TABLE desktop_recordings ADD COLUMN recording_id TEXT',
   'ALTER TABLE desktop_recordings ADD COLUMN transcript_id TEXT',
+  // The note added to the CRM, so it can be taken away again: JSON {crm, contactId, noteId}. `follow_up_at` is when the follow-up
+  // page drafted from the notes was last changed by Prepwon: a page changed later was edited by the rep.
+  'ALTER TABLE call_notes ADD COLUMN crm_note TEXT CHECK (crm_note IS NULL OR json_valid(crm_note))',
+  'ALTER TABLE call_notes ADD COLUMN follow_up_at TEXT',
 ];

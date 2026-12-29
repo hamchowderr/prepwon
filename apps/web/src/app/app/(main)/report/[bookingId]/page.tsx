@@ -7,6 +7,7 @@ import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { LaterEmailCard } from "@/components/app/later-email";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { WebsiteForm } from "./website-form";
+import { WrongCall } from "./wrong-call";
 import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
 import { pastPractice } from "@/components/app/practice-review";
 import { RealCallSound } from "@/components/app/real-call-sound";
@@ -14,7 +15,7 @@ import { ReportMenu } from "@/components/app/report-menu";
 import { ReportView } from "@/components/app/report-view";
 import { CallWordsForm } from "@/components/app/call-words-form";
 import { callNotesFor, stepsAfterYes } from "@/lib/server/call-notes";
-import { bookedCall, formAnswers, needsWebsite, noRecordingComing } from "@/lib/server/calls";
+import { bookedCall, formAnswers, needsWebsite, noRecordingComing, otherCallsFor } from "@/lib/server/calls";
 import { dealFor, laterEmailFor } from "@/lib/server/deals";
 import type { RepAudit } from "@/lib/audit";
 import type { RepFollowUp } from "@/lib/follow-up";
@@ -56,6 +57,7 @@ export default async function BookingReportPage({
   const versions = await reportVersions(db, bookingId);
   const deal = await dealFor(db, bookingId);
   const [notes, open, later] = await Promise.all([callNotesFor(db, bookingId), endedOpen(db, bookingId), laterEmailFor(db, bookingId)]);
+  const others = await otherCallsFor(db, bookingId, { userId: user.id, owner: org.role === "owner" });
   const before = await stepsAfterYes(db, bookingId, notes);
   const results = deal?.stage === "won" ? await resultsStore(db).read(bookingId) : null;
   const practiced = await practiceCalls(db, bookingId, { userId: user.id, owner: org.role === "owner" });
@@ -112,7 +114,7 @@ export default async function BookingReportPage({
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           )}
           {audit && <AuditPanel bookingId={bookingId} initial={audit} services={orgServices} />}
-          {notes && <CallNotesPanel notes={notes} open={open ? call.prospect : null} />}
+          {notes && <CallNotesPanel notes={notes} open={open ? call.prospect : null} wrongCall={others && <WrongCall from={bookingId} calls={others} />} />}
           {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>
       </div>

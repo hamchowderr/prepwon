@@ -32,6 +32,13 @@ export interface AfterCallDeps {
   now?: () => Date;
 }
 
+/** A note Prepwon added to a CRM: `crm` is the CRM's own name for itself. */
+export interface SavedCrmNote {
+  crm: string;
+  contactId: string;
+  noteId: string;
+}
+
 export const AfterCallInput = z.object({ orgId: z.string(), callId: z.string() });
 
 const Loaded = AfterCallInput.extend({
@@ -173,6 +180,8 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
             console.warn(`[AFTER-CALL] follow-up email failed for ${callId}: ${errorText(error)}`);
           });
         }
+        const { rows } = await (await deps.control.openOrgDb(orgId)).execute({ sql: 'SELECT updated_at FROM follow_ups WHERE booking_id = ?', args: [bookingId] });
+        await set(orgId, callId, { follow_up_at: String(rows[0]!.updated_at) });
         return done('drafted');
       } catch (error) {
         console.warn(`[AFTER-CALL] follow-up draft failed for ${callId}: ${errorText(error)}`);
@@ -208,7 +217,8 @@ export function createAfterCallWorkflow(deps: AfterCallDeps) {
         const name = parse<{ prospectName?: string }>(b?.payload)?.prospectName;
         const rep = userId ? (await deps.control.client.execute({ sql: 'SELECT name FROM auth_user WHERE id = ?', args: [userId] })).rows[0]?.name : null;
         const contactId = await client.ensureContact(email, name);
-        await client.addNote(contactId, { ...callNotesNote(inputData.notes, typeof rep === 'string' && rep ? rep : null), kind: 'meeting' });
+        const noteId = await client.addNote(contactId, { ...callNotesNote(inputData.notes, typeof rep === 'string' && rep ? rep : null), kind: 'meeting' });
+        if (noteId) await set(orgId, callId, { crm_note: JSON.stringify({ crm: client.name, contactId, noteId } satisfies SavedCrmNote) });
         return done('written');
       } catch (error) {
         console.warn(`[AFTER-CALL] CRM note failed for ${callId}: ${errorText(error)}`);

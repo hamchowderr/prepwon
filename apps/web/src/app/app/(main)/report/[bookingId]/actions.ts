@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { rerunCallReview } from "@/lib/server/call-notes";
-import { rerunReport, sendCallWords } from "@/lib/server/calls";
+import { moveRecording, rerunReport, sendCallWords } from "@/lib/server/calls";
 import { saveOutcome } from "@/lib/server/deals";
 import { chooseVersion } from "@/lib/server/report-versions";
 import { services } from "@/lib/server/services";
@@ -82,6 +82,12 @@ export async function writeFromTranscript(_: { error: string | null }, form: For
   if ("error" in done) return { error: done.error };
   revalidatePath(`/app/report/${bookingId}`);
   return { error: null };
+}
+
+/** Moves a computer recording to the call it was of. The page is left as it is, so the rep can read what could not follow. */
+export async function moveCallRecording(from: string, to: string): Promise<{ left: string[] } | { error: string }> {
+  const { org } = await requireOrg();
+  return moveRecording(org.id, String(from), String(to), (await headers()).get("cookie"));
 }
 
 /** Runs a booking's report again, for a report with gaps; the page shows Researching until it is done. */

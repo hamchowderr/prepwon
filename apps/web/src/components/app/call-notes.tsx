@@ -29,7 +29,17 @@ function List({ title, items }: { title: string; items: string[] }) {
 }
 
 /** The notes written from the call's recording, on its report: the summary and next steps, the rest beside the page. The recording plays from here until there is a review to play it from. */
-export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to write to when the call ended with no next step. */ open: { name: string; email: string | null } | null }) {
+export function CallNotesPanel({
+  notes,
+  open,
+  wrongCall,
+}: {
+  notes: CallNotes;
+  /** Who to write to when the call ended with no next step. */
+  open: { name: string; email: string | null } | null;
+  /** Moves the recording to another call, when it can be. */
+  wrongCall: React.ReactNode;
+}) {
   const s = STATUS[notes.status];
   const n = notes.notes;
   const more = !!n && !!(notes.plan || n.booked || n.goal || n.problems.length || stepLines(n.afterYes).length || n.example || n.tried || n.agreed.length || n.openQuestions.length);
@@ -60,7 +70,7 @@ export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to w
             <List title="Next Steps" items={n.nextSteps.map((x) => `${x.owner === "rep" ? "You" : "Them"}: ${x.step}${x.when ? ` (${x.when})` : ""}`)} />
           </>
         )}
-        {(more || open || notes.crm === "written") && (
+        {(more || open || wrongCall || notes.crm === "written") && (
           <div className="mt-auto flex flex-wrap items-center gap-3">
             {more && (
               <SidePanel
@@ -106,6 +116,7 @@ export function CallNotesPanel({ notes, open }: { notes: CallNotes; /** Who to w
               </SidePanel>
             )}
             {open && <ProposeTimes {...open} />}
+            {wrongCall}
             {notes.crm === "written" && <Chip>Saved To CRM</Chip>}
           </div>
         )}

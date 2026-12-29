@@ -138,6 +138,7 @@ const { control, handlers }: Awaited<ReturnType<typeof openServer>> = await open
           notify: notifierFor(control),
           usage,
           start: startAfterCall,
+          crmFor: crmFromEnv(process.env, control, config.authSecret),
         })
     : undefined,
   startAfterCall,
