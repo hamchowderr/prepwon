@@ -87,6 +87,7 @@ for (const [size, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
 
     await page.goto('/app/live');
     await page.getByRole('link', { name: /Whitlock Family Law/ }).first().click();
+    await page.getByRole('tab', { name: 'Transcript' }).click();
     await expect(page.getByText('I want my paralegal doing paralegal work').filter({ visible: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
   });
