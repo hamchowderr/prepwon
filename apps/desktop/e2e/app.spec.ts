@@ -1,0 +1,156 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { _electron, type ElectronApplication, expect, type Page, test } from '@playwright/test';
+
+import { base, seedCallsList, signUp } from '../../web/e2e/helpers.ts';
+
+let folder: string;
+let open: ElectronApplication | null = null;
+
+test.beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'prepwon-desktop-'));
+});
+test.afterEach(async () => {
+  await quit();
+  rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+/** What the tests write down inside the app: the menu by the clock, and what it sent to the browser. */
+type Seen = typeof globalThis & { menu?: Electron.Menu; opened: string[]; told: string[] };
+
+/** Opens Prepwon with this test's own data folder. Nothing it sends to the browser really opens. */
+async function start(url = base()): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await _electron.launch({
+    // Linux will not run Chromium's sandbox as root; Windows runs with it.
+    args: ['.', `--user-data-dir=${folder}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+    cwd: join(import.meta.dirname, '..'),
+    env: { ...(process.env as Record<string, string>), PREPWON_APP_URL: url },
+  });
+  open = app;
+  await app.evaluate(({ shell, dialog, Tray }) => {
+    const seen = globalThis as Seen;
+    seen.opened = [];
+    seen.told = [];
+    shell.openExternal = async (to) => void seen.opened.push(to);
+    dialog.showMessageBox = (async (_win: unknown, box: Electron.MessageBoxOptions) => {
+      seen.told.push(box.message);
+      return { response: 0, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+    const set = Tray.prototype.setContextMenu;
+    Tray.prototype.setContextMenu = function (menu) {
+      seen.menu = menu ?? undefined;
+      return set.call(this, menu);
+    };
+  });
+  const page = await app.firstWindow();
+  return { app, page };
+}
+
+async function quit() {
+  const app = open;
+  open = null;
+  await app?.close();
+}
+
+const opened = (app: ElectronApplication) => app.evaluate(() => (globalThis as Seen).opened);
+const told = (app: ElectronApplication) => app.evaluate(() => (globalThis as Seen).told);
+const menu = (app: ElectronApplication) => app.evaluate(() => (globalThis as Seen).menu?.items.filter((i) => i.type !== 'separator').map((i) => i.label) ?? []);
+const press = (app: ElectronApplication, label: string) => app.evaluate((_, l) => (globalThis as Seen).menu!.items.find((i) => i.label === l)!.click(), label);
+const showing = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()));
+
+/** The window's own address: Playwright's waits on a page change the app stopped. */
+const address = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()));
+
+test('signs in with an emailed code, opens every page, and is still signed in the next time', async () => {
+  test.setTimeout(120_000);
+  let { app, page } = await start();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect.poll(() => menu(app)).toEqual(['Open Prepwon', 'Quit Prepwon']);
+  await signUp(page, 'desktop@agency.example', 'Desktop Agency');
+  await expect.poll(() => menu(app)).toEqual(['No Calls Booked', 'Open Prepwon', 'Quit Prepwon']);
+
+  const links = await page.getByLabel('App', { exact: true }).getByRole('link').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')!))]);
+  expect(links.length).toBeGreaterThan(5);
+  for (const path of [...links, '/app/settings']) {
+    await page.goto(base() + path);
+    await expect(page).toHaveURL(base() + path);
+    await expect(page.getByRole('heading').first()).toBeVisible();
+  }
+  // The page is a website: nothing of the computer is reachable from it.
+  expect(await page.evaluate(() => [typeof (globalThis as Record<string, unknown>).require, typeof (globalThis as Record<string, unknown>).process])).toEqual(['undefined', 'undefined']);
+
+  await quit();
+  ({ app, page } = await start());
+  await expect(page).toHaveURL(`${base()}/app`);
+});
+
+test('the menu shows the next call, and closing the window keeps it there', async () => {
+  const { app, page } = await start();
+  await signUp(page, 'desktop-menu@agency.example', 'Menu Agency');
+  await seedCallsList('Menu Agency');
+  await page.reload();
+  await expect.poll(() => menu(app)).toEqual(['Next Call: Dana Ortiz', expect.stringMatching(/^(Tomorrow|\w+, \w+ \d+) at /), 'Read Report', 'Open Prepwon', 'Quit Prepwon']);
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+  expect(await showing(app)).toEqual([false]);
+  await press(app, 'Read Report');
+  await expect(page).toHaveURL(`${base()}/app/report/cl1`);
+  expect(await showing(app)).toEqual([true]);
+
+  // Opening Prepwon a second time shows the window already there.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+  await app.evaluate(({ app: a }) => a.emit('second-instance'));
+  expect(await showing(app)).toEqual([true]);
+
+  const gone = app.waitForEvent('close');
+  await press(app, 'Quit Prepwon').catch(() => {});
+  await gone;
+  open = null;
+});
+
+test('other sites open in the browser, and connecting an account starts there', async () => {
+  const { app, page } = await start();
+  await signUp(page, 'desktop-links@agency.example', 'Links Agency');
+  const follow = (href: string, target = '') =>
+    page.evaluate(([h, t]) => {
+      const a = Object.assign(document.createElement('a'), { href: h, target: t });
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }, [href, target] as const);
+  await follow('https://ridgeroofing.example/', '_blank');
+  await expect.poll(() => opened(app)).toEqual(['https://ridgeroofing.example/']);
+  await follow('https://ridgeroofing.example/about');
+  await expect.poll(() => opened(app)).toHaveLength(2);
+  await follow('mailto:dana@ridgeroofing.example');
+  await expect.poll(() => opened(app)).toHaveLength(3);
+  await follow('file:///etc/hosts', '_blank');
+  expect(await address(app)).toEqual([`${base()}/app`]);
+  expect(await opened(app)).toHaveLength(3);
+
+  await page.goto(`${base()}/app/connections`);
+  await page.getByRole('link', { name: /HubSpot/ }).click();
+  await page.getByRole('button', { name: 'Connect HubSpot' }).click();
+  await expect.poll(() => told(app)).toEqual(['Finish Connecting In Your Browser']);
+  expect((await opened(app)).slice(3)).toEqual([expect.stringMatching(new RegExp(`^${base()}/app/connections`))]);
+  expect(await address(app)).toEqual([expect.stringMatching(new RegExp(`^${base()}/app/connections`))]);
+});
+
+test('says when it has no internet, and opens the app once it is back', async () => {
+  // A port nothing listens on yet.
+  const server = createServer((_req, res) => res.end('<h1>Back</h1>'));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address() as AddressInfo;
+  await new Promise((r) => server.close(r));
+  const { page } = await start(`http://127.0.0.1:${port}`);
+  await expect(page.getByRole('heading', { name: "Prepwon Can't Connect" })).toBeVisible();
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
+  await page.getByRole('link', { name: 'Try Again' }).click();
+  await expect(page.getByRole('heading', { name: 'Back' })).toBeVisible();
+  server.closeAllConnections();
+  server.close();
+});
