@@ -15,7 +15,8 @@ test("a call's outcome saved on its report shows on the Deals screen with its pl
 
   await page.goto(`${base()}/app/report/bk1`);
   const form = page.getByRole("form", { name: "Call Outcome" });
-  await page.getByRole("button", { name: "Won", exact: true }).click();
+  await page.getByRole("button", { name: "Record The Outcome" }).click();
+  await page.getByRole("form", { name: "Call Outcome" }).getByText("Won", { exact: true }).click();
   await form.getByRole("button", { name: "Save Outcome" }).click();
   await expect(form.getByText("Say what closed it.")).toBeVisible();
 
@@ -77,9 +78,9 @@ test("a call nobody came to is suggested as a no-show, and counts as booked but 
   await page.goto(`${base()}/app/report/bk1`);
   const card = page.locator("section", { has: page.getByRole("heading", { name: "Call Outcome", level: 2 }) });
   await expect(card).toContainText("Only your side joined this call.");
-  await expect(card.getByRole("button").first()).toHaveText("Didn't Show");
+  await expect(card.getByRole("button").first()).toHaveText("They Didn't Show");
   if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/missed-card.png` });
-  await card.getByRole("button", { name: "Didn't Show" }).click();
+  await card.getByRole("button", { name: "They Didn't Show" }).click();
   const form = page.getByRole("form", { name: "Call Outcome" });
   await expect(form.getByLabel("Deal Value")).toHaveCount(0);
   if (process.env.SHOTS_DIR) await page.waitForTimeout(400), await page.screenshot({ path: `${process.env.SHOTS_DIR}/missed-panel.png` });
@@ -207,7 +208,8 @@ test("a won deal keeps numbers before and after, and shares the result only once
   await seedPastCall(company);
   await page.goto(`${base()}/app/report/bk1`);
   const card = page.locator("section", { has: page.getByRole("heading", { name: "Call Outcome", level: 2 }) });
-  await page.getByRole("button", { name: "Won", exact: true }).click();
+  await page.getByRole("button", { name: "Record The Outcome" }).click();
+  await page.getByRole("form", { name: "Call Outcome" }).getByText("Won", { exact: true }).click();
   const form = page.getByRole("form", { name: "Call Outcome" });
   await form.getByLabel("What Closed It").fill("They saw the missed calls.");
   await form.getByRole("button", { name: "Save Outcome" }).click();

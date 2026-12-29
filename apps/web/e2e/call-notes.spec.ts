@@ -23,8 +23,8 @@ test("notes written after a call show on its report, and the notice links there"
   const notes = page.getByRole("region", { name: "Call Notes" });
   await expect(notes.getByText("Ready", { exact: true })).toBeVisible();
   await expect(notes.getByText("Dana runs Ridge Roofing with two crews.", { exact: false })).toBeVisible();
-  await expect(notes.getByText("You: Send the follow-up page with prices (today)")).toBeVisible();
-  await expect(notes.getByText("Also Decides: business partner")).toBeVisible();
+  await expect(notes.getByText("Send the follow-up page with prices (today)")).toBeVisible();
+  await expect(notes.getByText("Also Decidesbusiness partner")).toBeVisible();
   await expect(notes.getByText("Saved To CRM")).toBeVisible();
   // A day was agreed, so there is nothing to propose.
   await expect(notes.getByRole("button", { name: "Propose Two Times" })).toHaveCount(0);

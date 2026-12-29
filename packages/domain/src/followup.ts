@@ -97,8 +97,10 @@ function totalsOf(lines: PriceLine[]): Pick<FollowUpPage, 'total' | 'monthly'> {
   return { total: totalOf(lines), ...(monthly !== null && { monthly }) }
 }
 
+type Priced = { price: number | null; monthly?: number | null; trial?: Trial | null }
+
 /** What a line charges: a trial's own price in place of the service's two. */
-export const lineCharge = ({ price, monthly, trial }: Pick<PriceLine, 'price' | 'monthly' | 'trial'>) => (trial ? { price: trial.price, monthly: null } : { price, monthly: monthly ?? null })
+export const lineCharge = ({ price, monthly, trial }: Priced) => (trial ? { price: trial.price, monthly: null } : { price, monthly: monthly ?? null })
 
 const sum = (amounts: (number | null)[]) => {
   const priced = amounts.filter((n) => n !== null)
@@ -106,10 +108,10 @@ const sum = (amounts: (number | null)[]) => {
 }
 
 /** Sum of the one-time prices; null when no line has one. */
-export const totalOf = (lines: PriceLine[]) => sum(lines.map((l) => lineCharge(l).price))
+export const totalOf = (lines: Priced[]) => sum(lines.map((l) => lineCharge(l).price))
 
 /** Sum of the monthly prices; null when no line has one. */
-export const monthlyOf = (lines: PriceLine[]) => sum(lines.map((l) => lineCharge(l).monthly))
+export const monthlyOf = (lines: Priced[]) => sum(lines.map((l) => lineCharge(l).monthly))
 
 /** A one-time and a monthly amount side by side, never summed. `none` when neither is set. */
 export function amountsText({ price, monthly }: { price: number | null; monthly?: number | null }, none: string): string {

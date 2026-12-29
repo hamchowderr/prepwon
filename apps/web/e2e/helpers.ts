@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { openControlDb } from "@prepwon/db";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { Trial } from "@prepwon/domain";
 
 export const base = () => process.env.BASE_URL!;
@@ -796,4 +796,21 @@ export async function seedNotices(company: string, count: number) {
   } finally {
     control.close();
   }
+}
+
+/** Presses one of a card's actions: its own button, or behind the card's More. */
+export async function cardAction(page: Page, card: "The Follow-Up Page" | "The Audit", name: string) {
+  const [direct, more] = [page.getByRole("button", { name, exact: true }), page.getByRole("button", { name: `More For ${card}` })];
+  await expect(direct.or(more).first()).toBeVisible();
+  if (await direct.count()) return direct.click();
+  await more.click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** Where a card's action goes, when it is a link behind the card's More. */
+export async function cardLink(page: Page, card: "The Follow-Up Page" | "The Audit", name: string) {
+  await page.getByRole("button", { name: `More For ${card}` }).click();
+  const href = await page.getByRole("menuitem", { name, exact: true }).getAttribute("href");
+  await page.keyboard.press("Escape");
+  return href!;
 }

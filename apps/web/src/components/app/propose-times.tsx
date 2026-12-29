@@ -64,17 +64,10 @@ function TimesEmail({ name, email }: { name: string; email: string | null }) {
 }
 
 /** A call that ended with nothing agreed: a short email with two times, which the rep sends. */
-export function ProposeTimes(prospect: { name: string; email: string | null }) {
+export function ProposeTimes({ name, email, ...panel }: { name: string; email: string | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <SidePanel
-      title="Propose Two Times"
-      trigger={
-        <button type="button" className={secondaryAction}>
-          Propose Two Times
-        </button>
-      }
-    >
-      <TimesEmail name={prospect.name} email={prospect.email} />
+    <SidePanel title="Propose Two Times" {...panel}>
+      <TimesEmail name={name} email={email} />
     </SidePanel>
   );
 }

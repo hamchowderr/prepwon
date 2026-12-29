@@ -3,13 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { LocalTime } from "@/components/app/local-time";
-import { primaryAction, secondaryAction } from "@/components/app/parts";
+import { primaryAction } from "@/components/app/parts";
 import { SidePanel } from "@/components/app/side-panel";
 import type { AppCall } from "@/lib/server/calls";
 import { moveCallRecording } from "./actions";
 
 /** Moves a recording saved to the wrong call to the right one, and says what could not go with it. */
-export function WrongCall({ from, calls }: { from: string; calls: AppCall[] }) {
+export function WrongCall({ from, calls, open, onOpenChange }: { from: string; calls: AppCall[]; open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const [to, setTo] = useState("");
   const [done, setDone] = useState<{ left: string[] } | { error: string } | null>(null);
@@ -19,15 +19,12 @@ export function WrongCall({ from, calls }: { from: string; calls: AppCall[] }) {
   return (
     <SidePanel
       title={moved ? "Recording Moved" : "Which Call Was This?"}
-      trigger={
-        <button type="button" className={secondaryAction}>
-          Wrong Call?
-        </button>
-      }
+      open={open}
       // This call has nothing left to show once the recording is gone, so the page waits for the rep to finish reading.
-      onOpenChange={(open) => {
-        if (open) setDone(null);
-        else if (moved) router.refresh();
+      onOpenChange={(on) => {
+        onOpenChange(on);
+        if (moved) router.refresh();
+        setDone(null);
       }}
       footer={
         moved ? (

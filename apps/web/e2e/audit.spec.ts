@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { base, seedPastCall, signUp, watch } from "./helpers";
+import { base, cardAction, cardLink, seedPastCall, signUp, watch } from "./helpers";
 
 const shot = async (page: Page, name: string, fullPage = false) => {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/audit-${name}.png`, fullPage, animations: "disabled" });
@@ -28,11 +28,11 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
 
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Make The Audit" }).click();
-  await expect(page.getByText(/questions for the owner/)).toBeVisible();
+  await expect(page.getByText("Questions For The Owner")).toBeVisible();
   await expect(page.getByText("Only you can see the page until you share it.")).toBeVisible();
 
   const panel = page.getByRole("dialog", { name: "Change The Audit" });
-  await page.getByRole("button", { name: "Change The Audit" }).click();
+  await cardAction(page, "The Audit", "Change The Audit");
   await expect(panel.getByText("From the call: “Maybe three in ten turn into a job”")).toBeVisible();
   // A test without the owner's yes is refused.
   await panel.getByRole("combobox", { name: "Where The Call Counts Come From" }).click();
@@ -60,7 +60,7 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   }
 
   // Until it is shared, only the agency can open it.
-  const draft = (await page.getByRole("link", { name: "See The Audit" }).getAttribute("href"))!;
+  const draft = await cardLink(page, "The Audit", "See The Audit");
   const link = draft.replace("&draft=1", "");
   expect((await page.request.get(link, { headers: { cookie: "" } })).status()).toBe(404);
   await page.getByRole("button", { name: "Share The Audit" }).click();
@@ -107,7 +107,7 @@ test("the rep makes, changes and shares the lead leak audit, and the owner opens
   }
 
   // A change waits until the rep shares it.
-  await page.getByRole("button", { name: "Change The Audit" }).click();
+  await cardAction(page, "The Audit", "Change The Audit");
   await panel.getByRole("combobox", { name: "Service" }).click();
   await page.getByRole("option", { name: "Review Requests, $900" }).click();
   await panel.getByRole("button", { name: "Save The Audit" }).click();
@@ -132,7 +132,7 @@ test("the owner's contact list joins the audit as counts, and the file goes nowh
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Make The Audit" }).click();
-  await page.getByRole("button", { name: "Change The Audit" }).click();
+  await cardAction(page, "The Audit", "Change The Audit");
   const panel = page.getByRole("dialog", { name: "Change The Audit" });
   const file = panel.getByLabel("Contact List File");
   const list = panel.getByRole("region", { name: "The Owner's Contact List" });

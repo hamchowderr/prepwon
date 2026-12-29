@@ -19,7 +19,7 @@ test("an owner sets the agency's logo, colors and contact, and the prospect's pa
   // The page works before any of it is set: their initial, their name, the usual colours.
   await page.goto(`${base()}/app/report/bk1`);
   await page.getByRole("button", { name: "Write The Follow-Up Page" }).click();
-  await page.getByRole("button", { name: "Approve And Open My Email" }).click();
+  await page.getByRole("button", { name: "Approve And Email" }).click();
   await expect(page.getByText("Not opened yet.")).toBeVisible();
   const link = (await page.getByRole("link", { name: "Open The Page" }).getAttribute("href"))!;
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });

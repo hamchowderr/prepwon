@@ -7,7 +7,6 @@ import { FollowUpPanel } from "@/components/app/follow-up-panel";
 import { LaterEmailCard } from "@/components/app/later-email";
 import { OutcomeForm } from "@/components/app/outcome-form";
 import { WebsiteForm } from "./website-form";
-import { WrongCall } from "./wrong-call";
 import { Chip, pageFrame, Panel, PanelHead } from "@/components/app/parts";
 import { pastPractice } from "@/components/app/practice-review";
 import { RealCallSound } from "@/components/app/real-call-sound";
@@ -100,7 +99,7 @@ export default async function BookingReportPage({
   const hasFollowUp = res.status !== 503 && !writing;
   // Every part is a short card, its details beside the page, so cards in a row share one size: up to three across, four two by two, five as three over two.
   const cards = [askForNotes, true, hasFollowUp, audit, notes, notes?.review].filter(Boolean).length;
-  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2 @[62rem]:grid-cols-6 @[62rem]:*:col-span-2 @[62rem]:*:nth-[n+4]:col-span-3"][Math.min(cards, 5)];
+  const row = ["", "max-w-[28rem]", "max-w-[28rem] @[44rem]:max-w-[57rem] @[44rem]:grid-cols-2", "max-w-[28rem] @[62rem]:max-w-none @[62rem]:grid-cols-3", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2", "max-w-[28rem] @[44rem]:max-w-none @[44rem]:grid-cols-2 @[44rem]:@max-[62rem]:*:nth-3:order-1 @[62rem]:grid-cols-6 @[62rem]:*:col-span-2 @[62rem]:*:nth-[n+4]:col-span-3"][Math.min(cards, 5)];
   // The real call is set against the viewer's own practice of it, else the newest one an owner can see.
   const reviewed = practiced.filter((c) => c.review);
   const rehearsed = (reviewed.find((c) => c.userId === user.id) ?? reviewed[0])?.review ?? null;
@@ -114,7 +113,7 @@ export default async function BookingReportPage({
             <FollowUpPanel key={followUp?.followUp ? "page" : "none"} bookingId={bookingId} initial={followUp} services={orgServices} picked={call.report?.content?.fixes ?? []} />
           )}
           {audit && <AuditPanel bookingId={bookingId} initial={audit} services={orgServices} />}
-          {notes && <CallNotesPanel notes={notes} open={open ? call.prospect : null} wrongCall={others && <WrongCall from={bookingId} calls={others} />} />}
+          {notes && <CallNotesPanel notes={notes} prospect={open ? call.prospect : null} wrong={others && { from: bookingId, calls: others }} />}
           {notes?.review && <CallReviewPanel review={notes.review} lines={notes.lines} practice={rehearsed} bookingId={bookingId} rerunFailed={rerun === "review"} />}
         </div>
       </div>
