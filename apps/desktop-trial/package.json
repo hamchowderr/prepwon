@@ -1,0 +1,16 @@
+{
+  "name": "@prepwon/desktop-trial",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "watch": "node src/main.ts watch",
+    "join": "node src/main.ts join",
+    "report": "node src/main.ts report",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "optionalDependencies": {
+    "@recallai/desktop-sdk": "2.0.50"
+  }
+}

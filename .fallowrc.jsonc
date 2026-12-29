@@ -18,6 +18,8 @@
   ],
   // The Mastra code inside the built server imports these; our own code does not.
   "ignoreDependencies": ["@mastra/mcp", "typescript"],
+  // Part of Windows: opens a link in the default app.
+  "ignoreBinaries": ["rundll32"],
   // Next.js serves one handler as both GET and POST.
   "rules": { "duplicate-export-alias": "off" }
 }
