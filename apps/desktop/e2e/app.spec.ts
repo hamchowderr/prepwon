@@ -219,7 +219,8 @@ test('sets recording up once, after the first sign-in, and changes it later from
   closed = setup.waitForEvent('close');
   await setup.getByRole('button', { name: 'Done' }).click().catch(() => {});
   await closed;
-  expect(await address(app)).toEqual([`${base()}/app/settings`]);
+  // On a Mac the page is gone a moment before its window.
+  await expect.poll(() => address(app)).toEqual([`${base()}/app/settings`]);
 });
 
 test('names a blocked microphone, and opens the Windows setting for it', async () => {
