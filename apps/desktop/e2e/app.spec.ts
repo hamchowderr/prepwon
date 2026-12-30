@@ -219,7 +219,8 @@ test('sets recording up once, after the first sign-in, and changes it later from
   closed = setup.waitForEvent('close');
   await setup.getByRole('button', { name: 'Done' }).click().catch(() => {});
   await closed;
-  expect(await address(app)).toEqual([`${base()}/app/settings`]);
+  // On a Mac the page is gone a moment before its window.
+  await expect.poll(() => address(app)).toEqual([`${base()}/app/settings`]);
 });
 
 test('names a blocked microphone, and opens the Windows setting for it', async () => {
@@ -642,4 +643,29 @@ test('records a conversation in person, from the menu to its notes', async () =>
   await button('End Recording').click();
   await expect(call.getByRole('heading', { name: 'Your Notes Are Ready' })).toBeVisible();
   expect(await app.evaluate(() => (globalThis as Seen).recall.stopped)).toEqual(['sound-1']);
+});
+
+test('quits during a recording even when news of the call arrives half way', async () => {
+  const { app, page } = await start();
+  await signUp(page, 'desktop-quit@agency.example', 'Quit Agency');
+  await seedBooking('Quit Agency');
+  await moveCall('Quit Agency', 1);
+  await expect.poll(() => app.evaluate(() => Boolean((globalThis as Seen).recall))).toBe(true);
+  const opening = app.waitForEvent('window');
+  await press(app, 'Record A Conversation In Person');
+  const call = await opening;
+  await call.getByRole('radio', { name: /Dana Ortiz/ }).check();
+  await call.getByRole('button', { name: 'Record On This Computer' }).click();
+  await call.getByRole('button', { name: 'Dana Said Yes' }).click();
+  await expect(call.getByRole('status')).toHaveText('Recording');
+
+  const gone = ended(app);
+  await app.evaluate(({ app: a, BrowserWindow }) => {
+    const seen = globalThis as Seen;
+    seen.reply = 2;
+    BrowserWindow.getAllWindows().find((w) => w.isAlwaysOnTop())!.on('closed', () => seen.recall.network('disconnected'));
+    setTimeout(() => a.quit(), 0);
+  });
+  await gone;
+  open = null;
 });
