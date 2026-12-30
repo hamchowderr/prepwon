@@ -371,8 +371,19 @@ test("a call with everything on it fits a laptop, and what has no room is one pr
     await expect(tabs.locator("svg"), at).toHaveCount(4);
     expect(new Set(await tabs.evaluateAll((all) => all.map((t) => getComputedStyle(t).color))).size, `colours ${at}`).toBe(4);
     for (const t of await tabs.all()) await expect(t, at).toBeInViewport({ ratio: 1 });
+    // Room to spare, because the same words come out a few pixels wider on another computer.
+    const spare = await tabs.evaluateAll((all) => {
+      const words = (t: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        const { paddingLeft, paddingRight } = getComputedStyle(t);
+        return range.getBoundingClientRect().width + parseFloat(paddingLeft) + parseFloat(paddingRight);
+      };
+      return all.reduce((left, t) => left - words(t), all.at(-1)!.getBoundingClientRect().right - all[0]!.getBoundingClientRect().left);
+    });
+    expect(spare, `room to spare ${at}`).toBeGreaterThanOrEqual(12);
   };
-  for (const [width, height] of [[1200, 700], [1440, 900], [768, 900], [390, 844], [360, 844]] as const) {
+  for (const [width, height] of [[1200, 700], [1280, 720], [1440, 900], [768, 900], [390, 844], [360, 844]] as const) {
     await page.setViewportSize({ width, height });
     await tabsShown(`at ${width}px`);
   }

@@ -256,7 +256,7 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
         <Tabs value={tab} onValueChange={(t) => setPicked({ tab: t as Tab, step: v.step })} className="min-h-0 min-w-0 gap-0 rounded-pw-14 border border-pw-line bg-pw-surface" data-testid="beside">
           <TabsList variant="line" className="scrollbar-hide h-auto! w-full flex-none justify-start gap-0 overflow-x-auto sm:gap-1 border-b border-pw-line px-2 py-1.5" aria-label="About This Call">
             {(Object.entries(TABS) as [Tab, (typeof TABS)[Tab]][]).map(([t, { name, Icon, color }]) => (
-              <TabsTrigger key={t} value={t} className={cn("flex-auto flex-col gap-1 rounded-pw-8 px-1.5 py-1.5 text-[0.8125rem] font-bold transition-none after:hidden sm:flex-row sm:gap-1.5 sm:text-sm", color)}>
+              <TabsTrigger key={t} value={t} className={cn("flex-auto flex-col gap-1 rounded-pw-8 px-1 py-1.5 text-[0.8125rem] font-bold transition-none after:hidden sm:flex-row sm:px-1.5 sm:gap-1.5 xl:text-sm", color)}>
                 <Icon className="size-4" aria-hidden="true" />
                 {name}
                 {(t === "said" || t === "fixes") && counts[t] > 0 && <span className="hidden font-normal sm:inline">{counts[t]}</span>}
