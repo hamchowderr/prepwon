@@ -76,6 +76,8 @@ function draw(site: string) {
 
 /** Small, over the meeting at the right, and never taking the keyboard from it. */
 function drawNow(site: string) {
+  // A window opened now would keep Prepwon running.
+  if (isQuitting()) return;
   const view = calls?.view() ?? null;
   follow(view?.live ?? null, site);
   const page = shown();
