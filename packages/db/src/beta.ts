@@ -33,6 +33,8 @@ export const BETA_QUESTIONS = {
     'voice-ai-agency': 'Voice AI Agency',
     'solo-builder': 'Solo Builder',
     'agency-sales-team': 'Agency Sales Team',
+    'website-crm-agency': 'Website & CRM Agency',
+    other: 'Other',
   },
   calls: { '1-5': '1–5', '6-20': '6–20', '21+': '21+' },
   crm: { gohighlevel: 'GoHighLevel', hubspot: 'HubSpot', salesforce: 'Salesforce', other: 'Another CRM', none: 'None' },

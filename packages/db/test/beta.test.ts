@@ -61,6 +61,13 @@ describe('beta waitlist', () => {
     expect(again).toMatchObject({ builds: 'solo-builder', calls: '6-20', crm: 'none' });
   });
 
+  it('keeps every choice the form offers for what someone builds', async () => {
+    const { beta } = await setup();
+    const choices = ['automation-ai-agency', 'voice-ai-agency', 'website-crm-agency', 'solo-builder', 'agency-sales-team', 'other'];
+    expect(Object.keys(BETA_QUESTIONS.builds).sort()).toEqual([...choices].sort());
+    for (const builds of choices) expect(await beta.join(`${builds}@acme.test`, null, null, { builds })).toMatchObject({ builds });
+  });
+
   it('joins without answers as before', async () => {
     const { beta } = await setup();
     expect(await beta.join('rep@acme.test')).toMatchObject({ builds: null, calls: null, crm: null, status: 'waiting' });
