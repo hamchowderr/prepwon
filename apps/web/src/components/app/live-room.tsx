@@ -1,7 +1,7 @@
 "use client";
 
 import { askingNow, CALL_STEPS, money, NOTHING_YET, stepLines } from "@prepwon/domain";
-import { Check, ChevronUp, Copy, ExternalLink } from "lucide-react";
+import { Calculator, Check, ChevronUp, Copy, ExternalLink, MessageSquareQuote, ScrollText, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CallFixes } from "@/components/app/call-fixes";
@@ -29,7 +29,13 @@ function Note({ name, testid, body }: Said) {
   );
 }
 
-const TABS = { said: "What They Said", numbers: "Numbers", fixes: "Fixes", transcript: "Transcript" } as const;
+/** Each tab's name, picture and colour, so a rep finds one without reading. */
+const TABS = {
+  said: { name: "What They Said", Icon: MessageSquareQuote, color: "text-sky-800! dark:text-sky-300! data-[state=active]:bg-sky-500/20!" },
+  numbers: { name: "Numbers", Icon: Calculator, color: "text-amber-800! dark:text-amber-300! data-[state=active]:bg-amber-500/20!" },
+  fixes: { name: "Fixes", Icon: Wrench, color: "text-emerald-800! dark:text-emerald-300! data-[state=active]:bg-emerald-500/20!" },
+  transcript: { name: "Transcript", Icon: ScrollText, color: "text-violet-800! dark:text-violet-300! data-[state=active]:bg-violet-500/20!" },
+} as const;
 type Tab = keyof typeof TABS;
 /** What helps at each step of the call, in the order of CALL_STEPS. */
 const STEP_TAB: Tab[] = ["said", "numbers", "numbers", "fixes", "said"];
@@ -249,10 +255,11 @@ export function LiveRoom({ callId, initial }: { callId: string; initial: RepView
 
         <Tabs value={tab} onValueChange={(t) => setPicked({ tab: t as Tab, step: v.step })} className="min-h-0 min-w-0 gap-0 rounded-pw-14 border border-pw-line bg-pw-surface" data-testid="beside">
           <TabsList variant="line" className="scrollbar-hide h-auto! w-full flex-none justify-start gap-0 overflow-x-auto sm:gap-1 border-b border-pw-line px-2 py-1.5" aria-label="About This Call">
-            {(Object.keys(TABS) as Tab[]).map((t) => (
-              <TabsTrigger key={t} value={t} className="flex-none rounded-pw-8 px-2 py-1.5 text-[0.8125rem] font-bold transition-none after:hidden sm:px-2.5 sm:text-sm data-[state=active]:bg-pw-hl!">
-                {TABS[t]}
-                {(t === "said" || t === "fixes") && counts[t] > 0 && <span className="hidden font-normal text-pw-ink2 sm:inline">{counts[t]}</span>}
+            {(Object.entries(TABS) as [Tab, (typeof TABS)[Tab]][]).map(([t, { name, Icon, color }]) => (
+              <TabsTrigger key={t} value={t} className={cn("flex-auto flex-col gap-1 rounded-pw-8 px-1 py-1.5 text-xs font-bold transition-none after:hidden sm:flex-row sm:gap-1.5 sm:px-1.5 sm:text-[0.8125rem] xl:text-sm", color)}>
+                <Icon className="size-4" aria-hidden="true" />
+                {name}
+                {(t === "said" || t === "fixes") && counts[t] > 0 && <span className="hidden font-normal sm:inline">{counts[t]}</span>}
               </TabsTrigger>
             ))}
           </TabsList>
