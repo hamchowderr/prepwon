@@ -365,6 +365,18 @@ test("a call with everything on it fits a laptop, and what has no room is one pr
   await expect(panel).toContainText("That was week 1.");
   await page.keyboard.press("Escape");
 
+  // Each tab has a picture and a colour of its own, picked or not, and all four stay in view.
+  const tabsShown = async (at: string) => {
+    const tabs = page.getByTestId("beside").getByRole("tab");
+    await expect(tabs.locator("svg"), at).toHaveCount(4);
+    expect(new Set(await tabs.evaluateAll((all) => all.map((t) => getComputedStyle(t).color))).size, `colours ${at}`).toBe(4);
+    for (const t of await tabs.all()) await expect(t, at).toBeInViewport({ ratio: 1 });
+  };
+  for (const [width, height] of [[1200, 700], [1440, 900], [768, 900], [390, 844], [360, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await tabsShown(`at ${width}px`);
+  }
+
   // On a phone the panel sits under the question.
   await tab(page, "Fixes").click();
   await page.setViewportSize({ width: 390, height: 844 });
